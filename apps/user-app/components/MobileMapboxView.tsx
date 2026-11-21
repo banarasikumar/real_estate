@@ -99,7 +99,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
     },
     ref
   ) => {
-    const webViewRef = useRef<WebView>(null);
+    const webViewRef = useRef<WebView<{}>>(null);
 
     const effectiveMarkers = markers || properties || [];
     const effectiveSelectedId = selectedId !== undefined ? selectedId : (selectedPropertyId || null);
@@ -1098,7 +1098,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
     return (
       <View style={styles.container}>
-        <WebView
+        <WebView<{}>
           ref={webViewRef}
           originWhitelist={['*']}
           source={{ html: htmlContent }}

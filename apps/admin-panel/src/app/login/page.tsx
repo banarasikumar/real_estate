@@ -3,12 +3,12 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, getUserProfile } from "@repo/api";
-import { ShieldCheck, Lock, Mail, Eye, EyeOff, AlertCircle, Sparkles } from "lucide-react";
+import { ShieldCheck, Lock, Mail, Eye, EyeOff, AlertCircle } from "lucide-react";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("banarasikumarsahu@gmail.com");
-  const [password, setPassword] = useState("Admin@2026Secure!");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
@@ -166,14 +166,14 @@ export default function AdminLoginPage() {
           </button>
         </form>
 
-        {/* Quick Credentials Info Box */}
+        {/* Access Policy Info Box */}
         <div className="mt-8 pt-6 border-t border-slate-800 text-center">
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-800/80 border border-slate-700/50 text-[11px] text-slate-300">
-            <Sparkles className="w-3 h-3 text-emerald-400" />
-            <span>Default Super Admin account pre-configured</span>
+            <ShieldCheck className="w-3 h-3 text-emerald-400" />
+            <span>Role-verified administrator access</span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2">
-            banarasikumarsahu@gmail.com · Role: SUPER_ADMIN
+            Restricted to ADMIN and SUPER_ADMIN accounts
           </p>
         </div>
       </div>

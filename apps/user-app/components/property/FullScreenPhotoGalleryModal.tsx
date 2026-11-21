@@ -306,7 +306,7 @@ export function FullScreenPhotoGalleryModal({
       statusBarTranslucent
       onRequestClose={handleClose}
     >
-      <StatusBar barStyle="light-content" backgroundColor="#000000" />
+      <StatusBar barStyle="light-content" />
 
       <View style={styles.modalBackground}>
         <Animated.View style={[styles.modalInner, animatedModalContainerStyle]}>

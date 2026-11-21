@@ -9,6 +9,7 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "lint": "turbo run lint",
+    "type-check": "turbo run type-check",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "db:push": "node scripts/db-push.mjs",
     "test:e2e": "node scripts/verify-e2e-publishing.mjs"

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, type ComponentRef } from 'react';
 import {
   View,
   Text,
@@ -256,7 +256,7 @@ export function PropertyHeroParallaxCarousel({
   const activeScrollY = scrollY ?? internalScrollY;
 
   const [activeIndex, setActiveIndex] = useState(0);
-  const carouselScrollRef = useRef<ScrollView>(null);
+  const carouselScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   // Horizontal paging listener for photo counter
   const onCarouselScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {

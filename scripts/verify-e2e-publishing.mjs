@@ -20,35 +20,45 @@
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ||
-  process.env.EXPO_PUBLIC_SUPABASE_URL ||
-  'https://bidoztekidogxiljrcmy.supabase.co';
+const SUPABASE_URL =
+  process.env.SUPABASE_URL ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.EXPO_PUBLIC_SUPABASE_URL;
 
-const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJpZG96dGVraWRvZ3hpbGpyY215Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgxMDAwMzQsImV4cCI6MjEwMzY3NjAzNH0.rbdP4cHYEDsTJJtxukMO-nZMxRhm4T4xawG5U3iMlP0';
+const SUPABASE_ANON_KEY =
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJpZG96dGVraWRvZ3hpbGpyY215Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4ODEwMDAzNCwiZXhwIjoyMTAzNjc2MDM0fQ.ay6N2NqWUvJZ6UYibMCDtuyN167LFca2XKj7lBahOdQ';
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL;
+const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD;
+
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_SERVICE_ROLE_KEY || !SUPER_ADMIN_EMAIL || !SUPER_ADMIN_PASSWORD) {
+  console.error(
+    'Error: Missing required environment variables. Set SUPABASE_URL (or NEXT_PUBLIC_/EXPO_PUBLIC_), SUPABASE_ANON_KEY (or NEXT_PUBLIC_/EXPO_PUBLIC_), SUPABASE_SERVICE_ROLE_KEY, SUPER_ADMIN_EMAIL, and SUPER_ADMIN_PASSWORD.'
+  );
+  process.exit(1);
+}
 
 // Credentials for test actors
 const OWNER_CREDENTIALS = {
   email: 'e2e_owner@realestate.test',
-  password: 'TestPassword123!',
+  password: process.env.E2E_OWNER_PASSWORD || 'TestPassword123!',
   fullName: 'E2E Test Property Owner',
   role: 'OWNER'
 };
 
 const SEEKER_CREDENTIALS = {
   email: 'e2e_seeker@realestate.test',
-  password: 'TestPassword123!',
+  password: process.env.E2E_SEEKER_PASSWORD || 'TestPassword123!',
   fullName: 'E2E Test Home Seeker',
   role: 'USER'
 };
 
 const ADMIN_CREDENTIALS = {
-  email: 'banarasikumarsahu@gmail.com',
-  password: 'Admin@2026Secure!',
+  email: SUPER_ADMIN_EMAIL,
+  password: SUPER_ADMIN_PASSWORD,
   fullName: 'Super Admin',
   role: 'SUPER_ADMIN'
 };

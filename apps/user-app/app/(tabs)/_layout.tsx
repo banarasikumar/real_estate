@@ -1,7 +1,10 @@
 import { Tabs, useRouter } from 'expo-router';
-import { TouchableOpacity, View, Text } from 'react-native';
+import { TouchableOpacity, View, Text, type ColorValue } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotification } from '../../context/NotificationContext';
+
+const resolveTabIconColor = (color: ColorValue | undefined, focused: boolean): string =>
+  typeof color === 'string' ? color : focused ? '#e11d48' : '#64748b';
 
 export default function TabsLayout() {
   const router = useRouter();
@@ -41,7 +44,7 @@ export default function TabsLayout() {
           title: 'Explore',
           headerShown: false,
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'search' : 'search-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'search' : 'search-outline'} size={22} color={resolveTabIconColor(color, focused)} />
           ),
         }}
       />
@@ -51,7 +54,7 @@ export default function TabsLayout() {
           title: 'For You',
           headerShown: false,
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'sparkles' : 'sparkles-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'sparkles' : 'sparkles-outline'} size={22} color={resolveTabIconColor(color, focused)} />
           ),
         }}
       />
@@ -61,7 +64,7 @@ export default function TabsLayout() {
           title: 'Saved',
           headerShown: false,
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'heart' : 'heart-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'heart' : 'heart-outline'} size={22} color={resolveTabIconColor(color, focused)} />
           ),
         }}
       />
@@ -72,7 +75,7 @@ export default function TabsLayout() {
           title: 'Enquiries',
           headerTitle: 'My Enquiries',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={resolveTabIconColor(color, focused)} />
           ),
         }}
       />
@@ -84,7 +87,7 @@ export default function TabsLayout() {
           tabBarBadge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined,
           tabBarBadgeStyle: { backgroundColor: '#e11d48', color: '#ffffff', fontSize: 10, fontWeight: '700' },
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={22} color={resolveTabIconColor(color, focused)} />
           ),
         }}
       />
@@ -135,7 +138,7 @@ export default function TabsLayout() {
             </TouchableOpacity>
           ),
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={resolveTabIconColor(color, focused)} />
           ),
         }}
       />

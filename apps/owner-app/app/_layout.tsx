@@ -12,7 +12,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AuthProvider>
         <NotificationProvider>
-          <Stack screenOptions={{ headerShown: false }}>
+          <Stack id={undefined} screenOptions={{ headerShown: false }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="login" options={{ headerShown: false }} />
             <Stack.Screen name="edit-property/[id]" options={{ headerShown: false }} />

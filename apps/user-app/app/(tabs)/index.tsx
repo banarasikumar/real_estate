@@ -690,7 +690,7 @@ export default function UserAppHomeScreen() {
         }
       }}
     >
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      <StatusBar barStyle="dark-content" />
 
       {/* 1. Mapbox Standard 3D View (Full Screen) */}
       <MobileMapboxView

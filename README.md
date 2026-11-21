@@ -23,10 +23,10 @@ Read these files in order — they are structured so you do not need to scan the
 
 | Workspace | Package Name | Purpose | Key Stack & Versions | Default Port |
 |---|---|---|---|---|
-| `apps/user-app` | `user-app` | Property Seeker mobile app (discovery map, AI feed, saved alerts, property details, chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router, Reanimated `4.7.1`, RNGH `~3.3.0` | `8081` |
+| `apps/user-app` | `user-app` | Property Seeker mobile app (discovery map, AI feed, saved alerts, property details, chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router, Reanimated `4.7.1`, RNGH `~3.3.0`, `app.config.ts` | `8081` |
 | `apps/owner-app` | `owner-app` | Property Owner mobile app (listing wizard, Mapbox pin/footprint, multi-unit towers, analytics, chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router | `8082` |
-| `apps/customer-web` | `customer-web` | Public SEO-friendly discovery web portal | Next.js `^16.3.3`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3000` |
-| `apps/admin-panel` | `admin-panel` | Admin & Super Admin moderation, deed verification, boundary polygon manager, user roles | Next.js `^16.3.3`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3001` |
+| `apps/customer-web` | `customer-web` | Public SEO-friendly discovery web portal | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3000` |
+| `apps/admin-panel` | `admin-panel` | Admin & Super Admin moderation, deed verification, boundary polygon manager, user roles | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3001` |
 | `packages/api` | `@repo/api` | Shared Supabase client, auth provider, queries, mutations, analytics, recommendations, demo data | `@supabase/supabase-js` `^2.39.0`, TypeScript `^5.3.3` | — |
 | `packages/types` | `@real-estate/types` | Shared TypeScript types (`Role`, `PropertyStatus`, `UserProfile`, `Conversation`, `ChatMessage`) | TypeScript | — |
 | `packages/ui` | `@real-estate/ui` | Shared UI primitives (`Badge`, `Button`, `Input`, `PropertyCard`, `FilterBar`) | Tailwind CSS `^4.3.3`, `lucide-react` | — |
@@ -50,7 +50,8 @@ npm run dev --workspace=admin-panel    # Next.js on port 3001
 
 ### Build, Type-Check & Utilities
 ```bash
-# Monorepo Turbo build / lint
+# Monorepo Turbo build / type-check / lint
+npm run type-check
 npm run build
 npm run lint
 
@@ -61,7 +62,7 @@ npx tsc --noEmit --project apps/owner-app/tsconfig.json
 npx tsc --noEmit --project apps/customer-web/tsconfig.json
 npx tsc --noEmit --project apps/admin-panel/tsconfig.json
 
-# Database & verification scripts
+# Database & verification scripts (require env vars — see Environment Variables below)
 npm run db:push       # Pushes SQL migrations (scripts/db-push.mjs)
 npm run test:e2e      # Runs E2E API publishing suite (scripts/verify-e2e-publishing.mjs)
 ```
@@ -70,7 +71,7 @@ npm run test:e2e      # Runs E2E API publishing suite (scripts/verify-e2e-publis
 
 ## Environment Variables
 
-Secrets live strictly in gitignored `.env` / `.env.local` files (never commit keys to git).
+Secrets live strictly in gitignored `.env` / `.env.local` files (never commit keys to git). Note that `apps/user-app/app.config.ts` injects `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` at build/config resolution time.
 
 | Workspace | File Path | Required Variables |
 |---|---|---|
@@ -78,5 +79,6 @@ Secrets live strictly in gitignored `.env` / `.env.local` files (never commit ke
 | `apps/owner-app` | `apps/owner-app/.env` | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_MAPBOX_TOKEN`, `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` |
 | `apps/customer-web` | `apps/customer-web/.env.local` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_MAPBOX_TOKEN`, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` |
 | `apps/admin-panel` | `apps/admin-panel/.env.local` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_MAPBOX_TOKEN` |
+| `scripts/*.mjs` | Shell / User env | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_PROJECT_REF`, `SUPABASE_ACCESS_TOKEN`, `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` |
 
 > **Windows PowerShell note**: Always write `.env` files as UTF-8 without BOM (avoid PowerShell `>` / `Out-File` UTF-16 encoding, which introduces null bytes and breaks tokens).

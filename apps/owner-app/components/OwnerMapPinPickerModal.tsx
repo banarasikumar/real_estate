@@ -58,7 +58,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
 
   // Spring animation for button press
   const confirmScaleAnim = useRef(new Animated.Value(1)).current;
-  const webViewRef = useRef<WebView>(null);
+  const webViewRef = useRef<WebView<{}>>(null);
 
   // Reset coordinates whenever modal opens or props change
   useEffect(() => {
@@ -560,7 +560,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
 
         {/* Map Container */}
         <View style={styles.mapContainer}>
-          <WebView
+          <WebView<{}>
             ref={webViewRef}
             source={{ html: htmlContent }}
             style={styles.mapWebView}

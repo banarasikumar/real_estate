@@ -1,9 +1,22 @@
 // Automated verification script for Google Map Bounds Search & Coordinates
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL = 'https://bidoztekidogxiljrcmy.supabase.co';
+const SUPABASE_URL =
+  process.env.SUPABASE_URL ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.EXPO_PUBLIC_SUPABASE_URL;
+
 const SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJpZG96dGVraWRvZ3hpbGpyY215Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgxMDAwMzQsImV4cCI6MjEwMzY3NjAzNH0.rbdP4cHYEDsTJJtxukMO-nZMxRhm4T4xawG5U3iMlP0';
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  console.error(
+    'Error: Missing required environment variables. Set SUPABASE_URL and SUPABASE_ANON_KEY (or NEXT_PUBLIC_/EXPO_PUBLIC_ equivalents).'
+  );
+  process.exit(1);
+}
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 

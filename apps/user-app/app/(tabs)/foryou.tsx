@@ -591,7 +591,7 @@ export default function ForYouScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
+      <StatusBar barStyle="dark-content" />
 
       {/* Main Scrollable Discovery Content */}
       <ScrollView

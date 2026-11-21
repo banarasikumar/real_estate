@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, type ComponentRef } from 'react';
 import {
   View,
   Text,
@@ -53,7 +53,7 @@ export default function MessagesScreen() {
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   // Load user conversations & unread counts
   const loadConversations = useCallback(async () => {

@@ -1,11 +1,17 @@
 const token = process.env.SUPABASE_ACCESS_TOKEN;
-if (!token) {
-  console.error('Error: SUPABASE_ACCESS_TOKEN environment variable not set.');
+const projectRef = process.env.SUPABASE_PROJECT_REF;
+const superAdminEmail = process.env.SUPER_ADMIN_EMAIL;
+const superAdminPassword = process.env.SUPER_ADMIN_PASSWORD;
+
+if (!token || !projectRef || !superAdminEmail || !superAdminPassword) {
+  console.error(
+    'Error: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, SUPER_ADMIN_EMAIL, and SUPER_ADMIN_PASSWORD environment variables must be set.'
+  );
   process.exit(1);
 }
 
 async function runQuery(sql) {
-  const res = await fetch('https://api.supabase.com/v1/projects/bidoztekidogxiljrcmy/database/query', {
+  const res = await fetch(`https://api.supabase.com/v1/projects/${projectRef}/database/query`, {
     method: 'POST',
     headers: {
       'Authorization': 'Bearer ' + token,
@@ -21,8 +27,8 @@ async function runQuery(sql) {
 }
 
 async function seedSuperAdmin() {
-  const email = 'banarasikumarsahu@gmail.com';
-  const password = 'Admin@2026Secure!';
+  const email = superAdminEmail;
+  const password = superAdminPassword;
 
   console.log(`Checking if user ${email} exists in auth.users...`);
   const users = await runQuery(`SELECT id, email FROM auth.users WHERE email = '${email}';`);
@@ -100,7 +106,7 @@ async function seedSuperAdmin() {
   console.log('\n=============================================');
   console.log('Super Admin account successfully configured:');
   console.log(`Email:    ${email}`);
-  console.log(`Password: ${password}`);
+  console.log('Password: [configured via SUPER_ADMIN_PASSWORD]');
   console.log(`Role:     ${profile[0].role}`);
   console.log('=============================================\n');
 }

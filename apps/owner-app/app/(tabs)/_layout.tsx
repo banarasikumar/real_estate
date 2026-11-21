@@ -1,11 +1,16 @@
 import { Tabs } from 'expo-router';
+import { type ColorValue } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotification } from '../../context/NotificationContext';
+
+const resolveTabIconColor = (color: ColorValue | undefined, focused: boolean): string =>
+  typeof color === 'string' ? color : focused ? '#059669' : '#64748b';
 
 export default function TabsLayout() {
   const { totalUnreadCount } = useNotification();
   return (
     <Tabs
+      id={undefined}
       screenOptions={{
         tabBarActiveTintColor: '#059669',
         tabBarInactiveTintColor: '#64748b',
@@ -38,7 +43,7 @@ export default function TabsLayout() {
           title: 'Dashboard',
           headerTitle: 'Owner Dashboard',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'stats-chart' : 'stats-chart-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'stats-chart' : 'stats-chart-outline'} size={22} color={resolveTabIconColor(color, focused)} />
           ),
         }}
       />
@@ -48,7 +53,7 @@ export default function TabsLayout() {
           title: 'My Listings',
           headerTitle: 'My Properties',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'business' : 'business-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'business' : 'business-outline'} size={22} color={resolveTabIconColor(color, focused)} />
           ),
         }}
       />
@@ -58,7 +63,7 @@ export default function TabsLayout() {
           title: 'List New',
           headerTitle: 'Create Listing',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'add-circle' : 'add-circle-outline'} size={24} color={color} />
+            <Ionicons name={focused ? 'add-circle' : 'add-circle-outline'} size={24} color={resolveTabIconColor(color, focused)} />
           ),
         }}
       />
@@ -70,7 +75,7 @@ export default function TabsLayout() {
           tabBarBadge: totalUnreadCount > 0 ? totalUnreadCount : undefined,
           tabBarBadgeStyle: { backgroundColor: '#2563eb', color: '#ffffff', fontSize: 10, fontWeight: '700' },
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={22} color={resolveTabIconColor(color, focused)} />
           ),
         }}
       />
@@ -80,7 +85,7 @@ export default function TabsLayout() {
           title: 'Profile',
           headerTitle: 'Owner Profile',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={resolveTabIconColor(color, focused)} />
           ),
         }}
       />

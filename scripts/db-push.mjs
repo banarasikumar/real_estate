@@ -5,20 +5,26 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PROJECT_REF = 'bidoztekidogxiljrcmy';
-
 import { execSync } from 'child_process';
 
-let token = process.env.SUPABASE_ACCESS_TOKEN;
-if (!token && process.platform === 'win32') {
-  try {
-    token = execSync('powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable(\'SUPABASE_ACCESS_TOKEN\', \'User\')"', { encoding: 'utf8' }).trim();
-  } catch (e) {}
+function getEnvOrUserVar(name) {
+  let value = process.env[name];
+  if (!value && process.platform === 'win32') {
+    try {
+      value = execSync(
+        `powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('${name}', 'User')"`,
+        { encoding: 'utf8' }
+      ).trim();
+    } catch (e) {}
+  }
+  return value;
 }
 
-if (!token) {
-  console.error('Error: SUPABASE_ACCESS_TOKEN environment variable not found. Please set it with:');
-  console.error('[Environment]::SetEnvironmentVariable("SUPABASE_ACCESS_TOKEN", "<your-token>", "User")');
+const PROJECT_REF = getEnvOrUserVar('SUPABASE_PROJECT_REF');
+const token = getEnvOrUserVar('SUPABASE_ACCESS_TOKEN');
+
+if (!PROJECT_REF || !token) {
+  console.error('Error: SUPABASE_PROJECT_REF and SUPABASE_ACCESS_TOKEN environment variables must be set.');
   process.exit(1);
 }
 

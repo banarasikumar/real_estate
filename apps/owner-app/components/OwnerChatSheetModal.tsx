@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, type ComponentRef } from 'react';
 import {
   View,
   Text,
@@ -57,7 +57,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
 
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const sendButtonScale = useRef(new Animated.Value(1)).current;
 
   // Auto-scroll helper with spring physics

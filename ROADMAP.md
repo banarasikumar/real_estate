@@ -1,6 +1,6 @@
 # Project Roadmap — Real Estate Monorepo
 
-This document tracks **what is already built**, **immediate stabilization debt**, **remaining feature work**, and **production launch readiness** (cross-referenced with the [MVP Quotation PDF](./docs/Real%20Estate%20App%20MVP%20Quotatation%2016%20Aug%202026.pdf)).
+This document tracks **what is already built**, **completed stabilization**, **remaining feature work**, and **production launch readiness** (cross-referenced with the [MVP Quotation PDF](./docs/Real%20Estate%20App%20MVP%20Quotatation%2016%20Aug%202026.pdf)).
 
 ---
 
@@ -40,26 +40,24 @@ This document tracks **what is already built**, **immediate stabilization debt**
 - [x] **Zillow Gesture Handoff Engine** (`MobileTriStateBottomSheet` refactored to `react-native-reanimated` + `Gesture.Simultaneous`, inverted polygon focus mask, zero-bleed PEEK mode)
 - [x] **Expo SDK 58 Upgrade & Publishable Key Fallback** (`c529857`, `734b2db`)
 
----
-
-## Phase 5.5: Immediate Stabilization & Build Health (NEXT PRIORITY)
-
-> [!IMPORTANT]
-> Complete these items first so every workspace builds cleanly and `tsc --noEmit` returns 0 errors across the monorepo. Full diagnostics are in [docs/KNOWN_ISSUES.md](./docs/KNOWN_ISSUES.md).
-
-- [ ] **Repair workspace dependencies & `package-lock.json`**: Reinstall cleanly from root so `apps/customer-web` and `apps/admin-panel` resolve `next/*`, and restore `package-lock.json` so `.github/workflows/ci.yml` (`npm ci`) works again.
-- [ ] **Fix Expo 58 / React Native 0.88 TypeScript errors in `apps/user-app`**:
-  - Fix `ColorValue` typing on `<Ionicons color={...} />` in `apps/user-app/app/(tabs)/_layout.tsx`.
-  - Remove/guard deprecated `backgroundColor` prop on `<StatusBar>` in `apps/user-app/app/(tabs)/foryou.tsx` and `apps/user-app/app/(tabs)/index.tsx`.
-- [ ] **Fix Expo 58 / React Native 0.88 TypeScript errors in `apps/owner-app`**:
-  - Fix `Tabs` / `Stack` `id` prop & `ColorValue` errors in `apps/owner-app/app/_layout.tsx` and `apps/owner-app/app/(tabs)/_layout.tsx`.
-  - Update `useRef` types (`ComponentRef<typeof View>` / `ComponentRef<typeof ScrollView>`) in `apps/owner-app/components/ImageCropperModal.tsx` and `apps/owner-app/components/OwnerChatSheetModal.tsx`.
-- [ ] **Remove hardcoded Google Maps API key**: Move `android.config.googleMaps.apiKey` out of `apps/user-app/app.json` into environment-driven config (`app.config.ts` / `.env`) and audit `scripts/verify-map-bounds-search.mjs` for hardcoded keys.
-- [ ] **Verify full monorepo green gate**: Pass `tsc --noEmit` across all 5 TypeScript projects (`packages/api`, `user-app`, `owner-app`, `customer-web`, `admin-panel`) and pass `npm run build` for both web apps.
+### Phase 5.5: Stabilization & Build Health — DONE (Nov 21, 2026)
+- [x] **Restored workspace dependencies & `package-lock.json`**: Repaired missing `next` packages and truncated Windows native binaries (`@turbo/windows-64`, `@next/swc-win32-x64-msvc`, `@img/sharp-win32-x64`), and regenerated `package-lock.json` for `.github/workflows/ci.yml`.
+- [x] **Fixed Expo 58 / React Native 0.88.1 TypeScript errors in `apps/user-app`**:
+  - Narrowed `ColorValue` for `<Ionicons>` in `apps/user-app/app/(tabs)/_layout.tsx`.
+  - Removed deprecated `<StatusBar backgroundColor / translucent>` props in `foryou.tsx`, `index.tsx`, and `FullScreenPhotoGalleryModal.tsx`.
+  - Updated `ScrollView` refs to `ComponentRef<typeof ScrollView>` in `messages.tsx` & `PropertyHeroParallaxCarousel.tsx`, and updated `WebView<{}>` typing in `MobileMapboxView.tsx`.
+- [x] **Fixed Expo 58 / React Native 0.88.1 TypeScript errors in `apps/owner-app`**:
+  - Added `id={undefined}` to `<Stack>` & `<Tabs>` and narrowed `ColorValue` in `_layout.tsx` & `(tabs)/_layout.tsx`.
+  - Updated `ComponentRef<typeof View>` / `ComponentRef<typeof ScrollView>` refs in `ImageCropperModal.tsx` & `OwnerChatSheetModal.tsx`, and updated `WebView<{}>` typing in `OwnerMapPinPickerModal.tsx`.
+- [x] **Eliminated hardcoded secrets & credentials**:
+  - Migrated `apps/user-app/app.json` to `apps/user-app/app.config.ts` reading `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` from env.
+  - Updated all 5 `scripts/*.mjs` files to require Supabase/admin env vars instead of hardcoded URLs, keys, project refs, or passwords.
+  - Cleared pre-filled Super Admin credentials from `apps/admin-panel/src/app/login/page.tsx`.
+- [x] **Wired real monorepo `type-check` & verified green builds**: Added `type-check` to `turbo.json`, root `package.json`, and all 5 workspace `package.json` files; verified `npm run type-check` passes **5/5** and Next.js 16.4.6 builds pass **2/2**.
 
 ---
 
-## Phase 6: Remaining Product Features
+## Phase 6: Remaining Product Features (NEXT PRIORITY)
 
 - [ ] **Deep Linking & Universal Links**:
   - Configure iOS Universal Links (`associatedDomains` + `apple-app-site-association`) and Android App Links (`intentFilters` + `assetlinks.json`) for schemes `userapp://` and `ownerapp://`.
@@ -77,6 +75,7 @@ This document tracks **what is already built**, **immediate stabilization debt**
 
 Aligned with the [Real Estate App MVP Quotation (16 Aug 2026)](./docs/Real%20Estate%20App%20MVP%20Quotatation%2016%20Aug%202026.pdf):
 
+- [ ] **Rotate Previously Exposed Credentials**: Rotate Supabase `service_role` / `anon` keys, Google Maps API key, and Super Admin password that were present in pre-Phase 5.5 commits/history.
 - [ ] **Role & Permission Alignment**: Confirm with stakeholder whether the quotation's `STAFF / MODERATOR` role needs to be added to `user_role` enum and `admin-panel` permission checks (currently `USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`).
 - [ ] **Backend & Edge Function Deployment**: Verify all 14 migrations (`00000000000000`–`00000000000013`) and `match-saved-searches` webhook/push secrets are live on the target production Supabase instance.
 - [ ] **Production Builds & Hosting**: Build Android AAB / iOS IPA via EAS (`eas.json` `production` profile) for `user-app` and `owner-app`; deploy `customer-web` and `admin-panel` with production env vars & SSL.

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, type ComponentRef } from 'react';
 import {
   Modal,
   View,
@@ -103,7 +103,7 @@ export function ImageCropperModal({
   const lastTapTimestampRef = useRef<number>(0);
 
   // Slider refs for tracking continuous zoom bar interaction
-  const sliderViewRef = useRef<View>(null);
+  const sliderViewRef = useRef<ComponentRef<typeof View>>(null);
   const sliderWidthRef = useRef<number>(0);
   const sliderPageXRef = useRef<number>(0);
 
