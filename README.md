@@ -1,0 +1,82 @@
+# Real Estate Platform Monorepo
+
+A multi-role, India-localized luxury real estate marketplace connecting **Property Seekers**, **Property Owners**, and **Platform Administrators** on a shared Supabase + PostgreSQL backend, Mapbox GL JS v3 mapping engine, and Turborepo workspace.
+
+---
+
+## Documentation Hub
+
+Read these files in order — they are structured so you do not need to scan the entire codebase to get oriented:
+
+| Document | Purpose | When to Read |
+|---|---|---|
+| [**PROJECT_STATUS.md**](./PROJECT_STATUS.md) | Live system health, `tsc` results, recent commits, active ports, and session rules | Start of every session |
+| [**ROADMAP.md**](./ROADMAP.md) | Completed phases (1–5), immediate stabilization backlog, remaining features, and launch prep | Planning next work |
+| [**docs/KNOWN_ISSUES.md**](./docs/KNOWN_ISSUES.md) | Active TypeScript regressions, dependency/CI breaks, secret hygiene items, and gotchas | Before fixing builds or deploying |
+| [**docs/system_architecture.md**](./docs/system_architecture.md) | Monorepo layout, architecture diagram, all app routes, `@repo/api` modules, and scripts | Navigating or adding features |
+| [**docs/database_schema.md**](./docs/database_schema.md) | All 14 SQL migrations, tables, RLS roles, Postgres RPCs, Realtime tables, and Edge Function | Touching backend, SQL, or types |
+| [**MVP Quotation PDF**](./docs/Real%20Estate%20App%20MVP%20Quotatation%2016%20Aug%202026.pdf) | Original commercial scope, roles, timelines, and handover terms (Aug 16, 2026) | Checking contractual scope |
+
+---
+
+## Workspace Matrix
+
+| Workspace | Package Name | Purpose | Key Stack & Versions | Default Port |
+|---|---|---|---|---|
+| `apps/user-app` | `user-app` | Property Seeker mobile app (discovery map, AI feed, saved alerts, property details, chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router, Reanimated `4.7.1`, RNGH `~3.3.0` | `8081` |
+| `apps/owner-app` | `owner-app` | Property Owner mobile app (listing wizard, Mapbox pin/footprint, multi-unit towers, analytics, chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router | `8082` |
+| `apps/customer-web` | `customer-web` | Public SEO-friendly discovery web portal | Next.js `^16.3.3`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3000` |
+| `apps/admin-panel` | `admin-panel` | Admin & Super Admin moderation, deed verification, boundary polygon manager, user roles | Next.js `^16.3.3`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3001` |
+| `packages/api` | `@repo/api` | Shared Supabase client, auth provider, queries, mutations, analytics, recommendations, demo data | `@supabase/supabase-js` `^2.39.0`, TypeScript `^5.3.3` | — |
+| `packages/types` | `@real-estate/types` | Shared TypeScript types (`Role`, `PropertyStatus`, `UserProfile`, `Conversation`, `ChatMessage`) | TypeScript | — |
+| `packages/ui` | `@real-estate/ui` | Shared UI primitives (`Badge`, `Button`, `Input`, `PropertyCard`, `FilterBar`) | Tailwind CSS `^4.3.3`, `lucide-react` | — |
+| `supabase/` | — | Backend database schema (14 migrations) + `match-saved-searches` Deno Edge Function | PostgreSQL, RLS, Supabase Realtime, Deno | — |
+
+---
+
+## Quick-Start Commands
+
+### Run Applications
+```bash
+# Run all workspaces via Turborepo
+npm run dev
+
+# Or start individual apps
+npm run dev --workspace=user-app       # Expo Metro on port 8081
+npm run dev --workspace=owner-app      # Expo Metro on port 8082
+npm run dev --workspace=customer-web   # Next.js on port 3000
+npm run dev --workspace=admin-panel    # Next.js on port 3001
+```
+
+### Build, Type-Check & Utilities
+```bash
+# Monorepo Turbo build / lint
+npm run build
+npm run lint
+
+# Type-check individual workspaces
+npx tsc --noEmit --project packages/api/tsconfig.json
+npx tsc --noEmit --project apps/user-app/tsconfig.json
+npx tsc --noEmit --project apps/owner-app/tsconfig.json
+npx tsc --noEmit --project apps/customer-web/tsconfig.json
+npx tsc --noEmit --project apps/admin-panel/tsconfig.json
+
+# Database & verification scripts
+npm run db:push       # Pushes SQL migrations (scripts/db-push.mjs)
+npm run test:e2e      # Runs E2E API publishing suite (scripts/verify-e2e-publishing.mjs)
+```
+
+---
+
+## Environment Variables
+
+Secrets live strictly in gitignored `.env` / `.env.local` files (never commit keys to git).
+
+| Workspace | File Path | Required Variables |
+|---|---|---|
+| `apps/user-app` | `apps/user-app/.env` | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_MAPBOX_TOKEN`, `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` |
+| `apps/owner-app` | `apps/owner-app/.env` | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_MAPBOX_TOKEN`, `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` |
+| `apps/customer-web` | `apps/customer-web/.env.local` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_MAPBOX_TOKEN`, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` |
+| `apps/admin-panel` | `apps/admin-panel/.env.local` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_MAPBOX_TOKEN` |
+
+> **Windows PowerShell note**: Always write `.env` files as UTF-8 without BOM (avoid PowerShell `>` / `Out-File` UTF-16 encoding, which introduces null bytes and breaks tokens).
