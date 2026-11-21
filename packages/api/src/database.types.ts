@@ -111,15 +111,38 @@ export interface SavedProperty {
   created_at: string;
 }
 
+export type ChatMessageType = 'TEXT' | 'IMAGE' | 'AUDIO' | 'DOCUMENT' | 'MIXED';
+export type ChatAttachmentType = 'IMAGE' | 'AUDIO' | 'DOCUMENT';
+
+export interface ChatAttachment {
+  id: string;
+  type: ChatAttachmentType;
+  storage_path: string;
+  thumbnail_path?: string | null;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  width?: number | null;
+  height?: number | null;
+  duration_ms?: number | null;
+  waveform?: number[] | null;
+  /** Client-only transient preview URI for optimistic rendering before signed URL resolves */
+  local_preview_uri?: string | null;
+}
+
 export interface ChatMessage {
   id: string;
   conversation_id: string;
   sender_id: string;
   text: string;
+  message_type?: ChatMessageType;
+  attachments?: ChatAttachment[] | null;
+  client_temp_id?: string | null;
   is_read?: boolean;
   read_at?: string | null;
   delivered_at?: string | null;
   status?: 'sending' | 'sent' | 'delivered' | 'failed';
+  upload_progress?: number;
   created_at: string;
 }
 

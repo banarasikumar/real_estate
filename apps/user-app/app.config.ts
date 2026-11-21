@@ -9,13 +9,34 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     slug: 'real-estate-user',
     scheme: 'userapp',
     version: '1.0.0',
-    plugins: ['expo-router', 'expo-status-bar'],
+    plugins: [
+      'expo-router',
+      'expo-status-bar',
+      [
+        'expo-audio',
+        {
+          microphonePermission:
+            'Allow $(PRODUCT_NAME) to record voice notes in property chats.',
+        },
+      ],
+      [
+        'expo-image-picker',
+        {
+          photosPermission:
+            'Allow $(PRODUCT_NAME) to share photos in property chats.',
+          cameraPermission:
+            'Allow $(PRODUCT_NAME) to take photos to share in property chats.',
+        },
+      ],
+      'expo-document-picker',
+    ],
     ios: {
       bundleIdentifier: 'com.realestate.seeker',
       supportsTablet: true,
     },
     android: {
       package: 'com.realestate.seeker',
+      permissions: ['RECORD_AUDIO'],
       ...(googleMapsApiKey
         ? {
             config: {

@@ -2,7 +2,7 @@
 
 > **Last Updated**: November 21, 2026  
 > **Repository**: `banarasikumar/real_estate`  
-> **Active Branch**: `main` (Post-Phase 5.5 stabilization)  
+> **Active Branch**: `main` (Phase 6 — Rich Media Chat Complete)  
 > **Stack**: Turborepo `2.11.13` (`npm@10.8.1`) | Expo SDK `~58.0.0` (React Native `0.88.1` / React `19.3.1`) | Next.js `16.4.6` | Supabase | Mapbox GL JS v3  
 > **Related Docs**: [README](./README.md) · [ROADMAP](./ROADMAP.md) · [Known Issues](./docs/KNOWN_ISSUES.md) · [Architecture](./docs/system_architecture.md) · [Database Schema](./docs/database_schema.md)
 
@@ -12,10 +12,10 @@
 
 This monorepo implements a multi-role luxury real estate platform localized for India (strict `₹` INR formatting across all clients and **120** synchronized demo listings across Mumbai, Bangalore, New Delhi, Ranchi, and Goa).
 
-- **Phases 1–5** and **Phase 5.5 (Stabilization & Build Health)** are complete across all 4 applications (`user-app`, `owner-app`, `customer-web`, `admin-panel`), `@repo/api`, 14 Supabase migrations, and 1 Deno Edge Function.
+- **Phases 1–5.5** and **Phase 6 (Rich Media Chat)** are complete across all 4 applications (`user-app`, `owner-app`, `customer-web`, `admin-panel`), `@repo/api`, 15 Supabase migrations, and 1 Deno Edge Function.
 - **Health Gate**: `npm run type-check` passes cleanly (**5/5 workspaces, 0 errors**) via Turborepo `2.11.13`, and both Next.js 16.4.6 Turbopack production builds (`customer-web`, `admin-panel`) succeed cleanly.
 - **Secret Hygiene**: Removed all hardcoded API keys, JWTs, project refs, and admin credentials from `apps/user-app/app.config.ts`, `apps/admin-panel/src/app/login/page.tsx`, and all 5 `scripts/*.mjs` utilities (0 secret regex hits across 170 source & doc files).
-- **Next Priority**: **Phase 6** (Deep Linking & Universal Links, Rich Media Chat, or Automated E2E Testing) — see [ROADMAP.md](./ROADMAP.md).
+- **Next Priority**: **Phase 6** remaining items (Deep Linking & Universal Links, Automated E2E Testing) — see [ROADMAP.md](./ROADMAP.md).
 
 ---
 
@@ -40,20 +40,22 @@ Full historical feature checklists live in [ROADMAP.md](./ROADMAP.md); code/rout
 - **Map Discovery & Zillow Physics**: Mapbox GL JS v3 WebGL map (`MobileMapboxView.tsx`), inverted polygon boundary focus mask, zoom-dependent LOD clustering (`markerClustering.ts`), multi-unit building drawer (`MobileBuildingDrawer.tsx`), freehand lasso touch drawing (`MobileTouchDrawOverlay.tsx`), and Reanimated + `Gesture.Simultaneous` tri-state bottom sheet (`MobileTriStateBottomSheet.tsx`) with borderless search-bar fusion and zero-bleed PEEK mode.
 - **Luxury Property Details**: Parallax hero carousel, OLED black lightbox with room filters & pinch-zoom, dual-mode Sale/Rent SVG mortgage calculator, tabbed `Photos | Floor Plan | 3D Tour` viewer, Walk/Transit/Bike & GreatSchools scores, and 7-day tour booking synced to `enquiries` (`app/property/[id].tsx`).
 - **AI Discovery & Saved Alerts**: Hybrid "Curated for You" tab (`app/(tabs)/foryou.tsx`) backed by `get_property_recommendations`, FormSheet save-search modal (`MobileSaveSearchModal.tsx`), segmented `Saved Homes | Saved Searches` portal with Undo toast (`app/(tabs)/saved.tsx`), and environment-driven `app.config.ts`.
+- **Rich Media Chat**: Multi-image picker/camera compression (`1600px` + `360px` thumbnail) with OLED lightbox, `expo-audio` voice notes with live metering & interactive waveform playback (`1x / 1.5x / 2x`), PDF & Office doc sharing via `expo-document-picker` / `expo-file-system` / `expo-sharing`, and blue double read-receipt ticks (`app/(tabs)/messages.tsx`, `components/chat/*`).
 
 ### `apps/owner-app` (Owner Mobile App — Expo 58)
 - **Listing & Location Tools**: Interactive Mapbox pin-dropper and building footprint polygon drawer (`OwnerMapPinPickerModal.tsx`), photo cropper (`ImageCropperModal.tsx`), and multi-unit tower toggle (`app/(tabs)/create-property.tsx`).
 - **Multi-Unit Complex Manager**: Tower inventory screen (`app/complex/[id].tsx`) with floor/availability tabs (`All | Available | Reserved | Sold`) and unit management.
-- **Real-Time Leads & Analytics**: Live Chats & Tour Requests inbox (`app/(tabs)/enquiries.tsx`, `OwnerChatSheetModal.tsx`) with delivery/read ticks (`MessageStatusTicks.tsx`), plus Apple-HIG Owner Analytics Dashboard (`app/(tabs)/index.tsx`) with KPIs, cubic-bezier SVG trend chart, conversion funnel, market price comps, and top-performing leaderboard.
+- **Real-Time Leads & Analytics**: Live Chats & Tour Requests inbox (`app/(tabs)/enquiries.tsx`, `OwnerChatSheetModal.tsx`) with delivery/read ticks (`MessageStatusTicks.tsx`), rich media attachments (camera/library compression, `expo-audio` voice notes, PDF/Office docs, 1-tap Share Listing Photo, OLED image lightbox, and `₹` INR snapshot formatting), plus Apple-HIG Owner Analytics Dashboard (`app/(tabs)/index.tsx`) with KPIs, cubic-bezier SVG trend chart, conversion funnel, market price comps, and top-performing leaderboard.
 
 ### `apps/customer-web` (Public Web Portal — Next.js 16)
 - **Feature Parity**: Mapbox GL JS v3 discovery (`MapboxView.tsx`, `MapControlsOverlay.tsx`, `MapPropertyPopup.tsx`), tabbed media viewer + lightbox, interactive SVG mortgage/rental calculator, sticky tour booking widget with calendar export, neighborhood scores, and telemetry view tracking.
+- **Rich Media Chat**: Photo grids (with drag-and-drop, clipboard image paste, `<canvas>` compression + thumbnails, and keyboard-navigable lightbox), cross-platform Web Audio voice notes (`audio/mp4` with automatic 16 kHz mono WAV fallback), PDF/Office document cards with inline `<iframe>` PDF preview modal, and read receipts (`app/messages/page.tsx`, `components/chat/*`).
 
 ### `apps/admin-panel` (Admin Console — Next.js 16)
 - **Moderation & GIS**: Listing moderation queue (`ModerationQueue.tsx`) with deed verification, photo lightbox, and approval/rejection workflows; Mapbox polygon boundary manager (`CityBoundaryManager.tsx`) with GIS metrics and point-in-polygon tester; role-guarded admin & user management (`AdminAuthGuard.tsx`, `app/users/page.tsx`) with clean login form (`app/login/page.tsx`).
 
 ### `supabase/` & `@repo/api`
-- **Database**: 14 SQL migrations (`00000000000000`–`00000000000013`) covering roles, RLS, Realtime chat/enquiries/notifications/regions, soft deletes, spatial indexes, multi-unit complexes, `search_regions`, `property_views` telemetry, and hybrid AI recommendations.
+- **Database**: 15 SQL migrations (`00000000000000`–`00000000000014`) covering roles, RLS, Realtime chat/enquiries/notifications/regions, private `chat_attachments` bucket & participant-scoped Storage RLS, soft deletes, spatial indexes, multi-unit complexes, `search_regions`, `property_views` telemetry, and hybrid AI recommendations.
 - **Edge Function**: `match-saved-searches` (Deno) evaluating `INSERT`/`UPDATE` property webhooks against saved search filters and Jordan-curve boundary polygons to trigger DB notifications and Expo push alerts.
 
 ---
@@ -62,7 +64,8 @@ Full historical feature checklists live in [ROADMAP.md](./ROADMAP.md); code/rout
 
 | Commit | Date | Summary | Scope |
 |---|---|---|---|
-| *(Phase 5.5)* | Nov 21, 2026 | Restore lockfile & native binaries, fix Expo 58 / RN 0.88 TS errors, clean hardcoded secrets, wire Turbo `type-check` | Monorepo-wide |
+| *(Phase 6 — Chat)* | Nov 21, 2026 | Implement Rich Media Chat (photos + thumbnails + lightbox, `expo-audio` & Web voice notes, PDF/Office docs, private `chat_attachments` bucket + signed URL cache) | `supabase`, `@repo/api`, `@real-estate/types`, `user-app`, `owner-app`, `customer-web` |
+| `441fe07` | Nov 21, 2026 | Restore lockfile & native binaries, fix Expo 58 / RN 0.88 TS errors, clean hardcoded secrets, wire Turbo `type-check` | Monorepo-wide |
 | `b918f40` | Nov 21, 2026 | Overhaul project docs (`README.md`, `ROADMAP.md`, `KNOWN_ISSUES.md`, synced architecture & schema) | Docs |
 | `734b2db` | Nov 21, 2026 | Add publishable key fallback in `packages/api/src/client.ts` & add `.agent/` GSD tooling | `packages/api`, `.agent` |
 | `c529857` | Nov 21, 2026 | Upgrade Expo mobile apps to SDK 58 / RN 0.88.1 / React 19.3.1 | `user-app`, `owner-app`, `ui` |

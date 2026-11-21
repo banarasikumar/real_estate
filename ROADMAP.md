@@ -62,9 +62,9 @@ This document tracks **what is already built**, **completed stabilization**, **r
 - [ ] **Deep Linking & Universal Links**:
   - Configure iOS Universal Links (`associatedDomains` + `apple-app-site-association`) and Android App Links (`intentFilters` + `assetlinks.json`) for schemes `userapp://` and `ownerapp://`.
   - Route shared property URLs, saved-search push notifications, and enquiry alerts directly into `/property/[id]`, `/enquiries`, or chat threads.
-- [ ] **Rich Media Chat**:
-  - Upgrade `messages` schema + Supabase Storage bucket/policies for media attachments.
-  - Add photo/image attachments, voice note recording/playback, and PDF brochure/floor-plan sharing in `OwnerChatSheetModal.tsx`, `apps/user-app/app/(tabs)/messages.tsx`, and `apps/customer-web/src/app/messages/page.tsx`.
+- [x] **Rich Media Chat**:
+  - [x] Upgrade `messages` schema (`00000000000014_rich_media_chat.sql`) + private `chat_attachments` Supabase Storage bucket, participant RLS, and cached batch signed URLs.
+  - [x] Add photo/image attachments (compressed 1600px + 360px thumbnails, grid bubbles, OLED/keyboard lightbox), `expo-audio` & cross-platform Web voice note recording/playback, and PDF/Office brochure/floor-plan sharing in `OwnerChatSheetModal.tsx`, `apps/user-app/app/(tabs)/messages.tsx`, and `apps/customer-web/src/app/messages/page.tsx`.
 - [ ] **Automated End-to-End (E2E) Testing**:
   - Add Playwright E2E test suite for `customer-web` (search, map, property details, tour request) and `admin-panel` (login, moderation approval, region boundary CRUD).
   - Add Maestro mobile UI flows for `user-app` (map discovery, bottom sheet gestures, save search, property details) and `owner-app` (create listing, complex units, chat reply).
@@ -77,6 +77,6 @@ Aligned with the [Real Estate App MVP Quotation (16 Aug 2026)](./docs/Real%20Est
 
 - [ ] **Rotate Previously Exposed Credentials**: Rotate Supabase `service_role` / `anon` keys, Google Maps API key, and Super Admin password that were present in pre-Phase 5.5 commits/history.
 - [ ] **Role & Permission Alignment**: Confirm with stakeholder whether the quotation's `STAFF / MODERATOR` role needs to be added to `user_role` enum and `admin-panel` permission checks (currently `USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`).
-- [ ] **Backend & Edge Function Deployment**: Verify all 14 migrations (`00000000000000`–`00000000000013`) and `match-saved-searches` webhook/push secrets are live on the target production Supabase instance.
+- [ ] **Backend & Edge Function Deployment**: Verify all 15 migrations (`00000000000000`–`00000000000014`) and `match-saved-searches` webhook/push secrets are live on the target production Supabase instance.
 - [ ] **Production Builds & Hosting**: Build Android AAB / iOS IPA via EAS (`eas.json` `production` profile) for `user-app` and `owner-app`; deploy `customer-web` and `admin-panel` with production env vars & SSL.
 - [ ] **UAT & Final Handover**: Run `npm run test:e2e`, full manual UAT across all 4 roles, final documentation sync, and source-code delivery.

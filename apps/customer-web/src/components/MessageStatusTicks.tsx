@@ -4,6 +4,7 @@ import { Clock, Check, CheckCheck, AlertCircle } from 'lucide-react';
 export interface MessageStatusTicksProps {
   status?: 'sending' | 'sent' | 'delivered' | 'failed';
   deliveredAt?: string | null;
+  isRead?: boolean;
   onRetry?: () => void;
   className?: string;
 }
@@ -11,6 +12,7 @@ export interface MessageStatusTicksProps {
 export const MessageStatusTicks: React.FC<MessageStatusTicksProps> = ({
   status,
   deliveredAt,
+  isRead = false,
   onRetry,
   className = '',
 }) => {
@@ -36,6 +38,18 @@ export const MessageStatusTicks: React.FC<MessageStatusTicksProps> = ({
         className={`inline-flex items-center text-rose-200/90 ml-1 ${className}`}
       >
         <Clock className="w-3.5 h-3.5 animate-pulse" />
+      </span>
+    );
+  }
+
+  // If read: Sky-blue double checkmarks
+  if (isRead) {
+    return (
+      <span
+        title="Read by recipient"
+        className={`inline-flex items-center text-sky-300 ml-1 ${className}`}
+      >
+        <CheckCheck className="w-4 h-4" />
       </span>
     );
   }

@@ -4,6 +4,14 @@ import React, { useState, useEffect, useRef, Suspense, useCallback } from "react
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  Plus,
+  Image as ImageIcon,
+  FileText,
+  Mic,
+  X,
+  UploadCloud,
+} from "lucide-react";
+import {
   useAuth,
   getUserConversations,
   getConversationMessages,
@@ -11,10 +19,32 @@ import {
   subscribeToConversationMessages,
   subscribeToUserConversations,
   markMessagesAsDelivered,
+  markConversationMessagesAsRead,
+  uploadChatAttachment,
+  getSignedChatAttachmentUrls,
+  deleteChatAttachment,
+  getMessageAttachments,
+  deriveMessageType,
+  formatMessagePreview,
+  collectChatAttachmentPaths,
+  CHAT_ATTACHMENT_LIMITS,
+  formatFileSize,
   Conversation,
   ChatMessage,
+  ChatAttachment,
 } from "@repo/api";
 import MessageStatusTicks from "../../components/MessageStatusTicks";
+import {
+  StagedWebAttachment,
+  compressWebImage,
+  stageWebDocument,
+  revokeStagedWebAttachmentUrls,
+  WebVoiceRecorder,
+} from "../../components/chat/webChatMediaUtils";
+import ChatMediaBubble from "../../components/chat/ChatMediaBubble";
+import ChatImageLightbox, { type LightboxImageItem } from "../../components/chat/ChatImageLightbox";
+import ChatPdfPreviewModal from "../../components/chat/ChatPdfPreviewModal";
+import WebVoiceRecorderBar from "../../components/chat/WebVoiceRecorderBar";
 
 const QUICK_REPLIES = [
   "Is this property still available?",
@@ -38,7 +68,52 @@ function MessagesContent() {
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
+  // Rich media chat state
+  const [stagedAttachments, setStagedAttachments] = useState<StagedWebAttachment[]>([]);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [processingMedia, setProcessingMedia] = useState(false);
+  const [mediaNotice, setMediaNotice] = useState<string | null>(null);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
+  const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [recordingDurationMs, setRecordingDurationMs] = useState(0);
+  const [recordingLevels, setRecordingLevels] = useState<number[]>([]);
+  const [lightboxState, setLightboxState] = useState<{
+    isOpen: boolean;
+    images: LightboxImageItem[];
+    initialIndex: number;
+  }>({ isOpen: false, images: [], initialIndex: 0 });
+  const [pdfPreviewState, setPdfPreviewState] = useState<{
+    isOpen: boolean;
+    url: string | null;
+    fileName: string;
+  }>({ isOpen: false, url: null, fileName: "" });
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const docInputRef = useRef<HTMLInputElement>(null);
+  const voiceRecorderRef = useRef<WebVoiceRecorder | null>(null);
+  const dragDepthRef = useRef(0);
+  const retryPayloadMapRef = useRef<
+    Map<string, { staged?: StagedWebAttachment[]; uploaded?: ChatAttachment[] }>
+  >(new Map());
+
+  const hydrateSignedUrls = useCallback(async (msgs: ChatMessage[]) => {
+    const paths = collectChatAttachmentPaths(msgs);
+    if (paths.length === 0) return;
+    const map = await getSignedChatAttachmentUrls(paths);
+    if (Object.keys(map).length > 0) {
+      setSignedUrls((prev) => ({ ...prev, ...map }));
+    }
+  }, []);
+
+  const showMediaNotice = useCallback((msg: string) => {
+    setMediaNotice(msg);
+    setTimeout(() => {
+      setMediaNotice((curr) => (curr === msg ? null : curr));
+    }, 4000);
+  }, []);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -80,6 +155,18 @@ function MessagesContent() {
 
   // Load messages whenever active conversation changes
   useEffect(() => {
+    setStagedAttachments((prev) => {
+      revokeStagedWebAttachmentUrls(prev);
+      return [];
+    });
+    setAttachMenuOpen(false);
+    setActiveAudioId(null);
+    if (voiceRecorderRef.current) {
+      voiceRecorderRef.current.cancel();
+      voiceRecorderRef.current = null;
+    }
+    setIsRecordingVoice(false);
+
     if (!activeConvId) {
       setMessages([]);
       return;
@@ -90,14 +177,21 @@ function MessagesContent() {
 
     if (session?.user?.id) {
       markMessagesAsDelivered(activeConvId, session.user.id).catch(console.error);
+      markConversationMessagesAsRead(activeConvId, session.user.id).catch(console.error);
     }
 
     getConversationMessages(activeConvId)
       .then((msgs) => {
         if (isMounted) {
           const unique = Array.from(new Map((msgs || []).map((m) => [m.id, m])).values());
-          setMessages(unique);
+          setMessages(
+            unique.map((m) => ({
+              ...m,
+              status: m.status || (m.delivered_at ? "delivered" : "sent"),
+            }))
+          );
           setLoadingMessages(false);
+          hydrateSignedUrls(unique).catch(console.error);
           setTimeout(scrollToBottom, 100);
         }
       })
@@ -111,12 +205,25 @@ function MessagesContent() {
       activeConvId,
       (newMsg) => {
         if (isMounted) {
+          if (getMessageAttachments(newMsg).length > 0) {
+            hydrateSignedUrls([newMsg]).catch(console.error);
+          }
+
           setMessages((prev) => {
             if (prev.some((m) => m.id === newMsg.id)) return prev;
 
             // Match pending optimistic message
             const optIdx = prev.findIndex(
-              (m) => m.id.startsWith("temp-") && m.sender_id === newMsg.sender_id && m.text === newMsg.text
+              (m) =>
+                (Boolean(
+                  m.client_temp_id &&
+                    newMsg.client_temp_id &&
+                    m.client_temp_id === newMsg.client_temp_id
+                )) ||
+                ((m.id.startsWith("temp-") || m.id.startsWith("temp_")) &&
+                  m.sender_id === newMsg.sender_id &&
+                  m.text === newMsg.text &&
+                  getMessageAttachments(m).length === getMessageAttachments(newMsg).length)
             );
             if (optIdx !== -1) {
               const updated = [...prev];
@@ -127,9 +234,10 @@ function MessagesContent() {
             return [...prev, { ...newMsg, status: newMsg.delivered_at ? "delivered" : "sent" }];
           });
 
-          // If new incoming message from counterpart, mark as delivered
+          // If new incoming message from counterpart, mark as delivered & read
           if (session?.user?.id && newMsg.sender_id !== session.user.id) {
             markMessagesAsDelivered(activeConvId, session.user.id).catch(console.error);
+            markConversationMessagesAsRead(activeConvId, session.user.id).catch(console.error);
           }
 
           setTimeout(scrollToBottom, 50);
@@ -155,24 +263,96 @@ function MessagesContent() {
     return () => {
       isMounted = false;
       unsubscribe();
+      if (voiceRecorderRef.current) {
+        voiceRecorderRef.current.cancel();
+        voiceRecorderRef.current = null;
+      }
     };
-  }, [activeConvId, session?.user?.id]);
+  }, [activeConvId, session?.user?.id, hydrateSignedUrls]);
 
-  // Handle Send Message
-  const handleSendMessage = async (textToSend?: string) => {
-    const text = textToSend || inputMessage;
-    if (!text.trim() || !activeConvId || !session?.user?.id || sending) return;
+  const toOptimisticAttachments = (staged: StagedWebAttachment[]): ChatAttachment[] =>
+    staged.map((s) => ({
+      id: s.localId,
+      type: s.type,
+      storage_path: "",
+      thumbnail_path: null,
+      file_name: s.fileName,
+      mime_type: s.mimeType,
+      size_bytes: s.sizeBytes,
+      width: s.width ?? null,
+      height: s.height ?? null,
+      duration_ms: s.durationMs ?? null,
+      waveform: s.waveform ?? null,
+      local_preview_uri: s.localUrl,
+    }));
+
+  const uploadStagedBatch = async (
+    convId: string,
+    staged: StagedWebAttachment[]
+  ): Promise<ChatAttachment[]> => {
+    const uploaded: ChatAttachment[] = [];
+    try {
+      for (const item of staged) {
+        const res = await uploadChatAttachment({
+          conversationId: convId,
+          type: item.type,
+          fileName: item.fileName,
+          mimeType: item.mimeType,
+          sizeBytes: item.sizeBytes,
+          body: item.blob,
+          thumbnailBody: item.thumbnailBlob,
+          thumbnailMimeType: item.thumbnailBlob ? "image/jpeg" : undefined,
+          width: item.width,
+          height: item.height,
+          durationMs: item.durationMs,
+          waveform: item.waveform,
+        });
+        if (!res.success || !res.attachment) {
+          throw new Error(
+            typeof res.error === "string"
+              ? res.error
+              : res.error?.message || `Failed to upload ${item.fileName}`
+          );
+        }
+        uploaded.push({ ...res.attachment, local_preview_uri: item.localUrl });
+      }
+      return uploaded;
+    } catch (err) {
+      for (const partial of uploaded) {
+        deleteChatAttachment(partial.storage_path, partial.thumbnail_path).catch(() => undefined);
+      }
+      throw err;
+    }
+  };
+
+  // Handle Send Message (supports text, media attachments, or both)
+  const handleSendMessage = async (
+    textToSend?: string,
+    overrideStaged?: StagedWebAttachment[]
+  ) => {
+    const activeStaged = overrideStaged || stagedAttachments;
+    const text = (textToSend !== undefined ? textToSend : inputMessage).trim();
+    if ((!text && activeStaged.length === 0) || !activeConvId || !session?.user?.id || sending) {
+      return;
+    }
 
     setSending(true);
-    setInputMessage("");
+    if (textToSend === undefined && !overrideStaged) {
+      setInputMessage("");
+      setStagedAttachments([]);
+    }
 
-    // Optimistic message with 'sending' status
-    const tempId = "temp-" + Date.now();
+    const clientTempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const optimisticAttachments = toOptimisticAttachments(activeStaged);
+
     const optimisticMsg: ChatMessage = {
-      id: tempId,
+      id: clientTempId,
       conversation_id: activeConvId,
       sender_id: session.user.id,
-      text: text.trim(),
+      text,
+      message_type: deriveMessageType(optimisticAttachments),
+      attachments: optimisticAttachments,
+      client_temp_id: clientTempId,
       status: "sending",
       created_at: new Date().toISOString(),
     };
@@ -181,15 +361,29 @@ function MessagesContent() {
     setTimeout(scrollToBottom, 50);
 
     try {
-      const res = await sendChatMessage(activeConvId, session.user.id, text.trim());
+      let uploadedAttachments: ChatAttachment[] = [];
+      if (activeStaged.length > 0) {
+        uploadedAttachments = await uploadStagedBatch(activeConvId, activeStaged);
+        retryPayloadMapRef.current.set(clientTempId, { uploaded: uploadedAttachments });
+      }
+
+      const res = await sendChatMessage(activeConvId, session.user.id, text, {
+        attachments: uploadedAttachments,
+        clientTempId,
+      });
+
       if (res.success && res.data) {
+        retryPayloadMapRef.current.delete(clientTempId);
         const realMsg = res.data;
+        if (getMessageAttachments(realMsg).length > 0) {
+          hydrateSignedUrls([realMsg]).catch(console.error);
+        }
         setMessages((prev) => {
           if (prev.some((m) => m.id === realMsg.id)) {
-            return prev.filter((m) => m.id !== tempId);
+            return prev.filter((m) => m.id !== clientTempId);
           }
           return prev.map((m) =>
-            m.id === tempId
+            m.id === clientTempId
               ? {
                   ...realMsg,
                   status: realMsg.delivered_at ? "delivered" : "sent",
@@ -197,26 +391,193 @@ function MessagesContent() {
               : m
           );
         });
-        // Update conversation's last message in local state
+        const preview = formatMessagePreview(text, uploadedAttachments);
         setConversations((prev) =>
           prev.map((c) =>
             c.id === activeConvId
-              ? { ...c, last_message: text.trim(), last_message_at: new Date().toISOString() }
+              ? { ...c, last_message: preview, last_message_at: new Date().toISOString() }
+              : c
+          )
+        );
+      } else {
+        if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
+          retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
+        }
+        setMessages((prev) =>
+          prev.map((m) => (m.id === clientTempId ? { ...m, status: "failed" } : m))
+        );
+      }
+    } catch (err) {
+      console.error("Error sending message:", err);
+      if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
+        retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
+      }
+      setMessages((prev) =>
+        prev.map((m) => (m.id === clientTempId ? { ...m, status: "failed" } : m))
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleRetryMessage = async (failedMsg: ChatMessage) => {
+    if (!activeConvId || !session?.user?.id) return;
+    const tempKey = failedMsg.client_temp_id || failedMsg.id;
+    const retryData = retryPayloadMapRef.current.get(tempKey);
+
+    setMessages((prev) =>
+      prev.map((m) => (m.id === failedMsg.id ? { ...m, status: "sending" } : m))
+    );
+
+    try {
+      let uploadedAttachments: ChatAttachment[] = retryData?.uploaded || [];
+      if (uploadedAttachments.length === 0 && retryData?.staged && retryData.staged.length > 0) {
+        uploadedAttachments = await uploadStagedBatch(activeConvId, retryData.staged);
+        retryPayloadMapRef.current.set(tempKey, { uploaded: uploadedAttachments });
+      }
+
+      const res = await sendChatMessage(activeConvId, session.user.id, failedMsg.text, {
+        attachments: uploadedAttachments,
+        clientTempId: tempKey,
+      });
+
+      if (res.success && res.data) {
+        retryPayloadMapRef.current.delete(tempKey);
+        const realMsg = res.data;
+        if (getMessageAttachments(realMsg).length > 0) {
+          hydrateSignedUrls([realMsg]).catch(console.error);
+        }
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === realMsg.id)) {
+            return prev.filter((m) => m.id !== failedMsg.id);
+          }
+          return prev.map((m) =>
+            m.id === failedMsg.id
+              ? { ...realMsg, status: realMsg.delivered_at ? "delivered" : "sent" }
+              : m
+          );
+        });
+        const preview = formatMessagePreview(failedMsg.text, uploadedAttachments);
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === activeConvId
+              ? { ...c, last_message: preview, last_message_at: new Date().toISOString() }
               : c
           )
         );
       } else {
         setMessages((prev) =>
-          prev.map((m) => (m.id === tempId ? { ...m, status: "failed" } : m))
+          prev.map((m) => (m.id === failedMsg.id ? { ...m, status: "failed" } : m))
         );
       }
     } catch (err) {
-      console.error("Error sending message:", err);
+      console.error("Error retrying message:", err);
       setMessages((prev) =>
-        prev.map((m) => (m.id === tempId ? { ...m, status: "failed" } : m))
+        prev.map((m) => (m.id === failedMsg.id ? { ...m, status: "failed" } : m))
       );
+    }
+  };
+
+  const handleFilesSelected = async (files: FileList | File[]) => {
+    const fileList = Array.from(files || []);
+    if (fileList.length === 0) return;
+
+    const remaining = CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE - stagedAttachments.length;
+    if (remaining <= 0) {
+      showMediaNotice(
+        `Maximum ${CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE} attachments per message.`
+      );
+      return;
+    }
+
+    setProcessingMedia(true);
+    try {
+      const stagedBatch: StagedWebAttachment[] = [];
+      for (const file of fileList.slice(0, remaining)) {
+        try {
+          if (file.type.startsWith("image/")) {
+            stagedBatch.push(await compressWebImage(file));
+          } else {
+            stagedBatch.push(await stageWebDocument(file));
+          }
+        } catch (err: any) {
+          showMediaNotice(err?.message || `Could not attach ${file.name}.`);
+        }
+      }
+      if (stagedBatch.length > 0) {
+        setStagedAttachments((prev) =>
+          [...prev, ...stagedBatch].slice(0, CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE)
+        );
+      }
     } finally {
-      setSending(false);
+      setProcessingMedia(false);
+    }
+  };
+
+  const handlePaste = async (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const imageFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        const f = item.getAsFile();
+        if (f) imageFiles.push(f);
+      }
+    }
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      await handleFilesSelected(imageFiles);
+    }
+  };
+
+  const handleStartVoiceRecording = async () => {
+    if (isRecordingVoice || sending) return;
+    setAttachMenuOpen(false);
+    setRecordingDurationMs(0);
+    setRecordingLevels([]);
+
+    const recorder = new WebVoiceRecorder({
+      onLevel: (level, durationMs) => {
+        setRecordingDurationMs(durationMs);
+        setRecordingLevels((prev) => [...prev.slice(-35), level]);
+      },
+      onMaxDurationReached: () => {
+        handleSendVoiceRecording();
+      },
+    });
+
+    try {
+      await recorder.start();
+      voiceRecorderRef.current = recorder;
+      setIsRecordingVoice(true);
+    } catch (err: any) {
+      recorder.cancel();
+      showMediaNotice(err?.message || "Microphone permission denied or unavailable.");
+    }
+  };
+
+  const handleCancelVoiceRecording = () => {
+    if (voiceRecorderRef.current) {
+      voiceRecorderRef.current.cancel();
+      voiceRecorderRef.current = null;
+    }
+    setIsRecordingVoice(false);
+    setRecordingDurationMs(0);
+    setRecordingLevels([]);
+  };
+
+  const handleSendVoiceRecording = async () => {
+    const recorder = voiceRecorderRef.current;
+    if (!recorder) return;
+    voiceRecorderRef.current = null;
+    setIsRecordingVoice(false);
+
+    try {
+      const voiceAttachment = await recorder.stop();
+      await handleSendMessage("", [voiceAttachment]);
+    } catch (err: any) {
+      showMediaNotice(err?.message || "Failed to finalize voice note.");
     }
   };
 
@@ -386,10 +747,52 @@ function MessagesContent() {
 
         {/* Right Side: Active Chat Window */}
         <div
-          className={`flex-1 flex flex-col bg-white ${
+          className={`flex-1 flex flex-col bg-white relative ${
             !mobileChatOpen ? "hidden md:flex" : "flex"
           }`}
+          onDragEnter={(e) => {
+            if (activeConv && e.dataTransfer?.types?.includes("Files")) {
+              e.preventDefault();
+              dragDepthRef.current += 1;
+              setIsDraggingFiles(true);
+            }
+          }}
+          onDragOver={(e) => {
+            if (activeConv && e.dataTransfer?.types?.includes("Files")) {
+              e.preventDefault();
+            }
+          }}
+          onDragLeave={(e) => {
+            if (activeConv) {
+              e.preventDefault();
+              dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+              if (dragDepthRef.current === 0) {
+                setIsDraggingFiles(false);
+              }
+            }
+          }}
+          onDrop={async (e) => {
+            if (activeConv) {
+              e.preventDefault();
+              dragDepthRef.current = 0;
+              setIsDraggingFiles(false);
+              if (e.dataTransfer?.files?.length) {
+                await handleFilesSelected(e.dataTransfer.files);
+              }
+            }
+          }}
         >
+          {isDraggingFiles && activeConv && (
+            <div className="absolute inset-0 z-30 bg-rose-50/90 backdrop-blur-[2px] border-2 border-dashed border-rose-500 rounded-r-2xl flex flex-col items-center justify-center pointer-events-none">
+              <div className="w-14 h-14 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mb-3 shadow-sm">
+                <UploadCloud className="w-7 h-7" />
+              </div>
+              <p className="text-sm font-bold text-slate-900">Drop photos or documents here</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Photos (max 10 MB) · PDF, Word, Excel (max 15 MB)
+              </p>
+            </div>
+          )}
           {activeConv ? (
             <>
               {/* Chat Header */}
@@ -465,6 +868,9 @@ function MessagesContent() {
                 ) : (
                   messages.map((msg, idx) => {
                     const isUser = msg.sender_id === session.user.id;
+                    const attachments = getMessageAttachments(msg);
+                    const hasText = Boolean(msg.text && msg.text.trim().length > 0);
+
                     return (
                       <div
                         key={`${msg.id || 'msg'}-${idx}`}
@@ -486,7 +892,31 @@ function MessagesContent() {
                               : "bg-white text-slate-800 border border-slate-200 rounded-bl-none shadow-xs"
                           }`}
                         >
-                          <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                          {attachments.length > 0 && (
+                            <ChatMediaBubble
+                              attachments={attachments}
+                              signedUrls={signedUrls}
+                              isOutgoing={isUser}
+                              caption={hasText ? msg.text : undefined}
+                              activeAudioId={activeAudioId}
+                              onActivateAudio={setActiveAudioId}
+                              onOpenLightbox={(images, initialIndex) =>
+                                setLightboxState({ isOpen: true, images, initialIndex })
+                              }
+                              onPreviewPdf={(url, fileName) =>
+                                setPdfPreviewState({ isOpen: true, url, fileName })
+                              }
+                            />
+                          )}
+                          {hasText && (
+                            <p
+                              className={`whitespace-pre-wrap break-words ${
+                                attachments.length > 0 ? "mt-2" : ""
+                              }`}
+                            >
+                              {msg.text}
+                            </p>
+                          )}
                           <div className="flex items-center justify-end gap-1 mt-1">
                             <span
                               className={`text-[10px] ${
@@ -499,7 +929,8 @@ function MessagesContent() {
                               <MessageStatusTicks
                                 status={msg.status}
                                 deliveredAt={msg.delivered_at}
-                                onRetry={() => handleSendMessage(msg.text)}
+                                isRead={msg.is_read}
+                                onRetry={() => handleRetryMessage(msg)}
                               />
                             )}
                           </div>
@@ -528,34 +959,233 @@ function MessagesContent() {
                 ))}
               </div>
 
-              {/* Input Box */}
-              <div className="p-3 md:p-4 border-t border-slate-200 bg-white">
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    handleSendMessage();
-                  }}
-                  className="flex items-center gap-2"
-                >
-                  <input
-                    type="text"
-                    value={inputMessage}
-                    onChange={(e) => setInputMessage(e.target.value)}
-                    placeholder="Type your message..."
-                    className="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition-all"
-                  />
+              {/* Media Validation Notice */}
+              {mediaNotice && (
+                <div className="px-4 py-2 bg-amber-50 border-t border-amber-200 text-xs text-amber-800 flex items-center justify-between">
+                  <span>{mediaNotice}</span>
                   <button
-                    type="submit"
-                    disabled={!inputMessage.trim() || sending}
-                    className="bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white p-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center flex-shrink-0"
+                    type="button"
+                    onClick={() => setMediaNotice(null)}
+                    className="text-amber-600 hover:text-amber-900 ml-2"
                   >
-                    <svg className="w-5 h-5 rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="22" y1="2" x2="11" y2="13" />
-                      <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                    </svg>
+                    <X className="w-3.5 h-3.5" />
                   </button>
-                </form>
+                </div>
+              )}
+
+              {/* Staged Attachments Preview Tray */}
+              {stagedAttachments.length > 0 && (
+                <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[11px] font-semibold text-rose-600">
+                      {stagedAttachments.length} / {CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE} attached
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+                    {stagedAttachments.map((item) =>
+                      item.type === "IMAGE" ? (
+                        <div key={item.localId} className="relative flex-shrink-0">
+                          <img
+                            src={item.thumbnailLocalUrl || item.localUrl}
+                            alt={item.fileName}
+                            className="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              revokeStagedWebAttachmentUrls([item]);
+                              setStagedAttachments((prev) =>
+                                prev.filter((x) => x.localId !== item.localId)
+                              );
+                            }}
+                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center shadow"
+                            title="Remove"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div
+                          key={item.localId}
+                          className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-2.5 py-2 max-w-[200px] flex-shrink-0"
+                        >
+                          <FileText className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-slate-800 truncate">
+                              {item.fileName}
+                            </p>
+                            <p className="text-[10px] text-slate-400">
+                              {formatFileSize(item.sizeBytes)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              revokeStagedWebAttachmentUrls([item]);
+                              setStagedAttachments((prev) =>
+                                prev.filter((x) => x.localId !== item.localId)
+                              );
+                            }}
+                            className="text-slate-400 hover:text-slate-700"
+                            title="Remove"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Input Box or Voice Note Recorder */}
+              <div className="p-3 md:p-4 border-t border-slate-200 bg-white relative">
+                {/* Hidden File Inputs */}
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                  multiple
+                  className="hidden"
+                  onChange={async (e) => {
+                    if (e.target.files?.length) {
+                      await handleFilesSelected(e.target.files);
+                    }
+                    e.target.value = "";
+                  }}
+                />
+                <input
+                  ref={docInputRef}
+                  type="file"
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  multiple
+                  className="hidden"
+                  onChange={async (e) => {
+                    if (e.target.files?.length) {
+                      await handleFilesSelected(e.target.files);
+                    }
+                    e.target.value = "";
+                  }}
+                />
+
+                {isRecordingVoice ? (
+                  <WebVoiceRecorderBar
+                    durationMs={recordingDurationMs}
+                    levels={recordingLevels}
+                    onCancel={handleCancelVoiceRecording}
+                    onSend={handleSendVoiceRecording}
+                    sending={sending}
+                  />
+                ) : (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleSendMessage();
+                    }}
+                    className="flex items-center gap-2"
+                  >
+                    {/* Attachment Menu Trigger */}
+                    <div className="relative flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setAttachMenuOpen((o) => !o)}
+                        disabled={processingMedia || sending}
+                        title="Attach photo or document"
+                        className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors disabled:opacity-40"
+                      >
+                        {processingMedia ? (
+                          <div className="w-4 h-4 border-2 border-rose-600 border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <Plus className="w-5 h-5" />
+                        )}
+                      </button>
+
+                      {attachMenuOpen && (
+                        <div className="absolute bottom-12 left-0 z-40 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 p-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAttachMenuOpen(false);
+                              imageInputRef.current?.click();
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-xl transition-colors"
+                          >
+                            <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                              <ImageIcon className="w-4 h-4" />
+                            </span>
+                            <div>
+                              <p>Photos &amp; Images</p>
+                              <p className="text-[10px] font-normal text-slate-400">Up to 5 · max 10 MB</p>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAttachMenuOpen(false);
+                              docInputRef.current?.click();
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-xl transition-colors"
+                          >
+                            <span className="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+                              <FileText className="w-4 h-4" />
+                            </span>
+                            <div>
+                              <p>PDF &amp; Office Docs</p>
+                              <p className="text-[10px] font-normal text-slate-400">PDF, DOC, XLS · max 15 MB</p>
+                            </div>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <input
+                      type="text"
+                      value={inputMessage}
+                      onChange={(e) => setInputMessage(e.target.value)}
+                      onPaste={handlePaste}
+                      placeholder="Type a message or paste an image..."
+                      className="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition-all"
+                    />
+
+                    {!inputMessage.trim() && stagedAttachments.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={handleStartVoiceRecording}
+                        disabled={sending || processingMedia}
+                        title="Record voice note"
+                        className="w-10 h-10 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center transition-colors flex-shrink-0 disabled:opacity-40"
+                      >
+                        <Mic className="w-5 h-5" />
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={sending}
+                        className="bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white p-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center flex-shrink-0"
+                      >
+                        <svg className="w-5 h-5 rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <line x1="22" y1="2" x2="11" y2="13" />
+                          <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                        </svg>
+                      </button>
+                    )}
+                  </form>
+                )}
               </div>
+
+              <ChatImageLightbox
+                isOpen={lightboxState.isOpen}
+                images={lightboxState.images}
+                initialIndex={lightboxState.initialIndex}
+                onClose={() => setLightboxState((prev) => ({ ...prev, isOpen: false }))}
+              />
+
+              <ChatPdfPreviewModal
+                isOpen={pdfPreviewState.isOpen}
+                url={pdfPreviewState.url}
+                fileName={pdfPreviewState.fileName}
+                onClose={() => setPdfPreviewState({ isOpen: false, url: null, fileName: "" })}
+              />
             </>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">

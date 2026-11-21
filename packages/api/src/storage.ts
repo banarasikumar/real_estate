@@ -1,5 +1,365 @@
 import { supabase } from './client';
 import { decode } from 'base64-arraybuffer';
+import type { ChatAttachment, ChatAttachmentType } from './database.types';
+
+export const CHAT_ATTACHMENTS_BUCKET = 'chat_attachments';
+
+export const CHAT_ATTACHMENT_LIMITS = {
+  IMAGE_MAX_BYTES: 10 * 1024 * 1024, // 10 MB
+  AUDIO_MAX_BYTES: 5 * 1024 * 1024, // 5 MB
+  AUDIO_MAX_DURATION_MS: 180_000, // 3 minutes
+  DOCUMENT_MAX_BYTES: 15 * 1024 * 1024, // 15 MB
+  MAX_ATTACHMENTS_PER_MESSAGE: 5,
+} as const;
+
+export const ALLOWED_CHAT_MIME_TYPES: Record<ChatAttachmentType, readonly string[]> = {
+  IMAGE: [
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/heic',
+    'image/heif',
+  ],
+  AUDIO: [
+    'audio/mp4',
+    'audio/x-m4a',
+    'audio/m4a',
+    'audio/aac',
+    'audio/wav',
+    'audio/x-wav',
+    'audio/mpeg',
+    'audio/webm',
+    'audio/ogg',
+  ],
+  DOCUMENT: [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ],
+};
+
+const MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/heic': 'heic',
+  'image/heif': 'heif',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/mpeg': 'mp3',
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+};
+
+const SIGNED_URL_REFRESH_BUFFER_MS = 5 * 60 * 1000;
+const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+const normalizeMimeType = (mimeType: string): string => {
+  const base = (mimeType || '').split(';')[0].trim().toLowerCase();
+  if (base === 'image/jpg') return 'image/jpeg';
+  return base;
+};
+
+export const formatFileSize = (bytes: number): string => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
+  const mb = kb / 1024;
+  return `${mb.toFixed(1)} MB`;
+};
+
+export const validateChatAttachment = (
+  type: ChatAttachmentType,
+  mimeType: string,
+  sizeBytes: number,
+  durationMs?: number | null
+): { valid: boolean; error?: string } => {
+  const normalizedMime = normalizeMimeType(mimeType);
+  const allowed = ALLOWED_CHAT_MIME_TYPES[type];
+
+  if (!allowed || !allowed.includes(normalizedMime)) {
+    return {
+      valid: false,
+      error: `Unsupported ${type.toLowerCase()} format (${normalizedMime || 'unknown'}).`,
+    };
+  }
+
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
+    return {
+      valid: false,
+      error: 'File appears to be empty.',
+    };
+  }
+
+  const maxBytes =
+    type === 'IMAGE'
+      ? CHAT_ATTACHMENT_LIMITS.IMAGE_MAX_BYTES
+      : type === 'AUDIO'
+      ? CHAT_ATTACHMENT_LIMITS.AUDIO_MAX_BYTES
+      : CHAT_ATTACHMENT_LIMITS.DOCUMENT_MAX_BYTES;
+
+  if (sizeBytes > maxBytes) {
+    return {
+      valid: false,
+      error: `File exceeds the ${formatFileSize(maxBytes)} limit for ${type.toLowerCase()}s.`,
+    };
+  }
+
+  if (
+    type === 'AUDIO' &&
+    typeof durationMs === 'number' &&
+    durationMs > CHAT_ATTACHMENT_LIMITS.AUDIO_MAX_DURATION_MS
+  ) {
+    return {
+      valid: false,
+      error: 'Voice notes cannot exceed 3 minutes.',
+    };
+  }
+
+  return { valid: true };
+};
+
+export interface UploadChatAttachmentInput {
+  conversationId: string;
+  type: ChatAttachmentType;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  body: ArrayBuffer | Uint8Array | Blob | string;
+  thumbnailBody?: ArrayBuffer | Uint8Array | Blob | string;
+  thumbnailMimeType?: string;
+  width?: number | null;
+  height?: number | null;
+  durationMs?: number | null;
+  waveform?: number[] | null;
+}
+
+const resolveUploadBody = async (
+  body: ArrayBuffer | Uint8Array | Blob | string
+): Promise<ArrayBuffer | Uint8Array | Blob> => {
+  if (typeof body !== 'string') {
+    return body;
+  }
+
+  if (body.startsWith('data:')) {
+    const matches = body.match(/^data:([A-Za-z0-9.+\-\/]+);base64,(.+)$/);
+    if (matches && matches.length === 3) {
+      return decode(matches[2]);
+    }
+    return decode(body);
+  }
+
+  if (
+    !body.startsWith('http://') &&
+    !body.startsWith('https://') &&
+    !body.startsWith('file://') &&
+    !body.startsWith('content://') &&
+    !body.startsWith('blob:')
+  ) {
+    return decode(body);
+  }
+
+  const res = await fetch(body);
+  return await res.arrayBuffer();
+};
+
+const resolveChatExtension = (normalizedMime: string, fileName: string): string => {
+  if (MIME_TO_EXT[normalizedMime]) {
+    return MIME_TO_EXT[normalizedMime];
+  }
+  const match = (fileName || '').match(/\.([A-Za-z0-9]{1,8})$/);
+  return match ? match[1].toLowerCase() : 'bin';
+};
+
+export const uploadChatAttachment = async (
+  input: UploadChatAttachmentInput
+): Promise<{ success: boolean; attachment?: ChatAttachment; error?: any }> => {
+  try {
+    if (!input.conversationId) {
+      return { success: false, error: 'Conversation ID is required' };
+    }
+
+    const normalizedMime = normalizeMimeType(input.mimeType);
+    const validation = validateChatAttachment(
+      input.type,
+      normalizedMime,
+      input.sizeBytes,
+      input.durationMs
+    );
+    if (!validation.valid) {
+      return { success: false, error: validation.error };
+    }
+
+    const fileId = `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    const ext = resolveChatExtension(normalizedMime, input.fileName);
+    const storagePath = `${input.conversationId}/${fileId}.${ext}`;
+    const mainBody = await resolveUploadBody(input.body);
+
+    const { error: uploadError } = await supabase.storage
+      .from(CHAT_ATTACHMENTS_BUCKET)
+      .upload(storagePath, mainBody, {
+        contentType: normalizedMime,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      console.error('Error uploading chat attachment:', uploadError);
+      return { success: false, error: uploadError };
+    }
+
+    let thumbnailPath: string | null = null;
+    if (input.thumbnailBody) {
+      try {
+        const thumbMime = normalizeMimeType(input.thumbnailMimeType || 'image/jpeg');
+        const thumbExt = MIME_TO_EXT[thumbMime] || 'jpg';
+        const candidateThumbPath = `${input.conversationId}/thumbs/${fileId}.${thumbExt}`;
+        const thumbPayload = await resolveUploadBody(input.thumbnailBody);
+
+        const { error: thumbError } = await supabase.storage
+          .from(CHAT_ATTACHMENTS_BUCKET)
+          .upload(candidateThumbPath, thumbPayload, {
+            contentType: thumbMime,
+            upsert: false,
+          });
+
+        if (thumbError) {
+          console.warn('Warning uploading chat thumbnail, proceeding without:', thumbError.message);
+        } else {
+          thumbnailPath = candidateThumbPath;
+        }
+      } catch (thumbErr) {
+        console.warn('Warning processing chat thumbnail, proceeding without:', thumbErr);
+      }
+    }
+
+    const attachment: ChatAttachment = {
+      id: fileId,
+      type: input.type,
+      storage_path: storagePath,
+      thumbnail_path: thumbnailPath,
+      file_name: input.fileName || `${fileId}.${ext}`,
+      mime_type: normalizedMime,
+      size_bytes: input.sizeBytes,
+      width: input.width ?? null,
+      height: input.height ?? null,
+      duration_ms: input.durationMs ?? null,
+      waveform: input.waveform ?? null,
+    };
+
+    return { success: true, attachment };
+  } catch (err) {
+    console.error('Unexpected error in uploadChatAttachment:', err);
+    return { success: false, error: err };
+  }
+};
+
+export const getSignedChatAttachmentUrls = async (
+  storagePaths: string[],
+  expiresInSeconds = 3600
+): Promise<Record<string, string>> => {
+  const uniquePaths = Array.from(
+    new Set((storagePaths || []).filter((p): p is string => typeof p === 'string' && p.trim().length > 0))
+  );
+
+  if (uniquePaths.length === 0) return {};
+
+  const now = Date.now();
+  const result: Record<string, string> = {};
+  const missingPaths: string[] = [];
+
+  for (const path of uniquePaths) {
+    const cached = signedUrlCache.get(path);
+    if (cached && cached.expiresAt - now > SIGNED_URL_REFRESH_BUFFER_MS) {
+      result[path] = cached.url;
+    } else {
+      missingPaths.push(path);
+    }
+  }
+
+  if (missingPaths.length === 0) {
+    return result;
+  }
+
+  try {
+    const { data, error } = await supabase.storage
+      .from(CHAT_ATTACHMENTS_BUCKET)
+      .createSignedUrls(missingPaths, expiresInSeconds);
+
+    if (error) {
+      console.error('Error creating signed chat attachment URLs:', error);
+      return result;
+    }
+
+    const expiresAt = now + expiresInSeconds * 1000;
+    if (Array.isArray(data)) {
+      for (const item of data) {
+        const signedUrl = item?.signedUrl;
+        const itemPath = item?.path;
+        if (!item?.error && itemPath && signedUrl) {
+          signedUrlCache.set(itemPath, { url: signedUrl, expiresAt });
+          result[itemPath] = signedUrl;
+        }
+      }
+    }
+  } catch (err) {
+    console.error('Unexpected error in getSignedChatAttachmentUrls:', err);
+  }
+
+  return result;
+};
+
+export const getSignedChatAttachmentUrl = async (
+  storagePath: string,
+  expiresInSeconds = 3600
+): Promise<string | null> => {
+  if (!storagePath) return null;
+  const map = await getSignedChatAttachmentUrls([storagePath], expiresInSeconds);
+  return map[storagePath] || null;
+};
+
+export const deleteChatAttachment = async (
+  storagePath: string,
+  thumbnailPath?: string | null
+): Promise<{ success: boolean; error?: any }> => {
+  try {
+    const targets = [storagePath, thumbnailPath].filter(
+      (p): p is string => typeof p === 'string' && p.length > 0
+    );
+    if (targets.length === 0) return { success: true };
+
+    const { error } = await supabase.storage
+      .from(CHAT_ATTACHMENTS_BUCKET)
+      .remove(targets);
+
+    for (const target of targets) {
+      signedUrlCache.delete(target);
+    }
+
+    if (error) {
+      console.error('Error deleting chat attachment:', error);
+      return { success: false, error };
+    }
+
+    return { success: true };
+  } catch (err) {
+    console.error('Unexpected error in deleteChatAttachment:', err);
+    return { success: false, error: err };
+  }
+};
 
 export interface UploadImageInput {
   uri?: string;

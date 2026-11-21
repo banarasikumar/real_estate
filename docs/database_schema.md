@@ -1,14 +1,14 @@
 # Database Schema & Backend Reference (Supabase / PostgreSQL)
 
 > **Last Updated**: November 21, 2026  
-> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000013`  
+> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000014`  
 > **Related Docs**: [System Architecture](./system_architecture.md) · [PROJECT_STATUS](../PROJECT_STATUS.md)
 
 The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Functions) with Row Level Security (RLS) enforced at the database layer across all roles (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`).
 
 ---
 
-## 1. Migration Index (14 Migrations)
+## 1. Migration Index (15 Migrations)
 
 | Migration File | Summary of Changes |
 |---|---|
@@ -26,6 +26,7 @@ The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Fu
 | `00000000000011_search_regions.sql` | Creates `search_regions` (Realtime + Admin RLS), adds `is_verified`, `deed_url`, `verification_notes` to `properties`, seeds 6 regions |
 | `00000000000012_property_analytics.sql` | Creates `property_views` table + RLS and `get_owner_dashboard_stats(UUID, INT)` RPC |
 | `00000000000013_property_recommendations.sql` | Helper indexes + `get_property_recommendations(UUID, INT, TEXT)` hybrid recommendation RPC |
+| `00000000000014_rich_media_chat.sql` | Rich media `messages` columns (`message_type`, `attachments` JSONB, `client_temp_id`), constraints, `is_conversation_participant_text()`, private `chat_attachments` bucket & Storage RLS |
 
 ---
 
@@ -65,7 +66,7 @@ Core listings table (supports standalone listings, multi-unit towers, child unit
 
 ### `conversations` & `messages` (Realtime Chat)
 - **`conversations`**: `id` (UUID PK), `property_id` (FK -> `properties.id`), `buyer_id` (FK -> `profiles.id`), `owner_id` (FK -> `profiles.id`), `last_message`, `last_message_at`, `created_at`, `updated_at`. Unique `(property_id, buyer_id)`.
-- **`messages`**: `id` (UUID PK), `conversation_id` (FK -> `conversations.id`), `sender_id` (FK -> `profiles.id`), `text`, `is_read`, `read_at` (`000006`), `delivered_at` (`000007`), `created_at`. (`REPLICA IDENTITY FULL`).
+- **`messages`**: `id` (UUID PK), `conversation_id` (FK -> `conversations.id`), `sender_id` (FK -> `profiles.id`), `text` (`TEXT NOT NULL DEFAULT ''`), `message_type` (`'TEXT' | 'IMAGE' | 'AUDIO' | 'DOCUMENT' | 'MIXED'`, `000014`), `attachments` (`JSONB NOT NULL DEFAULT '[]'`, `000014`), `client_temp_id` (`TEXT`, `000014`), `is_read`, `read_at` (`000006`), `delivered_at` (`000007`), `created_at`. (`REPLICA IDENTITY FULL`, check enforces non-empty `text` or non-empty `attachments`).
 
 ### `saved_searches` & `notifications` (`000009`)
 - **`saved_searches`**: `id` (UUID PK), `user_id` (FK -> `profiles.id`), `name`, `search_query`, `region_id`, `filters` (`JSONB`), `boundary` (`JSONB`), `notification_frequency` (`'INSTANT' | 'DAILY' | 'NEVER'`), `alert_new_listings`, `alert_price_drops`, `new_matches_count`, `created_at`, `updated_at`.
@@ -89,6 +90,7 @@ Core listings table (supports standalone listings, multi-unit towers, child unit
 | `public.is_admin()` / `public.is_super_admin()` | `SECURITY DEFINER` role checks for RLS |
 | `public.set_enquiry_owner_id()` | Trigger auto-populating `owner_id` (from `properties`) and `user_id` (`auth.uid()`) on enquiry insert |
 | `public.is_complex_owner(UUID)` / `public.is_parent_published(UUID)` | Non-recursive `SECURITY DEFINER` helpers for multi-unit complex child rows |
+| `public.is_conversation_participant_text(TEXT)` | Regex-guarded `SECURITY DEFINER` Storage RLS helper checking whether `auth.uid()` is `buyer_id` or `owner_id` on the folder's `conversations.id` (`000014`) |
 | `public.get_owner_dashboard_stats(p_owner_id UUID, p_days INT)` | Returns JSON KPIs (`total_views`, `unique_viewers`, `total_saves`, `total_enquiries`, `conversion_rate`, `views_change_pct`), daily `time_series`, 5-stage `funnel`, `top_properties`, and `market_comparison` |
 | `public.get_property_recommendations(p_user_id UUID, p_limit INT, p_city TEXT)` | Hybrid recommender combining **40% Collaborative Filtering** (peer views), **40% Content Similarity** (price band, property type, city), and **20% Popularity** (or 70% Content / 30% Popularity when no peer history exists; popularity fallback for cold start) |
 
@@ -101,7 +103,9 @@ Core listings table (supports standalone listings, multi-unit towers, child unit
 
 ## 5. RLS, Storage & Realtime Summary
 
-- **Storage Bucket**: `property_images` (public read, owner/admin write).
+- **Storage Buckets**:
+  - `property_images` (public read, owner/admin write).
+  - `chat_attachments` (`public = false`, `15 MB` file limit, explicit MIME allowlist for JPEG/PNG/WebP/HEIC, M4A/AAC/WAV/MP3/WebM/OGG, and PDF/DOC/DOCX/XLS/XLSX; `SELECT`/`INSERT` RLS scoped via `is_conversation_participant_text((storage.foldername(name))[1])`; `DELETE` allowed for uploader `owner = auth.uid()`).
 - **Realtime Enabled Tables** (`supabase_realtime` publication): `conversations`, `messages`, `enquiries`, `saved_searches`, `notifications`, `search_regions`.
 - **RLS Highlights**:
   - Public read on `PUBLISHED` properties (and child units of published complexes), `profiles`, and `search_regions`.

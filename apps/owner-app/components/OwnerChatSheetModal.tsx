@@ -19,14 +19,34 @@ import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import {
   Conversation,
   ChatMessage,
+  ChatAttachment,
+  CHAT_ATTACHMENT_LIMITS,
   getConversationMessages,
   sendChatMessage,
   subscribeToConversationMessages,
   markMessagesAsDelivered,
   markConversationMessagesAsRead,
   markEnquiryAsRead,
+  uploadChatAttachment,
+  getSignedChatAttachmentUrls,
+  deleteChatAttachment,
+  getMessageAttachments,
+  deriveMessageType,
+  collectChatAttachmentPaths,
+  formatINRPrice,
 } from '@repo/api';
 import MessageStatusTicks from './MessageStatusTicks';
+import {
+  StagedChatAttachment,
+  pickChatImages,
+  pickChatDocuments,
+  createStagedAttachmentFromRemoteImageUrl,
+} from './chat/chatMediaUtils';
+import ChatAttachmentSheet from './chat/ChatAttachmentSheet';
+import StagedAttachmentsTray from './chat/StagedAttachmentsTray';
+import VoiceNoteRecorderBar from './chat/VoiceNoteRecorderBar';
+import ChatMediaBubble, { type LightboxImage } from './chat/ChatMediaBubble';
+import ChatImageLightboxModal from './chat/ChatImageLightboxModal';
 
 export interface OwnerChatSheetModalProps {
   visible: boolean;
@@ -57,8 +77,33 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
 
+  // Rich media chat state
+  const [stagedAttachments, setStagedAttachments] = useState<StagedChatAttachment[]>([]);
+  const [attachmentSheetVisible, setAttachmentSheetVisible] = useState(false);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [processingMedia, setProcessingMedia] = useState(false);
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
+  const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
+  const [lightboxState, setLightboxState] = useState<{
+    visible: boolean;
+    images: LightboxImage[];
+    initialIndex: number;
+  }>({ visible: false, images: [], initialIndex: 0 });
+
+  const retryPayloadMapRef = useRef<
+    Map<string, { staged?: StagedChatAttachment[]; uploaded?: ChatAttachment[] }>
+  >(new Map());
   const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const sendButtonScale = useRef(new Animated.Value(1)).current;
+
+  const hydrateSignedUrls = useCallback(async (msgs: ChatMessage[]) => {
+    const paths = collectChatAttachmentPaths(msgs);
+    if (paths.length === 0) return;
+    const map = await getSignedChatAttachmentUrls(paths);
+    if (Object.keys(map).length > 0) {
+      setSignedUrls((prev) => ({ ...prev, ...map }));
+    }
+  }, []);
 
   // Auto-scroll helper with spring physics
   const scrollToBottom = useCallback((animated = true) => {
@@ -71,6 +116,9 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
   useEffect(() => {
     if (!visible || !conversation?.id || !currentUserId) {
       setMessages([]);
+      setStagedAttachments([]);
+      setIsRecordingVoice(false);
+      setActiveAudioId(null);
       return;
     }
 
@@ -94,6 +142,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
           const unique = Array.from(new Map(mapped.map((m) => [m.id, m])).values());
           setMessages(unique);
           setLoading(false);
+          hydrateSignedUrls(unique).catch(console.error);
           scrollToBottom(false);
         }
       })
@@ -108,6 +157,10 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
       (newMsg) => {
         if (!isMounted) return;
 
+        if (getMessageAttachments(newMsg).length > 0) {
+          hydrateSignedUrls([newMsg]).catch(console.error);
+        }
+
         setMessages((prev) => {
           // If already exists, update
           if (prev.some((m) => m.id === newMsg.id)) {
@@ -117,9 +170,11 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
           // Check if this incoming message satisfies an optimistic temp message
           const optIdx = prev.findIndex(
             (m) =>
-              (m.id.startsWith('temp_') || m.id.startsWith('temp-')) &&
-              m.sender_id === newMsg.sender_id &&
-              m.text === newMsg.text
+              (Boolean(m.client_temp_id && newMsg.client_temp_id && m.client_temp_id === newMsg.client_temp_id)) ||
+              ((m.id.startsWith('temp_') || m.id.startsWith('temp-')) &&
+                m.sender_id === newMsg.sender_id &&
+                m.text === newMsg.text &&
+                getMessageAttachments(m).length === getMessageAttachments(newMsg).length)
           );
 
           if (optIdx !== -1) {
@@ -174,24 +229,97 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
       isMounted = false;
       unsubscribe();
     };
-  }, [visible, conversation?.id, currentUserId, scrollToBottom]);
+  }, [visible, conversation?.id, currentUserId, scrollToBottom, hydrateSignedUrls]);
 
-  // Send message handler with optimistic rendering
-  const handleSendMessage = async (customText?: string) => {
-    const textToSend = (customText || inputText).trim();
-    if (!textToSend || !conversation?.id || !currentUserId || sending) return;
+  const toOptimisticAttachments = (staged: StagedChatAttachment[]): ChatAttachment[] =>
+    staged.map((s) => ({
+      id: s.localId,
+      type: s.type,
+      storage_path: '',
+      thumbnail_path: null,
+      file_name: s.fileName,
+      mime_type: s.mimeType,
+      size_bytes: s.sizeBytes,
+      width: s.width ?? null,
+      height: s.height ?? null,
+      duration_ms: s.durationMs ?? null,
+      waveform: s.waveform ?? null,
+      local_preview_uri: s.localUri,
+    }));
 
-    if (!customText) {
+  const uploadStagedBatch = async (
+    convId: string,
+    staged: StagedChatAttachment[]
+  ): Promise<ChatAttachment[]> => {
+    const uploaded: ChatAttachment[] = [];
+    try {
+      for (const item of staged) {
+        const res = await uploadChatAttachment({
+          conversationId: convId,
+          type: item.type,
+          fileName: item.fileName,
+          mimeType: item.mimeType,
+          sizeBytes: item.sizeBytes,
+          body: item.arrayBuffer,
+          thumbnailBody: item.thumbnailArrayBuffer,
+          thumbnailMimeType: item.thumbnailArrayBuffer ? 'image/jpeg' : undefined,
+          width: item.width,
+          height: item.height,
+          durationMs: item.durationMs,
+          waveform: item.waveform,
+        });
+        if (!res.success || !res.attachment) {
+          throw new Error(
+            typeof res.error === 'string'
+              ? res.error
+              : res.error?.message || `Failed to upload ${item.fileName}`
+          );
+        }
+        uploaded.push({ ...res.attachment, local_preview_uri: item.localUri });
+      }
+      return uploaded;
+    } catch (err) {
+      // Clean up partial uploads from storage on failure
+      for (const partial of uploaded) {
+        deleteChatAttachment(partial.storage_path, partial.thumbnail_path).catch(() => undefined);
+      }
+      throw err;
+    }
+  };
+
+  // Send message handler with optimistic rendering (supports text, media, or both)
+  const handleSendMessage = async (
+    customText?: string,
+    overrideStaged?: StagedChatAttachment[]
+  ) => {
+    const activeStaged = overrideStaged || stagedAttachments;
+    const textToSend = (customText !== undefined ? customText : inputText).trim();
+    if (
+      (!textToSend && activeStaged.length === 0) ||
+      !conversation?.id ||
+      !currentUserId ||
+      sending
+    ) {
+      return;
+    }
+
+    if (customText === undefined && !overrideStaged) {
       setInputText('');
+      setStagedAttachments([]);
     }
     setSending(true);
 
-    const tempId = `temp_${Date.now()}`;
+    const clientTempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const optimisticAttachments = toOptimisticAttachments(activeStaged);
+
     const optimisticMsg: ChatMessage = {
-      id: tempId,
+      id: clientTempId,
       conversation_id: conversation.id,
       sender_id: currentUserId,
       text: textToSend,
+      message_type: deriveMessageType(optimisticAttachments),
+      attachments: optimisticAttachments,
+      client_temp_id: clientTempId,
       is_read: false,
       status: 'sending',
       created_at: new Date().toISOString(),
@@ -201,49 +329,86 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
     scrollToBottom(true);
 
     try {
-      const res = await sendChatMessage(conversation.id, currentUserId, textToSend);
+      let uploadedAttachments: ChatAttachment[] = [];
+      if (activeStaged.length > 0) {
+        uploadedAttachments = await uploadStagedBatch(conversation.id, activeStaged);
+        retryPayloadMapRef.current.set(clientTempId, { uploaded: uploadedAttachments });
+      }
+
+      const res = await sendChatMessage(conversation.id, currentUserId, textToSend, {
+        attachments: uploadedAttachments,
+        clientTempId,
+      });
+
       if (res.success && res.data) {
+        retryPayloadMapRef.current.delete(clientTempId);
         const realMsg: ChatMessage = {
           ...res.data,
           status: 'sent',
         };
+        if (getMessageAttachments(realMsg).length > 0) {
+          hydrateSignedUrls([realMsg]).catch(console.error);
+        }
         setMessages((prev) => {
           if (prev.some((m) => m.id === realMsg.id)) {
-            return prev.filter((m) => m.id !== tempId);
+            return prev.filter((m) => m.id !== clientTempId);
           }
-          return prev.map((m) => (m.id === tempId ? realMsg : m));
+          return prev.map((m) => (m.id === clientTempId ? realMsg : m));
         });
         onMessageSentSuccess?.();
       } else {
+        if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
+          retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
+        }
         setMessages((prev) =>
-          prev.map((m) => (m.id === tempId ? { ...m, status: 'failed' } : m))
+          prev.map((m) => (m.id === clientTempId ? { ...m, status: 'failed' } : m))
         );
       }
     } catch (err) {
       console.error('Error sending message:', err);
+      if (activeStaged.length > 0 && !retryPayloadMapRef.current.has(clientTempId)) {
+        retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
+      }
       setMessages((prev) =>
-        prev.map((m) => (m.id === tempId ? { ...m, status: 'failed' } : m))
+        prev.map((m) => (m.id === clientTempId ? { ...m, status: 'failed' } : m))
       );
     } finally {
       setSending(false);
     }
   };
 
-  // Retry sending a failed message
+  // Retry sending a failed message (text or rich media)
   const handleRetryMessage = async (failedMsg: ChatMessage) => {
     if (!conversation?.id || !currentUserId) return;
+
+    const tempKey = failedMsg.client_temp_id || failedMsg.id;
+    const retryData = retryPayloadMapRef.current.get(tempKey);
 
     setMessages((prev) =>
       prev.map((m) => (m.id === failedMsg.id ? { ...m, status: 'sending' } : m))
     );
 
     try {
-      const res = await sendChatMessage(conversation.id, currentUserId, failedMsg.text);
+      let uploadedAttachments: ChatAttachment[] = retryData?.uploaded || [];
+      if (uploadedAttachments.length === 0 && retryData?.staged && retryData.staged.length > 0) {
+        uploadedAttachments = await uploadStagedBatch(conversation.id, retryData.staged);
+        retryPayloadMapRef.current.set(tempKey, { uploaded: uploadedAttachments });
+      }
+
+      const res = await sendChatMessage(conversation.id, currentUserId, failedMsg.text, {
+        attachments: uploadedAttachments,
+        clientTempId: tempKey,
+      });
+
       if (res.success && res.data) {
+        retryPayloadMapRef.current.delete(tempKey);
         const realMsg: ChatMessage = {
           ...res.data,
           status: 'sent',
         };
+        if (getMessageAttachments(realMsg).length > 0) {
+          hydrateSignedUrls([realMsg]).catch(console.error);
+        }
         setMessages((prev) => {
           if (prev.some((m) => m.id === realMsg.id)) {
             return prev.filter((m) => m.id !== failedMsg.id);
@@ -262,6 +427,82 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
         prev.map((m) => (m.id === failedMsg.id ? { ...m, status: 'failed' } : m))
       );
     }
+  };
+
+  const appendStagedAttachments = (items: StagedChatAttachment[]) => {
+    if (!items || items.length === 0) return;
+    setStagedAttachments((prev) =>
+      [...prev, ...items].slice(0, CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE)
+    );
+  };
+
+  const handlePickCamera = async () => {
+    setProcessingMedia(true);
+    try {
+      const remaining = CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE - stagedAttachments.length;
+      const items = await pickChatImages('camera', remaining);
+      appendStagedAttachments(items);
+    } catch (err: any) {
+      Alert.alert('Photo Error', err?.message || 'Unable to process photo.');
+    } finally {
+      setProcessingMedia(false);
+    }
+  };
+
+  const handlePickLibrary = async () => {
+    setProcessingMedia(true);
+    try {
+      const remaining = CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE - stagedAttachments.length;
+      const items = await pickChatImages('library', remaining);
+      appendStagedAttachments(items);
+    } catch (err: any) {
+      Alert.alert('Photo Error', err?.message || 'Unable to process selected photos.');
+    } finally {
+      setProcessingMedia(false);
+    }
+  };
+
+  const handlePickDocument = async () => {
+    setProcessingMedia(true);
+    try {
+      const remaining = CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE - stagedAttachments.length;
+      const items = await pickChatDocuments(remaining);
+      appendStagedAttachments(items);
+    } catch (err: any) {
+      Alert.alert('Document Error', err?.message || 'Unable to attach document.');
+    } finally {
+      setProcessingMedia(false);
+    }
+  };
+
+  const handleShareListingPhoto = async () => {
+    const thumb = conversation?.properties?.property_media?.[0]?.url;
+    if (!thumb) return;
+    setProcessingMedia(true);
+    try {
+      const remaining = CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE - stagedAttachments.length;
+      if (remaining <= 0) {
+        Alert.alert(
+          'Attachment Limit',
+          `You can attach up to ${CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE} items per message.`
+        );
+        return;
+      }
+      const item = await createStagedAttachmentFromRemoteImageUrl(
+        thumb,
+        conversation?.properties?.title || 'listing_photo'
+      );
+      appendStagedAttachments([item]);
+    } catch (err: any) {
+      Alert.alert('Photo Error', err?.message || 'Unable to attach listing photo.');
+    } finally {
+      setProcessingMedia(false);
+    }
+  };
+
+  const handleSendVoiceNote = (voiceStaged: StagedChatAttachment) => {
+    setIsRecordingVoice(false);
+    handleSendMessage('', [voiceStaged]);
   };
 
   const handleSendPressIn = () => {
@@ -293,14 +534,11 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
 
   const property = conversation.properties;
   const propertyTitle = property?.title || 'Luxury Residence';
-  const propertyPrice = property?.price
-    ? typeof property.price === 'number'
-      ? `$${property.price.toLocaleString()}`
-      : `$${property.price}`
-    : 'Price upon request';
+  const propertyPrice = formatINRPrice(property?.price);
   const propertyAddress = property?.address || 'Prime Location';
+  const propertyFeaturedUrl = property?.property_media?.[0]?.url || null;
   const propertyThumbnail =
-    property?.property_media?.[0]?.url ||
+    propertyFeaturedUrl ||
     'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=300';
 
   return (
@@ -426,6 +664,8 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
             ) : (
               messages.map((msg, index) => {
                 const isOwner = msg.sender_id === currentUserId;
+                const attachments = getMessageAttachments(msg);
+                const hasText = Boolean(msg.text && msg.text.trim().length > 0);
                 const timeStr = msg.created_at
                   ? new Date(msg.created_at).toLocaleTimeString([], {
                       hour: '2-digit',
@@ -465,7 +705,30 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
 
                         {/* Bubble Content */}
                         <View style={styles.outgoingBubbleContent}>
-                          <Text style={styles.outgoingText}>{msg.text}</Text>
+                          {attachments.length > 0 && (
+                            <ChatMediaBubble
+                              attachments={attachments}
+                              signedUrls={signedUrls}
+                              isOutgoing={true}
+                              caption={hasText ? msg.text : undefined}
+                              accentColor="#2563eb"
+                              activeAudioId={activeAudioId}
+                              onActivateAudio={setActiveAudioId}
+                              onOpenLightbox={(images, initialIndex) =>
+                                setLightboxState({ visible: true, images, initialIndex })
+                              }
+                            />
+                          )}
+                          {hasText && (
+                            <Text
+                              style={[
+                                styles.outgoingText,
+                                attachments.length > 0 && { marginTop: 6 },
+                              ]}
+                            >
+                              {msg.text}
+                            </Text>
+                          )}
                           <View style={styles.outgoingFooter}>
                             <Text style={styles.outgoingTimestamp}>{timeStr}</Text>
                             <MessageStatusTicks
@@ -486,7 +749,30 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
                 return (
                   <View key={msg.id || `msg-${index}`} style={styles.incomingRow}>
                     <View style={styles.incomingBubble}>
-                      <Text style={styles.incomingText}>{msg.text}</Text>
+                      {attachments.length > 0 && (
+                        <ChatMediaBubble
+                          attachments={attachments}
+                          signedUrls={signedUrls}
+                          isOutgoing={false}
+                          caption={hasText ? msg.text : undefined}
+                          accentColor="#2563eb"
+                          activeAudioId={activeAudioId}
+                          onActivateAudio={setActiveAudioId}
+                          onOpenLightbox={(images, initialIndex) =>
+                            setLightboxState({ visible: true, images, initialIndex })
+                          }
+                        />
+                      )}
+                      {hasText && (
+                        <Text
+                          style={[
+                            styles.incomingText,
+                            attachments.length > 0 && { marginTop: 6 },
+                          ]}
+                        >
+                          {msg.text}
+                        </Text>
+                      )}
                       <View style={styles.incomingFooter}>
                         <Text style={styles.incomingTimestamp}>{timeStr}</Text>
                       </View>
@@ -523,60 +809,101 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
             </ScrollView>
           </View>
 
-          {/* Glassmorphic Bottom Input Bar */}
-          <View style={styles.inputBar}>
-            {/* Attachment Button */}
-            <TouchableOpacity
-              style={styles.attachmentButton}
-              onPress={() => {
-                Alert.alert(
-                  'Share Media',
-                  'Select an attachment for the seeker:',
-                  [
-                    { text: 'Send Floor Plan PDF', onPress: () => handleSendMessage('Here is the official architectural floor plan for review.') },
-                    { text: 'Share 3D Tour Link', onPress: () => handleSendMessage('Explore the 3D Virtual Walkthrough here: https://my.matterport.com/show/?m=sample') },
-                    { text: 'Cancel', style: 'cancel' },
-                  ]
-                );
-              }}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="add" size={24} color="#64748b" />
-            </TouchableOpacity>
+          {/* Staged Rich Media Attachments Tray */}
+          <StagedAttachmentsTray
+            items={stagedAttachments}
+            onRemove={(localId) =>
+              setStagedAttachments((prev) => prev.filter((item) => item.localId !== localId))
+            }
+            accentColor="#2563eb"
+          />
 
-            {/* Auto-expanding Input Field */}
-            <TextInput
-              style={styles.textInput}
-              placeholder={`Message ${seekerName}...`}
-              placeholderTextColor="#94a3b8"
-              value={inputText}
-              onChangeText={setInputText}
-              multiline
-              maxLength={1000}
+          {/* Glassmorphic Bottom Input Bar or Voice Note Recorder */}
+          {isRecordingVoice ? (
+            <VoiceNoteRecorderBar
+              onCancel={() => setIsRecordingVoice(false)}
+              onSendVoiceNote={handleSendVoiceNote}
+              accentColor="#2563eb"
             />
-
-            {/* Spring Animated Send Button */}
-            <Animated.View style={{ transform: [{ scale: sendButtonScale }] }}>
+          ) : (
+            <View style={styles.inputBar}>
+              {/* Attachment Button */}
               <TouchableOpacity
-                style={[
-                  styles.sendButton,
-                  (!inputText.trim() || sending) && styles.sendButtonDisabled,
-                ]}
-                onPress={() => handleSendMessage()}
-                onPressIn={handleSendPressIn}
-                onPressOut={handleSendPressOut}
-                disabled={!inputText.trim() || sending}
-                activeOpacity={0.9}
+                style={styles.attachmentButton}
+                onPress={() => setAttachmentSheetVisible(true)}
+                disabled={processingMedia || sending}
+                activeOpacity={0.7}
               >
-                {sending ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                {processingMedia ? (
+                  <ActivityIndicator size="small" color="#2563eb" />
                 ) : (
-                  <Ionicons name="arrow-up" size={20} color="#ffffff" />
+                  <Ionicons name="add" size={24} color="#64748b" />
                 )}
               </TouchableOpacity>
-            </Animated.View>
-          </View>
+
+              {/* Auto-expanding Input Field */}
+              <TextInput
+                style={styles.textInput}
+                placeholder={`Message ${seekerName}...`}
+                placeholderTextColor="#94a3b8"
+                value={inputText}
+                onChangeText={setInputText}
+                multiline
+                maxLength={1000}
+              />
+
+              {/* Mic button when empty, Spring Animated Send button when text or media ready */}
+              {!inputText.trim() && stagedAttachments.length === 0 ? (
+                <TouchableOpacity
+                  style={styles.micButton}
+                  onPress={() => setIsRecordingVoice(true)}
+                  disabled={sending || processingMedia}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="mic-outline" size={21} color="#2563eb" />
+                </TouchableOpacity>
+              ) : (
+                <Animated.View style={{ transform: [{ scale: sendButtonScale }] }}>
+                  <TouchableOpacity
+                    style={[
+                      styles.sendButton,
+                      sending && styles.sendButtonDisabled,
+                    ]}
+                    onPress={() => handleSendMessage()}
+                    onPressIn={handleSendPressIn}
+                    onPressOut={handleSendPressOut}
+                    disabled={sending}
+                    activeOpacity={0.9}
+                  >
+                    {sending ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <Ionicons name="arrow-up" size={20} color="#ffffff" />
+                    )}
+                  </TouchableOpacity>
+                </Animated.View>
+              )}
+            </View>
+          )}
         </KeyboardAvoidingView>
+
+        <ChatAttachmentSheet
+          visible={attachmentSheetVisible}
+          onClose={() => setAttachmentSheetVisible(false)}
+          onPickCamera={handlePickCamera}
+          onPickLibrary={handlePickLibrary}
+          onPickDocument={handlePickDocument}
+          onSharePropertyPhoto={handleShareListingPhoto}
+          propertyPhotoUrl={propertyFeaturedUrl}
+          accentColor="#2563eb"
+        />
+
+        <ChatImageLightboxModal
+          visible={lightboxState.visible}
+          images={lightboxState.images}
+          initialIndex={lightboxState.initialIndex}
+          onClose={() => setLightboxState((prev) => ({ ...prev, visible: false }))}
+        />
       </View>
     </Modal>
   );
@@ -901,6 +1228,16 @@ const styles = StyleSheet.create({
     height: 38,
     borderRadius: 19,
     backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
     alignItems: 'center',
     justifyContent: 'center',
   },

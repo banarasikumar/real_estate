@@ -13,6 +13,7 @@ export interface MessageStatusTicksProps {
 export const MessageStatusTicks: React.FC<MessageStatusTicksProps> = ({
   status,
   deliveredAt,
+  isRead = false,
   color = 'rgba(255, 255, 255, 0.95)',
   onRetry,
 }) => {
@@ -36,6 +37,15 @@ export const MessageStatusTicks: React.FC<MessageStatusTicksProps> = ({
     return (
       <View style={styles.container} testID="message-status-sending">
         <Ionicons name="time-outline" size={14} color={color} />
+      </View>
+    );
+  }
+
+  // If read: Blue Double Ticks
+  if (isRead) {
+    return (
+      <View style={styles.container} testID="message-status-read">
+        <Ionicons name="checkmark-done" size={16} color="#38bdf8" />
       </View>
     );
   }

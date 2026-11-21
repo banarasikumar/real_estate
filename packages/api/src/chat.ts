@@ -1,5 +1,172 @@
 import { supabase } from './client';
-import type { Conversation, ChatMessage } from './database.types';
+import type {
+  Conversation,
+  ChatMessage,
+  ChatAttachment,
+  ChatMessageType,
+} from './database.types';
+
+export interface SendChatMessageOptions {
+  attachments?: ChatAttachment[];
+  messageType?: ChatMessageType;
+  clientTempId?: string;
+}
+
+/**
+ * Safely normalizes attachments from a ChatMessage row (handling null/legacy rows).
+ */
+export const getMessageAttachments = (
+  msg: Partial<ChatMessage> | null | undefined
+): ChatAttachment[] => {
+  if (!msg || !Array.isArray(msg.attachments)) {
+    return [];
+  }
+  return msg.attachments;
+};
+
+/**
+ * Derives message_type from a list of attachments.
+ */
+export const deriveMessageType = (attachments: ChatAttachment[]): ChatMessageType => {
+  if (!attachments || attachments.length === 0) return 'TEXT';
+  const distinct = new Set(attachments.map((a) => a.type));
+  if (distinct.size === 1) {
+    const only = attachments[0].type;
+    if (only === 'IMAGE' || only === 'AUDIO' || only === 'DOCUMENT') {
+      return only;
+    }
+  }
+  return 'MIXED';
+};
+
+const formatAudioDurationPreview = (durationMs?: number | null): string => {
+  if (!durationMs || durationMs <= 0) return '';
+  const totalSec = Math.max(1, Math.round(durationMs / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return ` (${mins}:${secs.toString().padStart(2, '0')})`;
+};
+
+/**
+ * Formats a concise human-readable conversation preview for conversations.last_message.
+ */
+export const formatMessagePreview = (
+  text: string,
+  attachments?: ChatAttachment[] | null
+): string => {
+  const trimmed = (text || '').trim();
+  const list = Array.isArray(attachments) ? attachments : [];
+
+  if (list.length === 0) {
+    return trimmed.length > 120 ? `${trimmed.slice(0, 117)}...` : trimmed;
+  }
+
+  const distinct = new Set(list.map((a) => a.type));
+  let prefix: string;
+
+  if (distinct.size === 1) {
+    const onlyType = list[0].type;
+    if (onlyType === 'IMAGE') {
+      prefix = list.length === 1 ? '📷 Photo' : `📷 ${list.length} Photos`;
+    } else if (onlyType === 'AUDIO') {
+      prefix =
+        list.length === 1
+          ? `🎤 Voice note${formatAudioDurationPreview(list[0].duration_ms)}`
+          : `🎤 ${list.length} Voice notes`;
+    } else {
+      prefix =
+        list.length === 1
+          ? `📄 ${list[0].file_name || 'Document'}`
+          : `📎 ${list.length} Documents`;
+    }
+  } else {
+    prefix = `📎 ${list.length} Attachments`;
+  }
+
+  const combined = trimmed ? `${prefix} • ${trimmed}` : prefix;
+  return combined.length > 120 ? `${combined.slice(0, 117)}...` : combined;
+};
+
+const sanitizeAttachmentsForDb = (attachments?: ChatAttachment[]): ChatAttachment[] => {
+  if (!Array.isArray(attachments) || attachments.length === 0) return [];
+  return attachments.map(({ local_preview_uri: _ignored, ...rest }) => rest);
+};
+
+/**
+ * Formats a duration in milliseconds as m:ss.
+ */
+export const formatDurationMs = (ms?: number | null): string => {
+  if (!ms || !Number.isFinite(ms) || ms <= 0) return '0:00';
+  const totalSec = Math.max(0, Math.round(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+};
+
+/**
+ * Downsamples or synthesizes a normalized waveform array (values 0.12..1.0) of fixed bar count.
+ */
+export const normalizeWaveform = (samples: number[], targetBars = 28): number[] => {
+  if (!samples || samples.length === 0) {
+    return Array.from({ length: targetBars }, (_, i) => {
+      const wave = 0.3 + 0.45 * Math.abs(Math.sin(i * 0.65));
+      return Number(wave.toFixed(2));
+    });
+  }
+
+  const out: number[] = [];
+  for (let i = 0; i < targetBars; i++) {
+    const start = Math.floor((i * samples.length) / targetBars);
+    const end = Math.max(start + 1, Math.floor(((i + 1) * samples.length) / targetBars));
+    let sum = 0;
+    for (let j = start; j < end && j < samples.length; j++) {
+      sum += samples[j];
+    }
+    const avg = sum / Math.max(1, end - start);
+    const clamped = Math.min(1, Math.max(0.12, avg));
+    out.push(Number(clamped.toFixed(2)));
+  }
+  return out;
+};
+
+/**
+ * Collects all unique storage_path and thumbnail_path strings across messages.
+ */
+export const collectChatAttachmentPaths = (messages: Partial<ChatMessage>[]): string[] => {
+  const paths = new Set<string>();
+  for (const msg of messages || []) {
+    for (const att of getMessageAttachments(msg)) {
+      if (att.storage_path) paths.add(att.storage_path);
+      if (att.thumbnail_path) paths.add(att.thumbnail_path);
+    }
+  }
+  return Array.from(paths);
+};
+
+/**
+ * Formats an Indian Rupee property price cleanly in Cr / L / en-IN format.
+ */
+export const formatINRPrice = (price: number | string | null | undefined): string => {
+  if (price === null || price === undefined || price === '') return 'Price upon request';
+  let numeric: number;
+  if (typeof price === 'string') {
+    if (price.trim().startsWith('₹')) return price;
+    numeric = parseFloat(price.replace(/[^0-9.]/g, ''));
+    if (Number.isNaN(numeric)) return price;
+  } else {
+    numeric = price;
+  }
+  if (!Number.isFinite(numeric) || numeric <= 0) return 'Price upon request';
+  if (numeric >= 10000000) {
+    const cr = numeric / 10000000;
+    return `₹${cr % 1 === 0 ? cr : cr.toFixed(cr < 10 ? 2 : 1)} Cr`;
+  }
+  if (numeric >= 100000) {
+    const lac = numeric / 100000;
+    return `₹${lac % 1 === 0 ? lac : lac.toFixed(lac < 10 ? 1 : 0)} L`;
+  }
+  return `₹${numeric.toLocaleString('en-IN')}`;
+};
 
 /**
  * Fetches all active conversation threads for a given user (as buyer or owner).
@@ -149,18 +316,24 @@ export const getConversationMessages = async (conversationId: string): Promise<C
 };
 
 /**
- * Sends a chat message in a conversation and updates the conversation's last message timestamp.
+ * Sends a chat message (text and/or rich media attachments) in a conversation
+ * and updates the conversation's last message preview & timestamp.
  */
 export const sendChatMessage = async (
   conversationId: string,
   senderId: string,
-  text: string
+  text: string,
+  options?: SendChatMessageOptions
 ): Promise<{ success: boolean; data?: ChatMessage; error?: any }> => {
-  if (!conversationId || !senderId || !text.trim()) {
+  const trimmed = (text || '').trim();
+  const cleanAttachments = sanitizeAttachmentsForDb(options?.attachments);
+
+  if (!conversationId || !senderId || (!trimmed && cleanAttachments.length === 0)) {
     return { success: false, error: 'Missing required parameters' };
   }
 
-  const trimmed = text.trim();
+  const messageType = options?.messageType || deriveMessageType(cleanAttachments);
+  const previewText = formatMessagePreview(trimmed, cleanAttachments);
 
   try {
     // 1. Insert message
@@ -171,6 +344,9 @@ export const sendChatMessage = async (
           conversation_id: conversationId,
           sender_id: senderId,
           text: trimmed,
+          message_type: messageType,
+          attachments: cleanAttachments,
+          client_temp_id: options?.clientTempId ?? null,
         },
       ])
       .select()
@@ -185,7 +361,7 @@ export const sendChatMessage = async (
     await supabase
       .from('conversations')
       .update({
-        last_message: trimmed,
+        last_message: previewText,
         last_message_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
