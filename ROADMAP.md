@@ -65,6 +65,11 @@ This document tracks **what is already built**, **completed stabilization**, **r
 - [x] **Rich Media Chat**:
   - [x] Upgrade `messages` schema (`00000000000014_rich_media_chat.sql`) + private `chat_attachments` Supabase Storage bucket, participant RLS, and cached batch signed URLs.
   - [x] Add photo/image attachments (compressed 1600px + 360px thumbnails, grid bubbles, OLED/keyboard lightbox), `expo-audio` & cross-platform Web voice note recording/playback, and PDF/Office brochure/floor-plan sharing in `OwnerChatSheetModal.tsx`, `apps/user-app/app/(tabs)/messages.tsx`, and `apps/customer-web/src/app/messages/page.tsx`.
+- [ ] **User App Mobile UI/UX Polish (`apps/user-app`)**:
+  - [x] **iOS / Zillow-Inspired Docked Bottom Navigation Bar**: Redesigned `PremiumTabBar.tsx` with Brand Rose (`#e11d48`) sliding top accent, single-spring icon elevation (`1.0 <-> 1.06`), native haptics, `99+` unread badges, frosted iOS `BlurView`, and elevated Android surface.
+  - [x] **Instant Zero-Relayout Tab Switching & UI-Thread Gestures**: Replaced `BottomTabView` with a zero-relayout `expo-router/ui` keep-alive `TabSlot`, native UI-thread `Gesture.Tap` buttons (quick tap & long-hold release, `> 12px` swipe cancel), `React.memo` screen isolation, Android Mapbox `WebView` isolation, `For You` `FlatList` virtualization, and Frame-1 shimmer → Frame-2 lazy mount → `140ms` dissolve (`LazyTabScreen.tsx`, `TabLoadingSkeleton.tsx`).
+  - [ ] **Tailored Per-Screen Shimmer Skeletons**: Design screen-matched shimmer skeleton layouts (via custom `fallback` on `LazyTabScreen`) for `For You`, `Saved`, `Messages`, `Profile`, and `Enquiries`.
+  - [ ] **Remaining Mobile Screen UI/UX Polish**: Iteratively refine visual hierarchy, spacing, typography, micro-interactions, and empty/loading states across `Explore`, `For You`, `Saved`, `Messages`, `Profile`, and `Property Details`.
 - [ ] **Automated End-to-End (E2E) Testing**:
   - Add Playwright E2E test suite for `customer-web` (search, map, property details, tour request) and `admin-panel` (login, moderation approval, region boundary CRUD).
   - Add Maestro mobile UI flows for `user-app` (map discovery, bottom sheet gestures, save search, property details) and `owner-app` (create listing, complex units, chat reply).
