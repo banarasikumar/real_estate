@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth, getUserEnquiries } from '@repo/api';
+import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 
 interface EnquiryItem {
   id: string;
@@ -92,7 +93,7 @@ const MOCK_ENQUIRIES: EnquiryItem[] = [
 
 type FilterTab = 'ALL' | 'NEW' | 'READ' | 'RESPONDED' | 'CLOSED';
 
-export default function EnquiriesScreen() {
+const EnquiriesScreenContent = React.memo(function EnquiriesScreenContent() {
   const router = useRouter();
   const { user } = useAuth();
   const [enquiries, setEnquiries] = useState<EnquiryItem[]>([]);
@@ -359,7 +360,13 @@ export default function EnquiriesScreen() {
       />
     </SafeAreaView>
   );
-}
+});
+
+const EnquiriesScreen = React.memo(function EnquiriesScreen() {
+  return <LazyTabScreen component={EnquiriesScreenContent} respectTopInset={false} />;
+}, () => true);
+
+export default EnquiriesScreen;
 
 const styles = StyleSheet.create({
   container: {

@@ -17,8 +17,9 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth, supabase, signInWithEmail, signUpWithEmail } from '@repo/api';
 import { useNotification } from '../../context/NotificationContext';
+import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 
-export default function ProfileScreen() {
+const ProfileScreenContent = React.memo(function ProfileScreenContent() {
   const router = useRouter();
   const { user } = useAuth();
   const { unreadNotificationsCount } = useNotification();
@@ -435,7 +436,13 @@ export default function ProfileScreen() {
       </Modal>
     </SafeAreaView>
   );
-}
+});
+
+const ProfileScreen = React.memo(function ProfileScreen() {
+  return <LazyTabScreen component={ProfileScreenContent} respectTopInset={false} />;
+}, () => true);
+
+export default ProfileScreen;
 
 const styles = StyleSheet.create({
   container: {

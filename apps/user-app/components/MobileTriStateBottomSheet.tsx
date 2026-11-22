@@ -330,7 +330,7 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
   );
 });
 
-export const MobileTriStateBottomSheet: React.FC<MobileTriStateBottomSheetProps> = ({
+const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProps> = ({
   availableHeight,
   snapState,
   onSnapChange,
@@ -1277,9 +1277,12 @@ export const MobileTriStateBottomSheet: React.FC<MobileTriStateBottomSheetProps>
         </TouchableOpacity>
       </GestureDetector>
     </Animated.View>
-  </>
-);
+    </>
+  );
 };
+
+export const MobileTriStateBottomSheet = React.memo(MobileTriStateBottomSheetComponent);
+MobileTriStateBottomSheet.displayName = 'MobileTriStateBottomSheet';
 
 const styles = StyleSheet.create({
   sheetContainer: {

@@ -3,6 +3,33 @@ import { StyleSheet, View, Dimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const WEBVIEW_ORIGIN_WHITELIST = ['*'];
+
+interface MemoizedMapWebViewProps {
+  html: string;
+  onMessage: (event: any) => void;
+}
+
+const MemoizedMapWebView = React.memo(
+  forwardRef<WebView<{}>, MemoizedMapWebViewProps>(({ html, onMessage }, ref) => {
+    const source = useMemo(() => ({ html }), [html]);
+    return (
+      <WebView<{}>
+        ref={ref}
+        originWhitelist={WEBVIEW_ORIGIN_WHITELIST}
+        source={source}
+        javaScriptEnabled={true}
+        domStorageEnabled={true}
+        onMessage={onMessage}
+        scrollEnabled={false}
+        bounces={false}
+        overScrollMode="never"
+        style={styles.webView}
+      />
+    );
+  })
+);
+MemoizedMapWebView.displayName = 'MemoizedMapWebView';
 
 export interface MobileMapProperty {
   id: string;
@@ -214,6 +241,12 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       },
       [markers, properties, onSelectMarker, onSelectProperty, onRegionChange, onPolygonCreated, onMapTouch]
     );
+
+    const handleMessageRef = useRef(handleMessage);
+    handleMessageRef.current = handleMessage;
+    const stableOnMessage = useCallback((event: any) => {
+      handleMessageRef.current(event);
+    }, []);
 
     // Send adaptive listType (Rent/Sale) update to WebView
     useEffect(() => {
@@ -1098,17 +1131,10 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
     return (
       <View style={styles.container}>
-        <WebView<{}>
+        <MemoizedMapWebView
           ref={webViewRef}
-          originWhitelist={['*']}
-          source={{ html: htmlContent }}
-          javaScriptEnabled={true}
-          domStorageEnabled={true}
-          onMessage={handleMessage}
-          scrollEnabled={false}
-          bounces={false}
-          overScrollMode="never"
-          style={styles.webView}
+          html={htmlContent}
+          onMessage={stableOnMessage}
         />
       </View>
     );

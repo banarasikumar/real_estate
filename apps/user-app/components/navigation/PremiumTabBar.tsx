@@ -1,36 +1,87 @@
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
-  Pressable,
   StyleSheet,
   Platform,
   Keyboard,
   useWindowDimensions,
-  type ColorValue,
   type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
-  useSharedValue,
+  Easing,
+  runOnJS,
+  useAnimatedReaction,
   useAnimatedStyle,
+  useSharedValue,
   withSpring,
   withTiming,
-  withSequence,
+  type SharedValue,
 } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
-import {
-  BottomTabBarHeightCallbackContext,
-  type BottomTabBarProps,
-} from 'expo-router/js-tabs';
+import { Ionicons } from '@expo/vector-icons';
+import { useNotification } from '../../context/NotificationContext';
 
 const ACTIVE_COLOR = '#e11d48';
 const INACTIVE_COLOR = '#475569';
 const PRESS_WASH_COLOR = 'rgba(225, 29, 72, 0.07)';
 const INDICATOR_HEIGHT = 3;
+const SWIPE_CANCEL_THRESHOLD_PX = 12;
+const TAB_HIT_SLOP = { top: 4, bottom: 4 };
 
-const resolveColor = (color: ColorValue | undefined, fallback: string): string =>
-  typeof color === 'string' ? color : fallback;
+type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
+
+interface VisibleTabConfig {
+  name: string;
+  label: string;
+  iconActive: IoniconName;
+  iconInactive: IoniconName;
+  iconSizeDelta: number;
+  badgeSource?: 'messages' | 'notifications';
+}
+
+const VISIBLE_TABS: readonly VisibleTabConfig[] = [
+  {
+    name: 'index',
+    label: 'Explore',
+    iconActive: 'compass',
+    iconInactive: 'compass-outline',
+    iconSizeDelta: 0,
+  },
+  {
+    name: 'foryou',
+    label: 'For You',
+    iconActive: 'sparkles',
+    iconInactive: 'sparkles-outline',
+    iconSizeDelta: -1,
+  },
+  {
+    name: 'saved',
+    label: 'Saved',
+    iconActive: 'heart',
+    iconInactive: 'heart-outline',
+    iconSizeDelta: -1,
+  },
+  {
+    name: 'messages',
+    label: 'Messages',
+    iconActive: 'chatbubble-ellipses',
+    iconInactive: 'chatbubble-ellipses-outline',
+    iconSizeDelta: -1,
+    badgeSource: 'messages',
+  },
+  {
+    name: 'profile',
+    label: 'Profile',
+    iconActive: 'person-circle',
+    iconInactive: 'person-circle-outline',
+    iconSizeDelta: 0,
+    badgeSource: 'notifications',
+  },
+];
 
 function formatBadgeText(badge: number | string | undefined): string | null {
   if (badge === undefined || badge === null || badge === '') {
@@ -52,67 +103,127 @@ function triggerTabHaptic(): void {
   }
 }
 
+export interface PremiumTabBarProps {
+  activeRouteName: string;
+  onSelectTab: (routeName: string) => void;
+}
+
 interface AnimatedTabItemProps {
+  slotIndex: number;
+  routeName: string;
   label: string;
-  showLabel: boolean;
+  iconActive: IoniconName;
+  iconInactive: IoniconName;
   focused: boolean;
-  activeColor: string;
-  inactiveColor: string;
   iconSize: number;
   isCompactWidth: boolean;
-  badge: number | string | undefined;
-  renderIcon: (props: { focused: boolean; color: string; size: number }) => React.ReactNode;
-  onPress: () => void;
-  onLongPress: () => void;
-  accessibilityLabel?: string;
-  testID?: string;
+  badge: number | undefined;
+  activeIndexShared: SharedValue<number>;
+  slotWidthShared: SharedValue<number>;
+  indicatorWidthShared: SharedValue<number>;
+  indicatorTargetXShared: SharedValue<number>;
+  indicatorX: SharedValue<number>;
+  indicatorOpacity: SharedValue<number>;
+  onCommitTab: (routeName: string) => void;
 }
 
 const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
   ({
+    slotIndex,
+    routeName,
     label,
-    showLabel,
+    iconActive,
+    iconInactive,
     focused,
-    activeColor,
-    inactiveColor,
     iconSize,
     isCompactWidth,
     badge,
-    renderIcon,
-    onPress,
-    onLongPress,
-    accessibilityLabel,
-    testID,
+    activeIndexShared,
+    slotWidthShared,
+    indicatorWidthShared,
+    indicatorTargetXShared,
+    indicatorX,
+    indicatorOpacity,
+    onCommitTab,
   }) => {
     const pressScale = useSharedValue(1);
     const pressHighlight = useSharedValue(0);
-    const iconScale = useSharedValue(1);
-    const iconTranslateY = useSharedValue(0);
-    const prevFocusedRef = useRef(focused);
+    const iconScale = useSharedValue(focused ? 1.06 : 1);
+    const iconTranslateY = useSharedValue(focused ? -1 : 0);
 
-    useEffect(() => {
-      if (!prevFocusedRef.current && focused) {
-        iconScale.value = withSequence(
-          withSpring(1.1, { damping: 16, stiffness: 420, mass: 0.45 }),
-          withSpring(1, { damping: 20, stiffness: 340, mass: 0.5 })
-        );
-        iconTranslateY.value = withSequence(
-          withSpring(-1.5, { damping: 16, stiffness: 420, mass: 0.45 }),
-          withSpring(0, { damping: 20, stiffness: 340, mass: 0.5 })
-        );
-      }
-      prevFocusedRef.current = focused;
-    }, [focused, iconScale, iconTranslateY]);
+    useAnimatedReaction(
+      () => activeIndexShared.value === slotIndex,
+      (isActive, prevIsActive) => {
+        if (prevIsActive === null || isActive === prevIsActive) return;
+        if (isActive) {
+          iconScale.value = withSpring(1.06, { damping: 14, stiffness: 340, mass: 0.45 });
+          iconTranslateY.value = withSpring(-1, { damping: 16, stiffness: 340, mass: 0.45 });
+        } else {
+          iconScale.value = withSpring(1, { damping: 18, stiffness: 320, mass: 0.5 });
+          iconTranslateY.value = withSpring(0, { damping: 18, stiffness: 320, mass: 0.5 });
+        }
+      },
+      [slotIndex]
+    );
 
-    const handlePressIn = useCallback(() => {
-      pressScale.value = withTiming(0.9, { duration: 90 });
-      pressHighlight.value = withTiming(1, { duration: 90 });
-    }, [pressScale, pressHighlight]);
-
-    const handlePressOut = useCallback(() => {
-      pressScale.value = withSpring(1, { damping: 18, stiffness: 380, mass: 0.5 });
-      pressHighlight.value = withTiming(0, { duration: 150 });
-    }, [pressScale, pressHighlight]);
+    const tapGesture = useMemo(
+      () =>
+        Gesture.Tap()
+          .maxDuration(60000)
+          .maxDistance(SWIPE_CANCEL_THRESHOLD_PX)
+          .shouldCancelWhenOutside(true)
+          .hitSlop(TAB_HIT_SLOP)
+          .onBegin(() => {
+            'worklet';
+            pressScale.value = withTiming(0.92, {
+              duration: 60,
+              easing: Easing.out(Easing.quad),
+            });
+            pressHighlight.value = withTiming(1, { duration: 60 });
+          })
+          .onEnd((_event, success) => {
+            'worklet';
+            if (!success) return;
+            if (activeIndexShared.value !== slotIndex) {
+              activeIndexShared.value = slotIndex;
+              const sw = slotWidthShared.value;
+              const iw = indicatorWidthShared.value;
+              if (sw > 0) {
+                const nextX = slotIndex * sw + (sw - iw) / 2;
+                indicatorTargetXShared.value = nextX;
+                indicatorX.value = withSpring(nextX, {
+                  damping: 22,
+                  stiffness: 380,
+                  mass: 0.5,
+                });
+                indicatorOpacity.value = withTiming(1, { duration: 100 });
+              }
+            }
+            runOnJS(onCommitTab)(routeName);
+          })
+          .onFinalize(() => {
+            'worklet';
+            pressScale.value = withSpring(1, {
+              damping: 18,
+              stiffness: 380,
+              mass: 0.4,
+            });
+            pressHighlight.value = withTiming(0, { duration: 120 });
+          }),
+      [
+        slotIndex,
+        routeName,
+        onCommitTab,
+        pressScale,
+        pressHighlight,
+        activeIndexShared,
+        slotWidthShared,
+        indicatorWidthShared,
+        indicatorTargetXShared,
+        indicatorX,
+        indicatorOpacity,
+      ]
+    );
 
     const itemPressStyle = useAnimatedStyle(() => ({
       transform: [{ scale: pressScale.value }],
@@ -126,37 +237,36 @@ const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
       transform: [{ scale: iconScale.value }, { translateY: iconTranslateY.value }],
     }));
 
-    const currentTintColor = focused ? activeColor : inactiveColor;
+    const currentTintColor = focused ? ACTIVE_COLOR : INACTIVE_COLOR;
     const badgeText = formatBadgeText(badge);
-    const baseA11yLabel = accessibilityLabel ?? label;
-    const computedA11yLabel = badgeText ? `${baseA11yLabel}, ${badgeText} unread` : baseA11yLabel;
+    const computedA11yLabel = badgeText ? `${label}, ${badgeText} unread` : label;
 
     return (
-      <Pressable
-        onPress={onPress}
-        onLongPress={onLongPress}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: focused }}
-        accessibilityLabel={computedA11yLabel}
-        testID={testID}
-        hitSlop={{ top: 4, bottom: 4 }}
-        style={[styles.tabButton, { minHeight: isCompactWidth ? 50 : 52 }]}
-      >
-        <Animated.View pointerEvents="none" style={[styles.pressHighlight, pressWashStyle]} />
-        <Animated.View style={[styles.tabContentWrap, itemPressStyle]}>
-          <Animated.View style={[styles.iconContainer, iconAnimatedStyle]}>
-            {renderIcon({ focused, color: currentTintColor, size: iconSize })}
-            {badgeText !== null && (
-              <View style={[styles.badge, { backgroundColor: activeColor }]}>
-                <Text style={styles.badgeText} maxFontSizeMultiplier={1.1}>
-                  {badgeText}
-                </Text>
-              </View>
-            )}
-          </Animated.View>
-          {showLabel && (
+      <GestureDetector gesture={tapGesture}>
+        <View
+          accessible
+          accessibilityRole="tab"
+          accessibilityState={{ selected: focused }}
+          accessibilityLabel={computedA11yLabel}
+          testID={`tab-${routeName}`}
+          style={[styles.tabButton, { minHeight: isCompactWidth ? 50 : 52 }]}
+        >
+          <Animated.View pointerEvents="none" style={[styles.pressHighlight, pressWashStyle]} />
+          <Animated.View style={[styles.tabContentWrap, itemPressStyle]}>
+            <Animated.View style={[styles.iconContainer, iconAnimatedStyle]}>
+              <Ionicons
+                name={focused ? iconActive : iconInactive}
+                size={iconSize}
+                color={currentTintColor}
+              />
+              {badgeText !== null && (
+                <View style={[styles.badge, { backgroundColor: ACTIVE_COLOR }]}>
+                  <Text style={styles.badgeText} maxFontSizeMultiplier={1.1}>
+                    {badgeText}
+                  </Text>
+                </View>
+              )}
+            </Animated.View>
             <Text
               style={[
                 styles.label,
@@ -171,9 +281,9 @@ const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
             >
               {label}
             </Text>
-          )}
-        </Animated.View>
-      </Pressable>
+          </Animated.View>
+        </View>
+      </GestureDetector>
     );
   }
 );
@@ -181,39 +291,26 @@ const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
 AnimatedTabItem.displayName = 'AnimatedTabItem';
 
 /**
- * Custom iOS / Zillow-inspired docked bottom navigation bar with safe-area awareness,
- * Reanimated UI-thread sliding indicator, spring icon feedback, and native haptics.
+ * Custom iOS / Zillow-inspired docked bottom navigation bar with UI-thread
+ * Gesture.Tap handling, single-spring icon elevation, and swipe-safe release activation.
  */
-export function PremiumTabBar({
-  state,
-  descriptors,
-  emitter,
-  navigateToTab,
-  insets,
-}: BottomTabBarProps) {
-  const onHeightChange = useContext(BottomTabBarHeightCallbackContext);
+export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarProps) {
+  const insets = useSafeAreaInsets();
+  const { unreadMessagesCount, unreadNotificationsCount } = useNotification();
   const { width: windowWidth } = useWindowDimensions();
   const isCompactWidth = windowWidth < 375;
-  const iconSize = isCompactWidth ? 22 : 24;
+  const baseIconSize = isCompactWidth ? 22 : 24;
 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [rowWidth, setRowWidth] = useState(0);
 
-  const visibleRoutes = useMemo(
-    () => state.routes.filter((route) => !descriptors[route.key]?.options?.hidden),
-    [state.routes, descriptors]
-  );
-
-  const focusedRoute = state.routes[state.index];
-  const focusedOptions = focusedRoute ? descriptors[focusedRoute.key]?.options : undefined;
+  const activeRouteNameRef = useRef(activeRouteName);
+  activeRouteNameRef.current = activeRouteName;
 
   const activeVisibleIndex = useMemo(
-    () => (focusedRoute ? visibleRoutes.findIndex((r) => r.key === focusedRoute.key) : -1),
-    [visibleRoutes, focusedRoute]
+    () => VISIBLE_TABS.findIndex((t) => t.name === activeRouteName),
+    [activeRouteName]
   );
-
-  const activeTintColor = resolveColor(focusedOptions?.tabBarActiveTintColor, ACTIVE_COLOR);
-  const inactiveTintColor = resolveColor(focusedOptions?.tabBarInactiveTintColor, INACTIVE_COLOR);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -229,27 +326,25 @@ export function PremiumTabBar({
     };
   }, []);
 
-  const shouldHideForKeyboard =
-    Platform.OS === 'android' &&
-    Boolean(focusedOptions?.tabBarHideOnKeyboard) &&
-    isKeyboardVisible;
+  const shouldHideForKeyboard = Platform.OS === 'android' && isKeyboardVisible;
 
-  useEffect(() => {
-    if (shouldHideForKeyboard) {
-      onHeightChange?.(0);
-    }
-  }, [shouldHideForKeyboard, onHeightChange]);
-
-  const slotWidth = visibleRoutes.length > 0 ? rowWidth / visibleRoutes.length : 0;
+  const slotWidth = VISIBLE_TABS.length > 0 ? rowWidth / VISIBLE_TABS.length : 0;
   const indicatorWidth =
     slotWidth > 0 ? Math.min(36, Math.max(24, slotWidth * 0.44)) : 0;
 
+  const activeIndexShared = useSharedValue(activeVisibleIndex);
+  const slotWidthShared = useSharedValue(0);
+  const indicatorWidthShared = useSharedValue(0);
   const indicatorX = useSharedValue(0);
+  const indicatorTargetXShared = useSharedValue(-1);
   const indicatorOpacity = useSharedValue(0);
   const hasInitializedIndicatorRef = useRef(false);
 
   useEffect(() => {
+    activeIndexShared.value = activeVisibleIndex;
+
     if (slotWidth <= 0 || activeVisibleIndex < 0) {
+      indicatorTargetXShared.value = -1;
       indicatorOpacity.value = withTiming(0, { duration: 120 });
       return;
     }
@@ -257,34 +352,59 @@ export function PremiumTabBar({
     const targetX = activeVisibleIndex * slotWidth + (slotWidth - indicatorWidth) / 2;
     if (!hasInitializedIndicatorRef.current) {
       hasInitializedIndicatorRef.current = true;
+      indicatorTargetXShared.value = targetX;
       indicatorX.value = targetX;
       indicatorOpacity.value = 1;
-    } else {
+    } else if (
+      Math.abs(indicatorTargetXShared.value - targetX) > 0.5 ||
+      indicatorOpacity.value < 0.99
+    ) {
+      indicatorTargetXShared.value = targetX;
       indicatorX.value = withSpring(targetX, {
-        damping: 24,
-        stiffness: 360,
-        mass: 0.55,
+        damping: 22,
+        stiffness: 380,
+        mass: 0.5,
       });
       indicatorOpacity.value = withTiming(1, { duration: 120 });
     }
-  }, [activeVisibleIndex, slotWidth, indicatorWidth, indicatorX, indicatorOpacity]);
+  }, [
+    activeVisibleIndex,
+    slotWidth,
+    indicatorWidth,
+    activeIndexShared,
+    indicatorX,
+    indicatorTargetXShared,
+    indicatorOpacity,
+  ]);
 
   const indicatorAnimatedStyle = useAnimatedStyle(() => ({
     opacity: indicatorOpacity.value,
     transform: [{ translateX: indicatorX.value }],
   }));
 
-  const handleOuterLayout = useCallback(
+  const handleRowLayout = useCallback(
     (e: LayoutChangeEvent) => {
-      onHeightChange?.(e.nativeEvent.layout.height);
+      const nextWidth = e.nativeEvent.layout.width;
+      const nextSlotWidth = VISIBLE_TABS.length > 0 ? nextWidth / VISIBLE_TABS.length : 0;
+      const nextIndicatorWidth =
+        nextSlotWidth > 0 ? Math.min(36, Math.max(24, nextSlotWidth * 0.44)) : 0;
+
+      slotWidthShared.value = nextSlotWidth;
+      indicatorWidthShared.value = nextIndicatorWidth;
+      setRowWidth((prev) => (Math.abs(prev - nextWidth) > 0.5 ? nextWidth : prev));
     },
-    [onHeightChange]
+    [slotWidthShared, indicatorWidthShared]
   );
 
-  const handleRowLayout = useCallback((e: LayoutChangeEvent) => {
-    const nextWidth = e.nativeEvent.layout.width;
-    setRowWidth((prev) => (Math.abs(prev - nextWidth) > 0.5 ? nextWidth : prev));
-  }, []);
+  const handleCommitTab = useCallback(
+    (routeName: string) => {
+      if (routeName !== activeRouteNameRef.current) {
+        triggerTabHaptic();
+      }
+      onSelectTab(routeName);
+    },
+    [onSelectTab]
+  );
 
   if (shouldHideForKeyboard) {
     return null;
@@ -299,13 +419,7 @@ export function PremiumTabBar({
       : 16;
 
   return (
-    <View
-      onLayout={handleOuterLayout}
-      style={[
-        styles.outerContainer,
-        { paddingBottom: bottomPadding },
-      ]}
-    >
+    <View style={[styles.outerContainer, { paddingBottom: bottomPadding }]}>
       {Platform.OS === 'ios' && (
         <>
           <BlurView
@@ -330,77 +444,44 @@ export function PremiumTabBar({
               styles.topIndicator,
               {
                 width: indicatorWidth,
-                backgroundColor: activeTintColor,
+                backgroundColor: ACTIVE_COLOR,
               },
               indicatorAnimatedStyle,
             ]}
           />
 
-          {visibleRoutes.map((route) => {
-            const descriptor = descriptors[route.key];
-            if (!descriptor) return null;
-
-            const { options } = descriptor;
-            const focused = focusedRoute?.key === route.key;
-            const label =
-              typeof options.tabBarLabel === 'string'
-                ? options.tabBarLabel
-                : options.title ?? route.name;
-
-            const itemActiveColor = resolveColor(options.tabBarActiveTintColor, activeTintColor);
-            const itemInactiveColor = resolveColor(
-              options.tabBarInactiveTintColor,
-              inactiveTintColor
-            );
-
-            const handlePress = () => {
-              const event = emitter.emit({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!focused && !event.defaultPrevented) {
-                triggerTabHaptic();
-                navigateToTab(route.key);
-              }
-            };
-
-            const handleLongPress = () => {
-              emitter.emit({
-                type: 'tabLongPress',
-                target: route.key,
-              });
-            };
-
-            const renderIcon = ({
-              focused: isFocused,
-              color,
-              size,
-            }: {
-              focused: boolean;
-              color: string;
-              size: number;
-            }) =>
-              options.tabBarIcon
-                ? options.tabBarIcon({ focused: isFocused, color, size })
-                : null;
+          {VISIBLE_TABS.map((tab, slotIndex) => {
+            const focused = activeRouteName === tab.name;
+            const badge =
+              tab.badgeSource === 'messages'
+                ? unreadMessagesCount > 0
+                  ? unreadMessagesCount
+                  : undefined
+                : tab.badgeSource === 'notifications'
+                  ? unreadNotificationsCount > 0
+                    ? unreadNotificationsCount
+                    : undefined
+                  : undefined;
 
             return (
               <AnimatedTabItem
-                key={route.key}
-                label={label}
-                showLabel={options.tabBarShowLabel !== false}
+                key={tab.name}
+                slotIndex={slotIndex}
+                routeName={tab.name}
+                label={tab.label}
+                iconActive={tab.iconActive}
+                iconInactive={tab.iconInactive}
                 focused={focused}
-                activeColor={itemActiveColor}
-                inactiveColor={itemInactiveColor}
-                iconSize={iconSize}
+                iconSize={baseIconSize + tab.iconSizeDelta}
                 isCompactWidth={isCompactWidth}
-                badge={options.tabBarBadge}
-                renderIcon={renderIcon}
-                onPress={handlePress}
-                onLongPress={handleLongPress}
-                accessibilityLabel={options.tabBarAccessibilityLabel}
-                testID={options.tabBarButtonTestID}
+                badge={badge}
+                activeIndexShared={activeIndexShared}
+                slotWidthShared={slotWidthShared}
+                indicatorWidthShared={indicatorWidthShared}
+                indicatorTargetXShared={indicatorTargetXShared}
+                indicatorX={indicatorX}
+                indicatorOpacity={indicatorOpacity}
+                onCommitTab={handleCommitTab}
               />
             );
           })}

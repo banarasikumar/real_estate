@@ -205,7 +205,7 @@ function isPointInPolygon(
   return inside;
 }
 
-export default function UserAppHomeScreen() {
+function UserAppHomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
 
@@ -528,7 +528,7 @@ export default function UserAppHomeScreen() {
   );
 
   // Toggle Favorite
-  const handleToggleFavorite = async (propertyId: string) => {
+  const handleToggleFavorite = useCallback(async (propertyId: string) => {
     const isCurrentlySaved = savedPropertyIds.has(propertyId);
     setSavedPropertyIds((prev) => {
       const next = new Set(prev);
@@ -544,37 +544,40 @@ export default function UserAppHomeScreen() {
         console.warn('[UserApp] toggleSavedProperty error:', err);
       }
     }
-  };
+  }, [savedPropertyIds, user?.id]);
 
   // Region change debounce for "Search as I move the map"
-  const handleRegionChangeComplete = (bounds: { north: number; south: number; east: number; west: number }) => {
-    if (!searchAsMove) return;
+  const handleRegionChangeComplete = useCallback(
+    (bounds: { north: number; south: number; east: number; west: number }) => {
+      if (!searchAsMove) return;
 
-    mapBoundsRef.current = bounds;
+      mapBoundsRef.current = bounds;
 
-    // When viewing an active city/region or focusing on a selected property,
-    // camera movement within the city must NOT truncate or wipe out the listings.
-    if (activeRegion || selectedPropertyId) {
-      return;
-    }
+      // When viewing an active city/region or focusing on a selected property,
+      // camera movement within the city must NOT truncate or wipe out the listings.
+      if (activeRegion || selectedPropertyId) {
+        return;
+      }
 
-    if (debounceRegionTimerRef.current) {
-      clearTimeout(debounceRegionTimerRef.current);
-    }
-    debounceRegionTimerRef.current = setTimeout(() => {
-      fetchHomes(searchQuery, activeQuickFilter, modalFilters, bounds);
-    }, 400);
-  };
+      if (debounceRegionTimerRef.current) {
+        clearTimeout(debounceRegionTimerRef.current);
+      }
+      debounceRegionTimerRef.current = setTimeout(() => {
+        fetchHomes(searchQuery, activeQuickFilter, modalFilters, bounds);
+      }, 400);
+    },
+    [searchAsMove, activeRegion, selectedPropertyId, fetchHomes, searchQuery, activeQuickFilter, modalFilters]
+  );
 
   // Toggle 3D Perspective Tilt
-  const handleToggle3D = () => {
+  const handleToggle3D = useCallback(() => {
     setIs3D((prev) => !prev);
-  };
+  }, []);
 
   // Recenter Map
-  const handleRecenter = () => {
+  const handleRecenter = useCallback(() => {
     mapboxRef.current?.recenter();
-  };
+  }, []);
 
   // Freehand Touch Drawing Completion
   const handleFinishDraw = (screenPoints: Array<{ x: number; y: number }>) => {
@@ -582,16 +585,16 @@ export default function UserAppHomeScreen() {
     setIsDrawingMode(false);
   };
 
-  const handlePolygonCreated = (coords: Array<{ latitude: number; longitude: number }>) => {
+  const handlePolygonCreated = useCallback((coords: Array<{ latitude: number; longitude: number }>) => {
     if (coords && coords.length >= 3) {
       const closed = [...coords, coords[0]];
       setDrawnPolygon(closed);
       setSelectedPropertyId(null);
       setSelectedBuilding(null);
     }
-  };
+  }, []);
 
-  const handleStartDraw = () => {
+  const handleStartDraw = useCallback(() => {
     // Level camera to 2D for accurate drawing
     if (is3D) {
       setIs3D(false);
@@ -600,7 +603,48 @@ export default function UserAppHomeScreen() {
     setSelectedPropertyId(null);
     setSelectedBuilding(null);
     setIsDrawingMode(true);
-  };
+  }, [is3D]);
+
+  const handleMapTouch = useCallback(() => {
+    setSelectedPropertyId(null);
+    setSelectedBuilding(null);
+    setSheetSnapState((prev) => (prev !== 'PEEK' ? 'PEEK' : prev));
+  }, []);
+
+  const handleSnapChange = useCallback((newState: SheetSnapState) => {
+    setSheetSnapState(newState);
+    if (newState === 'DUAL' || newState === 'FULL') {
+      setPreferredMode('DUAL');
+      setSelectedPropertyId(null);
+    } else if (newState === 'PEEK') {
+      setPreferredMode('PEEK');
+      setSelectedPropertyId(null);
+    }
+  }, []);
+
+  const handleSelectSheetProperty = useCallback((prop: any) => {
+    if (!prop) {
+      setSelectedPropertyId(null);
+      return;
+    }
+    setSelectedPropertyId(prop.id);
+    if (prop.latitude && prop.longitude) {
+      mapboxRef.current?.flyToRegion([prop.longitude, prop.latitude], 15.5);
+    }
+  }, []);
+
+  const handleOpenFilters = useCallback(() => setIsFilterModalVisible(true), []);
+  const handleToggleMapType = useCallback(
+    () => setMapType((prev) => (prev === 'standard' ? 'satellite' : 'standard')),
+    []
+  );
+  const handleToggleSaveSearch = useCallback(() => setIsSaveSearchModalVisible(true), []);
+  const handleOpenSearchModal = useCallback(() => setIsSearchModalVisible(true), []);
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery('');
+    setActiveRegion(null);
+    fetchHomes('');
+  }, [fetchHomes]);
 
   // Dynamic Theme Color (Solid Brand Rose for SALE, Zillow Signature Deep Violet for RENT)
   const isRent = activeQuickFilter === 'rent' || modalFilters.list_type === 'RENT';
@@ -706,15 +750,7 @@ export default function UserAppHomeScreen() {
         onSelectMarker={handleMarkerPress}
         onRegionChange={handleRegionChangeComplete}
         onPolygonCreated={handlePolygonCreated}
-        onMapTouch={() => {
-          if (selectedPropertyId || selectedBuilding) {
-            setSelectedPropertyId(null);
-            setSelectedBuilding(null);
-          }
-          if (sheetSnapState !== 'PEEK') {
-            setSheetSnapState('PEEK');
-          }
-        }}
+        onMapTouch={handleMapTouch}
       />
 
       {/* 2. Touchscreen Freehand Lasso Drawing Overlay */}
@@ -734,51 +770,25 @@ export default function UserAppHomeScreen() {
               searchRowTotalHeight={searchRowTotalHeight}
               snapState={sheetSnapState}
               translateYAnim={animatedPosition}
-              onSnapChange={(newState) => {
-                setSheetSnapState(newState);
-                if (newState === 'DUAL' || newState === 'FULL') {
-                  setPreferredMode('DUAL');
-                  if (selectedPropertyId) {
-                    setSelectedPropertyId(null);
-                  }
-                } else if (newState === 'PEEK') {
-                  setPreferredMode('PEEK');
-                  if (selectedPropertyId) {
-                    setSelectedPropertyId(null);
-                  }
-                }
-              }}
+              onSnapChange={handleSnapChange}
               properties={displayedProperties}
               selectedPropertyId={selectedPropertyId}
-              onSelectProperty={(prop) => {
-                if (!prop) {
-                  setSelectedPropertyId(null);
-                  return;
-                }
-                setSelectedPropertyId(prop.id);
-                if (prop.latitude && prop.longitude) {
-                  mapboxRef.current?.flyToRegion([prop.longitude, prop.latitude], 15.5);
-                }
-              }}
+              onSelectProperty={handleSelectSheetProperty}
               onToggleFavorite={handleToggleFavorite}
               isSaved={isSaved}
               listType={isRent ? 'RENT' : 'SALE'}
-              onOpenFilters={() => setIsFilterModalVisible(true)}
+              onOpenFilters={handleOpenFilters}
               activeFilterCount={activeFilterCount}
               mapType={mapType}
-              onToggleMapType={() => setMapType(mapType === 'standard' ? 'satellite' : 'standard')}
+              onToggleMapType={handleToggleMapType}
               isDrawingMode={isDrawingMode}
               onStartDraw={handleStartDraw}
               onRecenter={handleRecenter}
               isSearchSaved={isSearchSaved}
-              onToggleSaveSearch={() => setIsSaveSearchModalVisible(true)}
+              onToggleSaveSearch={handleToggleSaveSearch}
               searchQuery={searchQuery}
-              onOpenSearchModal={() => setIsSearchModalVisible(true)}
-              onClearSearch={() => {
-                setSearchQuery('');
-                setActiveRegion(null);
-                fetchHomes('');
-              }}
+              onOpenSearchModal={handleOpenSearchModal}
+              onClearSearch={handleClearSearch}
               regionName={activeRegion?.name}
             />
           )}
@@ -1111,6 +1121,8 @@ export default function UserAppHomeScreen() {
     </View>
   );
 }
+
+export default React.memo(UserAppHomeScreen, () => true);
 
 const styles = StyleSheet.create({
   container: {

@@ -52,10 +52,11 @@ import StagedAttachmentsTray from '../../components/chat/StagedAttachmentsTray';
 import VoiceNoteRecorderBar from '../../components/chat/VoiceNoteRecorderBar';
 import ChatMediaBubble, { type LightboxImage } from '../../components/chat/ChatMediaBubble';
 import ChatImageLightboxModal from '../../components/chat/ChatImageLightboxModal';
+import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 
 type FilterType = 'ALL' | 'UNREAD';
 
-export default function MessagesScreen() {
+const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const router = useRouter();
   const { user } = useAuth();
   const { refreshCounts } = useNotification();
@@ -985,7 +986,13 @@ export default function MessagesScreen() {
       </Modal>
     </SafeAreaView>
   );
-}
+});
+
+const MessagesScreen = React.memo(function MessagesScreen() {
+  return <LazyTabScreen component={MessagesScreenContent} respectTopInset={false} />;
+}, () => true);
+
+export default MessagesScreen;
 
 const styles = StyleSheet.create({
   container: {

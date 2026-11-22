@@ -49,7 +49,7 @@ export function formatEditorialPrice(item: any): string {
   return `₹${price.toLocaleString('en-IN')}${isRent ? '/mo' : ''}`;
 }
 
-export const RecommendationEditorialCard: React.FC<RecommendationEditorialCardProps> = ({
+const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCardProps> = ({
   item,
   matchScore,
   matchReason,
@@ -280,6 +280,9 @@ export const RecommendationEditorialCard: React.FC<RecommendationEditorialCardPr
     </TouchableOpacity>
   );
 };
+
+export const RecommendationEditorialCard = React.memo(RecommendationEditorialCardComponent);
+RecommendationEditorialCard.displayName = 'RecommendationEditorialCard';
 
 const styles = StyleSheet.create({
   container: {

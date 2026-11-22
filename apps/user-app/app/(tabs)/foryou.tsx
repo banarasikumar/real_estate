@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   ScrollView,
+  FlatList,
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
@@ -18,6 +19,7 @@ import { useAuth, getSavedProperties, toggleSavedProperty, searchProperties } fr
 import {
   RecommendationEditorialCard,
 } from '../../components/RecommendationEditorialCard';
+import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 import {
   ALL_DEMO_PROPERTIES,
   LOS_ANGELES_PROPERTIES,
@@ -433,7 +435,7 @@ const TOP_PICKS_BY_CITY: Record<CityFilter, CuratedProperty> = {
   },
 };
 
-export default function ForYouScreen() {
+const ForYouScreenContent = React.memo(function ForYouScreenContent() {
   const router = useRouter();
   const { user } = useAuth();
 
@@ -589,6 +591,42 @@ export default function ForYouScreen() {
     [selectedCity]
   );
 
+  const renderEditorialRailCard = useCallback(
+    (item: CuratedProperty, showVelocityBadge: boolean) => (
+      <RecommendationEditorialCard
+        item={item}
+        isTopPick={false}
+        velocityBadge={showVelocityBadge ? item.velocityBadge : undefined}
+        matchScore={item.matchScore}
+        matchReason={item.matchReason}
+        isSaved={savedPropertyIds.has(item.id)}
+        onSaveToggle={() => handleToggleSave(item.id)}
+        onPress={() => router.push(`/property/${item.id}` as any)}
+        style={styles.railCardMargin}
+      />
+    ),
+    [savedPropertyIds, handleToggleSave, router]
+  );
+
+  const renderPersonalizedItem = useCallback(
+    ({ item }: { item: CuratedProperty }) => renderEditorialRailCard(item, false),
+    [renderEditorialRailCard]
+  );
+
+  const renderTrendingItem = useCallback(
+    ({ item }: { item: CuratedProperty }) => renderEditorialRailCard(item, true),
+    [renderEditorialRailCard]
+  );
+
+  const renderArchitecturalItem = useCallback(
+    ({ item }: { item: CuratedProperty }) => renderEditorialRailCard(item, false),
+    [renderEditorialRailCard]
+  );
+
+  const keyPersonalized = useCallback((item: CuratedProperty) => `personalized-${item.id}`, []);
+  const keyTrending = useCallback((item: CuratedProperty) => `trending-${item.id}`, []);
+  const keyArchitectural = useCallback((item: CuratedProperty) => `arch-${item.id}`, []);
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="dark-content" />
@@ -701,25 +739,19 @@ export default function ForYouScreen() {
             </View>
           </View>
 
-          <ScrollView
+          <FlatList
             horizontal
+            data={personalizedProperties}
+            keyExtractor={keyPersonalized}
+            renderItem={renderPersonalizedItem}
+            extraData={savedPropertyIds}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.railContentContainer}
-          >
-            {personalizedProperties.map((item) => (
-              <RecommendationEditorialCard
-                key={`personalized-${item.id}`}
-                item={item}
-                isTopPick={false}
-                matchScore={item.matchScore}
-                matchReason={item.matchReason}
-                isSaved={savedPropertyIds.has(item.id)}
-                onSaveToggle={() => handleToggleSave(item.id)}
-                onPress={() => router.push(`/property/${item.id}` as any)}
-                style={styles.railCardMargin}
-              />
-            ))}
-          </ScrollView>
+            initialNumToRender={2}
+            maxToRenderPerBatch={2}
+            windowSize={3}
+            removeClippedSubviews={Platform.OS === 'android'}
+          />
         </View>
 
         {/* SECTION 3: Trending in [Selected City] (Horizontal Rail with Velocity Badges) */}
@@ -740,26 +772,19 @@ export default function ForYouScreen() {
             </View>
           </View>
 
-          <ScrollView
+          <FlatList
             horizontal
+            data={trendingProperties}
+            keyExtractor={keyTrending}
+            renderItem={renderTrendingItem}
+            extraData={savedPropertyIds}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.railContentContainer}
-          >
-            {trendingProperties.map((item) => (
-              <RecommendationEditorialCard
-                key={`trending-${item.id}`}
-                item={item}
-                isTopPick={false}
-                velocityBadge={item.velocityBadge}
-                matchScore={item.matchScore}
-                matchReason={item.matchReason}
-                isSaved={savedPropertyIds.has(item.id)}
-                onSaveToggle={() => handleToggleSave(item.id)}
-                onPress={() => router.push(`/property/${item.id}` as any)}
-                style={styles.railCardMargin}
-              />
-            ))}
-          </ScrollView>
+            initialNumToRender={2}
+            maxToRenderPerBatch={2}
+            windowSize={3}
+            removeClippedSubviews={Platform.OS === 'android'}
+          />
         </View>
 
         {/* SECTION 4: Architectural Highlights (Horizontal Rail) */}
@@ -776,25 +801,19 @@ export default function ForYouScreen() {
             </View>
           </View>
 
-          <ScrollView
+          <FlatList
             horizontal
+            data={architecturalProperties}
+            keyExtractor={keyArchitectural}
+            renderItem={renderArchitecturalItem}
+            extraData={savedPropertyIds}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.railContentContainer}
-          >
-            {architecturalProperties.map((item) => (
-              <RecommendationEditorialCard
-                key={`arch-${item.id}`}
-                item={item}
-                isTopPick={false}
-                matchScore={item.matchScore}
-                matchReason={item.matchReason}
-                isSaved={savedPropertyIds.has(item.id)}
-                onSaveToggle={() => handleToggleSave(item.id)}
-                onPress={() => router.push(`/property/${item.id}` as any)}
-                style={styles.railCardMargin}
-              />
-            ))}
-          </ScrollView>
+            initialNumToRender={2}
+            maxToRenderPerBatch={2}
+            windowSize={3}
+            removeClippedSubviews={Platform.OS === 'android'}
+          />
         </View>
 
         {/* Bottom spacing for smooth tab navigation clearance */}
@@ -802,7 +821,13 @@ export default function ForYouScreen() {
       </ScrollView>
     </SafeAreaView>
   );
-}
+});
+
+const ForYouScreen = React.memo(function ForYouScreen() {
+  return <LazyTabScreen component={ForYouScreenContent} respectTopInset={true} />;
+}, () => true);
+
+export default ForYouScreen;
 
 const styles = StyleSheet.create({
   safeArea: {

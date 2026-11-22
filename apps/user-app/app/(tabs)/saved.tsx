@@ -20,6 +20,7 @@ import Svg, { Polygon } from 'react-native-svg';
 import { useAuth, getSavedProperties, toggleSavedProperty } from '@repo/api';
 import { savedSearchesStore, SavedSearchItem } from '../../services/savedSearchesStore';
 import { MobileSaveSearchModal } from '../../components/MobileSaveSearchModal';
+import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -108,7 +109,7 @@ function formatSavedTime(dateStr?: string): string {
   return `Saved ${new Date(dateStr).toLocaleDateString()}`;
 }
 
-export default function SavedPortalScreen() {
+const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() {
   const router = useRouter();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
@@ -815,7 +816,13 @@ export default function SavedPortalScreen() {
       )}
     </SafeAreaView>
   );
-}
+});
+
+const SavedPortalScreen = React.memo(function SavedPortalScreen() {
+  return <LazyTabScreen component={SavedPortalScreenContent} respectTopInset={true} />;
+}, () => true);
+
+export default SavedPortalScreen;
 
 const styles = StyleSheet.create({
   safeContainer: {
