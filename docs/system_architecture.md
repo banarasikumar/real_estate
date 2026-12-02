@@ -1,6 +1,6 @@
 # System Architecture
 
-> **Last Updated**: November 21, 2026  
+> **Last Updated**: December 2, 2026  
 > **Related Docs**: [README](../README.md) · [PROJECT_STATUS](../PROJECT_STATUS.md) · [Database Schema](./database_schema.md) · [Known Issues](./KNOWN_ISSUES.md)
 
 This document maps the real monorepo architecture, client applications, route structure, shared `@repo/api` modules, utility scripts, and deployment pipelines.
@@ -14,8 +14,8 @@ flowchart TD
     subgraph Clients["Client Applications"]
         UA["apps/user-app\nExpo 58 / RN 0.88.1 (Port 8081)"]
         OA["apps/owner-app\nExpo 58 / RN 0.88.1 (Port 8082)"]
-        CW["apps/customer-web\nNext.js 16.3.3 (Port 3000)"]
-        AP["apps/admin-panel\nNext.js 16.3.3 (Port 3001)"]
+        CW["apps/customer-web\nNext.js 16.4.6 (Port 3000)"]
+        AP["apps/admin-panel\nNext.js 16.4.6 (Port 3001)"]
     end
 
     subgraph Shared["Shared Workspace Packages"]
@@ -28,7 +28,7 @@ flowchart TD
         AUTH["Supabase Auth (JWT + Roles)"]
         PG["PostgreSQL + RLS + RPCs"]
         RT["Supabase Realtime"]
-        STOR["Supabase Storage (property_images)"]
+        STOR["Supabase Storage (property_images, chat_attachments)"]
         EDGE["Deno Edge Function\nmatch-saved-searches"]
         MAP["Mapbox GL JS v3\n(3D Map + Polygons)"]
         EXPO["Expo Push Service"]
@@ -73,8 +73,8 @@ real_estate/
 ├── apps/
 │   ├── user-app/                   # Seeker mobile app (Expo SDK 58 / React Native 0.88.1)
 │   ├── owner-app/                  # Owner mobile app (Expo SDK 58 / React Native 0.88.1)
-│   ├── customer-web/               # Public SEO-friendly discovery portal (Next.js 16.3.3)
-│   └── admin-panel/                # Moderation, region polygons & RBAC dashboard (Next.js 16.3.3)
+│   ├── customer-web/               # Public SEO-friendly discovery portal (Next.js 16.4.6)
+│   └── admin-panel/                # Moderation, region polygons & RBAC dashboard (Next.js 16.4.6)
 ├── packages/
 │   ├── api/                        # @repo/api — Supabase client, queries, mutations, analytics, demo data
 │   ├── types/                      # @real-estate/types — Shared TS types
@@ -84,10 +84,10 @@ real_estate/
 │   ├── config.toml                 # Supabase CLI config
 │   ├── functions/
 │   │   └── match-saved-searches/   # Deno Edge Function (saved search filter + polygon matching)
-│   └── migrations/                 # 14 SQL migrations (00000000000000 .. 00000000000013)
+│   └── migrations/                 # 15 SQL migrations (00000000000000 .. 00000000000014)
 ├── docs/                           # Architecture, DB schema, known issues, quotation PDF
 ├── .replit / replit.nix            # Replit multi-port dev runtime (Node.js 20)
-├── turbo.json                      # Turborepo task graph (build, lint, dev)
+├── turbo.json                      # Turborepo task graph (build, type-check, lint, dev)
 ├── README.md                       # Repository entry point & quick start
 ├── PROJECT_STATUS.md               # Live health dashboard & session handover
 └── ROADMAP.md                      # Completed phases, stabilization & future features
@@ -107,8 +107,8 @@ real_estate/
   - `(tabs)/enquiries.tsx` — Sent enquiries & scheduled tours
   - `(tabs)/messages.tsx` — Real-time seeker ↔ owner chat inbox
   - `(tabs)/profile.tsx` — User profile & settings
-  - `property/[id].tsx` — Luxury Property Details (parallax carousel, lightbox, mortgage calc, floor plan/3D tour, scores, tour modal, view telemetry)
-- **Key Modules**: `components/MobileMapboxView.tsx`, `components/MobileTriStateBottomSheet.tsx`, `components/MobileTouchDrawOverlay.tsx`, `components/MobileBuildingDrawer.tsx`, `components/MobileSaveSearchModal.tsx`, `components/MobileSearchModal.tsx`, `components/MobileFilterModal.tsx`, `components/RecommendationEditorialCard.tsx`, `components/property/*`, `services/savedSearchesStore.ts`, `utils/markerClustering.ts`, `data/searchRegions.ts`, `data/mockProperties.ts`.
+  - `property/[id].tsx` — Luxury Property Details (edge-to-edge hero, `PropertyFluidLoader` 5G cross-fade + bento arc, `GestureHandlerRootView` lightbox, `Gesture.Pan` INR mortgage calc, floor plan/3D tour, scores, `ContactAgentModal`, tour modal, view telemetry)
+- **Key Modules**: `components/navigation/PremiumTabBar.tsx`, `components/navigation/LazyTabScreen.tsx`, `components/navigation/TabLoadingSkeleton.tsx`, `components/MobileMapboxView.tsx`, `components/MobileTriStateBottomSheet.tsx`, `components/MobileTouchDrawOverlay.tsx`, `components/MobileBuildingDrawer.tsx`, `components/MobileSaveSearchModal.tsx`, `components/MobileSearchModal.tsx`, `components/MobileFilterModal.tsx`, `components/RecommendationEditorialCard.tsx`, `components/chat/*`, `components/property/*` (`PropertyFluidLoader.tsx`, `PropertyOptimisticSnapshot.tsx`, `PropertyDetailsSkeleton.tsx`, `ContactAgentModal.tsx`), `services/savedSearchesStore.ts`, `services/propertyPreviewCache.ts`, `utils/markerClustering.ts`, `utils/currency.ts`, `utils/haptics.ts`, `data/searchRegions.ts`, `data/mockProperties.ts`.
 
 ### `apps/owner-app` (Owner Mobile — Expo Router)
 - **Routes (`apps/owner-app/app/`)**:
@@ -120,7 +120,7 @@ real_estate/
   - `(tabs)/profile.tsx` — Owner profile & business details
   - `complex/[id].tsx` — Multi-unit tower inventory & unit availability manager
   - `edit-property/[id].tsx` — Edit existing listing
-- **Key Modules**: `components/OwnerMapPinPickerModal.tsx`, `components/OwnerChatSheetModal.tsx`, `components/ImageCropperModal.tsx`, `components/MessageStatusTicks.tsx`, `components/analytics/*`.
+- **Key Modules**: `components/OwnerMapPinPickerModal.tsx`, `components/OwnerChatSheetModal.tsx`, `components/ImageCropperModal.tsx`, `components/MessageStatusTicks.tsx`, `components/chat/*`, `components/analytics/*`.
 
 ### `apps/customer-web` (Public Discovery Web — Next.js App Router)
 - **Routes (`apps/customer-web/src/app/`)**:
@@ -129,7 +129,7 @@ real_estate/
   - `search/page.tsx` — Interactive Mapbox 3D discovery & filters
   - `property/[id]/page.tsx` — Luxury property detail (TabbedMediaViewer, SVG mortgage calculator, TourBookingWidget, NeighborhoodScores, view telemetry)
   - `saved/page.tsx`, `enquiries/page.tsx`, `messages/page.tsx`, `profile/page.tsx` — Authenticated seeker workflows
-- **Key Modules**: `src/components/MapboxView.tsx`, `src/components/map/*`, `src/components/property/*`, `src/utils/formatters.ts`.
+- **Key Modules**: `src/components/MapboxView.tsx`, `src/components/map/*`, `src/components/property/*`, `src/components/chat/*`, `src/utils/formatters.ts`.
 
 ### `apps/admin-panel` (Admin Dashboard — Next.js App Router)
 - **Routes (`apps/admin-panel/src/app/`)**:
@@ -151,9 +151,9 @@ real_estate/
 | `auth.ts` / `AuthProvider.tsx` | Auth helpers, role resolution, and React `AuthProvider` context |
 | `database.types.ts` | TypeScript interfaces matching Supabase tables, enums, `SearchRegion`, etc. |
 | `properties.ts` | Listing queries (including spatial bounds, complex units), creation, edits, soft delete, admin moderation & deed verification |
-| `storage.ts` | Image upload/management against Supabase `property_images` bucket |
+| `storage.ts` | Image & attachment upload/management against Supabase `property_images` and private `chat_attachments` (signed URL cache) buckets |
 | `enquiries.ts` | Tour bookings & lead enquiries queries/status updates |
-| `chat.ts` | Conversations & real-time messages CRUD + delivery/read status updates |
+| `chat.ts` | Conversations & real-time messages CRUD (text + rich media attachments) + delivery/read status updates |
 | `notifications.ts` | User notifications & push token registration |
 | `saved_searches.ts` | Saved search filters + polygon boundaries CRUD |
 | `regions.ts` | `search_regions` CRUD & active-region queries |
@@ -178,6 +178,6 @@ real_estate/
 | `verify-phase2-saved-searches.mjs` | Verifies Phase 2 saved searches & alert files/schema |
 
 ### Build & Deployment
-- **Turborepo ([`turbo.json`](../turbo.json))**: Tasks `build` (`dependsOn: ["^build"]`), `lint`, and `dev` (`persistent: true`, uncached).
+- **Turborepo ([`turbo.json`](../turbo.json))**: Tasks `build` (`dependsOn: ["^build"]`), `type-check`, `lint`, and `dev` (`persistent: true`, uncached).
 - **Mobile Builds**: EAS profiles (`development`, `preview`, `production`) configured in `apps/user-app/eas.json` and `apps/owner-app/eas.json`.
-- **CI (`.github/workflows/ci.yml`)**: Runs on `main` push/PR (`npm ci`, type check, and `npx turbo run build --filter=admin-panel --filter=customer-web`). Currently needs lockfile/TS fixes documented in [Known Issues](./KNOWN_ISSUES.md).
+- **CI (`.github/workflows/ci.yml`)**: Runs on `main` push/PR (`npm ci`, `npm run type-check`, and `npx turbo run build --filter=admin-panel --filter=customer-web`); verified passing (`5/5` type-checks + `2/2` Next.js production builds).

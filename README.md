@@ -11,10 +11,10 @@ Read these files in order — they are structured so you do not need to scan the
 | Document | Purpose | When to Read |
 |---|---|---|
 | [**PROJECT_STATUS.md**](./PROJECT_STATUS.md) | Live system health, `tsc` results, recent commits, active ports, and session rules | Start of every session |
-| [**ROADMAP.md**](./ROADMAP.md) | Completed phases (1–5), immediate stabilization backlog, remaining features, and launch prep | Planning next work |
-| [**docs/KNOWN_ISSUES.md**](./docs/KNOWN_ISSUES.md) | Active TypeScript regressions, dependency/CI breaks, secret hygiene items, and gotchas | Before fixing builds or deploying |
+| [**ROADMAP.md**](./ROADMAP.md) | Completed phases (1–5.5 + Phase 6 Chat & Mobile UX), remaining features, and launch prep | Planning next work |
+| [**docs/KNOWN_ISSUES.md**](./docs/KNOWN_ISSUES.md) | Operational credential reminders, resolved stabilization log, and Expo 58 / RN 0.88 environment gotchas | Before fixing builds or deploying |
 | [**docs/system_architecture.md**](./docs/system_architecture.md) | Monorepo layout, architecture diagram, all app routes, `@repo/api` modules, and scripts | Navigating or adding features |
-| [**docs/database_schema.md**](./docs/database_schema.md) | All 14 SQL migrations, tables, RLS roles, Postgres RPCs, Realtime tables, and Edge Function | Touching backend, SQL, or types |
+| [**docs/database_schema.md**](./docs/database_schema.md) | All 15 SQL migrations, tables, RLS roles, Postgres RPCs, Realtime tables, and Edge Function | Touching backend, SQL, or types |
 | [**MVP Quotation PDF**](./docs/Real%20Estate%20App%20MVP%20Quotatation%2016%20Aug%202026.pdf) | Original commercial scope, roles, timelines, and handover terms (Aug 16, 2026) | Checking contractual scope |
 
 ---
@@ -30,7 +30,7 @@ Read these files in order — they are structured so you do not need to scan the
 | `packages/api` | `@repo/api` | Shared Supabase client, auth provider, queries, mutations, analytics, recommendations, demo data | `@supabase/supabase-js` `^2.39.0`, TypeScript `^5.3.3` | — |
 | `packages/types` | `@real-estate/types` | Shared TypeScript types (`Role`, `PropertyStatus`, `UserProfile`, `Conversation`, `ChatMessage`) | TypeScript | — |
 | `packages/ui` | `@real-estate/ui` | Shared UI primitives (`Badge`, `Button`, `Input`, `PropertyCard`, `FilterBar`) | Tailwind CSS `^4.3.3`, `lucide-react` | — |
-| `supabase/` | — | Backend database schema (14 migrations) + `match-saved-searches` Deno Edge Function | PostgreSQL, RLS, Supabase Realtime, Deno | — |
+| `supabase/` | — | Backend database schema (15 migrations) + `match-saved-searches` Deno Edge Function | PostgreSQL, RLS, Supabase Realtime, Deno | — |
 
 ---
 

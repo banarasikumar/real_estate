@@ -1,8 +1,8 @@
 # Real Estate Monorepo — Project Status & Brain Memory
 
-> **Last Updated**: November 21, 2026  
+> **Last Updated**: December 2, 2026  
 > **Repository**: `banarasikumar/real_estate`  
-> **Active Branch**: `main` (Phase 6 — Rich Media Chat Complete)  
+> **Active Branch**: `main` (Synced with `origin/main` at `57154d7` — Rich Media Chat, Instant Tabs, Property Details Polish & Tap-to-Open Responsiveness Complete)  
 > **Stack**: Turborepo `2.11.13` (`npm@10.8.1`) | Expo SDK `~58.0.0` (React Native `0.88.1` / React `19.3.1`) | Next.js `16.4.6` | Supabase | Mapbox GL JS v3  
 > **Related Docs**: [README](./README.md) · [ROADMAP](./ROADMAP.md) · [Known Issues](./docs/KNOWN_ISSUES.md) · [Architecture](./docs/system_architecture.md) · [Database Schema](./docs/database_schema.md)
 
@@ -12,14 +12,14 @@
 
 This monorepo implements a multi-role luxury real estate platform localized for India (strict `₹` INR formatting across all clients and **120** synchronized demo listings across Mumbai, Bangalore, New Delhi, Ranchi, and Goa).
 
-- **Phases 1–5.5** and **Phase 6 (Rich Media Chat)** are complete across all 4 applications (`user-app`, `owner-app`, `customer-web`, `admin-panel`), `@repo/api`, 15 Supabase migrations, and 1 Deno Edge Function.
+- **Phases 1–5.5**, **Phase 6 (Rich Media Chat)**, and **`user-app` Mobile UX Milestones** (zero-relayout instant tabs, luxury Property Details polish, natural 5G fluid loader, and `dispatchSync` card tap-to-open responsiveness) are complete and merged on `main` (`57154d7`).
 - **Health Gate**: `npm run type-check` passes cleanly (**5/5 workspaces, 0 errors**) via Turborepo `2.11.13`, and both Next.js 16.4.6 Turbopack production builds (`customer-web`, `admin-panel`) succeed cleanly.
 - **Secret Hygiene**: Removed all hardcoded API keys, JWTs, project refs, and admin credentials from `apps/user-app/app.config.ts`, `apps/admin-panel/src/app/login/page.tsx`, and all 5 `scripts/*.mjs` utilities (0 secret regex hits across 170 source & doc files).
-- **Next Priority**: **Phase 6** remaining items (Deep Linking & Universal Links, Automated E2E Testing) — see [ROADMAP.md](./ROADMAP.md).
+- **Next Priority**: **Phase 6** remaining items (Deep Linking & Universal Links, Tailored Per-Screen Shimmer Skeletons, Remaining Mobile Screen Polish, Automated E2E Testing) — see [ROADMAP.md](./ROADMAP.md).
 
 ---
 
-## 2. Live Workspace Health (`npm run type-check` Verified Nov 21, 2026)
+## 2. Live Workspace Health (`npm run type-check` Verified Dec 2, 2026)
 
 | Workspace / Check | Status | Verification Command & Notes | Details |
 |---|---|---|---|
@@ -37,8 +37,9 @@ This monorepo implements a multi-role luxury real estate platform localized for 
 Full historical feature checklists live in [ROADMAP.md](./ROADMAP.md); code/route maps live in [docs/system_architecture.md](./docs/system_architecture.md).
 
 ### `apps/user-app` (Seeker Mobile App — Expo 58)
+- **Instant Navigation, Tab Bar & Gesture Responsiveness**: `PremiumTabBar.tsx` with Brand Rose sliding accent, single-spring elevation, haptics & `99+` badges; zero-relayout `expo-router/ui` keep-alive `TabSlot` (`app/(tabs)/_layout.tsx`); `LazyTabScreen.tsx` / `TabLoadingSkeleton.tsx` Frame-1 shimmer → lazy mount; synchronous root-stack `dispatchSync` push (`pushPropertyRouteSync`); and swipe-safe UI-thread `Gesture.Tap()` property cards (`80ms` hold delay for zero swipe flash, `10dp` cancel slop, stationary long-press open, quick-tap micro-dip, guarded `listPanGesture`).
 - **Map Discovery & Zillow Physics**: Mapbox GL JS v3 WebGL map (`MobileMapboxView.tsx`), inverted polygon boundary focus mask, zoom-dependent LOD clustering (`markerClustering.ts`), multi-unit building drawer (`MobileBuildingDrawer.tsx`), freehand lasso touch drawing (`MobileTouchDrawOverlay.tsx`), and Reanimated + `Gesture.Simultaneous` tri-state bottom sheet (`MobileTriStateBottomSheet.tsx`) with borderless search-bar fusion and zero-bleed PEEK mode.
-- **Luxury Property Details**: Parallax hero carousel, OLED black lightbox with room filters & pinch-zoom, dual-mode Sale/Rent SVG mortgage calculator, tabbed `Photos | Floor Plan | 3D Tour` viewer, Walk/Transit/Bike & GreatSchools scores, and 7-day tour booking synced to `enquiries` (`app/property/[id].tsx`).
+- **Luxury Property Details & Natural 5G Loader**: Edge-to-edge `320px` hero carousel + sibling `PropertyStickyNavBar` with dynamic `StatusBar` contrast, full INR precision (`utils/currency.ts`), Android-safe native haptics (`utils/haptics.ts`), `<GestureHandlerRootView>` Android lightbox pinch/pan/dismiss (`FullScreenPhotoGalleryModal.tsx`), Reanimated sliding-pill `TabbedMediaViewer`, `Gesture.Pan` dual-mode SVG mortgage calculator, `ContactAgentModal.tsx` (Contact Agent & Check Availability), 7-day tour booking synced to `enquiries`, `propertyPreviewCache.ts` Frame-1 preview priming, and `PropertyFluidLoader.tsx` (natural 5G shimmer-to-real pure-opacity cross-fade + bento-anchored minimal Brand Rose arc + direct-sibling chunked below-fold mounting).
 - **AI Discovery & Saved Alerts**: Hybrid "Curated for You" tab (`app/(tabs)/foryou.tsx`) backed by `get_property_recommendations`, FormSheet save-search modal (`MobileSaveSearchModal.tsx`), segmented `Saved Homes | Saved Searches` portal with Undo toast (`app/(tabs)/saved.tsx`), and environment-driven `app.config.ts`.
 - **Rich Media Chat**: Multi-image picker/camera compression (`1600px` + `360px` thumbnail) with OLED lightbox, `expo-audio` voice notes with live metering & interactive waveform playback (`1x / 1.5x / 2x`), PDF & Office doc sharing via `expo-document-picker` / `expo-file-system` / `expo-sharing`, and blue double read-receipt ticks (`app/(tabs)/messages.tsx`, `components/chat/*`).
 
@@ -64,7 +65,15 @@ Full historical feature checklists live in [ROADMAP.md](./ROADMAP.md); code/rout
 
 | Commit | Date | Summary | Scope |
 |---|---|---|---|
-| *(Phase 6 — Chat)* | Nov 21, 2026 | Implement Rich Media Chat (photos + thumbnails + lightbox, `expo-audio` & Web voice notes, PDF/Office docs, private `chat_attachments` bucket + signed URL cache) | `supabase`, `@repo/api`, `@real-estate/types`, `user-app`, `owner-app`, `customer-web` |
+| `57154d7` | Dec 02, 2026 | Speed up property card tap-to-open with `dispatchSync`, UI-thread `Gesture.Tap`, `80ms` swipe-safe hold delay, and lighter Frame-1 loader | `user-app` |
+| `3ed640b` | Dec 02, 2026 | Add natural 5G cross-fade `PropertyFluidLoader` and bento-anchored Brand Rose arc for Property Details | `user-app` |
+| `ed19f8b` | Dec 02, 2026 | Fix Explore card photo tap & Check Availability modal, add `propertyPreviewCache`, and backup hybrid hero loader | `user-app` |
+| `0b4b939` | Dec 02, 2026 | Polish Property Details UI/UX, full INR localization (`currency.ts`), Android haptics & lightbox gestures, and `ContactAgentModal` | `user-app` |
+| `196795d` | Nov 22, 2026 | Record `user-app` instant tab UX polish in `ROADMAP.md` and add tailored shimmer skeleton task | Docs |
+| `9c8cbb2` | Nov 22, 2026 | Implement zero-relayout instant tabs (`expo-router/ui` `TabSlot`), UI-thread tab gestures, and `LazyTabScreen` shimmer loading | `user-app` |
+| `b68baa9` | Nov 22, 2026 | Redesign bottom navigation bar with iOS-inspired `PremiumTabBar` | `user-app` |
+| `010c81a` | Nov 22, 2026 | Scope Metro `watchFolders` and `blockList` for Windows Expo Go | `user-app` |
+| `ac7332b` | Nov 21, 2026 | Implement Phase 6 Rich Media Chat (photos + thumbnails + lightbox, `expo-audio` & Web voice notes, PDF/Office docs, `chat_attachments` bucket + signed URLs) | `supabase`, `@repo/api`, `@real-estate/types`, `user-app`, `owner-app`, `customer-web` |
 | `441fe07` | Nov 21, 2026 | Restore lockfile & native binaries, fix Expo 58 / RN 0.88 TS errors, clean hardcoded secrets, wire Turbo `type-check` | Monorepo-wide |
 | `b918f40` | Nov 21, 2026 | Overhaul project docs (`README.md`, `ROADMAP.md`, `KNOWN_ISSUES.md`, synced architecture & schema) | Docs |
 | `734b2db` | Nov 21, 2026 | Add publishable key fallback in `packages/api/src/client.ts` & add `.agent/` GSD tooling | `packages/api`, `.agent` |

@@ -1,6 +1,6 @@
 # Known Issues & Technical Debt
 
-> **Last Verified**: November 21, 2026 (Post-Phase 5.5 Stabilization)  
+> **Last Verified**: December 2, 2026 (Post-Phase 6 Chat & User-App Mobile UX Polish)  
 > **Related Docs**: [PROJECT_STATUS.md](../PROJECT_STATUS.md) · [ROADMAP.md](../ROADMAP.md)
 
 This tracker records active operational action items, resolved stabilization issues, and known environment gotchas.
@@ -35,3 +35,7 @@ This tracker records active operational action items, resolved stabilization iss
 - **PowerShell `.env` UTF-16 Encoding Trap**: Writing `.env` files with PowerShell `>` or `Out-File` defaults to UTF-16LE with null bytes, which breaks Mapbox GL JS tokens inside WebViews. Always write `.env` files as UTF-8 without BOM.
 - **Next.js 16 Auto-Generated `AGENTS.md` / `CLAUDE.md`**: Running `next dev` inside `apps/customer-web` and `apps/admin-panel` writes/updates `AGENTS.md` and `CLAUDE.md` in those app folders (`node_modules/next/dist/server/lib/generate-agent-files.js`). Commit them when changed so `git status` stays clean.
 - **Dual Demo Property Sources**: Demo data currently exists in both [`packages/api/src/demoProperties.ts`](../packages/api/src/demoProperties.ts) and [`apps/user-app/data/mockProperties.ts`](../apps/user-app/data/mockProperties.ts) (both have 120 listings across 5 cities). Keep them synchronized or consolidate to `@repo/api` when refactoring.
+- **RN `0.88.1` Strict TypeScript Surface**: `StyleSheet.absoluteFillObject` and `InteractionManager` are omitted from RN `0.88.1` TypeScript exports (use `StyleSheet.absoluteFill` in style arrays and `requestAnimationFrame` / `setTimeout`), and `<StatusBar>` accepts only `barStyle` (no `backgroundColor` or `translucent`).
+- **Expo Router SDK 58 Async Queue (`router.push`) vs `dispatchSync`**: `router.push()` enqueues intents through `RoutingQueueProvider` + `RoutingQueueDrainer` across two React render/effect cycles. For latency-critical screen pushes (e.g., property card taps), walk up to the root stack navigator and call `dispatchSync` with `{ type: 'PUSH', payload: { name, params } }` (falling back to `router.push`).
+- **Android `Gesture.Tap()` & `TapGestureHandler` Limits**: `maxDurationMs` defaults to `500ms` and parses via Android `config.getInt(...)` (32-bit signed `Int` — pass e.g. `60000`, never `Number.MAX_SAFE_INTEGER`). Delay press-down visuals (`~80ms`) inside scrollable cards so horizontal photo swipes and vertical drags show zero false press flash.
+- **Android `Image` `fadeDuration` & Metro Windows Scoping**: Android `<Image>` defaults to `fadeDuration={300}` even for RAM-cached Fresco images — pass `fadeDuration={0}` when Reanimated controls opacity cross-fades; [`apps/user-app/metro.config.js`](../apps/user-app/metro.config.js) scopes `watchFolders`/`blockList` for Windows Expo Go.
