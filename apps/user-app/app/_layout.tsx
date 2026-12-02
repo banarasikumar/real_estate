@@ -21,7 +21,7 @@ export default function RootLayout() {
                 name="property/[id]"
                 options={{
                   headerShown: false,
-                  animation: 'fade',
+                  animation: 'none',
                   contentStyle: { backgroundColor: '#ffffff' },
                 }}
               />

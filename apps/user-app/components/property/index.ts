@@ -56,3 +56,6 @@ export type { PropertyBrandRoseLoaderProps } from './PropertyBrandRoseLoader';
 
 export { PropertyHybridHeroLoader } from './PropertyHybridHeroLoader';
 export type { PropertyHybridHeroLoaderProps } from './PropertyHybridHeroLoader';
+
+export { PropertyFluidLoader } from './PropertyFluidLoader';
+export type { PropertyFluidLoaderProps } from './PropertyFluidLoader';

@@ -1,12 +1,16 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
+  Easing,
   Extrapolation,
+  cancelAnimation,
   interpolate,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
+  withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import {
@@ -62,12 +66,10 @@ export interface PropertyOverviewHeaderProps {
   furnishing: string;
   reraId: string;
   onPressEstimatedMonthly?: () => void;
+  animateDetailsOnReveal?: boolean;
+  headlineAlreadyRevealed?: boolean;
 }
 
-/**
- * Shared pixel-exact above-the-fold overview block used by both the instant
- * Frame-1 optimistic snapshot and the hydrated interactive screen.
- */
 export const PropertyOverviewHeader = React.memo<PropertyOverviewHeaderProps>(
   ({
     isRent,
@@ -88,49 +90,123 @@ export const PropertyOverviewHeader = React.memo<PropertyOverviewHeaderProps>(
     furnishing,
     reraId,
     onPressEstimatedMonthly,
+    animateDetailsOnReveal,
+    headlineAlreadyRevealed = false,
   }) => {
+    const headlineOpacity = useSharedValue(
+      animateDetailsOnReveal === false && !headlineAlreadyRevealed ? 0 : 1
+    );
+    const detailsOpacity = useSharedValue(animateDetailsOnReveal === false ? 0 : 1);
+
+    useEffect(() => {
+      if (animateDetailsOnReveal === undefined) {
+        headlineOpacity.value = 1;
+        detailsOpacity.value = 1;
+        return;
+      }
+
+      if (headlineAlreadyRevealed) {
+        // Cached card: Status, INR Price & Title already revealed by PropertyFluidLoader -> lock rock-solid
+        headlineOpacity.value = 1;
+
+        if (!animateDetailsOnReveal) {
+          detailsOpacity.value = 0;
+          return;
+        }
+
+        detailsOpacity.value = withTiming(1, {
+          duration: 160,
+          easing: Easing.out(Easing.cubic),
+        });
+
+        return () => {
+          cancelAnimation(detailsOpacity);
+        };
+      }
+
+      if (!animateDetailsOnReveal) {
+        headlineOpacity.value = 0;
+        detailsOpacity.value = 0;
+        return;
+      }
+
+      // Cold deep link: clean opacity stagger for Headline -> Details (zero bounce)
+      headlineOpacity.value = withTiming(1, {
+        duration: 160,
+        easing: Easing.out(Easing.cubic),
+      });
+
+      detailsOpacity.value = withDelay(
+        35,
+        withTiming(1, {
+          duration: 160,
+          easing: Easing.out(Easing.cubic),
+        })
+      );
+
+      return () => {
+        cancelAnimation(headlineOpacity);
+        cancelAnimation(detailsOpacity);
+      };
+    }, [
+      animateDetailsOnReveal,
+      headlineAlreadyRevealed,
+      headlineOpacity,
+      detailsOpacity,
+    ]);
+
+    const headlineRevealStyle = useAnimatedStyle(() => ({
+      opacity: headlineOpacity.value,
+    }));
+
+    const detailsRevealStyle = useAnimatedStyle(() => ({
+      opacity: detailsOpacity.value,
+    }));
+
     return (
       <View style={styles.overviewBlock}>
-        {/* Live Status & Trust Row */}
-        <View style={styles.statusRow}>
-          <View style={styles.statusPillGroup}>
-            <View style={[styles.statusBadge, isRent ? styles.statusBadgeRent : styles.statusBadgeSale]}>
-              <View
-                style={[
-                  styles.statusDot,
-                  { backgroundColor: isRent ? '#059669' : '#e11d48' },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.statusBadgeText,
-                  { color: isRent ? '#065f46' : '#9f1239' },
-                ]}
-              >
-                {isRent ? 'For Rent' : 'For Sale'}
-              </Text>
+        {/* Live Status & Trust Row + Price (Wave 1) */}
+        <Animated.View style={headlineRevealStyle}>
+          <View style={styles.statusRow}>
+            <View style={styles.statusPillGroup}>
+              <View style={[styles.statusBadge, isRent ? styles.statusBadgeRent : styles.statusBadgeSale]}>
+                <View
+                  style={[
+                    styles.statusDot,
+                    { backgroundColor: isRent ? '#059669' : '#e11d48' },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.statusBadgeText,
+                    { color: isRent ? '#065f46' : '#9f1239' },
+                  ]}
+                >
+                  {isRent ? 'For Rent' : 'For Sale'}
+                </Text>
+              </View>
+
+              {propType ? (
+                <View style={styles.propTypePill}>
+                  <Text style={styles.propTypePillText}>{propType.replace('_', ' ')}</Text>
+                </View>
+              ) : null}
             </View>
 
-            {propType ? (
-              <View style={styles.propTypePill}>
-                <Text style={styles.propTypePillText}>{propType.replace('_', ' ')}</Text>
+            {isVerified !== false && (
+              <View style={styles.reraVerifiedBadge}>
+                <Ionicons name="shield-checkmark" size={13} color="#059669" />
+                <Text style={styles.reraVerifiedText}>RERA Verified</Text>
               </View>
-            ) : null}
+            )}
           </View>
 
-          {isVerified !== false && (
-            <View style={styles.reraVerifiedBadge}>
-              <Ionicons name="shield-checkmark" size={13} color="#059669" />
-              <Text style={styles.reraVerifiedText}>RERA Verified</Text>
-            </View>
-          )}
-        </View>
+          {/* Zillow-Style Full Precision INR Price */}
+          <Text style={styles.price}>{priceFormatted}</Text>
+        </Animated.View>
 
-        {/* Zillow-Style Full Precision INR Price */}
-        <Text style={styles.price}>{priceFormatted}</Text>
-
-        {/* Tappable Est. Monthly Payment Jump Link + Rate / sq.ft. */}
-        <View style={styles.estPaymentRow}>
+        {/* Tappable Est. Monthly Payment Jump Link + Rate / sq.ft. (Wave 2) */}
+        <Animated.View style={[styles.estPaymentRow, detailsRevealStyle]}>
           <TouchableOpacity
             onPress={onPressEstimatedMonthly}
             disabled={!onPressEstimatedMonthly}
@@ -155,65 +231,69 @@ export const PropertyOverviewHeader = React.memo<PropertyOverviewHeaderProps>(
           </TouchableOpacity>
 
           {ratePerSqft ? <Text style={styles.ratePerSqftText}>• {ratePerSqft}</Text> : null}
-        </View>
+        </Animated.View>
 
-        <Text style={styles.title}>{title}</Text>
+        <Animated.View style={headlineRevealStyle}>
+          <Text style={styles.title}>{title}</Text>
+        </Animated.View>
 
-        <View style={styles.addressRow}>
-          <Ionicons name="location" size={15} color="#e11d48" style={{ marginRight: 5 }} />
-          <Text style={styles.addressText}>{address}</Text>
-        </View>
+        <Animated.View style={detailsRevealStyle}>
+          <View style={styles.addressRow}>
+            <Ionicons name="location" size={15} color="#e11d48" style={{ marginRight: 5 }} />
+            <Text style={styles.addressText}>{address}</Text>
+          </View>
 
-        {/* 4-Metric Bento Bar */}
-        <View style={styles.statsContainer}>
-          <View style={styles.statBox}>
-            <Ionicons name="bed-outline" size={20} color="#e11d48" style={styles.statIcon} />
-            <Text style={styles.statValue}>{bedrooms}</Text>
-            <Text style={styles.statLabel}>Beds</Text>
+          {/* 4-Metric Bento Bar */}
+          <View style={styles.statsContainer}>
+            <View style={styles.statBox}>
+              <Ionicons name="bed-outline" size={20} color="#e11d48" style={styles.statIcon} />
+              <Text style={styles.statValue}>{bedrooms}</Text>
+              <Text style={styles.statLabel}>Beds</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statBox}>
+              <Ionicons name="water-outline" size={20} color="#e11d48" style={styles.statIcon} />
+              <Text style={styles.statValue}>{bathrooms}</Text>
+              <Text style={styles.statLabel}>Baths</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statBox}>
+              <Ionicons name="scan-outline" size={20} color="#e11d48" style={styles.statIcon} />
+              <Text style={styles.statValue}>{areaSqft.toLocaleString('en-IN')}</Text>
+              <Text style={styles.statLabel}>Sq.Ft.</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statBox}>
+              <Ionicons name="car-outline" size={20} color="#e11d48" style={styles.statIcon} />
+              <Text style={styles.statValue}>{parkingSpaces}</Text>
+              <Text style={styles.statLabel}>Parking</Text>
+            </View>
           </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statBox}>
-            <Ionicons name="water-outline" size={20} color="#e11d48" style={styles.statIcon} />
-            <Text style={styles.statValue}>{bathrooms}</Text>
-            <Text style={styles.statLabel}>Baths</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statBox}>
-            <Ionicons name="scan-outline" size={20} color="#e11d48" style={styles.statIcon} />
-            <Text style={styles.statValue}>{areaSqft.toLocaleString('en-IN')}</Text>
-            <Text style={styles.statLabel}>Sq.Ft.</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statBox}>
-            <Ionicons name="car-outline" size={20} color="#e11d48" style={styles.statIcon} />
-            <Text style={styles.statValue}>{parkingSpaces}</Text>
-            <Text style={styles.statLabel}>Parking</Text>
-          </View>
-        </View>
 
-        {/* Compact Key Facts Strip */}
-        <View style={styles.keyFactsWrap}>
-          <View style={styles.keyFactPill}>
-            <Ionicons name="calendar-outline" size={13} color="#475569" />
-            <Text style={styles.keyFactText}>Built {yearBuilt}</Text>
+          {/* Compact Key Facts Strip */}
+          <View style={styles.keyFactsWrap}>
+            <View style={styles.keyFactPill}>
+              <Ionicons name="calendar-outline" size={13} color="#475569" />
+              <Text style={styles.keyFactText}>Built {yearBuilt}</Text>
+            </View>
+            <View style={styles.keyFactPill}>
+              <Ionicons name="key-outline" size={13} color="#475569" />
+              <Text style={styles.keyFactText}>{possessionStatus}</Text>
+            </View>
+            <View style={styles.keyFactPill}>
+              <Ionicons name="compass-outline" size={13} color="#475569" />
+              <Text style={styles.keyFactText}>{facing}</Text>
+            </View>
+            <View style={styles.keyFactPill}>
+              <Ionicons name="sparkles-outline" size={13} color="#475569" />
+              <Text style={styles.keyFactText}>{furnishing}</Text>
+            </View>
+            <View style={styles.keyFactPill}>
+              <Ionicons name="document-text-outline" size={13} color="#475569" />
+              <Text style={styles.keyFactText}>{reraId}</Text>
+            </View>
           </View>
-          <View style={styles.keyFactPill}>
-            <Ionicons name="key-outline" size={13} color="#475569" />
-            <Text style={styles.keyFactText}>{possessionStatus}</Text>
-          </View>
-          <View style={styles.keyFactPill}>
-            <Ionicons name="compass-outline" size={13} color="#475569" />
-            <Text style={styles.keyFactText}>{facing}</Text>
-          </View>
-          <View style={styles.keyFactPill}>
-            <Ionicons name="sparkles-outline" size={13} color="#475569" />
-            <Text style={styles.keyFactText}>{furnishing}</Text>
-          </View>
-          <View style={styles.keyFactPill}>
-            <Ionicons name="document-text-outline" size={13} color="#475569" />
-            <Text style={styles.keyFactText}>{reraId}</Text>
-          </View>
-        </View>
+        </Animated.View>
       </View>
     );
   }

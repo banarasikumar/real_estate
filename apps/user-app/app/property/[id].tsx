@@ -51,7 +51,7 @@ import {
   TourBookingModal,
   ContactAgentModal,
   FadeInSection,
-  PropertyHybridHeroLoader,
+  PropertyFluidLoader,
   PropertyBelowFoldSkeleton,
   PropertySecondaryBelowFoldSkeleton,
   PropertyOverviewHeader,
@@ -206,7 +206,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         startTransition(() => {
           setBelowFoldStage((prev) => (prev < 1 ? 1 : prev));
         });
-      }, 90);
+      }, 70);
       return () => {
         clearTimeout(timer);
       };
@@ -216,7 +216,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         startTransition(() => {
           setBelowFoldStage((prev) => (prev < 2 ? 2 : prev));
         });
-      }, 120);
+      }, 105);
       return () => {
         clearTimeout(timer);
       };
@@ -410,14 +410,17 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
           furnishing={enriched.furnishing}
           reraId={enriched.reraId}
           onPressEstimatedMonthly={handleScrollToCalculator}
+          animateDetailsOnReveal={isRevealed}
+          headlineAlreadyRevealed={Boolean(initialProperty)}
         />
 
         <View style={styles.sectionBandDivider} />
 
+        {/* Wave 1 & Wave 2 as direct siblings under Animated.ScrollView for exact calculatorY */}
         {belowFoldStage === 0 ? (
           <PropertyBelowFoldSkeleton />
         ) : (
-          <FadeInSection>
+          <FadeInSection translateYOffset={0} duration={160}>
             {/* 3. Tabbed Media Viewer (Photos | Floor Plan | 3D Tour) */}
             <View style={styles.sectionBlock}>
               <Text style={styles.sectionHeader}>Media &amp; Architectural Layout</Text>
@@ -480,98 +483,102 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
             </View>
 
             <View style={styles.sectionBandDivider} />
+          </FadeInSection>
+        )}
 
-            {belowFoldStage === 1 ? (
-              <PropertySecondaryBelowFoldSkeleton />
-            ) : (
-              <FadeInSection onLayout={(e) => setCalculatorY(e.nativeEvent.layout.y)}>
-                {/* 5. Monthly Payment & Expenses Calculator */}
-                <View style={styles.sectionBlock}>
-                  <Text style={styles.sectionHeader}>Monthly Payment &amp; Expenses</Text>
-                  <InteractiveMortgageCalculator property={enriched} defaultExpanded={false} />
-                </View>
+        {belowFoldStage === 1 && <PropertySecondaryBelowFoldSkeleton />}
 
-                <View style={styles.sectionBandDivider} />
+        {belowFoldStage >= 2 && (
+          <FadeInSection
+            translateYOffset={0}
+            duration={160}
+            onLayout={(e) => setCalculatorY(e.nativeEvent.layout.y)}
+          >
+            {/* 5. Monthly Payment & Expenses Calculator */}
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionHeader}>Monthly Payment &amp; Expenses</Text>
+              <InteractiveMortgageCalculator property={enriched} defaultExpanded={false} />
+            </View>
 
-                {/* 6. Neighborhood & Local Schools */}
-                <View style={styles.sectionBlock}>
-                  <Text style={styles.sectionHeader}>Neighborhood &amp; Schools</Text>
-                  <NeighborhoodScoresSection
-                    neighborhood={enriched.neighborhood}
-                    schools={enriched.schools}
-                    address={enriched.address}
-                    city={enriched.city}
-                    onExploreMap={() => router.push('/(tabs)')}
-                  />
-                </View>
+            <View style={styles.sectionBandDivider} />
 
-                <View style={styles.sectionBandDivider} />
+            {/* 6. Neighborhood & Local Schools */}
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionHeader}>Neighborhood &amp; Schools</Text>
+              <NeighborhoodScoresSection
+                neighborhood={enriched.neighborhood}
+                schools={enriched.schools}
+                address={enriched.address}
+                city={enriched.city}
+                onExploreMap={() => router.push('/(tabs)')}
+              />
+            </View>
 
-                {/* 7. Listing Representative with Direct Call & WhatsApp Actions */}
-                <View style={styles.sectionBlock}>
-                  <Text style={styles.sectionHeader}>Listing Representative</Text>
-                  <View style={styles.agentCard}>
-                    <View style={styles.agentHeaderRow}>
-                      <View style={styles.agentAvatarWrap}>
-                        <Image source={{ uri: enriched.agent.avatarUrl }} style={styles.agentAvatar} />
-                        <View style={styles.agentVerifiedDot}>
-                          <Ionicons name="checkmark" size={10} color="#ffffff" />
-                        </View>
-                      </View>
+            <View style={styles.sectionBandDivider} />
 
-                      <View style={styles.agentInfo}>
-                        <View style={styles.agentNameRow}>
-                          <Text style={styles.agentName} numberOfLines={1}>
-                            {enriched.agent.name}
-                          </Text>
-                          <View style={styles.superAgentPill}>
-                            <Ionicons
-                              name="checkmark-circle"
-                              size={11}
-                              color="#ffffff"
-                              style={{ marginRight: 3 }}
-                            />
-                            <Text style={styles.superAgentText}>Premier Advisor</Text>
-                          </View>
-                        </View>
+            {/* 7. Listing Representative with Direct Call & WhatsApp Actions */}
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionHeader}>Listing Representative</Text>
+              <View style={styles.agentCard}>
+                <View style={styles.agentHeaderRow}>
+                  <View style={styles.agentAvatarWrap}>
+                    <Image source={{ uri: enriched.agent.avatarUrl }} style={styles.agentAvatar} />
+                    <View style={styles.agentVerifiedDot}>
+                      <Ionicons name="checkmark" size={10} color="#ffffff" />
+                    </View>
+                  </View>
 
-                        <Text style={styles.agentAgency} numberOfLines={1}>
-                          {enriched.agent.agency}
-                        </Text>
-
-                        <View style={styles.agentRatingRow}>
-                          <Ionicons name="star" size={13} color="#f59e0b" />
-                          <Text style={styles.agentRatingText} numberOfLines={1}>
-                            {enriched.agent.rating} ({enriched.agent.reviewCount} reviews) •{' '}
-                            {enriched.agent.license}
-                          </Text>
-                        </View>
+                  <View style={styles.agentInfo}>
+                    <View style={styles.agentNameRow}>
+                      <Text style={styles.agentName} numberOfLines={1}>
+                        {enriched.agent.name}
+                      </Text>
+                      <View style={styles.superAgentPill}>
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={11}
+                          color="#ffffff"
+                          style={{ marginRight: 3 }}
+                        />
+                        <Text style={styles.superAgentText}>Premier Advisor</Text>
                       </View>
                     </View>
 
-                    <View style={styles.agentActionsRow}>
-                      <TouchableOpacity
-                        style={styles.agentCallButton}
-                        onPress={handleCallAgent}
-                        activeOpacity={0.82}
-                      >
-                        <Ionicons name="call-outline" size={16} color="#0f172a" />
-                        <Text style={styles.agentCallText}>Call Advisor</Text>
-                      </TouchableOpacity>
+                    <Text style={styles.agentAgency} numberOfLines={1}>
+                      {enriched.agent.agency}
+                    </Text>
 
-                      <TouchableOpacity
-                        style={styles.agentWhatsappButton}
-                        onPress={handleWhatsAppAgent}
-                        activeOpacity={0.82}
-                      >
-                        <Ionicons name="logo-whatsapp" size={17} color="#15803d" />
-                        <Text style={styles.agentWhatsappText}>WhatsApp</Text>
-                      </TouchableOpacity>
+                    <View style={styles.agentRatingRow}>
+                      <Ionicons name="star" size={13} color="#f59e0b" />
+                      <Text style={styles.agentRatingText} numberOfLines={1}>
+                        {enriched.agent.rating} ({enriched.agent.reviewCount} reviews) •{' '}
+                        {enriched.agent.license}
+                      </Text>
                     </View>
                   </View>
                 </View>
-              </FadeInSection>
-            )}
+
+                <View style={styles.agentActionsRow}>
+                  <TouchableOpacity
+                    style={styles.agentCallButton}
+                    onPress={handleCallAgent}
+                    activeOpacity={0.82}
+                  >
+                    <Ionicons name="call-outline" size={16} color="#0f172a" />
+                    <Text style={styles.agentCallText}>Call Advisor</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.agentWhatsappButton}
+                    onPress={handleWhatsAppAgent}
+                    activeOpacity={0.82}
+                  >
+                    <Ionicons name="logo-whatsapp" size={17} color="#15803d" />
+                    <Text style={styles.agentWhatsappText}>WhatsApp</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
           </FadeInSection>
         )}
       </Animated.ScrollView>
@@ -642,12 +649,13 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
 });
 
 /**
- * Featherweight Frame-1 Hybrid Hero + Frosted Brand Rose Pill Loader Shell (Option 4):
- * - Opaque white canvas with native cross-fade prevents Android Mapbox WebView
+ * Featherweight Frame-1 Fluid Loader Shell:
+ * - Opaque white canvas with instant stack presentation prevents Android Mapbox WebView
  *   re-compositing jitter and keeps hardware Back navigation rock-solid.
- * - Immediately paints the cached hero photo + Frosted Dark Brand Rose spinner pill
- *   + live INR price & title (<2ms) for ~240ms, mounts the live interactive screen
- *   underneath via startTransition, and melts out cleanly over 220ms.
+ * - Brief 80ms shimmer yields cleanly via pure opacity fades to the cached Hero photo
+ *   (fadeDuration={0}, zero zoom/sheen) followed by Status, Full INR Price (+115ms) and
+ *   Title (+130ms), while an ultra-minimal 34px Brand Rose arc spins over the Bento Specs
+ *   shimmer below (~360ms hold -> 160ms cross-dissolve).
  */
 export default function PropertyDetailScreen() {
   const router = useRouter();
@@ -708,7 +716,7 @@ export default function PropertyDetailScreen() {
         startTransition(() => {
           setShouldMountContent(true);
         });
-      }, 240);
+      }, 360);
     });
 
     return () => {
@@ -736,7 +744,7 @@ export default function PropertyDetailScreen() {
       if (!isMountedRef.current) return;
       skeletonOpacity.value = withTiming(
         0,
-        { duration: 220, easing: Easing.out(Easing.cubic) },
+        { duration: 160, easing: Easing.out(Easing.cubic) },
         (finished) => {
           'worklet';
           if (finished) {
@@ -785,7 +793,7 @@ export default function PropertyDetailScreen() {
           pointerEvents={isFadingOut ? 'none' : 'auto'}
           style={[StyleSheet.absoluteFill, styles.skeletonOverlay, skeletonOverlayStyle]}
         >
-          <PropertyHybridHeroLoader
+          <PropertyFluidLoader
             property={previewProperty}
             onBack={handleBack}
             isFadingOut={isFadingOut}

@@ -304,7 +304,7 @@ const HeroSlideImage = React.memo<HeroSlideImageProps>(({ url, width, height, is
     >
       <Image
         source={{ uri: url }}
-        fadeDuration={isFirst ? 100 : 160}
+        fadeDuration={isFirst ? 0 : 140}
         style={{ width, height }}
         resizeMode="cover"
       />

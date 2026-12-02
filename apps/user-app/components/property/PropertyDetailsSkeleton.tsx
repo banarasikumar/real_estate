@@ -1,22 +1,63 @@
 import React, { useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, type ViewProps } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  useWindowDimensions,
+  type ViewProps,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   Easing,
   cancelAnimation,
+  interpolate,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
 
+const SHIMMER_COLORS = [
+  'rgba(255, 255, 255, 0)',
+  'rgba(255, 255, 255, 0.90)',
+  'rgba(255, 255, 255, 0)',
+] as const;
+
+function useDiagonalShimmerStyle(sweepWidth: number) {
+  const shimmerProgress = useSharedValue(0);
+
+  useEffect(() => {
+    shimmerProgress.value = withRepeat(
+      withTiming(1, { duration: 650, easing: Easing.inOut(Easing.ease) }),
+      -1,
+      false
+    );
+    return () => {
+      cancelAnimation(shimmerProgress);
+    };
+  }, [shimmerProgress]);
+
+  return useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateX: interpolate(
+          shimmerProgress.value,
+          [0, 1],
+          [-sweepWidth * 0.7, sweepWidth * 1.15]
+        ),
+      },
+    ],
+  }));
+}
+
 function useCalmPulseStyle() {
   const pulse = useSharedValue(1);
 
   useEffect(() => {
     pulse.value = withRepeat(
-      withTiming(0.52, { duration: 900, easing: Easing.inOut(Easing.ease) }),
+      withTiming(0.86, { duration: 900, easing: Easing.inOut(Easing.ease) }),
       -1,
       true
     );
@@ -33,30 +74,44 @@ function useCalmPulseStyle() {
 export interface FadeInSectionProps {
   children: React.ReactNode;
   duration?: number;
+  translateYOffset?: number;
   onLayout?: ViewProps['onLayout'];
 }
 
 /**
- * Gently fades lazily mounted below-the-fold sections in on the GPU thread
- * so chunks never pop in abruptly after scrolling or rise completion.
+ * Cleanly fades lazily mounted below-the-fold sections in on the GPU thread
+ * so chunks transition naturally without abrupt pops or jumpy vertical slides.
  */
 export const FadeInSection = React.memo<FadeInSectionProps>(
-  ({ children, duration = 180, onLayout }) => {
+  ({ children, duration = 160, translateYOffset = 0, onLayout }) => {
     const opacity = useSharedValue(0);
+    const translateY = useSharedValue(translateYOffset);
 
     useEffect(() => {
       opacity.value = withTiming(1, {
         duration,
         easing: Easing.out(Easing.cubic),
       });
+      if (translateYOffset !== 0) {
+        translateY.value = withTiming(0, {
+          duration,
+          easing: Easing.out(Easing.cubic),
+        });
+      }
       return () => {
         cancelAnimation(opacity);
+        cancelAnimation(translateY);
       };
-    }, [opacity, duration]);
+    }, [opacity, translateY, duration, translateYOffset]);
 
-    const animatedStyle = useAnimatedStyle(() => ({
-      opacity: opacity.value,
-    }));
+    const animatedStyle = useAnimatedStyle(() =>
+      translateYOffset === 0
+        ? { opacity: opacity.value }
+        : {
+            opacity: opacity.value,
+            transform: [{ translateY: translateY.value }],
+          }
+    );
 
     return (
       <Animated.View onLayout={onLayout} style={animatedStyle}>
@@ -162,11 +217,13 @@ export const PropertyDetailsFullSkeleton = React.memo<PropertyDetailsFullSkeleto
 PropertyDetailsFullSkeleton.displayName = 'PropertyDetailsFullSkeleton';
 
 /**
- * Calm breathing placeholder shown below the overview divider while Media,
- * Description, Calculator, and Neighborhood sections mount quietly.
+ * Brisk liquid diagonal shimmer placeholder shown below the overview divider
+ * while Media, Description, Calculator, and Neighborhood sections mount quietly.
  */
 export const PropertyBelowFoldSkeleton = React.memo(function PropertyBelowFoldSkeleton() {
-  const pulseStyle = useCalmPulseStyle();
+  const { width: windowWidth } = useWindowDimensions();
+  const sweepWidth = Math.max(windowWidth, 320);
+  const shimmerStyle = useDiagonalShimmerStyle(sweepWidth);
 
   return (
     <View
@@ -174,26 +231,36 @@ export const PropertyBelowFoldSkeleton = React.memo(function PropertyBelowFoldSk
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Animated.View style={pulseStyle}>
-        <View style={styles.belowSectionWrap}>
-          <View style={[styles.blockBase, styles.sectionTitleBar]} />
-          <View style={[styles.blockBase, styles.segmentedBar]} />
-          <View style={[styles.blockBase, styles.mediaHeroTile]} />
+      <View style={styles.belowSectionWrap}>
+        <View style={[styles.blockBase, styles.sectionTitleBar]} />
+        <View style={[styles.blockBase, styles.segmentedBar]} />
+        <View style={[styles.blockBase, styles.mediaHeroTile]} />
 
-          <View style={styles.mosaicRow}>
-            <View style={[styles.blockBase, styles.mosaicHalf]} />
-            <View style={[styles.blockBase, styles.mosaicHalf]} />
-          </View>
+        <View style={styles.mosaicRow}>
+          <View style={[styles.blockBase, styles.mosaicHalf]} />
+          <View style={[styles.blockBase, styles.mosaicHalf]} />
         </View>
+      </View>
 
-        <View style={styles.bandDivider} />
+      <View style={styles.bandDivider} />
 
-        <View style={styles.belowSectionWrap}>
-          <View style={[styles.blockBase, styles.sectionTitleBar]} />
-          <View style={[styles.blockBase, styles.descLine1]} />
-          <View style={[styles.blockBase, styles.descLine2]} />
-          <View style={[styles.blockBase, styles.descLine3]} />
-        </View>
+      <View style={styles.belowSectionWrap}>
+        <View style={[styles.blockBase, styles.sectionTitleBar]} />
+        <View style={[styles.blockBase, styles.descLine1]} />
+        <View style={[styles.blockBase, styles.descLine2]} />
+        <View style={[styles.blockBase, styles.descLine3]} />
+      </View>
+
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.shimmerBand, { width: sweepWidth * 0.64 }, shimmerStyle]}
+      >
+        <LinearGradient
+          colors={SHIMMER_COLORS}
+          start={{ x: 0, y: 0.4 }}
+          end={{ x: 1, y: 0.6 }}
+          style={StyleSheet.absoluteFill}
+        />
       </Animated.View>
     </View>
   );
@@ -202,12 +269,14 @@ export const PropertyBelowFoldSkeleton = React.memo(function PropertyBelowFoldSk
 PropertyBelowFoldSkeleton.displayName = 'PropertyBelowFoldSkeleton';
 
 /**
- * Calm breathing placeholder below Section 4 while Stage 2 (calculator,
- * neighborhood scores, and representative card) finishes mounting.
+ * Brisk liquid diagonal shimmer placeholder below Section 4 while Stage 2
+ * (calculator, neighborhood scores, and representative card) finishes mounting.
  */
 export const PropertySecondaryBelowFoldSkeleton = React.memo(
   function PropertySecondaryBelowFoldSkeleton() {
-    const pulseStyle = useCalmPulseStyle();
+    const { width: windowWidth } = useWindowDimensions();
+    const sweepWidth = Math.max(windowWidth, 320);
+    const shimmerStyle = useDiagonalShimmerStyle(sweepWidth);
 
     return (
       <View
@@ -215,17 +284,27 @@ export const PropertySecondaryBelowFoldSkeleton = React.memo(
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <Animated.View style={pulseStyle}>
-          <View style={styles.belowSectionWrap}>
-            <View style={[styles.blockBase, styles.sectionTitleBar]} />
-            <View style={[styles.blockBase, styles.calculatorPlaceholder]} />
-          </View>
-          <View style={styles.bandDivider} />
-          <View style={styles.belowSectionWrap}>
-            <View style={[styles.blockBase, styles.sectionTitleBar]} />
-            <View style={[styles.blockBase, styles.descLine1]} />
-            <View style={[styles.blockBase, styles.descLine2]} />
-          </View>
+        <View style={styles.belowSectionWrap}>
+          <View style={[styles.blockBase, styles.sectionTitleBar]} />
+          <View style={[styles.blockBase, styles.calculatorPlaceholder]} />
+        </View>
+        <View style={styles.bandDivider} />
+        <View style={styles.belowSectionWrap}>
+          <View style={[styles.blockBase, styles.sectionTitleBar]} />
+          <View style={[styles.blockBase, styles.descLine1]} />
+          <View style={[styles.blockBase, styles.descLine2]} />
+        </View>
+
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.shimmerBand, { width: sweepWidth * 0.64 }, shimmerStyle]}
+        >
+          <LinearGradient
+            colors={SHIMMER_COLORS}
+            start={{ x: 0, y: 0.4 }}
+            end={{ x: 1, y: 0.6 }}
+            style={StyleSheet.absoluteFill}
+          />
         </Animated.View>
       </View>
     );
@@ -241,6 +320,14 @@ const styles = StyleSheet.create({
   },
   belowRoot: {
     backgroundColor: '#ffffff',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  shimmerBand: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
   },
   blockBase: {
     backgroundColor: '#e2e8f0',
