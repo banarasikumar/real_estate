@@ -1,16 +1,16 @@
-import React, { useState, useRef, useCallback, type ComponentRef } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Image,
-  Dimensions,
   TouchableOpacity,
   Share,
   Platform,
+  FlatList,
   NativeSyntheticEvent,
   NativeScrollEvent,
-  ScrollView,
+  useWindowDimensions,
 } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -21,19 +21,23 @@ import Animated, {
   withSpring,
   SharedValue,
 } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { CategorizedMediaItem } from '../../types/propertyDetails';
+import { formatINRCompact } from '../../utils/currency';
+import { triggerSelectionHaptic } from '../../utils/haptics';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-export const HERO_HEIGHT = 340;
+export const HERO_HEIGHT = 320;
+const MAX_PAGINATION_DOTS = 7;
 
 export interface PropertyStickyNavBarProps {
   scrollY?: SharedValue<number>;
   title?: string;
   price?: number;
   formattedPrice?: string;
+  compactPrice?: string;
   propertyId?: string;
   isSaved?: boolean;
   onToggleSave?: () => void;
@@ -47,6 +51,7 @@ export function PropertyStickyNavBar({
   title = 'Property Details',
   price,
   formattedPrice,
+  compactPrice,
   propertyId,
   isSaved = false,
   onToggleSave,
@@ -60,13 +65,13 @@ export function PropertyStickyNavBar({
   const internalScrollY = useSharedValue(0);
   const activeScrollY = scrollY ?? internalScrollY;
 
-  // Heart bounce animation
   const heartScale = useSharedValue(1);
 
   const handleToggleHeart = useCallback(() => {
+    triggerSelectionHaptic();
     heartScale.value = withSequence(
-      withSpring(1.35, { damping: 4, stiffness: 350 }),
-      withSpring(1.0, { damping: 8, stiffness: 250 })
+      withSpring(1.28, { damping: 8, stiffness: 380 }),
+      withSpring(1.0, { damping: 12, stiffness: 280 })
     );
     onToggleSave?.();
   }, [heartScale, onToggleSave]);
@@ -76,6 +81,7 @@ export function PropertyStickyNavBar({
   }));
 
   const handleBack = useCallback(() => {
+    triggerSelectionHaptic();
     if (onBack) {
       onBack();
     } else {
@@ -84,132 +90,164 @@ export function PropertyStickyNavBar({
   }, [onBack, router]);
 
   const handleShare = useCallback(async () => {
+    triggerSelectionHaptic();
     try {
-      const shareUrl = propertyId ? `https://seeker.app/property/${propertyId}` : 'https://seeker.app';
+      const shareUrl = propertyId
+        ? `https://seeker.app/property/${propertyId}`
+        : 'https://seeker.app';
+      const priceLabel = formattedPrice || compactPrice || (price ? formatINRCompact(price) : '');
+      const headline = priceLabel ? `${title} (${priceLabel})` : title;
       await Share.share({
         title: title || 'Property Details',
-        message: `${title ? title + ' - ' : ''}Check out this property on Seeker:\n${shareUrl}`,
+        message: `Check out this residence: ${headline}\n${shareUrl}`,
         url: shareUrl,
       });
     } catch (err) {
       console.error('Error sharing property:', err);
     }
-  }, [title, propertyId]);
+  }, [title, propertyId, formattedPrice, compactPrice, price]);
 
-  // Navbar background and border transition
-  const animatedNavBarStyle = useAnimatedStyle(() => {
+  const topInset = insets.top > 0 ? insets.top : 12;
+  const navTotalHeight = topInset + 54;
+  const threshold = Math.max(80, heroHeight - navTotalHeight);
+
+  // GPU-only opacity fade for solid white header layer & hairline border
+  const animatedSolidBgStyle = useAnimatedStyle(() => {
     const y = activeScrollY.value;
-    const threshold = heroHeight - insets.top - 60;
+    const opacity = interpolate(y, [threshold - 44, threshold], [0, 1], Extrapolation.CLAMP);
+    return { opacity };
+  });
 
-    const bgOpacity = interpolate(y, [threshold - 40, threshold], [0, 1], Extrapolation.CLAMP);
-    const borderOpacity = interpolate(y, [threshold - 20, threshold], [0, 1], Extrapolation.CLAMP);
-    const shadowOpacity = interpolate(y, [threshold - 20, threshold], [0, 0.08], Extrapolation.CLAMP);
-
-    const translateY = pinToTop ? Math.max(0, y) : 0;
-
+  // Optional scroll-compensation transform only when rendered inside ScrollView
+  const animatedNavRootStyle = useAnimatedStyle(() => {
+    const translateY = pinToTop ? Math.max(0, activeScrollY.value) : 0;
     return {
-      backgroundColor: `rgba(255, 255, 255, ${bgOpacity})`,
-      borderBottomColor: `rgba(226, 232, 240, ${borderOpacity})`,
-      shadowOpacity,
       transform: [{ translateY }],
     };
   });
 
-  // Animated Title & Price in sticky navbar
+  // Animated Price & Title in sticky navbar
   const animatedNavContentStyle = useAnimatedStyle(() => {
     const y = activeScrollY.value;
-    const threshold = heroHeight - insets.top - 60;
-
-    const opacity = interpolate(y, [threshold - 30, threshold + 10], [0, 1], Extrapolation.CLAMP);
-    const translateY = interpolate(y, [threshold - 30, threshold + 10], [8, 0], Extrapolation.CLAMP);
-
+    const opacity = interpolate(y, [threshold - 28, threshold + 8], [0, 1], Extrapolation.CLAMP);
+    const translateY = interpolate(y, [threshold - 28, threshold + 8], [6, 0], Extrapolation.CLAMP);
     return {
       opacity,
       transform: [{ translateY }],
     };
   });
 
-  // Glassmorphic circle buttons
-  const animatedGlassButtonStyle = useAnimatedStyle(() => {
+  // Glassmorphic buttons fade subtly into light slate surface once header turns white
+  const animatedButtonOverlayStyle = useAnimatedStyle(() => {
     const y = activeScrollY.value;
-    const threshold = heroHeight - insets.top - 60;
-
-    const glassBg = interpolate(y, [threshold - 40, threshold], [0.82, 0.96], Extrapolation.CLAMP);
-    const borderColor = interpolate(y, [threshold - 40, threshold], [0.4, 0.15], Extrapolation.CLAMP);
-
+    const solidProgress = interpolate(y, [threshold - 32, threshold], [0, 1], Extrapolation.CLAMP);
     return {
-      backgroundColor: `rgba(255, 255, 255, ${glassBg})`,
-      borderColor: `rgba(15, 23, 42, ${borderColor})`,
+      opacity: solidProgress,
     };
   });
 
-  const displayPrice = formattedPrice || (price ? `$${price.toLocaleString()}` : undefined);
+  const displayCompactPrice =
+    compactPrice || (price ? formatINRCompact(price) : formattedPrice);
 
   return (
     <Animated.View
+      pointerEvents="box-none"
       style={[
         styles.stickyNavBar,
         {
-          paddingTop: insets.top > 0 ? insets.top : 12,
-          height: (insets.top > 0 ? insets.top : 12) + 54,
+          paddingTop: topInset,
+          height: navTotalHeight,
         },
-        animatedNavBarStyle,
+        animatedNavRootStyle,
       ]}
     >
-      <View style={styles.navBarInner}>
+      {/* Solid white scrolled backdrop (GPU opacity only, zero Android flicker) */}
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, styles.solidNavBackdrop, animatedSolidBgStyle]}
+      />
+
+      <View style={styles.navBarInner} pointerEvents="box-none">
         {/* Back Button */}
-        <Animated.View style={[styles.glassCircleButton, animatedGlassButtonStyle]}>
+        <View style={styles.navButtonFrame}>
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, styles.navButtonSolidBg, animatedButtonOverlayStyle]}
+          />
           <TouchableOpacity
             onPress={handleBack}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={styles.touchableButton}
-            activeOpacity={0.7}
+            activeOpacity={0.72}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
           >
             <Ionicons name="chevron-back" size={22} color="#0f172a" />
           </TouchableOpacity>
-        </Animated.View>
+        </View>
 
-        {/* Center: Title & Price Pill */}
-        <Animated.View style={[styles.navCenterContent, animatedNavContentStyle]} pointerEvents="box-none">
+        {/* Center: Compact INR Price + 1-line Title */}
+        <Animated.View
+          style={[styles.navCenterContent, animatedNavContentStyle]}
+          pointerEvents="none"
+        >
+          {displayCompactPrice ? (
+            <Text style={styles.navPriceText} numberOfLines={1}>
+              {displayCompactPrice}
+            </Text>
+          ) : null}
           <Text style={styles.navTitle} numberOfLines={1}>
             {title}
           </Text>
-          {displayPrice && (
-            <View style={styles.navPricePill}>
-              <Text style={styles.navPriceText}>{displayPrice}</Text>
-            </View>
-          )}
         </Animated.View>
 
-        {/* Right Action Buttons: Share & Heart */}
+        {/* Right Action Buttons: Share & Save */}
         <View style={styles.navRightActions}>
-          {/* Share Button */}
-          <Animated.View style={[styles.glassCircleButton, animatedGlassButtonStyle]}>
+          <View style={styles.navButtonFrame}>
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                styles.navButtonSolidBg,
+                animatedButtonOverlayStyle,
+              ]}
+            />
             <TouchableOpacity
               onPress={handleShare}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               style={styles.touchableButton}
-              activeOpacity={0.7}
+              activeOpacity={0.72}
+              accessibilityRole="button"
+              accessibilityLabel="Share property"
             >
               <Ionicons
                 name={Platform.OS === 'ios' ? 'share-outline' : 'share-social-outline'}
-                size={20}
+                size={19}
                 color="#0f172a"
               />
             </TouchableOpacity>
-          </Animated.View>
+          </View>
 
-          {/* Heart Button */}
-          <Animated.View style={[styles.glassCircleButton, animatedGlassButtonStyle, animatedHeartStyle]}>
+          <Animated.View style={[styles.navButtonFrame, animatedHeartStyle]}>
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                styles.navButtonSolidBg,
+                animatedButtonOverlayStyle,
+              ]}
+            />
             <TouchableOpacity
               onPress={handleToggleHeart}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               style={styles.touchableButton}
-              activeOpacity={0.7}
+              activeOpacity={0.72}
+              accessibilityRole="button"
+              accessibilityLabel={isSaved ? 'Remove from saved' : 'Save property'}
             >
               <Ionicons
                 name={isSaved ? 'heart' : 'heart-outline'}
-                size={21}
+                size={20}
                 color={isSaved ? '#e11d48' : '#0f172a'}
               />
             </TouchableOpacity>
@@ -221,10 +259,13 @@ export function PropertyStickyNavBar({
 }
 
 export interface PropertyHeroParallaxCarouselProps {
-  media: CategorizedMediaItem[] | { id?: string; url: string; category?: string; caption?: string }[];
+  media:
+    | CategorizedMediaItem[]
+    | { id?: string; url: string; category?: string; caption?: string }[];
   title?: string;
   price?: number;
   formattedPrice?: string;
+  compactPrice?: string;
   propertyId?: string;
   isSaved?: boolean;
   onToggleSave?: () => void;
@@ -236,11 +277,20 @@ export interface PropertyHeroParallaxCarouselProps {
   pinToTop?: boolean;
 }
 
+const DEFAULT_HERO_SLIDES: CategorizedMediaItem[] = [
+  {
+    id: 'fallback-hero-1',
+    url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1200&q=85',
+    category: 'Exterior',
+  },
+];
+
 export function PropertyHeroParallaxCarousel({
   media,
   title = 'Property Details',
   price,
   formattedPrice,
+  compactPrice,
   propertyId,
   isSaved = false,
   onToggleSave,
@@ -248,54 +298,83 @@ export function PropertyHeroParallaxCarousel({
   onBack,
   scrollY,
   heroHeight = HERO_HEIGHT,
-  showStickyNav = true,
-  pinToTop = true,
+  showStickyNav = false,
+  pinToTop = false,
 }: PropertyHeroParallaxCarouselProps) {
-  // Internal scroll tracker if parent doesn't provide scrollY
+  const { width: screenWidth } = useWindowDimensions();
   const internalScrollY = useSharedValue(0);
   const activeScrollY = scrollY ?? internalScrollY;
 
   const [activeIndex, setActiveIndex] = useState(0);
-  const carouselScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const carouselRef = useRef<FlatList<any>>(null);
 
-  // Horizontal paging listener for photo counter
-  const onCarouselScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const offsetX = event.nativeEvent.contentOffset.x;
-    const page = Math.round(offsetX / SCREEN_WIDTH);
-    if (page >= 0 && page !== activeIndex) {
-      setActiveIndex(page);
-    }
-  }, [activeIndex]);
+  const mediaList = media && media.length > 0 ? media : DEFAULT_HERO_SLIDES;
+  const totalPhotos = mediaList.length;
+  const currentItem = mediaList[activeIndex] || mediaList[0];
 
-  // Parallax & overscroll zoom animation on hero container
+  const handleCarouselScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (screenWidth <= 0) return;
+      const offsetX = event.nativeEvent.contentOffset.x;
+      const page = Math.max(0, Math.min(totalPhotos - 1, Math.round(offsetX / screenWidth)));
+      if (page !== activeIndex) {
+        setActiveIndex(page);
+      }
+    },
+    [activeIndex, screenWidth, totalPhotos]
+  );
+
+  // Smooth scroll parallax & pull-down zoom scale on hero container
   const animatedHeroContainerStyle = useAnimatedStyle(() => {
     const y = activeScrollY.value;
 
     if (y < 0) {
-      // Overscroll pull-down: anchor top and scale up
-      const scale = interpolate(y, [-200, 0], [1.7, 1.0], Extrapolation.CLAMP);
+      const scale = interpolate(y, [-180, 0], [1.45, 1.0], Extrapolation.CLAMP);
       const translateY = y / 2;
       return {
         transform: [{ translateY }, { scale }],
       };
     }
 
-    // Scroll down: smooth parallax translation
-    const translateY = interpolate(y, [0, heroHeight], [0, heroHeight * 0.42], Extrapolation.CLAMP);
+    const translateY = interpolate(
+      y,
+      [0, heroHeight],
+      [0, heroHeight * 0.38],
+      Extrapolation.CLAMP
+    );
     return {
       transform: [{ translateY }],
     };
   });
 
-  const mediaList = media && media.length > 0 ? media : [{ url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1200&q=85' }];
-  const totalPhotos = mediaList.length;
+  const handleOpenActiveGallery = useCallback(() => {
+    triggerSelectionHaptic();
+    onOpenGallery?.(activeIndex);
+  }, [activeIndex, onOpenGallery]);
+
+  // Pagination dots capped cleanly at MAX_PAGINATION_DOTS
+  const dotCount = Math.min(totalPhotos, MAX_PAGINATION_DOTS);
+  const activeDotIndex =
+    totalPhotos <= MAX_PAGINATION_DOTS
+      ? activeIndex
+      : Math.min(
+          dotCount - 1,
+          Math.round((activeIndex / Math.max(1, totalPhotos - 1)) * (dotCount - 1))
+        );
 
   return (
-    <View style={[styles.rootContainer, { height: heroHeight }]}>
-      {/* Parallax Image Carousel Container */}
-      <Animated.View style={[styles.heroAnimatedWrapper, { height: heroHeight }, animatedHeroContainerStyle]}>
-        <ScrollView
-          ref={carouselScrollRef}
+    <View style={[styles.rootContainer, { width: screenWidth, height: heroHeight }]}>
+      <Animated.View
+        style={[
+          styles.heroAnimatedWrapper,
+          { width: screenWidth, height: heroHeight },
+          animatedHeroContainerStyle,
+        ]}
+      >
+        <FlatList
+          ref={carouselRef}
+          data={mediaList}
+          keyExtractor={(item, index) => item.id || `hero-media-${index}`}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
@@ -303,49 +382,111 @@ export function PropertyHeroParallaxCarousel({
           nestedScrollEnabled
           scrollEventThrottle={16}
           decelerationRate="fast"
-          bounces
-          onScroll={onCarouselScroll}
-          style={styles.carouselScrollView}
-        >
-          {mediaList.map((item, index) => (
+          bounces={false}
+          initialNumToRender={2}
+          windowSize={3}
+          onScroll={handleCarouselScroll}
+          onMomentumScrollEnd={handleCarouselScroll}
+          getItemLayout={(_, index) => ({
+            length: screenWidth,
+            offset: screenWidth * index,
+            index,
+          })}
+          renderItem={({ item, index }) => (
             <TouchableOpacity
-              key={item.id || `hero-media-${index}`}
-              activeOpacity={0.97}
-              onPress={() => onOpenGallery?.(index)}
-              style={styles.slideTouchable}
+              activeOpacity={0.96}
+              onPress={() => {
+                triggerSelectionHaptic();
+                onOpenGallery?.(index);
+              }}
+              style={{ width: screenWidth, height: heroHeight }}
             >
               <Image
                 source={{ uri: item.url }}
-                style={[styles.heroImage, { height: heroHeight }]}
+                style={{ width: screenWidth, height: heroHeight, backgroundColor: '#1e293b' }}
                 resizeMode="cover"
               />
-              {/* Subtle top & bottom shadow scrims for contrast */}
-              <View style={styles.topScrim} pointerEvents="none" />
-              <View style={styles.bottomScrim} pointerEvents="none" />
             </TouchableOpacity>
-          ))}
-        </ScrollView>
+          )}
+        />
 
-        {/* Bottom-Right Photo Counter Pill */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          style={styles.counterPill}
-          onPress={() => onOpenGallery?.(activeIndex)}
-        >
-          <Ionicons name="images-outline" size={14} color="#ffffff" style={styles.counterIcon} />
-          <Text style={styles.counterText}>
-            {activeIndex + 1} / {totalPhotos}
-          </Text>
-        </TouchableOpacity>
+        {/* Smooth Gradient Scrims (no hard rectangular edges) */}
+        <LinearGradient
+          colors={['rgba(15, 23, 42, 0.56)', 'rgba(15, 23, 42, 0.16)', 'rgba(15, 23, 42, 0)']}
+          locations={[0, 0.55, 1]}
+          style={styles.topScrim}
+          pointerEvents="none"
+        />
+        <LinearGradient
+          colors={['rgba(15, 23, 42, 0)', 'rgba(15, 23, 42, 0.24)', 'rgba(15, 23, 42, 0.64)']}
+          locations={[0, 0.5, 1]}
+          style={styles.bottomScrim}
+          pointerEvents="none"
+        />
+
+        {/* Unobstructed Bottom Overlay Bar */}
+        <View style={styles.bottomOverlayRow} pointerEvents="box-none">
+          {/* Bottom-Left: Active Room Category Tag */}
+          <View style={styles.bottomLeftSlot} pointerEvents="none">
+            {currentItem?.category ? (
+              <View style={styles.roomCategoryPill}>
+                <Text style={styles.roomCategoryText} numberOfLines={1}>
+                  {currentItem.category}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Bottom-Center: Pagination Dots */}
+          {dotCount > 1 ? (
+            <View style={styles.paginationDotsRow} pointerEvents="none">
+              {Array.from({ length: dotCount }).map((_, idx) => {
+                const isActive = idx === activeDotIndex;
+                return (
+                  <View
+                    key={`hero-dot-${idx}`}
+                    style={[
+                      styles.paginationDot,
+                      isActive ? styles.paginationDotActive : styles.paginationDotInactive,
+                    ]}
+                  />
+                );
+              })}
+            </View>
+          ) : (
+            <View />
+          )}
+
+          {/* Bottom-Right: Tappable Photo Count Badge */}
+          <View style={styles.bottomRightSlot}>
+            <TouchableOpacity
+              activeOpacity={0.82}
+              style={styles.counterPill}
+              onPress={handleOpenActiveGallery}
+              accessibilityRole="button"
+              accessibilityLabel={`View all ${totalPhotos} photos`}
+            >
+              <Ionicons
+                name="images-outline"
+                size={13}
+                color="#ffffff"
+                style={styles.counterIcon}
+              />
+              <Text style={styles.counterText}>
+                {activeIndex + 1} / {totalPhotos}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </Animated.View>
 
-      {/* Floating / Sticky Header Bar */}
       {showStickyNav && (
         <PropertyStickyNavBar
           scrollY={activeScrollY}
           title={title}
           price={price}
           formattedPrice={formattedPrice}
+          compactPrice={compactPrice}
           propertyId={propertyId}
           isSaved={isSaved}
           onToggleSave={onToggleSave}
@@ -360,84 +501,116 @@ export function PropertyHeroParallaxCarousel({
 
 const styles = StyleSheet.create({
   rootContainer: {
-    width: SCREEN_WIDTH,
     backgroundColor: '#0f172a',
-    zIndex: 10,
+    overflow: 'hidden',
   },
   heroAnimatedWrapper: {
-    width: SCREEN_WIDTH,
     position: 'absolute',
     top: 0,
     left: 0,
-    right: 0,
     overflow: 'hidden',
-  },
-  carouselScrollView: {
-    width: SCREEN_WIDTH,
-  },
-  slideTouchable: {
-    width: SCREEN_WIDTH,
-    position: 'relative',
-  },
-  heroImage: {
-    width: SCREEN_WIDTH,
-    backgroundColor: '#1e293b',
   },
   topScrim: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 90,
-    backgroundColor: 'rgba(0, 0, 0, 0.28)',
+    height: 112,
   },
   bottomScrim: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 70,
-    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+    height: 92,
   },
-  counterPill: {
+  bottomOverlayRow: {
     position: 'absolute',
-    bottom: 16,
+    bottom: 14,
+    left: 16,
     right: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
+    justifyContent: 'space-between',
+  },
+  bottomLeftSlot: {
+    flex: 1,
+    alignItems: 'flex-start',
+  },
+  roomCategoryPill: {
+    backgroundColor: 'rgba(15, 23, 42, 0.68)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+  },
+  roomCategoryText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  paginationDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+  },
+  paginationDot: {
+    height: 5,
+    borderRadius: 2.5,
+  },
+  paginationDotActive: {
+    width: 16,
+    backgroundColor: '#ffffff',
+  },
+  paginationDotInactive: {
+    width: 5,
+    backgroundColor: 'rgba(255, 255, 255, 0.48)',
+  },
+  bottomRightSlot: {
+    flex: 1,
+    alignItems: 'flex-end',
+  },
+  counterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.74)',
+    paddingHorizontal: 11,
+    paddingVertical: 5.5,
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255, 255, 255, 0.3)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 4,
   },
   counterIcon: {
-    marginRight: 6,
+    marginRight: 5,
   },
   counterText: {
     color: '#ffffff',
     fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.4,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+    fontVariant: ['tabular-nums'],
   },
   stickyNavBar: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    zIndex: 100,
+    zIndex: 50,
+    elevation: 12,
     justifyContent: 'center',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    shadowColor: '#000',
+  },
+  solidNavBackdrop: {
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 3 },
-    shadowRadius: 6,
-    elevation: 4,
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
   },
   navBarInner: {
     flexDirection: 'row',
@@ -446,18 +619,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     height: 48,
   },
-  glassCircleButton: {
+  navButtonFrame: {
     width: 40,
     height: 40,
     borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(15, 23, 42, 0.14)',
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    shadowColor: '#000',
+    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.14,
+    shadowOpacity: 0.12,
     shadowRadius: 5,
     elevation: 3,
+  },
+  navButtonSolidBg: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 20,
   },
   touchableButton: {
     width: '100%',
@@ -471,27 +653,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 10,
   },
-  navTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0f172a',
-    textAlign: 'center',
-  },
-  navPricePill: {
-    backgroundColor: '#fff1f2',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    marginTop: 2,
-  },
   navPriceText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#e11d48',
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.2,
+    fontVariant: ['tabular-nums'],
+  },
+  navTitle: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748b',
+    textAlign: 'center',
+    marginTop: 0.5,
   },
   navRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
 });

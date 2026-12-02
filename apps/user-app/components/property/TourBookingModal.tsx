@@ -13,10 +13,11 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { createEnquiry, getOrCreateConversation, useAuth } from '@repo/api';
+import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -55,13 +56,14 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
   onClose,
   propertyId,
   propertyTitle = 'Luxury Architectural Residence',
-  agentName = 'Sarah Jenkins',
+  agentName = 'Ananya Deshmukh',
   agentAvatarUrl = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&q=85',
-  agentAgency = 'Premier Partner Luxury Estates',
+  agentAgency = 'Premier Estates Advisory',
   ownerId,
   onTourBooked,
   onChatWithAgent,
 }) => {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
 
@@ -148,6 +150,7 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
         notes: notes.trim() || undefined,
       });
 
+      triggerSuccessHaptic();
       setIsConfirmed(true);
     } catch (err: any) {
       console.error('Error booking tour:', err);
@@ -171,6 +174,7 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
       visible={visible}
       animationType="slide"
       transparent={true}
+      statusBarTranslucent
       onRequestClose={handleResetAndClose}
     >
       <View style={styles.backdropOverlay}>
@@ -181,10 +185,10 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
         />
 
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.bottomSheetCard}
         >
-          <SafeAreaView edges={['bottom']} style={styles.sheetSafeContent}>
+          <View style={[styles.sheetSafeContent, { paddingBottom: Math.max(insets.bottom, 14) + 6 }]}>
             {/* iOS Pull Down Pill Handle */}
             <View style={styles.handleContainer}>
               <View style={styles.sheetDragHandle} />
@@ -294,6 +298,7 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
               /* Booking Form View */
               <ScrollView
                 showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
                 contentContainerStyle={styles.formScrollContent}
               >
                 {/* Header Row with Close */}
@@ -331,7 +336,10 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                         styles.segmentButton,
                         tourType === 'IN_PERSON' && styles.segmentButtonActive,
                       ]}
-                      onPress={() => setTourType('IN_PERSON')}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        setTourType('IN_PERSON');
+                      }}
                     >
                       <Ionicons
                         name="walk"
@@ -355,7 +363,10 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                         styles.segmentButton,
                         tourType === 'VIDEO' && styles.segmentButtonActive,
                       ]}
-                      onPress={() => setTourType('VIDEO')}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        setTourType('VIDEO');
+                      }}
                     >
                       <Ionicons
                         name="videocam"
@@ -374,11 +385,19 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                     </TouchableOpacity>
                   </View>
 
-                  <Text style={styles.tourTypeDescription}>
-                    {tourType === 'IN_PERSON'
-                      ? '🚶 Meet with the listing agent on-site for a private 45-minute tour.'
-                      : '📹 High-definition live video walkthrough with real-time room Q&A.'}
-                  </Text>
+                  <View style={styles.tourTypeInfoRow}>
+                    <Ionicons
+                      name={tourType === 'IN_PERSON' ? 'walk-outline' : 'videocam-outline'}
+                      size={15}
+                      color="#64748b"
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={styles.tourTypeDescription}>
+                      {tourType === 'IN_PERSON'
+                        ? 'Meet with the listing advisor on-site for a private 45-minute tour.'
+                        : 'HD live video walkthrough with real-time room Q&A.'}
+                    </Text>
+                  </View>
                 </View>
 
                 {/* 2. Horizontal Scrollable Date Picker Row for Next 7 Days */}
@@ -402,7 +421,10 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                           key={day.id}
                           activeOpacity={0.8}
                           style={[styles.dateCard, isSelected && styles.dateCardActive]}
-                          onPress={() => setSelectedDayId(day.id)}
+                          onPress={() => {
+                            triggerSelectionHaptic();
+                            setSelectedDayId(day.id);
+                          }}
                         >
                           <Text
                             style={[
@@ -448,7 +470,10 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                             styles.timeSlotPill,
                             isSelected && styles.timeSlotPillActive,
                           ]}
-                          onPress={() => setSelectedTimeSlot(slot)}
+                          onPress={() => {
+                            triggerSelectionHaptic();
+                            setSelectedTimeSlot(slot);
+                          }}
                         >
                           <Ionicons
                             name="time-outline"
@@ -475,7 +500,7 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                   <Text style={styles.sectionLabel}>SPECIAL REQUESTS OR QUESTIONS (OPTIONAL)</Text>
                   <TextInput
                     style={styles.notesInput}
-                    placeholder="E.g., Inquiring about HOA reserves, parking space access, or mortgage pre-approval status..."
+                    placeholder="E.g., Society maintenance details, covered parking access, or preferred move-in window..."
                     placeholderTextColor="#94a3b8"
                     value={notes}
                     onChangeText={setNotes}
@@ -523,7 +548,7 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                 </TouchableOpacity>
               </ScrollView>
             )}
-          </SafeAreaView>
+          </View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -663,12 +688,17 @@ const styles = StyleSheet.create({
     color: '#0f172a',
     fontWeight: '700',
   },
+  tourTypeInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    paddingHorizontal: 4,
+  },
   tourTypeDescription: {
     fontSize: 12,
     color: '#64748b',
     lineHeight: 16,
-    marginTop: 8,
-    paddingHorizontal: 4,
+    flex: 1,
   },
   datePickerScroll: {
     gap: 8,

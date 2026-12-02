@@ -25,3 +25,6 @@ export type {
   InteractiveMortgageCalculatorProps,
   LoanTermType,
 } from './InteractiveMortgageCalculator';
+
+export { ContactAgentModal } from './ContactAgentModal';
+export type { ContactAgentModalProps } from './ContactAgentModal';

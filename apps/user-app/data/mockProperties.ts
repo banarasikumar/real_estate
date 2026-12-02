@@ -2519,13 +2519,169 @@ export const GOA_PROPERTIES: DemoProperty[] = [
   },
 ];
 
-// All 118 properties combined (Bangalore, Delhi, Mumbai, Ranchi)
+// For You spotlight & additional Goa showcase listings
+export const FOR_YOU_HERO_PROPERTIES: DemoProperty[] = [
+  {
+    id: 'hero-all-lodha',
+    title: 'Lodha Altamount Sea-Facing Sky Villa',
+    price: 385000000,
+    list_type: 'SALE',
+    prop_type: 'PENTHOUSE',
+    bedrooms: 5,
+    bathrooms: 6,
+    area_sqft: 6800,
+    address: 'Altamount Road, Billionaires Row, Cumballa Hill, Mumbai',
+    city: 'Mumbai',
+    state: 'Maharashtra',
+    latitude: 18.966,
+    longitude: 72.809,
+    isVerified: true,
+    badge: 'Flagship Sky Villa',
+    property_media: [
+      { url: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1200&q=85' },
+    ],
+  },
+  {
+    id: 'hero-mumbai-lodha',
+    title: 'Lodha Altamount Sea-Facing Sky Villa',
+    price: 385000000,
+    list_type: 'SALE',
+    prop_type: 'PENTHOUSE',
+    bedrooms: 5,
+    bathrooms: 6,
+    area_sqft: 6800,
+    address: 'Altamount Road, Billionaires Row, Cumballa Hill, Mumbai',
+    city: 'Mumbai',
+    state: 'Maharashtra',
+    latitude: 18.966,
+    longitude: 72.809,
+    isVerified: true,
+    badge: 'Arabian Sea Panorama',
+    property_media: [
+      { url: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1200&q=85' },
+    ],
+  },
+  {
+    id: 'hero-blr-golfshire',
+    title: 'Prestige Golfshire Signature Villa',
+    price: 48000000,
+    list_type: 'SALE',
+    prop_type: 'VILLA',
+    bedrooms: 4,
+    bathrooms: 5,
+    area_sqft: 5850,
+    address: 'Nandi Hills Road, Devanahalli, Bangalore',
+    city: 'Bangalore',
+    state: 'Karnataka',
+    latitude: 13.21,
+    longitude: 77.705,
+    isVerified: true,
+    badge: 'Golf Course Estate',
+    property_media: [
+      { url: 'https://images.unsplash.com/photo-1613977257363-707ba9348227?w=1200&q=85' },
+    ],
+  },
+  {
+    id: 'hero-delhi-camellias',
+    title: 'The Camellias Ultra Luxury Residence',
+    price: 180000000,
+    list_type: 'SALE',
+    prop_type: 'PENTHOUSE',
+    bedrooms: 5,
+    bathrooms: 6,
+    area_sqft: 7400,
+    address: 'Golf Course Road, DLF Phase 5, Gurugram, Delhi NCR',
+    city: 'New Delhi',
+    state: 'Delhi NCR',
+    latitude: 28.45,
+    longitude: 77.102,
+    isVerified: true,
+    badge: 'Golf Sanctuary',
+    property_media: [
+      { url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=1200&q=85' },
+    ],
+  },
+  {
+    id: 'hero-goa-villa',
+    title: 'Portuguese Heritage Luxury Villa',
+    price: 55000000,
+    list_type: 'SALE',
+    prop_type: 'VILLA',
+    bedrooms: 4,
+    bathrooms: 4.5,
+    area_sqft: 4200,
+    address: 'Assagao, Badem Road, Assagao, North Goa',
+    city: 'Goa',
+    state: 'Goa',
+    latitude: 15.592,
+    longitude: 73.785,
+    isVerified: true,
+    badge: 'Restored Heritage',
+    property_media: [
+      { url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=1200&q=85' },
+    ],
+  },
+  {
+    id: 'hero-rnc-1',
+    title: 'Kanke Lake Promontory Luxury Estate',
+    price: 45000000,
+    list_type: 'SALE',
+    prop_type: 'VILLA',
+    bedrooms: 5,
+    bathrooms: 5,
+    area_sqft: 5200,
+    address: 'Kanke Dam Road, Kanke, Ranchi, Jharkhand',
+    city: 'Ranchi',
+    state: 'Jharkhand',
+    latitude: 23.421,
+    longitude: 85.322,
+    isVerified: true,
+    badge: 'Lakefront Villa',
+    property_media: [
+      { url: 'https://images.unsplash.com/photo-1613977257363-707ba9348227?w=1200&q=85' },
+    ],
+  },
+  {
+    id: 'goa-3',
+    title: 'Candolim Beachside Designer Villa',
+    price: 49000000,
+    list_type: 'SALE',
+    prop_type: 'VILLA',
+    bedrooms: 3,
+    bathrooms: 3.5,
+    area_sqft: 3200,
+    address: 'Pintor Vaddo, Candolim, North Goa',
+    city: 'Goa',
+    state: 'Goa',
+    latitude: 15.518,
+    longitude: 73.768,
+    isVerified: true,
+    badge: 'Beachfront Access',
+    property_media: [
+      { url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=80' },
+    ],
+  },
+];
+
+// All 120 properties combined (Bangalore, Delhi, Mumbai, Ranchi, Goa)
 export const ALL_DEMO_PROPERTIES: DemoProperty[] = [
   ...BANGALORE_PROPERTIES,
   ...DELHI_PROPERTIES,
   ...MUMBAI_PROPERTIES,
   ...RANCHI_PROPERTIES,
+  ...GOA_PROPERTIES,
 ];
+
+/**
+ * Resolves any local demo listing across all 5 Indian cities and For You spotlights.
+ */
+export function findDemoPropertyById(id?: string | null): DemoProperty | undefined {
+  if (!id) return undefined;
+  return (
+    FOR_YOU_HERO_PROPERTIES.find((p) => p.id === id) ||
+    ALL_DEMO_PROPERTIES.find((p) => p.id === id)
+  );
+}
 
 // Backwards compatibility aliases
 export const LOS_ANGELES_PROPERTIES = BANGALORE_PROPERTIES;
