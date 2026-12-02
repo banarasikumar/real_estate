@@ -18,6 +18,8 @@ import Animated, {
   Easing,
   useSharedValue,
   useAnimatedStyle,
+  withDelay,
+  withSequence,
   withSpring,
   withTiming,
   interpolate,
@@ -131,9 +133,14 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
   const isSwipingPhotosRef = useRef(false);
   const swipeResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressScale = useSharedValue(1);
+  const pressOpacity = useSharedValue(1);
 
   const cardPressStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pressScale.value }],
+  }));
+
+  const pressDimStyle = useAnimatedStyle(() => ({
+    opacity: pressOpacity.value,
   }));
 
   useEffect(() => {
@@ -142,8 +149,9 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
         clearTimeout(swipeResetTimerRef.current);
       }
       cancelAnimation(pressScale);
+      cancelAnimation(pressOpacity);
     };
-  }, [pressScale]);
+  }, [pressScale, pressOpacity]);
 
   // Collect up to 5 images for carousel
   const photos = useMemo(() => {
@@ -228,7 +236,15 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
       swipeResetTimerRef.current = null;
     }
     isSwipingPhotosRef.current = true;
-  }, []);
+    cancelAnimation(pressScale);
+    cancelAnimation(pressOpacity);
+    if (pressScale.value !== 1) {
+      pressScale.value = withTiming(1, { duration: 80, easing: Easing.out(Easing.cubic) });
+    }
+    if (pressOpacity.value !== 1) {
+      pressOpacity.value = withTiming(1, { duration: 80, easing: Easing.out(Easing.cubic) });
+    }
+  }, [pressScale, pressOpacity]);
 
   const handlePhotoScrollEnd = useCallback(() => {
     if (swipeResetTimerRef.current) {
@@ -248,32 +264,92 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
     isSwipingPhotosRef.current = false;
   }, []);
 
-  const handleCardPressIn = useCallback(() => {
-    pressScale.value = withTiming(0.975, {
-      duration: 110,
-      easing: Easing.out(Easing.quad),
-    });
-  }, [pressScale]);
-
-  const handleCardPressOut = useCallback(() => {
-    pressScale.value = withSpring(1, {
-      damping: 20,
-      stiffness: 320,
-      mass: 0.6,
-    });
-  }, [pressScale]);
-
-  const handlePhotoPressIn = useCallback(() => {
-    isSwipingPhotosRef.current = false;
-    handleCardPressIn();
-  }, [handleCardPressIn]);
-
   const handleOpenDetails = useCallback(() => {
     if (isSwipingPhotosRef.current) return;
-    handleCardPressOut();
     triggerSelectionHaptic();
     onSelect(property);
-  }, [property, onSelect, handleCardPressOut]);
+  }, [property, onSelect]);
+
+  const createCardTapGesture = useCallback(
+    () =>
+      Gesture.Tap()
+        .maxDistance(10)
+        .maxDuration(60000)
+        .shouldCancelWhenOutside(true)
+        .onBegin(() => {
+          'worklet';
+          // Delay press-down visual by 80ms so horizontal swipes & vertical scrolls show zero press flash
+          pressScale.value = withDelay(
+            80,
+            withTiming(0.975, {
+              duration: 85,
+              easing: Easing.out(Easing.quad),
+            })
+          );
+          pressOpacity.value = withDelay(
+            80,
+            withTiming(0.88, {
+              duration: 85,
+              easing: Easing.out(Easing.quad),
+            })
+          );
+        })
+        .onEnd((_e, success) => {
+          'worklet';
+          cancelAnimation(pressScale);
+          cancelAnimation(pressOpacity);
+
+          if (pressScale.value < 0.995) {
+            // Stationary hold (>= 80ms): smoothly release from pressed state
+            pressScale.value = withTiming(1, {
+              duration: 110,
+              easing: Easing.out(Easing.cubic),
+            });
+            pressOpacity.value = withTiming(1, {
+              duration: 110,
+              easing: Easing.out(Easing.cubic),
+            });
+          } else {
+            // Quick tap (< 80ms): crisp subtle micro-dip synced with screen launch
+            pressScale.value = withSequence(
+              withTiming(0.982, { duration: 40, easing: Easing.out(Easing.quad) }),
+              withTiming(1, { duration: 75, easing: Easing.out(Easing.cubic) })
+            );
+            pressOpacity.value = withSequence(
+              withTiming(0.9, { duration: 40, easing: Easing.out(Easing.quad) }),
+              withTiming(1, { duration: 75, easing: Easing.out(Easing.cubic) })
+            );
+          }
+
+          if (success) {
+            runOnJS(handleOpenDetails)();
+          }
+        })
+        .onFinalize((_e, success) => {
+          'worklet';
+          if (!success) {
+            cancelAnimation(pressScale);
+            cancelAnimation(pressOpacity);
+            if (pressScale.value !== 1) {
+              pressScale.value = withTiming(1, {
+                duration: 90,
+                easing: Easing.out(Easing.cubic),
+              });
+            }
+            if (pressOpacity.value !== 1) {
+              pressOpacity.value = withTiming(1, {
+                duration: 90,
+                easing: Easing.out(Easing.cubic),
+              });
+            }
+          }
+        }),
+    [pressScale, pressOpacity, handleOpenDetails]
+  );
+
+  // Separate Gesture.Tap instances required by RNGH for photo vs card body detectors
+  const photoTapGesture = useMemo(() => createCardTapGesture(), [createCardTapGesture]);
+  const bodyTapGesture = useMemo(() => createCardTapGesture(), [createCardTapGesture]);
 
   const handleFavoritePress = useCallback(
     (e: any) => {
@@ -306,36 +382,33 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
     <Animated.View style={[styles.cardContainer, cardPressStyle]}>
       {/* 1. Image Carousel Container */}
       <View style={styles.cardImageWrapper}>
-        <ScrollView
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onScroll={handleScroll}
-          onScrollBeginDrag={handlePhotoScrollBegin}
-          onScrollEndDrag={handlePhotoScrollEnd}
-          onMomentumScrollEnd={handlePhotoMomentumEnd}
-          scrollEventThrottle={16}
-          decelerationRate="fast"
-          snapToInterval={CARD_INNER_WIDTH}
-          directionalLockEnabled={true}
-          nestedScrollEnabled={true}
-        >
-          {photos.map((photoUrl, idx) => (
-            <TouchableOpacity
-              key={`photo-${idx}`}
-              activeOpacity={0.85}
-              onPressIn={handlePhotoPressIn}
-              onPressOut={handleCardPressOut}
-              onPress={handleOpenDetails}
+        <GestureDetector gesture={photoTapGesture}>
+          <Animated.View style={[styles.photoGestureSurface, pressDimStyle]}>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onScroll={handleScroll}
+              onScrollBeginDrag={handlePhotoScrollBegin}
+              onScrollEndDrag={handlePhotoScrollEnd}
+              onMomentumScrollEnd={handlePhotoMomentumEnd}
+              scrollEventThrottle={16}
+              decelerationRate="fast"
+              snapToInterval={CARD_INNER_WIDTH}
+              directionalLockEnabled={true}
+              nestedScrollEnabled={true}
             >
-              <Image
-                source={{ uri: photoUrl }}
-                style={styles.cardImage}
-                resizeMode="cover"
-              />
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+              {photos.map((photoUrl, idx) => (
+                <Image
+                  key={`photo-${idx}`}
+                  source={{ uri: photoUrl }}
+                  style={styles.cardImage}
+                  resizeMode="cover"
+                />
+              ))}
+            </ScrollView>
+          </Animated.View>
+        </GestureDetector>
 
         {/* Top-Left Special Badge */}
         <View style={styles.badgeWrapper} pointerEvents="none">
@@ -370,37 +443,34 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
         </View>
       </View>
 
-      {/* 2. Card Details (Info Touchable + Sibling Action Buttons — zero nested touch bleed) */}
+      {/* 2. Card Details (UI-thread Gesture.Tap + Sibling Action Buttons — zero nested touch bleed) */}
       <View style={styles.cardBody}>
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPressIn={handleCardPressIn}
-          onPressOut={handleCardPressOut}
-          onPress={handleOpenDetails}
-        >
-          {/* Price & Total Monthly Price Badge */}
-          <View style={styles.priceRow}>
-            <Text style={styles.priceValue}>
-              {formatPropertyPrice(property.price, listType)}
+        <GestureDetector gesture={bodyTapGesture}>
+          <Animated.View style={pressDimStyle}>
+            {/* Price & Total Monthly Price Badge */}
+            <View style={styles.priceRow}>
+              <Text style={styles.priceValue}>
+                {formatPropertyPrice(property.price, listType)}
+              </Text>
+              {listType === 'RENT' && (
+                <View style={styles.totalMonthlyBadge}>
+                  <View style={styles.bulletDot} />
+                  <Text style={styles.totalMonthlyText}>Total monthly price</Text>
+                </View>
+              )}
+            </View>
+
+            {/* Specs: 1 bd | 1 ba | 756 sqft | Apartment for rent */}
+            <Text style={styles.specsText} numberOfLines={1}>
+              {specsText}
             </Text>
-            {listType === 'RENT' && (
-              <View style={styles.totalMonthlyBadge}>
-                <View style={styles.bulletDot} />
-                <Text style={styles.totalMonthlyText}>Total monthly price</Text>
-              </View>
-            )}
-          </View>
 
-          {/* Specs: 1 bd | 1 ba | 756 sqft | Apartment for rent */}
-          <Text style={styles.specsText} numberOfLines={1}>
-            {specsText}
-          </Text>
-
-          {/* Address */}
-          <Text style={styles.addressText} numberOfLines={1}>
-            {property.address || 'Bandra West, Mumbai'}
-          </Text>
-        </TouchableOpacity>
+            {/* Address */}
+            <Text style={styles.addressText} numberOfLines={1}>
+              {property.address || 'Bandra West, Mumbai'}
+            </Text>
+          </Animated.View>
+        </GestureDetector>
 
         {/* Actions Row: [ 📞 ] + [ Check availability / Contact agent ] */}
         <View style={styles.actionRow}>
@@ -987,13 +1057,18 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
 
   const listPanGesture = useMemo(() => {
     return Gesture.Pan()
+      .activeOffsetY([-8, 8])
+      .failOffsetX([-10, 10])
       .onBegin(() => {
         'worklet';
         cancelAnimation(translateYAnim);
         dragStartY.value = translateYAnim.value;
         dragStartScrollY.value = scrollYShared.value;
-        isDraggingSheetFromList.value = true;
         offsetForHandoff.value = 0;
+      })
+      .onStart(() => {
+        'worklet';
+        isDraggingSheetFromList.value = true;
       })
       .onUpdate((e) => {
         'worklet';
@@ -1702,6 +1777,10 @@ const styles = StyleSheet.create({
     height: 200,
     position: 'relative',
     backgroundColor: '#0f172a',
+  },
+  photoGestureSurface: {
+    width: '100%',
+    height: 200,
   },
   cardImage: {
     width: CARD_INNER_WIDTH,

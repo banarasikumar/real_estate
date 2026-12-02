@@ -310,15 +310,8 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
                   <View style={[styles.blockBase, styles.coldPriceBar]} />
                   <Animated.View
                     pointerEvents="none"
-                    style={[styles.shimmerBand, { width: sweepWidth * 0.64 }, shimmerStyle]}
-                  >
-                    <LinearGradient
-                      colors={SHIMMER_COLORS}
-                      start={{ x: 0, y: 0.4 }}
-                      end={{ x: 1, y: 0.6 }}
-                      style={StyleSheet.absoluteFill}
-                    />
-                  </Animated.View>
+                    style={[styles.lightShimmerBar, shimmerStyle]}
+                  />
                 </Animated.View>
 
                 <Animated.View style={priceRevealStyle}>
@@ -372,15 +365,8 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
                 <View style={[styles.blockBase, styles.estBar]} />
                 <Animated.View
                   pointerEvents="none"
-                  style={[styles.shimmerBand, { width: sweepWidth * 0.64 }, shimmerStyle]}
-                >
-                  <LinearGradient
-                    colors={SHIMMER_COLORS}
-                    start={{ x: 0, y: 0.4 }}
-                    end={{ x: 1, y: 0.6 }}
-                    style={StyleSheet.absoluteFill}
-                  />
-                </Animated.View>
+                  style={[styles.lightShimmerBar, shimmerStyle]}
+                />
               </View>
 
               <View style={styles.crossfadeSlot}>
@@ -391,15 +377,8 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
                   <View style={[styles.blockBase, styles.titlePlaceholderBar]} />
                   <Animated.View
                     pointerEvents="none"
-                    style={[styles.shimmerBand, { width: sweepWidth * 0.64 }, shimmerStyle]}
-                  >
-                    <LinearGradient
-                      colors={SHIMMER_COLORS}
-                      start={{ x: 0, y: 0.4 }}
-                      end={{ x: 1, y: 0.6 }}
-                      style={StyleSheet.absoluteFill}
-                    />
-                  </Animated.View>
+                    style={[styles.lightShimmerBar, shimmerStyle]}
+                  />
                 </Animated.View>
 
                 <Animated.View style={titleRevealStyle}>
@@ -475,16 +454,7 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
           <View style={styles.bentoArcSlot} pointerEvents="none">
             <Animated.View style={[styles.arcHalo, spinnerContainerStyle]}>
               <View style={styles.arcSvgBox}>
-                <Svg width={34} height={34}>
-                  <Circle
-                    cx={17}
-                    cy={17}
-                    r={13.5}
-                    stroke="#ffe4e6"
-                    strokeWidth={2.5}
-                    fill="none"
-                  />
-                </Svg>
+                <View style={styles.arcTrack} />
                 <Animated.View style={[StyleSheet.absoluteFill, orbitStyle]}>
                   <Svg width={34} height={34}>
                     <Circle
@@ -551,6 +521,15 @@ const styles = StyleSheet.create({
     left: 0,
     zIndex: 10,
   },
+  lightShimmerBar: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: 84,
+    backgroundColor: 'rgba(255, 255, 255, 0.56)',
+    zIndex: 10,
+  },
   arcHalo: {
     width: 48,
     height: 48,
@@ -572,6 +551,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+  },
+  arcTrack: {
+    width: 29.5,
+    height: 29.5,
+    borderRadius: 14.75,
+    borderWidth: 2.5,
+    borderColor: '#ffe4e6',
   },
   stickyNavBar: {
     position: 'absolute',

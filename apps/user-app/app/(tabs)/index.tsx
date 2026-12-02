@@ -23,7 +23,7 @@ import {
   MultiUnitBuildingMarker,
 } from '../../utils/markerClustering';
 import { MobileBuildingDrawer } from '../../components/MobileBuildingDrawer';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import {
@@ -209,8 +209,35 @@ function isPointInPolygon(
   return inside;
 }
 
+/**
+ * Synchronously pushes the property details route onto the root stack via `dispatchSync`
+ * (bypassing Expo Router's 2-render async queue), falling back to `router.push` if unavailable.
+ */
+function pushPropertyRouteSync(navigation: any, router: ReturnType<typeof useRouter>, id: string) {
+  let stackNav: any = navigation;
+  while (stackNav) {
+    const routeNames = stackNav.getState?.()?.routeNames;
+    if (Array.isArray(routeNames) && routeNames.includes('property/[id]')) {
+      break;
+    }
+    stackNav = stackNav.getParent?.();
+  }
+  if (typeof stackNav?.dispatchSync === 'function') {
+    stackNav.dispatchSync({
+      type: 'PUSH',
+      payload: {
+        name: 'property/[id]',
+        params: { id },
+      },
+    });
+  } else {
+    router.push(`/property/${id}`);
+  }
+}
+
 function UserAppHomeScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const { user } = useAuth();
 
   // View Mode: 'map' (Fullscreen Map + Snapping Card) | 'list' (Vertical Feed)
@@ -652,7 +679,7 @@ function UserAppHomeScreen() {
       }, 450);
 
       primePropertyPreview(prop);
-      router.push(`/property/${prop.id}`);
+      pushPropertyRouteSync(navigation, router, String(prop.id));
 
       if (options?.markViewed) {
         if (viewedDeferredTimerRef.current) clearTimeout(viewedDeferredTimerRef.current);
@@ -670,7 +697,7 @@ function UserAppHomeScreen() {
         }, 850);
       }
     },
-    [router]
+    [navigation, router]
   );
 
   const handleSelectSheetProperty = useCallback(

@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { FlatList } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { triggerSelectionHaptic } from '../utils/haptics';
 import { primePropertyPreview } from '../services/propertyPreviewCache';
 
@@ -70,6 +70,7 @@ export const MobilePropertyCardCarousel: React.FC<MobilePropertyCardCarouselProp
   onClosePreview,
 }) => {
   const router = useRouter();
+  const navigation = useNavigation();
   const listRef = React.useRef<FlatList>(null);
 
   // Interaction tracking to prevent programmatic scroll feedback loops
@@ -133,7 +134,25 @@ export const MobilePropertyCardCarousel: React.FC<MobilePropertyCardCarouselProp
           }, 450);
           triggerSelectionHaptic();
           primePropertyPreview(item);
-          router.push(`/property/${item.id}`);
+          let stackNav: any = navigation;
+          while (stackNav) {
+            const routeNames = stackNav.getState?.()?.routeNames;
+            if (Array.isArray(routeNames) && routeNames.includes('property/[id]')) {
+              break;
+            }
+            stackNav = stackNav.getParent?.();
+          }
+          if (typeof stackNav?.dispatchSync === 'function') {
+            stackNav.dispatchSync({
+              type: 'PUSH',
+              payload: {
+                name: 'property/[id]',
+                params: { id: String(item.id) },
+              },
+            });
+          } else {
+            router.push(`/property/${item.id}`);
+          }
         }}
       >
         <View style={styles.cardImageContainer}>
