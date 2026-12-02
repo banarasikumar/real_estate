@@ -10,13 +10,16 @@ import {
   Linking,
   Platform,
   StatusBar,
+  Alert,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
 import Animated, {
+  Easing,
   useSharedValue,
   useAnimatedStyle,
   withSpring,
+  withTiming,
   interpolate,
   Extrapolation,
   runOnJS,
@@ -28,10 +31,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { ZillowDrawIcon } from './ZillowIcons';
 import { MobilePropertyCardCarousel } from './MobilePropertyCardCarousel';
+import { getEnrichedPropertyDetails } from '../types/propertyDetails';
+import { triggerSelectionHaptic } from '../utils/haptics';
 
 const AnimatedFlatList = Animated.FlatList;
 
@@ -48,6 +52,7 @@ export interface MobileTriStateBottomSheetProps {
   properties: any[];
   selectedPropertyId: string | null;
   onSelectProperty: (property: any) => void;
+  onCheckAvailability?: (property: any) => void;
   onToggleFavorite: (id: string) => void;
   isSaved: (id: string) => boolean;
   listType: 'SALE' | 'RENT' | string;
@@ -109,6 +114,7 @@ interface LuxuryPropertyCardProps {
   isFavorite: boolean;
   listType: string;
   onSelect: (property: any) => void;
+  onCheckAvailability?: (property: any) => void;
   onToggleFavorite: (id: string) => void;
 }
 
@@ -118,10 +124,26 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
   isFavorite,
   listType,
   onSelect,
+  onCheckAvailability,
   onToggleFavorite,
 }) => {
-  const router = useRouter();
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const isSwipingPhotosRef = useRef(false);
+  const swipeResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressScale = useSharedValue(1);
+
+  const cardPressStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pressScale.value }],
+  }));
+
+  useEffect(() => {
+    return () => {
+      if (swipeResetTimerRef.current) {
+        clearTimeout(swipeResetTimerRef.current);
+      }
+      cancelAnimation(pressScale);
+    };
+  }, [pressScale]);
 
   // Collect up to 5 images for carousel
   const photos = useMemo(() => {
@@ -200,28 +222,88 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
     [photos.length, activePhotoIndex]
   );
 
-  const handleCardPress = useCallback(() => {
-    onSelect(property);
-    if (property.id) {
-      router.push(`/property/${property.id}`);
+  const handlePhotoScrollBegin = useCallback(() => {
+    if (swipeResetTimerRef.current) {
+      clearTimeout(swipeResetTimerRef.current);
+      swipeResetTimerRef.current = null;
     }
-  }, [property, onSelect, router]);
+    isSwipingPhotosRef.current = true;
+  }, []);
+
+  const handlePhotoScrollEnd = useCallback(() => {
+    if (swipeResetTimerRef.current) {
+      clearTimeout(swipeResetTimerRef.current);
+    }
+    swipeResetTimerRef.current = setTimeout(() => {
+      isSwipingPhotosRef.current = false;
+      swipeResetTimerRef.current = null;
+    }, 120);
+  }, []);
+
+  const handlePhotoMomentumEnd = useCallback(() => {
+    if (swipeResetTimerRef.current) {
+      clearTimeout(swipeResetTimerRef.current);
+      swipeResetTimerRef.current = null;
+    }
+    isSwipingPhotosRef.current = false;
+  }, []);
+
+  const handleCardPressIn = useCallback(() => {
+    pressScale.value = withTiming(0.975, {
+      duration: 110,
+      easing: Easing.out(Easing.quad),
+    });
+  }, [pressScale]);
+
+  const handleCardPressOut = useCallback(() => {
+    pressScale.value = withSpring(1, {
+      damping: 20,
+      stiffness: 320,
+      mass: 0.6,
+    });
+  }, [pressScale]);
+
+  const handlePhotoPressIn = useCallback(() => {
+    isSwipingPhotosRef.current = false;
+    handleCardPressIn();
+  }, [handleCardPressIn]);
+
+  const handleOpenDetails = useCallback(() => {
+    if (isSwipingPhotosRef.current) return;
+    handleCardPressOut();
+    triggerSelectionHaptic();
+    onSelect(property);
+  }, [property, onSelect, handleCardPressOut]);
 
   const handleFavoritePress = useCallback(
     (e: any) => {
       e.stopPropagation();
+      triggerSelectionHaptic();
       onToggleFavorite(property.id);
     },
     [property.id, onToggleFavorite]
   );
 
-  const handleCallPress = () => {
-    const phone = property.phone || '+1234567890';
-    Linking.openURL(`tel:${phone}`).catch(() => {});
-  };
+  const handleCallPress = useCallback(() => {
+    triggerSelectionHaptic();
+    const rawPhone = property.phone || getEnrichedPropertyDetails(property).agent.phone;
+    const dialable = rawPhone.replace(/[^\d+]/g, '');
+    Linking.openURL(`tel:${dialable}`).catch(() => {
+      Alert.alert('Call Advisor', `Direct line: ${rawPhone}`);
+    });
+  }, [property]);
+
+  const handleAvailabilityPress = useCallback(() => {
+    triggerSelectionHaptic();
+    if (onCheckAvailability) {
+      onCheckAvailability(property);
+    } else {
+      onSelect(property);
+    }
+  }, [property, onCheckAvailability, onSelect]);
 
   return (
-    <View style={styles.cardContainer}>
+    <Animated.View style={[styles.cardContainer, cardPressStyle]}>
       {/* 1. Image Carousel Container */}
       <View style={styles.cardImageWrapper}>
         <ScrollView
@@ -229,6 +311,9 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           onScroll={handleScroll}
+          onScrollBeginDrag={handlePhotoScrollBegin}
+          onScrollEndDrag={handlePhotoScrollEnd}
+          onMomentumScrollEnd={handlePhotoMomentumEnd}
           scrollEventThrottle={16}
           decelerationRate="fast"
           snapToInterval={CARD_INNER_WIDTH}
@@ -236,17 +321,24 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
           nestedScrollEnabled={true}
         >
           {photos.map((photoUrl, idx) => (
-            <Image
+            <TouchableOpacity
               key={`photo-${idx}`}
-              source={{ uri: photoUrl }}
-              style={styles.cardImage}
-              resizeMode="cover"
-            />
+              activeOpacity={0.85}
+              onPressIn={handlePhotoPressIn}
+              onPressOut={handleCardPressOut}
+              onPress={handleOpenDetails}
+            >
+              <Image
+                source={{ uri: photoUrl }}
+                style={styles.cardImage}
+                resizeMode="cover"
+              />
+            </TouchableOpacity>
           ))}
         </ScrollView>
 
         {/* Top-Left Special Badge */}
-        <View style={styles.badgeWrapper}>
+        <View style={styles.badgeWrapper} pointerEvents="none">
           <Ionicons name={badge.icon as any} size={12} color="#ffffff" style={{ marginRight: 4 }} />
           <Text style={styles.badgeText}>{badge.label}</Text>
         </View>
@@ -278,36 +370,39 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
         </View>
       </View>
 
-      {/* 2. Card Details */}
-      <TouchableOpacity
-        style={styles.cardBody}
-        activeOpacity={0.96}
-        onPress={handleCardPress}
-      >
-        {/* Price & Total Monthly Price Badge */}
-        <View style={styles.priceRow}>
-          <Text style={styles.priceValue}>
-            {formatPropertyPrice(property.price, listType)}
+      {/* 2. Card Details (Info Touchable + Sibling Action Buttons — zero nested touch bleed) */}
+      <View style={styles.cardBody}>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPressIn={handleCardPressIn}
+          onPressOut={handleCardPressOut}
+          onPress={handleOpenDetails}
+        >
+          {/* Price & Total Monthly Price Badge */}
+          <View style={styles.priceRow}>
+            <Text style={styles.priceValue}>
+              {formatPropertyPrice(property.price, listType)}
+            </Text>
+            {listType === 'RENT' && (
+              <View style={styles.totalMonthlyBadge}>
+                <View style={styles.bulletDot} />
+                <Text style={styles.totalMonthlyText}>Total monthly price</Text>
+              </View>
+            )}
+          </View>
+
+          {/* Specs: 1 bd | 1 ba | 756 sqft | Apartment for rent */}
+          <Text style={styles.specsText} numberOfLines={1}>
+            {specsText}
           </Text>
-          {listType === 'RENT' && (
-            <View style={styles.totalMonthlyBadge}>
-              <View style={styles.bulletDot} />
-              <Text style={styles.totalMonthlyText}>Total monthly price</Text>
-            </View>
-          )}
-        </View>
 
-        {/* Specs: 1 bd | 1 ba | 756 sqft | Apartment for rent */}
-        <Text style={styles.specsText} numberOfLines={1}>
-          {specsText}
-        </Text>
+          {/* Address */}
+          <Text style={styles.addressText} numberOfLines={1}>
+            {property.address || 'Bandra West, Mumbai'}
+          </Text>
+        </TouchableOpacity>
 
-        {/* Address */}
-        <Text style={styles.addressText} numberOfLines={1}>
-          {property.address || 'Bandra West, Mumbai'}
-        </Text>
-
-        {/* Actions Row: [ 📞 ] + [ Check availability ] */}
+        {/* Actions Row: [ 📞 ] + [ Check availability / Contact agent ] */}
         <View style={styles.actionRow}>
           <TouchableOpacity
             style={styles.callButton}
@@ -319,14 +414,16 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
 
           <TouchableOpacity
             style={styles.availabilityButton}
-            onPress={handleCardPress}
+            onPress={handleAvailabilityPress}
             activeOpacity={0.88}
           >
-            <Text style={styles.availabilityButtonText}>Check availability</Text>
+            <Text style={styles.availabilityButtonText}>
+              {listType === 'RENT' ? 'Check availability' : 'Contact agent'}
+            </Text>
           </TouchableOpacity>
         </View>
-      </TouchableOpacity>
-    </View>
+      </View>
+    </Animated.View>
   );
 });
 
@@ -337,6 +434,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   properties,
   selectedPropertyId,
   onSelectProperty,
+  onCheckAvailability,
   onToggleFavorite,
   isSaved,
   listType,
@@ -1017,6 +1115,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
           isFavorite={isSaved(item.id)}
           listType={listType}
           onSelect={onSelectProperty}
+          onCheckAvailability={onCheckAvailability}
           onToggleFavorite={onToggleFavorite}
         />
       </View>
@@ -1026,6 +1125,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       isSaved,
       listType,
       onSelectProperty,
+      onCheckAvailability,
       onToggleFavorite,
     ]
   );

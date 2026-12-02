@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -24,6 +24,8 @@ const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 export interface ContactAgentModalProps {
   visible: boolean;
   onClose: () => void;
+  mode?: 'contact' | 'availability';
+  listType?: 'SALE' | 'RENT' | string;
   propertyId: string;
   propertyTitle: string;
   propertyPriceFormatted: string;
@@ -35,16 +37,25 @@ export interface ContactAgentModalProps {
   onChatWithAgent?: () => void;
 }
 
-const QUICK_MESSAGE_CHIPS = [
+const CONTACT_QUICK_CHIPS = [
   'Is the price negotiable?',
   'Share floor plan & brochure',
   'When can I schedule a visit?',
   'What are the maintenance charges?',
 ];
 
+const AVAILABILITY_QUICK_CHIPS = [
+  'Is this home currently available?',
+  'What is the earliest move-in date?',
+  'Are society charges included in rent?',
+  'When can I schedule a visit?',
+];
+
 export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
   visible,
   onClose,
+  mode,
+  listType,
   propertyId,
   propertyTitle,
   propertyPriceFormatted,
@@ -64,7 +75,20 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const isAvailabilityMode =
+    mode === 'availability' || (mode === undefined && listType === 'RENT');
+  const quickChips = isAvailabilityMode ? AVAILABILITY_QUICK_CHIPS : CONTACT_QUICK_CHIPS;
   const firstName = agentName.split(' ')[0] || 'Advisor';
+
+  // Reset form state whenever modal closes or switches to a different property
+  useEffect(() => {
+    if (!visible) {
+      setIsConfirmed(false);
+      setSubmitting(false);
+      setErrorMessage(null);
+      setMessage('');
+    }
+  }, [visible, propertyId]);
 
   const handleResetAndClose = () => {
     setIsConfirmed(false);
@@ -168,9 +192,13 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
                   </View>
                 </View>
 
-                <Text style={styles.confirmedTitle}>Enquiry Delivered!</Text>
+                <Text style={styles.confirmedTitle}>
+                  {isAvailabilityMode ? 'Availability Request Sent!' : 'Enquiry Delivered!'}
+                </Text>
                 <Text style={styles.confirmedSubtitle}>
-                  Your message has been sent directly to {agentName}. Continue the conversation in real time anytime.
+                  {isAvailabilityMode
+                    ? `We’ve sent your availability check to ${agentName}. They’ll confirm move-in dates and tour slots shortly.`
+                    : `Your message has been sent directly to ${agentName}. Continue the conversation in real time anytime.`}
                 </Text>
 
                 <View style={styles.summaryCard}>
@@ -225,9 +253,13 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
               >
                 <View style={styles.sheetHeader}>
                   <View style={{ flex: 1, paddingRight: 10 }}>
-                    <Text style={styles.sheetMainTitle}>Contact Advisor</Text>
+                    <Text style={styles.sheetMainTitle}>
+                      {isAvailabilityMode ? 'Check Availability' : 'Contact Advisor'}
+                    </Text>
                     <Text style={styles.sheetSubTitle} numberOfLines={1}>
-                      Direct private message with {agentName}
+                      {isAvailabilityMode
+                        ? `Verify move-in dates & lease terms with ${agentName}`
+                        : `Direct private message with ${agentName}`}
                     </Text>
                   </View>
                   <TouchableOpacity
@@ -264,7 +296,7 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
                 {/* Quick Message Chips */}
                 <Text style={styles.sectionLabel}>QUICK QUESTIONS</Text>
                 <View style={styles.chipsWrap}>
-                  {QUICK_MESSAGE_CHIPS.map((chip) => (
+                  {quickChips.map((chip) => (
                     <TouchableOpacity
                       key={chip}
                       style={styles.quickChip}
@@ -286,7 +318,11 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
                 <Text style={styles.sectionLabel}>YOUR MESSAGE</Text>
                 <TextInput
                   style={styles.messageInput}
-                  placeholder={`Hi ${firstName}, I'd like to know more about this residence...`}
+                  placeholder={
+                    isAvailabilityMode
+                      ? `Hi ${firstName}, I'd like to check availability and move-in dates for this home...`
+                      : `Hi ${firstName}, I'd like to know more about this residence...`
+                  }
                   placeholderTextColor="#94a3b8"
                   value={message}
                   onChangeText={(text) => {
@@ -327,7 +363,11 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
                         color="#ffffff"
                         style={{ marginRight: 8 }}
                       />
-                      <Text style={styles.primaryButtonText}>Send Message to {firstName}</Text>
+                      <Text style={styles.primaryButtonText}>
+                        {isAvailabilityMode
+                          ? `Check Availability with ${firstName}`
+                          : `Send Message to ${firstName}`}
+                      </Text>
                     </View>
                   )}
                 </TouchableOpacity>

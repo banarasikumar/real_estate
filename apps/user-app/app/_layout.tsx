@@ -17,7 +17,14 @@ export default function RootLayout() {
           <NotificationProvider>
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen name="property/[id]" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="property/[id]"
+                options={{
+                  headerShown: false,
+                  animation: 'fade',
+                  contentStyle: { backgroundColor: '#ffffff' },
+                }}
+              />
               <Stack.Screen name="notifications" options={{ headerShown: false }} />
             </Stack>
             <InAppNotificationBanner />

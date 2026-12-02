@@ -21,6 +21,7 @@ import { useAuth, getSavedProperties, toggleSavedProperty } from '@repo/api';
 import { savedSearchesStore, SavedSearchItem } from '../../services/savedSearchesStore';
 import { MobileSaveSearchModal } from '../../components/MobileSaveSearchModal';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
+import { primePropertyPreview } from '../../services/propertyPreviewCache';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -300,7 +301,10 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
       <TouchableOpacity
         style={styles.luxuryCard}
         activeOpacity={0.92}
-        onPress={() => router.push(`/property/${item.id}`)}
+        onPress={() => {
+          primePropertyPreview(item);
+          router.push(`/property/${item.id}`);
+        }}
       >
         {/* Visual Hero Image Container */}
         <View style={styles.cardImageContainer}>

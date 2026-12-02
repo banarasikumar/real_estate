@@ -12,6 +12,8 @@ import {
 import { FlatList } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { triggerSelectionHaptic } from '../utils/haptics';
+import { primePropertyPreview } from '../services/propertyPreviewCache';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 export const CARD_WIDTH = Math.min(SCREEN_WIDTH - 48, 340);
@@ -74,6 +76,16 @@ export const MobilePropertyCardCarousel: React.FC<MobilePropertyCardCarouselProp
   const isUserInteractingRef = React.useRef(false);
   const isProgrammaticScrollRef = React.useRef(false);
   const lastSettledIndexRef = React.useRef(selectedIndex);
+  const isNavigatingRef = React.useRef(false);
+  const navLockTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (navLockTimerRef.current) {
+        clearTimeout(navLockTimerRef.current);
+      }
+    };
+  }, []);
 
   React.useEffect(() => {
     // If the index change was triggered by the user swiping the list, do NOT call scrollToIndex!
@@ -111,7 +123,18 @@ export const MobilePropertyCardCarousel: React.FC<MobilePropertyCardCarouselProp
       <TouchableOpacity
         style={styles.cardContainer}
         activeOpacity={0.92}
-        onPress={() => router.push(`/property/${item.id}`)}
+        onPress={() => {
+          if (isNavigatingRef.current) return;
+          isNavigatingRef.current = true;
+          if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
+          navLockTimerRef.current = setTimeout(() => {
+            isNavigatingRef.current = false;
+            navLockTimerRef.current = null;
+          }, 450);
+          triggerSelectionHaptic();
+          primePropertyPreview(item);
+          router.push(`/property/${item.id}`);
+        }}
       >
         <View style={styles.cardImageContainer}>
           <Image source={{ uri: photoUrl }} style={styles.cardImage} resizeMode="cover" />
@@ -135,6 +158,8 @@ export const MobilePropertyCardCarousel: React.FC<MobilePropertyCardCarouselProp
             <TouchableOpacity
               style={styles.heartButton}
               onPress={(e) => {
+                e.stopPropagation();
+                triggerSelectionHaptic();
                 onToggleSaved(item.id);
               }}
               activeOpacity={0.8}

@@ -57,6 +57,10 @@ import {
   adaptPropertyForListType,
   getPropertiesForMode,
 } from '../../data/mockProperties';
+import { ContactAgentModal } from '../../components/property';
+import { getEnrichedPropertyDetails } from '../../types/propertyDetails';
+import { formatINRFull } from '../../utils/currency';
+import { primePropertyPreview } from '../../services/propertyPreviewCache';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -220,6 +224,11 @@ function UserAppHomeScreen() {
   // Selection & Viewed State
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
   const [selectedBuilding, setSelectedBuilding] = useState<MultiUnitBuildingMarker | null>(null);
+  const [contactProperty, setContactProperty] = useState<PropertyItem | null>(null);
+  const contactEnriched = useMemo(
+    () => (contactProperty ? getEnrichedPropertyDetails(contactProperty) : null),
+    [contactProperty]
+  );
   const [isSearchSaved, setIsSearchSaved] = useState(false);
   const [viewedPropertyIds, setViewedPropertyIds] = useState<Set<string>>(new Set());
   const [savedPropertyIds, setSavedPropertyIds] = useState<Set<string>>(new Set());
@@ -284,6 +293,16 @@ function UserAppHomeScreen() {
   const mapboxRef = useRef<MobileMapboxViewRef | null>(null);
   const mapBoundsRef = useRef<MapBounds | null>(null);
   const debounceRegionTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const isNavigatingToPropertyRef = useRef(false);
+  const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const viewedDeferredTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
+      if (viewedDeferredTimerRef.current) clearTimeout(viewedDeferredTimerRef.current);
+    };
+  }, []);
 
   // Listen for "Run on Map" from Saved Searches tab
   useEffect(() => {
@@ -622,15 +641,51 @@ function UserAppHomeScreen() {
     }
   }, []);
 
-  const handleSelectSheetProperty = useCallback((prop: any) => {
-    if (!prop) {
-      setSelectedPropertyId(null);
-      return;
-    }
-    setSelectedPropertyId(prop.id);
-    if (prop.latitude && prop.longitude) {
-      mapboxRef.current?.flyToRegion([prop.longitude, prop.latitude], 15.5);
-    }
+  const navigateToProperty = useCallback(
+    (prop: any, options?: { markViewed?: boolean }) => {
+      if (!prop?.id || isNavigatingToPropertyRef.current) return;
+      isNavigatingToPropertyRef.current = true;
+      if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
+      navLockTimerRef.current = setTimeout(() => {
+        isNavigatingToPropertyRef.current = false;
+        navLockTimerRef.current = null;
+      }, 450);
+
+      primePropertyPreview(prop);
+      router.push(`/property/${prop.id}`);
+
+      if (options?.markViewed) {
+        if (viewedDeferredTimerRef.current) clearTimeout(viewedDeferredTimerRef.current);
+        // Defer Mapbox viewedIds & state cleanup until well after shimmer & hero reveal finish
+        viewedDeferredTimerRef.current = setTimeout(() => {
+          viewedDeferredTimerRef.current = null;
+          setViewedPropertyIds((prev) => {
+            if (prev.has(prop.id)) return prev;
+            const next = new Set(prev);
+            next.add(prop.id);
+            return next;
+          });
+          setSelectedPropertyId((prev) => (prev === null ? prev : null));
+          setSelectedBuilding((prev) => (prev === null ? prev : null));
+        }, 850);
+      }
+    },
+    [router]
+  );
+
+  const handleSelectSheetProperty = useCallback(
+    (prop: any) => {
+      navigateToProperty(prop, { markViewed: true });
+    },
+    [navigateToProperty]
+  );
+
+  const handleCheckAvailability = useCallback((prop: any) => {
+    if (!prop?.id) return;
+    setViewedPropertyIds((prev) => new Set(prev).add(prop.id));
+    setSelectedPropertyId(null);
+    setSelectedBuilding(null);
+    setContactProperty(prop as PropertyItem);
   }, []);
 
   const handleOpenFilters = useCallback(() => setIsFilterModalVisible(true), []);
@@ -774,6 +829,7 @@ function UserAppHomeScreen() {
               properties={displayedProperties}
               selectedPropertyId={selectedPropertyId}
               onSelectProperty={handleSelectSheetProperty}
+              onCheckAvailability={handleCheckAvailability}
               onToggleFavorite={handleToggleFavorite}
               isSaved={isSaved}
               listType={isRent ? 'RENT' : 'SALE'}
@@ -907,7 +963,7 @@ function UserAppHomeScreen() {
         visible={!!selectedBuilding}
         building={selectedBuilding}
         onClose={() => setSelectedBuilding(null)}
-        onSelectUnit={(unit) => router.push(`/property/${unit.id}`)}
+        onSelectUnit={(unit) => navigateToProperty(unit)}
         onToggleSaved={handleToggleFavorite}
         isSaved={(id) => savedPropertyIds.has(id)}
       />
@@ -991,7 +1047,7 @@ function UserAppHomeScreen() {
                 <TouchableOpacity
                   style={styles.vertCard}
                   activeOpacity={0.92}
-                  onPress={() => router.push(`/property/${item.id}`)}
+                  onPress={() => navigateToProperty(item)}
                 >
                   <View style={styles.vertImageContainer}>
                     <Image source={{ uri: photoUrl }} style={styles.vertImage} resizeMode="cover" />
@@ -1117,6 +1173,27 @@ function UserAppHomeScreen() {
             <Text style={styles.toastActionText}>View</Text>
           </TouchableOpacity>
         </RNAnimated.View>
+      )}
+      {/* 10. Direct Check Availability / Contact Advisor Bottom Sheet */}
+      {contactProperty && contactEnriched && (
+        <ContactAgentModal
+          visible={!!contactProperty}
+          onClose={() => setContactProperty(null)}
+          mode={contactEnriched.list_type === 'RENT' ? 'availability' : 'contact'}
+          listType={contactEnriched.list_type}
+          propertyId={contactProperty.id}
+          propertyTitle={contactEnriched.title}
+          propertyPriceFormatted={formatINRFull(contactEnriched.price, contactEnriched.list_type)}
+          propertyImageUrl={contactEnriched.categorizedMedia[0]?.url}
+          agentName={contactEnriched.agent.name}
+          agentAvatarUrl={contactEnriched.agent.avatarUrl}
+          agentAgency={contactEnriched.agent.agency}
+          ownerId={(contactProperty as any)?.owner_id}
+          onChatWithAgent={() => {
+            setContactProperty(null);
+            router.push('/(tabs)/messages');
+          }}
+        />
       )}
     </View>
   );

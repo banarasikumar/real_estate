@@ -84,8 +84,10 @@ export function PropertyStickyNavBar({
     triggerSelectionHaptic();
     if (onBack) {
       onBack();
-    } else {
+    } else if (router.canGoBack()) {
       router.back();
+    } else {
+      router.replace('/(tabs)');
     }
   }, [onBack, router]);
 
@@ -285,6 +287,33 @@ const DEFAULT_HERO_SLIDES: CategorizedMediaItem[] = [
   },
 ];
 
+interface HeroSlideImageProps {
+  url: string;
+  width: number;
+  height: number;
+  isFirst: boolean;
+  onPress: () => void;
+}
+
+const HeroSlideImage = React.memo<HeroSlideImageProps>(({ url, width, height, isFirst, onPress }) => {
+  return (
+    <TouchableOpacity
+      activeOpacity={0.96}
+      onPress={onPress}
+      style={{ width, height, backgroundColor: '#e2e8f0' }}
+    >
+      <Image
+        source={{ uri: url }}
+        fadeDuration={isFirst ? 100 : 160}
+        style={{ width, height }}
+        resizeMode="cover"
+      />
+    </TouchableOpacity>
+  );
+});
+
+HeroSlideImage.displayName = 'HeroSlideImage';
+
 export function PropertyHeroParallaxCarousel({
   media,
   title = 'Property Details',
@@ -383,8 +412,9 @@ export function PropertyHeroParallaxCarousel({
           scrollEventThrottle={16}
           decelerationRate="fast"
           bounces={false}
-          initialNumToRender={2}
-          windowSize={3}
+          initialNumToRender={1}
+          maxToRenderPerBatch={2}
+          windowSize={2}
           onScroll={handleCarouselScroll}
           onMomentumScrollEnd={handleCarouselScroll}
           getItemLayout={(_, index) => ({
@@ -393,20 +423,16 @@ export function PropertyHeroParallaxCarousel({
             index,
           })}
           renderItem={({ item, index }) => (
-            <TouchableOpacity
-              activeOpacity={0.96}
+            <HeroSlideImage
+              url={item.url}
+              width={screenWidth}
+              height={heroHeight}
+              isFirst={index === 0}
               onPress={() => {
                 triggerSelectionHaptic();
                 onOpenGallery?.(index);
               }}
-              style={{ width: screenWidth, height: heroHeight }}
-            >
-              <Image
-                source={{ uri: item.url }}
-                style={{ width: screenWidth, height: heroHeight, backgroundColor: '#1e293b' }}
-                resizeMode="cover"
-              />
-            </TouchableOpacity>
+            />
           )}
         />
 
