@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
   Extrapolation,
   cancelAnimation,
@@ -105,12 +106,9 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
   });
 
   const canvasBaseStyle = useAnimatedStyle(() => {
-    if (Platform.OS !== 'ios') {
-      return { opacity: 1 };
-    }
     const opacity = interpolate(
       scrollY.value,
-      [0, dist],
+      [6, dist],
       [1, 0],
       Extrapolation.CLAMP
     );
@@ -232,17 +230,38 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           {Platform.OS === 'ios' ? (
             <>
               <BlurView
-                intensity={88}
+                intensity={82}
                 tint="systemChromeMaterialLight"
                 style={StyleSheet.absoluteFill}
                 pointerEvents="none"
               />
               <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.iosVeil]} />
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  'rgba(248, 250, 252, 0.84)',
+                  'rgba(248, 250, 252, 0.36)',
+                  'rgba(248, 250, 252, 0)',
+                ]}
+                locations={[0, 0.45, 1]}
+                style={styles.featherSkirt}
+              />
             </>
           ) : (
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.androidVeil]} />
+            <>
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.androidVeil]} />
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  'rgba(248, 250, 252, 0.94)',
+                  'rgba(248, 250, 252, 0.48)',
+                  'rgba(248, 250, 252, 0)',
+                ]}
+                locations={[0, 0.45, 1]}
+                style={styles.featherSkirt}
+              />
+            </>
           )}
-          <View pointerEvents="none" style={styles.hairlineDivider} />
         </Animated.View>
       </Animated.View>
 
@@ -357,25 +376,20 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.canvas,
   },
   frostedLayer: {
-    shadowColor: COLORS.inkPrimary,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: Platform.OS === 'ios' ? 0.05 : 0.08,
-    shadowRadius: 8,
-    elevation: Platform.OS === 'android' ? 4 : 0,
+    // No elevation or hard hairline so the 24px mist skirt feathers seamlessly into canvas
   },
   iosVeil: {
-    backgroundColor: 'rgba(248, 250, 252, 0.78)',
+    backgroundColor: 'rgba(248, 250, 252, 0.72)',
   },
   androidVeil: {
-    backgroundColor: 'rgba(255, 255, 255, 0.98)',
+    backgroundColor: 'rgba(248, 250, 252, 0.94)',
   },
-  hairlineDivider: {
+  featherSkirt: {
     position: 'absolute',
-    bottom: 0,
+    bottom: -24,
     left: 0,
     right: 0,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: COLORS.borderHairline,
+    height: 24,
   },
   collapsedTapZone: {
     position: 'absolute',
