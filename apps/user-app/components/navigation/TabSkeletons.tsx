@@ -165,8 +165,8 @@ export const MessagesSkeleton = React.memo(function MessagesSkeleton() {
         <View key={idx}>
           <View style={styles.threadSkeletonRow}>
             <SkeletonBlock
-              width={52}
-              height={52}
+              width={56}
+              height={56}
               borderRadius={14}
               style={{ marginRight: 13 }}
             />
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
   threadSkeletonDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: '#e2e8f0',
-    marginLeft: 65,
+    marginLeft: 69,
   },
   threadSkeletonBody: {
     flex: 1,

@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Image,
   TouchableOpacity,
+  Pressable,
   TextInput,
   Modal,
   ScrollView,
@@ -70,11 +71,17 @@ import {
   pickChatDocuments,
 } from '../../components/chat/chatMediaUtils';
 import ChatAttachmentSheet from '../../components/chat/ChatAttachmentSheet';
+import ChatTemplatesSheet from '../../components/chat/ChatTemplatesSheet';
 import ChatWallpaper from '../../components/chat/ChatWallpaper';
 import StagedAttachmentsTray from '../../components/chat/StagedAttachmentsTray';
 import VoiceNoteRecorderBar from '../../components/chat/VoiceNoteRecorderBar';
 import ChatMediaBubble, { type LightboxImage } from '../../components/chat/ChatMediaBubble';
 import ChatImageLightboxModal from '../../components/chat/ChatImageLightboxModal';
+import {
+  buildChatTemplates,
+  matchChatTemplates,
+  type ChatTemplateItem,
+} from '../../components/chat/chatTemplates';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 import { MessagesSkeleton } from '../../components/navigation/TabSkeletons';
 import {
@@ -95,14 +102,30 @@ const DEFAULT_AVATAR =
 const DEFAULT_PROP_THUMB =
   'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=240&q=80';
 
-const QUICK_REPLIES = [
-  'Schedule a private tour',
-  'Share floor plan',
-  'Is the price negotiable?',
-  'Parking & maintenance?',
-] as const;
-
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
+
+const SAFETY_TIPS = [
+  {
+    icon: 'shield-checkmark-outline' as const,
+    title: 'Verify Before Paying',
+    desc: 'Never send token advances or booking deposits without inspecting the home and verifying title / RERA documents.',
+  },
+  {
+    icon: 'lock-closed-outline' as const,
+    title: 'Protect Personal Details',
+    desc: 'Avoid sharing Aadhaar, PAN copies, bank details, or OTPs over chat until formal agreement execution.',
+  },
+  {
+    icon: 'document-text-outline' as const,
+    title: 'Keep Terms Documented',
+    desc: 'Keep price commitments, maintenance terms, and schedules documented right here in thread.',
+  },
+  {
+    icon: 'sunny-outline' as const,
+    title: 'Tour Safely',
+    desc: 'Prefer daytime site visits and bring a companion along when visiting an unfamiliar property.',
+  },
+] as const;
 
 function stripEmojiGlyphs(input: string): string {
   return input
@@ -186,32 +209,41 @@ function getMediaPreviewMeta(lastMessage?: string | null): {
 
 interface AnimatedMessageRowProps {
   shouldAnimate: boolean;
+  isOutgoing: boolean;
   children: React.ReactNode;
 }
 
 const AnimatedMessageRow: React.FC<AnimatedMessageRowProps> = ({
   shouldAnimate,
+  isOutgoing,
   children,
 }) => {
   const opacity = useSharedValue(shouldAnimate ? 0 : 1);
-  const translateY = useSharedValue(shouldAnimate ? 12 : 0);
-  const scale = useSharedValue(shouldAnimate ? 0.95 : 1);
+  const translateX = useSharedValue(shouldAnimate ? (isOutgoing ? 12 : -12) : 0);
+  const translateY = useSharedValue(shouldAnimate ? 10 : 0);
+  const scale = useSharedValue(shouldAnimate ? 0.93 : 1);
 
   useEffect(() => {
     if (!shouldAnimate) return;
     opacity.value = withTiming(1, { duration: 160 });
+    translateX.value = withSpring(0, SPRINGS.snappy);
     translateY.value = withSpring(0, SPRINGS.snappy);
     scale.value = withSpring(1, SPRINGS.snappy);
     return () => {
       cancelAnimation(opacity);
+      cancelAnimation(translateX);
       cancelAnimation(translateY);
       cancelAnimation(scale);
     };
-  }, [shouldAnimate, opacity, translateY, scale]);
+  }, [shouldAnimate, opacity, translateX, translateY, scale]);
 
   const animStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
-    transform: [{ translateY: translateY.value }, { scale: scale.value }],
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: scale.value },
+    ],
   }));
 
   if (!shouldAnimate) {
@@ -259,12 +291,15 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     initialIndex: number;
   }>({ visible: false, images: [], initialIndex: 0 });
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [templatesSheetVisible, setTemplatesSheetVisible] = useState(false);
+  const [safetyModalVisible, setSafetyModalVisible] = useState(false);
 
   const retryPayloadMapRef = useRef<
     Map<string, { staged?: StagedChatAttachment[]; uploaded?: ChatAttachment[] }>
   >(new Map());
   const liveAnimatedMsgIdsRef = useRef<Set<string>>(new Set());
   const chatScrollViewRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const chatInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const inboxScrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navLockRef = useRef(false);
@@ -338,9 +373,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
       const dy = y - lastChatScrollY.value;
 
       if (dy > 6 && y > 24) {
-        propertyCardProgress.value = withTiming(0, { duration: 220 });
+        propertyCardProgress.value = withSpring(0, SPRINGS.gentle);
       } else if (dy < -6 || y <= 10) {
-        propertyCardProgress.value = withTiming(1, { duration: 220 });
+        propertyCardProgress.value = withSpring(1, SPRINGS.gentle);
       }
       lastChatScrollY.value = y;
     },
@@ -358,7 +393,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   }));
 
   const propertyCardAnimStyle = useAnimatedStyle(() => ({
-    height: interpolate(propertyCardProgress.value, [0, 1], [0, 74], Extrapolation.CLAMP),
+    height: interpolate(propertyCardProgress.value, [0, 1], [0, 92], Extrapolation.CLAMP),
     opacity: interpolate(propertyCardProgress.value, [0, 0.35, 1], [0, 0, 1], Extrapolation.CLAMP),
     transform: [
       { translateY: interpolate(propertyCardProgress.value, [0, 1], [-8, 0], Extrapolation.CLAMP) },
@@ -567,6 +602,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
       setStagedAttachments([]);
       setIsRecordingVoice(false);
       setActiveAudioId(null);
+      setTemplatesSheetVisible(false);
+      setSafetyModalVisible(false);
+      setAttachmentSheetVisible(false);
       setChatModalVisible(true);
 
       if (user?.id) {
@@ -587,15 +625,28 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     Keyboard.dismiss();
     setIsKeyboardOpen(false);
     setAttachmentSheetVisible(false);
+    setTemplatesSheetVisible(false);
+    setSafetyModalVisible(false);
     setChatModalVisible(false);
   }, []);
 
   const handleTogglePropertyCard = useCallback(() => {
     triggerSelectionHaptic();
-    propertyCardProgress.value = withTiming(propertyCardProgress.value > 0.5 ? 0 : 1, {
-      duration: 220,
-    });
+    propertyCardProgress.value = withSpring(
+      propertyCardProgress.value > 0.5 ? 0 : 1,
+      SPRINGS.gentle
+    );
   }, [propertyCardProgress]);
+
+  const handleAutofillTemplate = useCallback((template: ChatTemplateItem) => {
+    triggerSelectionHaptic();
+    setTemplatesSheetVisible(false);
+    setAttachmentSheetVisible(false);
+    setReplyText(template.message);
+    requestAnimationFrame(() => {
+      chatInputRef.current?.focus();
+    });
+  }, []);
 
   const handleOpenListingFromChat = useCallback(() => {
     if (!selectedThread?.property_id || navLockRef.current) return;
@@ -610,6 +661,8 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     Keyboard.dismiss();
     setIsKeyboardOpen(false);
     setAttachmentSheetVisible(false);
+    setTemplatesSheetVisible(false);
+    setSafetyModalVisible(false);
     setChatModalVisible(false);
     openPropertyInstant(
       navigation,
@@ -916,6 +969,22 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     });
   }, [threads, unreadCounts, activeFilter, searchQuery, user?.id]);
 
+  const isSelectedBuyer = selectedThread?.buyer_id === user?.id;
+
+  const roleTemplates = useMemo(
+    () =>
+      buildChatTemplates({
+        isBuyer: Boolean(isSelectedBuyer),
+        propertyTitle: selectedThread?.properties?.title,
+      }),
+    [isSelectedBuyer, selectedThread?.properties?.title]
+  );
+
+  const matchedTemplates = useMemo(
+    () => matchChatTemplates(replyText, roleTemplates),
+    [replyText, roleTemplates]
+  );
+
   const handleOpenAuth = useCallback((mode: 'login' | 'signup') => {
     triggerSelectionHaptic();
     setAuthModalMode(mode);
@@ -971,7 +1040,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
                 <View style={styles.previewOutgoingRow}>
                   <LinearGradient
-                    colors={['#f43f5e', '#e11d48', '#be123c']}
+                    colors={['#fb7185', '#e11d48', '#9f1239']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={styles.previewOutgoingBubble}
@@ -1074,7 +1143,6 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     return <MessagesSkeleton />;
   }
 
-  const isSelectedBuyer = selectedThread?.buyer_id === user.id;
   const selectedOther = isSelectedBuyer ? selectedThread?.owner : selectedThread?.buyer;
   const selectedOtherName =
     selectedOther?.full_name ||
@@ -1127,24 +1195,23 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
       ? `${unreadThreadsTotal} unread ${unreadThreadsTotal === 1 ? 'conversation' : 'conversations'}`
       : `${threads.length} active ${threads.length === 1 ? 'conversation' : 'conversations'}`;
 
-  const showQuickReplies =
-    messages.length <= 2 &&
-    !replyText.trim() &&
-    stagedAttachments.length === 0 &&
+  const showPredictiveStrip =
     !isRecordingVoice &&
-    !loadingMessages;
+    !attachmentSheetVisible &&
+    !templatesSheetVisible &&
+    matchedTemplates.length > 0;
 
   const composerBottomLift = isKeyboardOpen
     ? 8
     : insets.bottom > 0
       ? insets.bottom + 8
       : 12;
-  const chatScrollTopPad = insets.top + (hasSelectedProperty ? 142 : 68);
+  const chatScrollTopPad = insets.top + (hasSelectedProperty ? 160 : 68);
   const chatScrollBottomPad =
     composerBottomLift +
-    82 +
+    94 +
     (stagedAttachments.length > 0 ? 80 : 0) +
-    (showQuickReplies ? 42 : 0);
+    (showPredictiveStrip ? 52 : 0);
 
   const renderThreadCard = (item: Conversation, index: number) => {
     const isBuyer = item.buyer_id === user.id;
@@ -1175,17 +1242,12 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
           accessibilityLabel={`Conversation about ${propTitle} with ${name}`}
           style={styles.threadRow}
         >
-          {/* Property-First 52px Rounded-Square Thumbnail + Advisor Mini-Badge */}
+          {/* Unobstructed 56px Property-First Thumbnail */}
           <View style={styles.avatarWrap}>
             <Image
               source={{ uri: propThumb }}
               fadeDuration={0}
               style={styles.propSquareThumb}
-            />
-            <Image
-              source={{ uri: advisorAvatar }}
-              fadeDuration={0}
-              style={styles.advisorCornerAvatar}
             />
           </View>
 
@@ -1203,11 +1265,10 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
             </View>
 
             <View style={styles.propertyEyebrowRow}>
-              <Ionicons
-                name="person-outline"
-                size={11.5}
-                color={COLORS.inkSubtle}
-                style={{ marginRight: 4 }}
+              <Image
+                source={{ uri: advisorAvatar }}
+                fadeDuration={0}
+                style={styles.inlineAdvisorAvatar}
               />
               <Text style={styles.propertyEyebrowText} numberOfLines={1}>
                 {propPriceText ? `${name} · ${propPriceText}` : name}
@@ -1446,7 +1507,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                     <View
                       style={[
                         styles.messagesLoadingWrap,
-                        { paddingTop: insets.top + 148 },
+                        { paddingTop: insets.top + 164 },
                       ]}
                     >
                       <View style={[styles.msgSkeletonBubble, styles.msgSkeletonLeft, { width: '68%' }]} />
@@ -1468,29 +1529,95 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                       keyboardDismissMode="interactive"
                       keyboardShouldPersistTaps="handled"
                     >
-                      <View style={styles.encryptionNotice}>
+                      {/* Compact Centered Safety Pill */}
+                      <TouchableOpacity
+                        activeOpacity={0.82}
+                        style={styles.safetyNoticePill}
+                        onPress={() => {
+                          triggerSelectionHaptic();
+                          setSafetyModalVisible(true);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="View chat safety tips"
+                      >
                         <Ionicons
-                          name="lock-closed-outline"
-                          size={11}
-                          color={COLORS.inkSubtle}
-                          style={{ marginRight: 5 }}
+                          name="shield-checkmark-outline"
+                          size={14}
+                          color="#b45309"
+                          style={styles.safetyNoticeIcon}
                         />
-                        <Text style={styles.encryptionText}>Verified concierge thread</Text>
-                      </View>
+                        <Text style={styles.safetyNoticeText}>
+                          Stay safe: Avoid sharing personal details or making advance payments without verification.{' '}
+                          <Text style={styles.safetyLearnMore}>Learn more</Text>
+                        </Text>
+                      </TouchableOpacity>
 
                       {messages.length === 0 ? (
-                        <View style={styles.emptyChatState}>
-                          <View style={styles.emptyChatIcon}>
-                            <Ionicons
-                              name="chatbubble-ellipses-outline"
-                              size={26}
-                              color={COLORS.brandRose}
+                        <View style={styles.firstContactCard}>
+                          {Platform.OS === 'ios' && (
+                            <BlurView
+                              intensity={80}
+                              tint="systemChromeMaterialLight"
+                              style={StyleSheet.absoluteFill}
+                              pointerEvents="none"
                             />
+                          )}
+                          <View
+                            pointerEvents="none"
+                            style={[StyleSheet.absoluteFill, styles.firstContactVeil]}
+                          />
+                          <View style={styles.firstContactInner}>
+                            <View style={styles.firstContactIcon}>
+                              <Ionicons
+                                name="sparkles"
+                                size={22}
+                                color={COLORS.brandRose}
+                              />
+                            </View>
+                            <Text style={styles.firstContactTitle}>Start Your Inquiry</Text>
+                            <Text style={styles.firstContactSub}>
+                              Tap a suggestion to autofill and customize
+                            </Text>
+
+                            <View style={styles.firstContactList}>
+                              {roleTemplates.slice(0, 4).map((tpl, tplIdx) => (
+                                <React.Fragment key={tpl.id}>
+                                  <TouchableOpacity
+                                    activeOpacity={0.76}
+                                    style={styles.firstContactRow}
+                                    onPress={() => handleAutofillTemplate(tpl)}
+                                  >
+                                    <View
+                                      style={[
+                                        styles.firstContactRowBadge,
+                                        { backgroundColor: tpl.accentBg },
+                                      ]}
+                                    >
+                                      <Ionicons
+                                        name={tpl.icon}
+                                        size={15}
+                                        color={tpl.accentColor}
+                                      />
+                                    </View>
+                                    <View style={styles.firstContactRowText}>
+                                      <Text style={styles.firstContactRowLabel} numberOfLines={1}>
+                                        {tpl.label}
+                                      </Text>
+                                      <Text style={styles.firstContactRowPreview} numberOfLines={1}>
+                                        {tpl.message}
+                                      </Text>
+                                    </View>
+                                    <Ionicons
+                                      name="return-down-back-outline"
+                                      size={14}
+                                      color={COLORS.inkSubtle}
+                                    />
+                                  </TouchableOpacity>
+                                  {tplIdx < 3 && <View style={styles.firstContactDivider} />}
+                                </React.Fragment>
+                              ))}
+                            </View>
                           </View>
-                          <Text style={styles.emptyChatTitle}>Start the Conversation</Text>
-                          <Text style={styles.emptyChatSub}>
-                            Use a quick prompt below or send a photo, voice note, or message.
-                          </Text>
                         </View>
                       ) : (
                         messages.map((msg, idx) => {
@@ -1610,7 +1737,10 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                                 </View>
                               ) : null}
 
-                              <AnimatedMessageRow shouldAnimate={shouldAnimate}>
+                              <AnimatedMessageRow
+                                shouldAnimate={shouldAnimate}
+                                isOutgoing={isUser}
+                              >
                                 <View
                                   style={[
                                     styles.messageBubbleWrapper,
@@ -1618,21 +1748,10 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                                     { marginTop: isFirstInGroup ? 10 : 3 },
                                   ]}
                                 >
-                                  {!isUser &&
-                                    (isLastInGroup ? (
-                                      <Image
-                                        source={{ uri: selectedOtherAvatar }}
-                                        fadeDuration={0}
-                                        style={styles.smallAvatar}
-                                      />
-                                    ) : (
-                                      <View style={styles.smallAvatarSpacer} />
-                                    ))}
-
                                   {isUser ? (
                                     <View style={[styles.userBubbleShadow, userCornerStyle]}>
                                       <LinearGradient
-                                        colors={['#f43f5e', '#e11d48', '#be123c']}
+                                        colors={['#fb7185', '#e11d48', '#9f1239']}
                                         start={{ x: 0, y: 0 }}
                                         end={{ x: 1, y: 1 }}
                                         style={[
@@ -1664,7 +1783,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                     </Animated.ScrollView>
                   )}
 
-                  {/* Edge-to-Edge Frosted Header with Property-First Identity + Swipe-Down Property Card + WhatsApp Button */}
+                  {/* Edge-to-Edge Zero-Duplication Frosted Header + Bigger Swipe-Down Property Showcase */}
                   <View style={styles.floatingHeaderWrap} pointerEvents="box-none">
                     <View style={[styles.floatingHeaderGlass, { paddingTop: insets.top }]}>
                       {Platform.OS === 'ios' && (
@@ -1680,7 +1799,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                         style={[StyleSheet.absoluteFill, styles.floatingHeaderVeil]}
                       />
 
-                      {/* Slim Always-Visible Bar */}
+                      {/* Slim Always-Visible Bar (Person Avatar + Property Name + Person · Price + WhatsApp) */}
                       <View style={styles.modalHeaderRow}>
                         <TouchableOpacity
                           style={styles.modalBackBtn}
@@ -1708,11 +1827,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                         >
                           <View style={styles.headerThumbWrap}>
                             <Image
-                              source={{
-                                uri: hasSelectedProperty ? selectedPropThumb : selectedOtherAvatar,
-                              }}
+                              source={{ uri: selectedOtherAvatar }}
                               fadeDuration={0}
-                              style={styles.headerPropThumb}
+                              style={styles.headerPersonAvatar}
                             />
                             <View style={styles.headerLiveDot} />
                           </View>
@@ -1753,7 +1870,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                         </TouchableOpacity>
                       </View>
 
-                      {/* Collapsible Expanded Property Strip */}
+                      {/* Bigger Collapsible Editorial Property Showcase Card (88x68) */}
                       {selectedThread.properties && (
                         <Animated.View style={[styles.propertyExpandWrap, propertyCardAnimStyle]}>
                           <View style={styles.propertyExpandDivider} />
@@ -1764,12 +1881,20 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                               style={styles.propertyExpandThumb}
                             />
                             <View style={styles.propertyExpandInfo}>
-                              <Text style={styles.propertyExpandTitle} numberOfLines={1}>
+                              <Text style={styles.propertyExpandTitle} numberOfLines={2}>
                                 {selectedThread.properties.title}
                               </Text>
-                              <Text style={styles.propertyExpandAddress} numberOfLines={1}>
-                                {selectedThread.properties.address || 'Verified luxury residence'}
-                              </Text>
+                              <View style={styles.propertyExpandAddressRow}>
+                                <Ionicons
+                                  name="location-outline"
+                                  size={11}
+                                  color={COLORS.inkMuted}
+                                  style={{ marginRight: 3 }}
+                                />
+                                <Text style={styles.propertyExpandAddress} numberOfLines={1}>
+                                  {selectedThread.properties.address || 'Verified luxury residence'}
+                                </Text>
+                              </View>
                               <Text style={styles.propertyExpandPrice} numberOfLines={1}>
                                 {formattedSelectedPropPrice || 'Price on request'}
                               </Text>
@@ -1791,7 +1916,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
                     <LinearGradient
                       pointerEvents="none"
-                      colors={['rgba(246, 242, 236, 0.90)', 'rgba(246, 242, 236, 0)']}
+                      colors={['rgba(246, 242, 236, 0.88)', 'rgba(246, 242, 236, 0)']}
                       style={styles.headerMist}
                     />
                   </View>
@@ -1802,8 +1927,8 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                       pointerEvents="none"
                       colors={[
                         'rgba(246, 242, 236, 0)',
-                        'rgba(246, 242, 236, 0.88)',
-                        'rgba(246, 242, 236, 0.98)',
+                        'rgba(246, 242, 236, 0.84)',
+                        'rgba(246, 242, 236, 0.96)',
                       ]}
                       locations={[0, 0.42, 1]}
                       style={StyleSheet.absoluteFill}
@@ -1815,28 +1940,43 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                         { paddingBottom: composerBottomLift },
                       ]}
                     >
-                      {showQuickReplies && (
+                      {showPredictiveStrip && (
                         <ScrollView
                           horizontal
                           showsHorizontalScrollIndicator={false}
-                          style={styles.quickReplyStrip}
-                          contentContainerStyle={styles.quickReplyContent}
+                          style={styles.predictiveStrip}
+                          contentContainerStyle={styles.predictiveContent}
                           keyboardShouldPersistTaps="handled"
                         >
-                          {QUICK_REPLIES.map((chip) => (
+                          {matchedTemplates.map((tpl) => (
                             <TouchableOpacity
-                              key={chip}
-                              activeOpacity={0.8}
-                              style={styles.quickReplyChip}
-                              onPress={() => handleSendMessage(undefined, chip)}
+                              key={tpl.id}
+                              activeOpacity={0.78}
+                              style={styles.predictiveChip}
+                              onPress={() => handleAutofillTemplate(tpl)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Autofill ${tpl.label}`}
                             >
-                              <Ionicons
-                                name="sparkles-outline"
-                                size={12}
-                                color={COLORS.brandRose}
-                                style={{ marginRight: 5 }}
-                              />
-                              <Text style={styles.quickReplyText}>{chip}</Text>
+                              <View
+                                style={[
+                                  styles.predictiveChipIcon,
+                                  { backgroundColor: tpl.accentBg },
+                                ]}
+                              >
+                                <Ionicons
+                                  name={tpl.icon}
+                                  size={13}
+                                  color={tpl.accentColor}
+                                />
+                              </View>
+                              <View style={styles.predictiveChipTextCol}>
+                                <Text style={styles.predictiveChipLabel} numberOfLines={1}>
+                                  {tpl.label}
+                                </Text>
+                                <Text style={styles.predictiveChipPreview} numberOfLines={1}>
+                                  {tpl.message}
+                                </Text>
+                              </View>
                             </TouchableOpacity>
                           ))}
                         </ScrollView>
@@ -1882,6 +2022,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                               onPress={() => {
                                 triggerSelectionHaptic();
                                 Keyboard.dismiss();
+                                setTemplatesSheetVisible(false);
                                 setAttachmentSheetVisible((v) => !v);
                               }}
                               disabled={processingMedia || sending}
@@ -1895,7 +2036,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                                 <Animated.View style={attachPlusStyle}>
                                   <Ionicons
                                     name="add"
-                                    size={23}
+                                    size={22}
                                     color={
                                       attachmentSheetVisible ? '#ffffff' : COLORS.inkPrimary
                                     }
@@ -1904,7 +2045,31 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                               )}
                             </TouchableOpacity>
 
+                            <TouchableOpacity
+                              style={[
+                                styles.templatesButton,
+                                templatesSheetVisible && styles.templatesButtonActive,
+                              ]}
+                              onPress={() => {
+                                triggerSelectionHaptic();
+                                Keyboard.dismiss();
+                                setAttachmentSheetVisible(false);
+                                setTemplatesSheetVisible((v) => !v);
+                              }}
+                              disabled={sending}
+                              activeOpacity={0.75}
+                              accessibilityRole="button"
+                              accessibilityLabel="Message templates"
+                            >
+                              <Ionicons
+                                name={templatesSheetVisible ? 'sparkles' : 'sparkles-outline'}
+                                size={17}
+                                color={templatesSheetVisible ? '#ffffff' : COLORS.brandRose}
+                              />
+                            </TouchableOpacity>
+
                             <TextInput
+                              ref={chatInputRef}
                               style={styles.chatInput}
                               placeholder="Message..."
                               placeholderTextColor={COLORS.inkSubtle}
@@ -1920,6 +2085,8 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                                   onPress={() => {
                                     triggerSelectionHaptic();
                                     Keyboard.dismiss();
+                                    setAttachmentSheetVisible(false);
+                                    setTemplatesSheetVisible(false);
                                     setIsRecordingVoice(true);
                                   }}
                                   disabled={sending || processingMedia}
@@ -1963,6 +2130,79 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                 accentColor={COLORS.brandRose}
                 bottomOffset={composerBottomLift + 62}
               />
+
+              <ChatTemplatesSheet
+                visible={templatesSheetVisible}
+                templates={roleTemplates}
+                onClose={() => setTemplatesSheetVisible(false)}
+                onSelectTemplate={handleAutofillTemplate}
+                bottomOffset={composerBottomLift + 62}
+              />
+
+              {/* Safety Guide Read-More Modal */}
+              <Modal
+                visible={safetyModalVisible}
+                transparent
+                animationType="fade"
+                statusBarTranslucent={true}
+                navigationBarTranslucent={true}
+                onRequestClose={() => setSafetyModalVisible(false)}
+              >
+                <Pressable
+                  style={styles.safetyBackdrop}
+                  onPress={() => setSafetyModalVisible(false)}
+                >
+                  <Pressable
+                    style={styles.safetyModalCard}
+                    onPress={(e) => e.stopPropagation()}
+                  >
+                    {Platform.OS === 'ios' && (
+                      <BlurView
+                        intensity={88}
+                        tint="systemChromeMaterialLight"
+                        style={StyleSheet.absoluteFill}
+                        pointerEvents="none"
+                      />
+                    )}
+                    <View
+                      pointerEvents="none"
+                      style={[StyleSheet.absoluteFill, styles.safetyModalVeil]}
+                    />
+
+                    <View style={styles.safetyModalInner}>
+                      <View style={styles.safetyShieldCircle}>
+                        <Ionicons name="shield-checkmark" size={24} color="#b45309" />
+                      </View>
+                      <Text style={styles.safetyModalTitle}>Concierge Safety Tips</Text>
+
+                      <View style={styles.safetyTipsList}>
+                        {SAFETY_TIPS.map((tip) => (
+                          <View key={tip.title} style={styles.safetyTipRow}>
+                            <View style={styles.safetyTipIcon}>
+                              <Ionicons name={tip.icon} size={16} color="#b45309" />
+                            </View>
+                            <View style={styles.safetyTipTextCol}>
+                              <Text style={styles.safetyTipTitle}>{tip.title}</Text>
+                              <Text style={styles.safetyTipDesc}>{tip.desc}</Text>
+                            </View>
+                          </View>
+                        ))}
+                      </View>
+
+                      <TouchableOpacity
+                        style={styles.safetyGotItBtn}
+                        activeOpacity={0.82}
+                        onPress={() => {
+                          triggerSelectionHaptic();
+                          setSafetyModalVisible(false);
+                        }}
+                      >
+                        <Text style={styles.safetyGotItText}>Got it</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </Pressable>
+                </Pressable>
+              </Modal>
 
               <ChatImageLightboxModal
                 visible={lightboxState.visible}
@@ -2081,31 +2321,27 @@ const styles = StyleSheet.create({
   rowDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: '#e2e8f0',
-    marginLeft: 81,
+    marginLeft: 85,
   },
   avatarWrap: {
     position: 'relative',
-    width: 52,
-    height: 52,
+    width: 56,
+    height: 56,
   },
   propSquareThumb: {
-    width: 52,
-    height: 52,
+    width: 56,
+    height: 56,
     borderRadius: 14,
     backgroundColor: COLORS.surfaceSubtle,
     borderWidth: 1,
     borderColor: 'rgba(15, 23, 42, 0.06)',
   },
-  advisorCornerAvatar: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+  inlineAdvisorAvatar: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    marginRight: 6,
     backgroundColor: COLORS.surfaceSubtle,
-    borderWidth: 1.5,
-    borderColor: '#ffffff',
   },
   threadBody: {
     flex: 1,
@@ -2383,7 +2619,7 @@ const styles = StyleSheet.create({
   // Open Chat Room
   modalContainer: {
     flex: 1,
-    backgroundColor: '#f6f2ec',
+    backgroundColor: '#f8f4ee',
   },
   chatBodyKAV: {
     flex: 1,
@@ -2436,18 +2672,18 @@ const styles = StyleSheet.create({
   headerThumbWrap: {
     position: 'relative',
   },
-  headerPropThumb: {
+  headerPersonAvatar: {
     width: 40,
     height: 40,
-    borderRadius: 11,
+    borderRadius: 20,
     backgroundColor: COLORS.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.07)',
+    borderColor: 'rgba(15, 23, 42, 0.08)',
   },
   headerLiveDot: {
     position: 'absolute',
-    bottom: -1,
-    right: -1,
+    bottom: 0,
+    right: 0,
     width: 10,
     height: 10,
     borderRadius: 5,
@@ -2498,40 +2734,46 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
   },
   propertyExpandRow: {
-    height: 74,
+    height: 92,
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
   },
   propertyExpandThumb: {
-    width: 54,
-    height: 54,
-    borderRadius: 12,
+    width: 88,
+    height: 68,
+    borderRadius: 14,
     backgroundColor: COLORS.surfaceSubtle,
     borderWidth: 1,
     borderColor: 'rgba(15, 23, 42, 0.06)',
   },
   propertyExpandInfo: {
     flex: 1,
-    marginHorizontal: 10,
+    marginHorizontal: 11,
     justifyContent: 'center',
   },
   propertyExpandTitle: {
-    fontSize: 13.5,
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: '700',
     color: COLORS.inkPrimary,
   },
+  propertyExpandAddressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
   propertyExpandAddress: {
+    flex: 1,
     fontSize: 11.5,
     fontWeight: '500',
     color: COLORS.inkMuted,
-    marginTop: 1,
   },
   propertyExpandPrice: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '800',
     color: COLORS.brandRose,
-    marginTop: 2,
+    marginTop: 3,
   },
   propertyExpandViewBtn: {
     flexDirection: 'row',
@@ -2541,8 +2783,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#fecdd3',
     borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
   },
   propertyExpandViewText: {
     fontSize: 12,
@@ -2550,11 +2792,11 @@ const styles = StyleSheet.create({
     color: COLORS.brandRose,
   },
 
-  // Messages Area
+  // Messages Area & Safety Pill
   messagesLoadingWrap: {
     flex: 1,
     paddingHorizontal: 16,
-    paddingTop: 148,
+    paddingTop: 164,
     gap: 14,
   },
   msgSkeletonBubble: {
@@ -2576,44 +2818,120 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 72,
   },
-  encryptionNotice: {
+  safetyNoticePill: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 6,
-    marginBottom: 4,
+    alignItems: 'flex-start',
+    backgroundColor: 'rgba(255, 251, 240, 0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(217, 119, 6, 0.24)',
+    borderRadius: 16,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    alignSelf: 'center',
+    maxWidth: '94%',
+    marginBottom: 10,
   },
-  encryptionText: {
-    fontSize: 11,
-    color: COLORS.inkSubtle,
+  safetyNoticeIcon: {
+    marginRight: 7,
+    marginTop: 1,
+  },
+  safetyNoticeText: {
+    flexShrink: 1,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: '#78350f',
     fontWeight: '500',
   },
-  emptyChatState: {
-    alignItems: 'center',
-    paddingVertical: 36,
-    paddingHorizontal: 24,
+  safetyLearnMore: {
+    color: '#b45309',
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
-  emptyChatIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+
+  // First-Time Contact Liquid-Glass Welcome Card
+  firstContactCard: {
+    borderRadius: 24,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor:
+      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.92)' : 'rgba(15, 23, 42, 0.08)',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 4,
+    marginTop: 6,
+  },
+  firstContactVeil: {
+    backgroundColor:
+      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.80)' : 'rgba(255, 255, 255, 0.95)',
+  },
+  firstContactInner: {
+    padding: 18,
+    alignItems: 'center',
+  },
+  firstContactIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: COLORS.brandRoseSoft,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
   },
-  emptyChatTitle: {
-    fontSize: 16,
+  firstContactTitle: {
+    fontSize: 16.5,
     fontWeight: '700',
     color: COLORS.inkPrimary,
-    marginBottom: 4,
+    marginBottom: 3,
   },
-  emptyChatSub: {
-    fontSize: 13,
+  firstContactSub: {
+    fontSize: 12.5,
     color: COLORS.inkMuted,
     textAlign: 'center',
-    lineHeight: 19,
+    marginBottom: 14,
   },
+  firstContactList: {
+    width: '100%',
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.06)',
+  },
+  firstContactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  firstContactRowBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  firstContactRowText: {
+    flex: 1,
+  },
+  firstContactRowLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  firstContactRowPreview: {
+    fontSize: 11.5,
+    color: COLORS.inkMuted,
+    marginTop: 1,
+  },
+  firstContactDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(15, 23, 42, 0.06)',
+    marginLeft: 52,
+    marginRight: 12,
+  },
+
   datePillWrap: {
     alignItems: 'center',
     marginVertical: 12,
@@ -2641,23 +2959,12 @@ const styles = StyleSheet.create({
   agentBubbleWrapper: {
     justifyContent: 'flex-start',
   },
-  smallAvatar: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    marginRight: 8,
-    marginBottom: 2,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  smallAvatarSpacer: {
-    width: 34,
-  },
   userBubbleShadow: {
-    maxWidth: '78%',
+    maxWidth: '80%',
     borderRadius: 20,
     shadowColor: '#be123c',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 3,
   },
@@ -2668,16 +2975,18 @@ const styles = StyleSheet.create({
   },
   userBubble: {
     overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
   },
   agentBubble: {
-    maxWidth: '78%',
-    backgroundColor: COLORS.surface,
+    maxWidth: '82%',
+    backgroundColor: 'rgba(255, 255, 255, 0.93)',
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: 'rgba(255, 255, 255, 0.96)',
     shadowColor: '#4a3f35',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
+    shadowOpacity: 0.07,
+    shadowRadius: 7,
     elevation: 2,
   },
   messageText: {
@@ -2700,7 +3009,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   userTimestamp: {
-    color: 'rgba(255, 255, 255, 0.78)',
+    color: 'rgba(255, 255, 255, 0.8)',
     textAlign: 'right',
   },
   agentTimestamp: {
@@ -2722,34 +3031,50 @@ const styles = StyleSheet.create({
   floatingDockInner: {
     paddingTop: 10,
   },
-  quickReplyStrip: {
-    maxHeight: 42,
+  predictiveStrip: {
+    maxHeight: 50,
     marginBottom: 8,
   },
-  quickReplyContent: {
+  predictiveContent: {
     paddingHorizontal: 14,
     gap: 8,
     alignItems: 'center',
   },
-  quickReplyChip: {
+  predictiveChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderWidth: 1,
     borderColor: 'rgba(15, 23, 42, 0.08)',
-    paddingHorizontal: 13,
-    paddingVertical: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: 18,
+    maxWidth: 230,
+    gap: 8,
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  quickReplyText: {
-    fontSize: 12.5,
-    fontWeight: '600',
+  predictiveChipIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  predictiveChipTextCol: {
+    flex: 1,
+  },
+  predictiveChipLabel: {
+    fontSize: 12,
+    fontWeight: '700',
     color: COLORS.inkPrimary,
+  },
+  predictiveChipPreview: {
+    fontSize: 11,
+    color: COLORS.inkMuted,
   },
   composerCapsule: {
     marginHorizontal: 14,
@@ -2774,12 +3099,12 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     paddingHorizontal: 7,
     paddingVertical: 6,
-    gap: 6,
+    gap: 5,
   },
   attachButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: COLORS.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2787,30 +3112,42 @@ const styles = StyleSheet.create({
   attachButtonActive: {
     backgroundColor: COLORS.inkPrimary,
   },
+  templatesButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.brandRoseSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 1,
+  },
+  templatesButtonActive: {
+    backgroundColor: COLORS.brandRose,
+  },
   chatInput: {
     flex: 1,
     backgroundColor: 'transparent',
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingTop: Platform.OS === 'ios' ? 9 : 8,
     paddingBottom: Platform.OS === 'ios' ? 9 : 8,
-    minHeight: 40,
+    minHeight: 38,
     maxHeight: 108,
     fontSize: 15,
     lineHeight: 20,
     color: COLORS.inkPrimary,
   },
   micButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: COLORS.brandRoseSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   sendButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: COLORS.brandRose,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2822,5 +3159,98 @@ const styles = StyleSheet.create({
   },
   sendButtonDisabled: {
     opacity: 0.45,
+  },
+
+  // Safety Guide Read-More Modal
+  safetyBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.34)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  safetyModalCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: 26,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor:
+      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.92)' : 'rgba(15, 23, 42, 0.08)',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.18,
+    shadowRadius: 26,
+    elevation: 14,
+  },
+  safetyModalVeil: {
+    backgroundColor:
+      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.82)' : 'rgba(255, 255, 255, 0.98)',
+  },
+  safetyModalInner: {
+    padding: 22,
+  },
+  safetyShieldCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  safetyModalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  safetyTipsList: {
+    gap: 13,
+    marginBottom: 20,
+  },
+  safetyTipRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  safetyTipIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#fffbeb',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  safetyTipTextCol: {
+    flex: 1,
+  },
+  safetyTipTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  safetyTipDesc: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.inkMuted,
+    marginTop: 2,
+  },
+  safetyGotItBtn: {
+    backgroundColor: COLORS.inkPrimary,
+    borderRadius: RADII.pill,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  safetyGotItText: {
+    color: '#ffffff',
+    fontSize: 14.5,
+    fontWeight: '700',
   },
 });
