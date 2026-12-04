@@ -22,17 +22,17 @@ import Animated, {
 import { COLORS } from '../../theme/tokens';
 
 const MIST_COLORS_ANDROID = [
-  'rgba(248, 250, 252, 0.90)',
-  'rgba(248, 250, 252, 0.58)',
-  'rgba(248, 250, 252, 0.20)',
-  'rgba(248, 250, 252, 0)',
+  'rgba(255, 255, 255, 0.86)',
+  'rgba(255, 255, 255, 0.50)',
+  'rgba(255, 255, 255, 0.16)',
+  'rgba(255, 255, 255, 0)',
 ] as const;
 
 const MIST_COLORS_IOS = [
-  'rgba(248, 250, 252, 0.78)',
-  'rgba(248, 250, 252, 0.44)',
-  'rgba(248, 250, 252, 0.14)',
-  'rgba(248, 250, 252, 0)',
+  'rgba(255, 255, 255, 0.78)',
+  'rgba(255, 255, 255, 0.42)',
+  'rgba(255, 255, 255, 0.12)',
+  'rgba(255, 255, 255, 0)',
 ] as const;
 
 const MIST_LOCATIONS = [0, 0.36, 0.72, 1] as const;
@@ -246,7 +246,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           {Platform.OS === 'ios' ? (
             <>
               <BlurView
-                intensity={78}
+                intensity={72}
                 tint="systemChromeMaterialLight"
                 style={StyleSheet.absoluteFill}
                 pointerEvents="none"
@@ -383,17 +383,17 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   iosVeil: {
-    backgroundColor: 'rgba(248, 250, 252, 0.68)',
+    backgroundColor: 'rgba(255, 255, 255, 0.60)',
   },
   androidVeil: {
-    backgroundColor: 'rgba(248, 250, 252, 0.90)',
+    backgroundColor: 'rgba(255, 255, 255, 0.86)',
   },
   mistSkirt: {
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: -14,
-    height: 14,
+    bottom: -12,
+    height: 12,
   },
   collapsedTapZone: {
     position: 'absolute',

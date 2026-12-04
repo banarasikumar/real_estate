@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -45,6 +45,7 @@ const AnimatedSegmentedControlComponent: React.FC<AnimatedSegmentedControlProps>
 }) => {
   const [trackWidth, setTrackWidth] = useState(0);
   const pillX = useSharedValue(0);
+  const hasInitializedRef = useRef(false);
 
   const selectedIndex = Math.max(
     0,
@@ -61,7 +62,13 @@ const AnimatedSegmentedControlComponent: React.FC<AnimatedSegmentedControlProps>
 
   useEffect(() => {
     if (segmentWidth <= 0) return;
-    pillX.value = withSpring(selectedIndex * segmentWidth, SPRINGS.snappy);
+    const targetX = selectedIndex * segmentWidth;
+    if (!hasInitializedRef.current) {
+      hasInitializedRef.current = true;
+      pillX.value = targetX;
+    } else {
+      pillX.value = withSpring(targetX, SPRINGS.snappy);
+    }
   }, [selectedIndex, segmentWidth, pillX]);
 
   const handleLayout = useCallback((e: LayoutChangeEvent) => {
@@ -145,6 +152,7 @@ AnimatedSegmentedControl.displayName = 'AnimatedSegmentedControl';
 
 const styles = StyleSheet.create({
   track: {
+    width: '100%',
     flexDirection: 'row',
     backgroundColor: COLORS.surfaceSubtle,
     borderRadius: RADII.segmented,
@@ -171,16 +179,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 9,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     zIndex: 2,
   },
   icon: {
     marginRight: 5,
   },
   label: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '600',
     color: COLORS.inkMuted,
+    flexShrink: 1,
   },
   labelActive: {
     color: COLORS.inkPrimary,

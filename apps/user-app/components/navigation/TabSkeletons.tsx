@@ -118,16 +118,12 @@ export const SavedSkeleton = React.memo(function SavedSkeleton() {
       {/* 2 Full-Width Saved Home Card Placeholders */}
       {[0, 1].map((idx) => (
         <View key={idx} style={styles.savedCard}>
-          <SkeletonBlock width="100%" height={220} borderRadius={0} />
+          <SkeletonBlock width="100%" height={216} borderRadius={0} />
           <View style={styles.savedCardBody}>
-            <SkeletonBlock width="46%" height={22} borderRadius={6} style={{ marginBottom: 10 }} />
-            <SkeletonBlock width="78%" height={16} borderRadius={6} style={{ marginBottom: 8 }} />
-            <SkeletonBlock width="58%" height={12} borderRadius={6} style={{ marginBottom: 12 }} />
-            <View style={styles.savedSpecsRow}>
-              <SkeletonBlock width={72} height={24} borderRadius={8} />
-              <SkeletonBlock width={72} height={24} borderRadius={8} />
-              <SkeletonBlock width={94} height={24} borderRadius={8} />
-            </View>
+            <SkeletonBlock width="42%" height={22} borderRadius={6} style={{ marginBottom: 8 }} />
+            <SkeletonBlock width="78%" height={16} borderRadius={6} style={{ marginBottom: 7 }} />
+            <SkeletonBlock width="58%" height={12} borderRadius={6} style={{ marginBottom: 10 }} />
+            <SkeletonBlock width="66%" height={12} borderRadius={6} />
           </View>
         </View>
       ))}
@@ -195,10 +191,6 @@ const styles = StyleSheet.create({
   },
   savedCardBody: {
     padding: 16,
-  },
-  savedSpecsRow: {
-    flexDirection: 'row',
-    gap: 8,
   },
 });
 

@@ -1,18 +1,16 @@
-import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef, type ComponentRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  FlatList,
+  ScrollView,
   TouchableOpacity,
   RefreshControl,
   Share,
   StatusBar,
   useWindowDimensions,
-  type ListRenderItemInfo,
 } from 'react-native';
 import Animated, {
-  Easing,
   cancelAnimation,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -44,11 +42,13 @@ import {
   extractCardPhotos,
 } from '../../components/ui/SwipeableCardPhotoCarousel';
 import { COLORS, RADII, SHADOWS, SPRINGS } from '../../theme/tokens';
-import { formatINRFull, formatINRPerSqft } from '../../utils/currency';
+import {
+  formatINRCompact,
+  formatINRFull,
+  formatINRPerSqft,
+} from '../../utils/currency';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 import { jumpToTabSync, openPropertyInstant } from '../../utils/navigation';
-
-const AnimatedFlatList = Animated.FlatList;
 
 interface SavedPropertyItem {
   id: string;
@@ -135,9 +135,9 @@ type FilterType = 'ALL' | 'SALE' | 'RENT';
 type SortMode = 'RECENT' | 'PRICE_ASC' | 'PRICE_DESC';
 
 const SORT_LABELS: Record<SortMode, string> = {
-  RECENT: 'Recent',
-  PRICE_ASC: 'Price: Low',
-  PRICE_DESC: 'Price: High',
+  RECENT: 'Sort: Recent',
+  PRICE_ASC: 'Sort: Low',
+  PRICE_DESC: 'Sort: High',
 };
 
 function formatSavedTime(dateStr?: string): string {
@@ -184,14 +184,14 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
   const undoTranslateY = useSharedValue(120);
   const undoOpacity = useSharedValue(0);
   const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const undoDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [savedSearches, setSavedSearches] = useState<SavedSearchItem[]>(() =>
     savedSearchesStore.getSearches()
   );
   const [editingSearchId, setEditingSearchId] = useState<string | null>(null);
 
-  const homesListRef = useRef<any>(null);
-  const searchesListRef = useRef<any>(null);
+  const scrollViewRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const navLockRef = useRef(false);
   const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -203,6 +203,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
       cancelAnimation(undoTranslateY);
       cancelAnimation(undoOpacity);
       if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+      if (undoDismissTimerRef.current) clearTimeout(undoDismissTimerRef.current);
       if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
     };
   }, [scrollY, undoTranslateY, undoOpacity]);
@@ -287,16 +288,17 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
 
   const handleScrollToTop = useCallback(() => {
     triggerSelectionHaptic();
-    const targetRef = activeTab === 'homes' ? homesListRef : searchesListRef;
-    targetRef.current?.scrollToOffset?.({ offset: 0, animated: true });
-  }, [activeTab]);
+    (scrollViewRef.current as any)?.scrollTo?.({ y: 0, animated: true });
+  }, []);
 
   const handleTabSwitch = useCallback(
     (nextKey: string) => {
       const nextTab = nextKey as MainTab;
       if (nextTab === activeTab) return;
       setActiveTab(nextTab);
-      scrollY.value = withTiming(0, { duration: 150, easing: Easing.out(Easing.cubic) });
+      if (scrollY.value > 0) {
+        (scrollViewRef.current as any)?.scrollTo?.({ y: 0, animated: true });
+      }
     },
     [activeTab, scrollY]
   );
@@ -313,6 +315,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
       setSavedHomes((prev) => prev.filter((p) => p.id !== property.id));
 
       if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+      if (undoDismissTimerRef.current) clearTimeout(undoDismissTimerRef.current);
       setUndoToast({ property });
 
       undoTranslateY.value = 120;
@@ -323,7 +326,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
       undoTimeoutRef.current = setTimeout(() => {
         undoTranslateY.value = withTiming(120, { duration: 220 });
         undoOpacity.value = withTiming(0, { duration: 180 });
-        setTimeout(() => setUndoToast(null), 230);
+        undoDismissTimerRef.current = setTimeout(() => setUndoToast(null), 230);
 
         if (user?.id) {
           toggleSavedProperty(user.id, property.id).catch(console.warn);
@@ -345,10 +348,14 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
       clearTimeout(undoTimeoutRef.current);
       undoTimeoutRef.current = null;
     }
+    if (undoDismissTimerRef.current) {
+      clearTimeout(undoDismissTimerRef.current);
+      undoDismissTimerRef.current = null;
+    }
 
     undoTranslateY.value = withTiming(120, { duration: 180 });
     undoOpacity.value = withTiming(0, { duration: 150 });
-    setTimeout(() => setUndoToast(null), 190);
+    undoDismissTimerRef.current = setTimeout(() => setUndoToast(null), 190);
   }, [undoToast, undoTranslateY, undoOpacity]);
 
   const handleShareProperty = useCallback(async (item: SavedPropertyItem) => {
@@ -395,13 +402,13 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
     () => [
       {
         key: 'homes',
-        label: 'Saved Homes',
+        label: 'Homes',
         icon: 'heart',
         count: savedHomes.length,
       },
       {
         key: 'searches',
-        label: 'Saved Searches',
+        label: 'Searches',
         icon: 'notifications',
         count: savedSearches.length,
       },
@@ -429,18 +436,371 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
     [handleGoToMap]
   );
 
-  const listControlsHeader = useMemo(
-    () => (
-      <View style={styles.controlsHeader}>
-        <AnimatedSegmentedControl
-          options={segmentedOptions}
-          selectedKey={activeTab}
-          onSelect={handleTabSwitch}
+  const renderHomeCard = (item: SavedPropertyItem) => {
+    const photos = extractCardPhotos(item, 5);
+    const isRent = item.list_type === 'RENT';
+    const compactPrice = formatINRCompact(item.price, item.list_type);
+    const pricePerSqft = formatINRPerSqft(item.price, item.area_sqft, item.list_type);
+
+    const badge = item.statusBadge;
+    const badgeBg =
+      badge?.type === 'price_drop'
+        ? 'rgba(225, 29, 72, 0.92)'
+        : badge?.type === 'new'
+          ? 'rgba(5, 150, 105, 0.92)'
+          : 'rgba(217, 119, 6, 0.92)';
+
+    const scanParts: string[] = [];
+    if (item.bedrooms) scanParts.push(`${item.bedrooms} bd`);
+    if (item.bathrooms) scanParts.push(`${item.bathrooms} ba`);
+    if (item.area_sqft) scanParts.push(`${item.area_sqft.toLocaleString('en-IN')} sqft`);
+    if (pricePerSqft) scanParts.push(pricePerSqft);
+    const scanLine = scanParts.join(' · ');
+
+    const rightTagLabel = isRent
+      ? 'FOR RENT'
+      : item.prop_type
+        ? item.prop_type.replace('_', ' ')
+        : 'FOR SALE';
+
+    return (
+      <View key={item.id} style={[styles.luxuryCard, { width: cardWidth }]}>
+        <SwipeableCardPhotoCarousel
+          photos={photos}
+          width={cardWidth - 2}
+          height={216}
+          borderRadius={0}
+          onPressPhoto={() => handleOpenProperty(item)}
+          dotsBottomOffset={10}
+          topLeftOverlay={
+            badge ? (
+              <View style={[styles.statusGlassBadge, { backgroundColor: badgeBg }]}>
+                <Ionicons
+                  name={
+                    badge.type === 'price_drop'
+                      ? 'trending-down'
+                      : badge.type === 'new'
+                        ? 'sparkles'
+                        : 'time-outline'
+                  }
+                  size={11.5}
+                  color="#ffffff"
+                  style={{ marginRight: 4 }}
+                />
+                <Text style={styles.statusGlassText} numberOfLines={1}>
+                  {badge.label}
+                  {badge.sublabel ? ` ${badge.sublabel}` : ''}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.typeGlassBadge}>
+                <Text style={styles.typeGlassText}>
+                  {isRent ? 'For Rent' : 'For Sale'}
+                </Text>
+              </View>
+            )
+          }
+          topRightOverlay={
+            <View style={styles.cardTopActions}>
+              <TouchableOpacity
+                style={styles.shareCircleBtn}
+                onPress={() => handleShareProperty(item)}
+                activeOpacity={0.82}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Share ${item.title}`}
+              >
+                <Ionicons name="share-outline" size={16} color="#ffffff" />
+              </TouchableOpacity>
+
+              <SpringHeartButton
+                isSaved={true}
+                onToggle={() => handleRemoveHome(item)}
+                variant="glass"
+                size={36}
+                accessibilityLabel={`Remove ${item.title} from saved`}
+              />
+            </View>
+          }
         />
 
-        {activeTab === 'homes' && (
-          <View style={styles.subFilterRow}>
-            <View style={styles.subFilterLeft}>
+        <TactilePressable
+          swipeSafe
+          scaleTo={0.985}
+          opacityTo={0.94}
+          onPress={() => handleOpenProperty(item)}
+          accessibilityLabel={`${item.title}, ${compactPrice}`}
+          style={styles.cardBody}
+        >
+          <View style={styles.priceRow}>
+            <Text style={styles.priceMain} numberOfLines={1}>
+              {compactPrice}
+            </Text>
+            <View style={styles.propTypeBadge}>
+              <Text style={styles.propTypeText}>{rightTagLabel}</Text>
+            </View>
+          </View>
+
+          <Text style={styles.propertyTitle} numberOfLines={1}>
+            {item.title}
+          </Text>
+
+          {item.address ? (
+            <View style={styles.addressRow}>
+              <Ionicons
+                name="location-sharp"
+                size={13}
+                color={COLORS.inkMuted}
+                style={{ marginRight: 4 }}
+              />
+              <Text style={styles.addressText} numberOfLines={1}>
+                {item.address}
+              </Text>
+            </View>
+          ) : null}
+
+          {scanLine ? (
+            <Text style={styles.scanLineText} numberOfLines={1}>
+              {scanLine}
+            </Text>
+          ) : null}
+        </TactilePressable>
+      </View>
+    );
+  };
+
+  const renderSearchCard = (item: SavedSearchItem) => {
+    const hasPolygon = Boolean(item.polygon && item.polygon.length > 0);
+    const filterObj = item.filters || {};
+    const freq = item.notification_frequency || 'INSTANT';
+
+    return (
+      <View key={item.id} style={styles.searchCard}>
+        <View style={styles.searchCardHeader}>
+          <View
+            style={[
+              styles.searchIconWrap,
+              hasPolygon && styles.searchIconWrapBoundary,
+            ]}
+          >
+            <Ionicons
+              name={hasPolygon ? 'shapes-outline' : 'search'}
+              size={18}
+              color={hasPolygon ? COLORS.brandRose : COLORS.inkPrimary}
+            />
+          </View>
+
+          <View style={styles.searchTitleWrap}>
+            <Text style={styles.searchName} numberOfLines={1}>
+              {item.name}
+            </Text>
+            <Text style={styles.searchDate} numberOfLines={1}>
+              {item.query ? `${item.query} · ` : ''}
+              {formatSavedTime(item.created_at)}
+            </Text>
+          </View>
+
+          <TactilePressable
+            onPress={() => setEditingSearchId(item.id)}
+            hitSlop={8}
+            accessibilityLabel={`Edit ${item.name}`}
+            style={styles.searchEditBtn}
+          >
+            <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.inkMuted} />
+          </TactilePressable>
+        </View>
+
+        <View style={styles.searchPillsRow}>
+          {hasPolygon && (
+            <View style={styles.boundaryPill}>
+              <Svg width={13} height={13} viewBox="0 0 24 24" style={{ marginRight: 4 }}>
+                <Polygon
+                  points="4,6 18,3 21,17 12,21 3,15"
+                  fill="rgba(225, 29, 72, 0.16)"
+                  stroke={COLORS.brandRose}
+                  strokeWidth="2"
+                />
+              </Svg>
+              <Text style={styles.boundaryPillText}>
+                Drawn Boundary · {item.polygon!.length} pts
+              </Text>
+            </View>
+          )}
+
+          {filterObj.list_type ? (
+            <View style={styles.criteriaPill}>
+              <Ionicons
+                name="pricetag-outline"
+                size={12}
+                color={COLORS.inkSecondary}
+                style={{ marginRight: 4 }}
+              />
+              <Text style={styles.criteriaPillText}>
+                {filterObj.list_type === 'RENT' ? 'For Rent' : 'For Sale'}
+              </Text>
+            </View>
+          ) : null}
+
+          {filterObj.prop_type ? (
+            <View style={styles.criteriaPill}>
+              <Ionicons
+                name="business-outline"
+                size={12}
+                color={COLORS.inkSecondary}
+                style={{ marginRight: 4 }}
+              />
+              <Text style={styles.criteriaPillText}>{filterObj.prop_type}</Text>
+            </View>
+          ) : null}
+
+          {filterObj.bedrooms ? (
+            <View style={styles.criteriaPill}>
+              <Ionicons
+                name="bed-outline"
+                size={12}
+                color={COLORS.inkSecondary}
+                style={{ marginRight: 4 }}
+              />
+              <Text style={styles.criteriaPillText}>{filterObj.bedrooms}+ Beds</Text>
+            </View>
+          ) : null}
+
+          {filterObj.priceRange ? (
+            <View style={styles.criteriaPill}>
+              <Ionicons
+                name="cash-outline"
+                size={12}
+                color={COLORS.inkSecondary}
+                style={{ marginRight: 4 }}
+              />
+              <Text style={styles.criteriaPillText}>
+                {formatPriceRangeLabel(filterObj.priceRange)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        <View style={styles.searchStatusBar}>
+          <View style={styles.statusLeftCol}>
+            {item.match_count && item.match_count > 0 ? (
+              <View style={styles.matchGlowBadge}>
+                <Ionicons
+                  name="sparkles"
+                  size={12}
+                  color={COLORS.emerald}
+                  style={{ marginRight: 4 }}
+                />
+                <Text style={styles.matchGlowText}>
+                  {item.match_count} new
+                </Text>
+              </View>
+            ) : null}
+
+            <View style={styles.freqIndicator}>
+              <Ionicons
+                name={
+                  freq === 'DAILY'
+                    ? 'calendar-outline'
+                    : freq === 'NEVER'
+                      ? 'notifications-off-outline'
+                      : 'flash'
+                }
+                size={12.5}
+                color={freq === 'NEVER' ? COLORS.inkSubtle : COLORS.brandRose}
+                style={{ marginRight: 4 }}
+              />
+              <Text style={styles.freqText}>
+                {freq === 'DAILY'
+                  ? 'Daily Digest'
+                  : freq === 'NEVER'
+                    ? 'Alerts Muted'
+                    : 'Instant Alerts'}
+              </Text>
+            </View>
+          </View>
+
+          <TactilePressable
+            haptic="none"
+            scaleTo={0.96}
+            onPress={() => handleRunSearchOnMap(item)}
+            accessibilityLabel={`Run ${item.name} on map`}
+            style={styles.runMapButton}
+          >
+            <Ionicons
+              name="map-outline"
+              size={14}
+              color="#ffffff"
+              style={{ marginRight: 5 }}
+            />
+            <Text style={styles.runMapButtonText}>Run on Map</Text>
+          </TactilePressable>
+        </View>
+      </View>
+    );
+  };
+
+  if (loading) {
+    return <SavedSkeleton />;
+  }
+
+  const headerSubtitleText =
+    activeTab === 'homes'
+      ? `${savedHomes.length} luxury ${savedHomes.length === 1 ? 'residence' : 'residences'} favorited`
+      : `${savedSearches.length} active boundary ${savedSearches.length === 1 ? 'alert' : 'alerts'}`;
+
+  return (
+    <View style={styles.root}>
+      <StatusBar barStyle="dark-content" />
+
+      <FloatingCollapsibleHeader
+        scrollY={scrollY}
+        title="Saved"
+        subtitle={headerSubtitleText}
+        rightAction={mapPill}
+        onPressCollapsed={handleScrollToTop}
+      />
+
+      <Animated.ScrollView
+        ref={scrollViewRef}
+        style={styles.scrollView}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: insets.top + HEADER_EXPANDED_HEIGHT + 4,
+            paddingBottom: Math.max(insets.bottom, 16) + 84,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={scrollHandler}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={COLORS.brandRose}
+            colors={[COLORS.brandRose]}
+            progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT + 4}
+          />
+        }
+      >
+        <View style={styles.contentColumn}>
+          {/* Persistent Full-Width Segmented Control */}
+          <View style={styles.segmentedWrap}>
+            <AnimatedSegmentedControl
+              options={segmentedOptions}
+              selectedKey={activeTab}
+              onSelect={handleTabSwitch}
+            />
+          </View>
+
+          {/* Horizontally Scrollable Filter + Sort Strip */}
+          {activeTab === 'homes' && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.filterStrip}
+              contentContainerStyle={styles.filterStripContent}
+            >
               {(
                 [
                   { id: 'ALL', label: `All (${savedHomes.length})` },
@@ -470,471 +830,62 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
                   </TactilePressable>
                 );
               })}
-            </View>
 
-            <TactilePressable
-              haptic="none"
-              scaleTo={0.96}
-              onPress={handleCycleSort}
-              accessibilityLabel={`Sort saved homes, currently ${SORT_LABELS[sortMode]}`}
-              style={styles.sortPill}
-            >
-              <Ionicons
-                name="swap-vertical-outline"
-                size={13}
-                color={COLORS.inkSecondary}
-                style={{ marginRight: 4 }}
-              />
-              <Text style={styles.sortPillText}>{SORT_LABELS[sortMode]}</Text>
-            </TactilePressable>
-          </View>
-        )}
-      </View>
-    ),
-    [
-      segmentedOptions,
-      activeTab,
-      handleTabSwitch,
-      savedHomes.length,
-      homeSubFilter,
-      handleCycleSort,
-      sortMode,
-    ]
-  );
+              <View style={styles.filterDivider} />
 
-  const renderHomeCard = useCallback(
-    ({ item }: ListRenderItemInfo<SavedPropertyItem>) => {
-      const photos = extractCardPhotos(item, 5);
-      const isRent = item.list_type === 'RENT';
-      const priceFormatted = formatINRFull(item.price, item.list_type);
-      const pricePerSqft = formatINRPerSqft(item.price, item.area_sqft, item.list_type);
-
-      const badge = item.statusBadge;
-      const badgeBg =
-        badge?.type === 'price_drop'
-          ? 'rgba(225, 29, 72, 0.92)'
-          : badge?.type === 'new'
-            ? 'rgba(5, 150, 105, 0.92)'
-            : 'rgba(217, 119, 6, 0.92)';
-
-      return (
-        <View style={[styles.luxuryCard, { width: cardWidth }]}>
-          <SwipeableCardPhotoCarousel
-            photos={photos}
-            width={cardWidth - 2}
-            height={220}
-            borderRadius={0}
-            onPressPhoto={() => handleOpenProperty(item)}
-            dotsBottomOffset={10}
-            topLeftOverlay={
-              <View style={styles.cardBadgeStack}>
-                <View style={styles.typeGlassBadge}>
-                  <Text style={styles.typeGlassText}>
-                    {isRent ? 'For Rent' : 'For Sale'}
-                  </Text>
-                </View>
-
-                {badge && (
-                  <View style={[styles.statusGlassBadge, { backgroundColor: badgeBg }]}>
-                    <Ionicons
-                      name={
-                        badge.type === 'price_drop'
-                          ? 'trending-down'
-                          : badge.type === 'new'
-                            ? 'sparkles'
-                            : 'time-outline'
-                      }
-                      size={11.5}
-                      color="#ffffff"
-                      style={{ marginRight: 4 }}
-                    />
-                    <Text style={styles.statusGlassText}>
-                      {badge.label}
-                      {badge.sublabel ? ` ${badge.sublabel}` : ''}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            }
-            topRightOverlay={
-              <View style={styles.cardTopActions}>
-                <TouchableOpacity
-                  style={styles.shareCircleBtn}
-                  onPress={() => handleShareProperty(item)}
-                  activeOpacity={0.82}
-                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Share ${item.title}`}
-                >
-                  <Ionicons name="share-outline" size={16} color="#ffffff" />
-                </TouchableOpacity>
-
-                <SpringHeartButton
-                  isSaved={true}
-                  onToggle={() => handleRemoveHome(item)}
-                  variant="glass"
-                  size={36}
-                  accessibilityLabel={`Remove ${item.title} from saved`}
-                />
-              </View>
-            }
-          />
-
-          <TactilePressable
-            swipeSafe
-            scaleTo={0.985}
-            opacityTo={0.94}
-            onPress={() => handleOpenProperty(item)}
-            accessibilityLabel={`${item.title}, ${priceFormatted}`}
-            style={styles.cardBody}
-          >
-            <View style={styles.priceRow}>
-              <Text style={styles.priceMain}>{priceFormatted}</Text>
-              <View style={styles.priceRightMeta}>
-                {pricePerSqft ? (
-                  <Text style={styles.rateMuted}>{pricePerSqft}</Text>
-                ) : null}
-                {item.prop_type ? (
-                  <View style={styles.propTypeBadge}>
-                    <Text style={styles.propTypeText}>
-                      {item.prop_type.replace('_', ' ')}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-            </View>
-
-            <Text style={styles.propertyTitle} numberOfLines={1}>
-              {item.title}
-            </Text>
-
-            {item.address ? (
-              <View style={styles.addressRow}>
-                <Ionicons
-                  name="location-sharp"
-                  size={13}
-                  color={COLORS.inkMuted}
-                  style={{ marginRight: 4 }}
-                />
-                <Text style={styles.addressText} numberOfLines={1}>
-                  {item.address}
-                </Text>
-              </View>
-            ) : null}
-
-            <View style={styles.specsChipsRow}>
-              {item.bedrooms ? (
-                <View style={styles.specChip}>
-                  <Ionicons
-                    name="bed-outline"
-                    size={13}
-                    color={COLORS.inkSecondary}
-                    style={{ marginRight: 4 }}
-                  />
-                  <Text style={styles.specChipText}>{item.bedrooms} Beds</Text>
-                </View>
-              ) : null}
-
-              {item.bathrooms ? (
-                <View style={styles.specChip}>
-                  <Ionicons
-                    name="water-outline"
-                    size={13}
-                    color={COLORS.inkSecondary}
-                    style={{ marginRight: 4 }}
-                  />
-                  <Text style={styles.specChipText}>{item.bathrooms} Baths</Text>
-                </View>
-              ) : null}
-
-              {item.area_sqft ? (
-                <View style={styles.specChip}>
-                  <Ionicons
-                    name="scan-outline"
-                    size={13}
-                    color={COLORS.inkSecondary}
-                    style={{ marginRight: 4 }}
-                  />
-                  <Text style={styles.specChipText}>
-                    {item.area_sqft.toLocaleString('en-IN')} sqft
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          </TactilePressable>
-        </View>
-      );
-    },
-    [cardWidth, handleOpenProperty, handleShareProperty, handleRemoveHome]
-  );
-
-  const renderSearchCard = useCallback(
-    ({ item }: ListRenderItemInfo<SavedSearchItem>) => {
-      const hasPolygon = Boolean(item.polygon && item.polygon.length > 0);
-      const filterObj = item.filters || {};
-      const freq = item.notification_frequency || 'INSTANT';
-
-      return (
-        <View style={[styles.searchCard, { width: cardWidth }]}>
-          <View style={styles.searchCardHeader}>
-            <View
-              style={[
-                styles.searchIconWrap,
-                hasPolygon && styles.searchIconWrapBoundary,
-              ]}
-            >
-              <Ionicons
-                name={hasPolygon ? 'shapes-outline' : 'search'}
-                size={18}
-                color={hasPolygon ? COLORS.brandRose : COLORS.inkPrimary}
-              />
-            </View>
-
-            <View style={styles.searchTitleWrap}>
-              <Text style={styles.searchName} numberOfLines={1}>
-                {item.name}
-              </Text>
-              <Text style={styles.searchDate}>
-                {item.query ? `${item.query} · ` : ''}
-                {formatSavedTime(item.created_at)}
-              </Text>
-            </View>
-
-            <TactilePressable
-              onPress={() => setEditingSearchId(item.id)}
-              hitSlop={8}
-              accessibilityLabel={`Edit ${item.name}`}
-              style={styles.searchEditBtn}
-            >
-              <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.inkMuted} />
-            </TactilePressable>
-          </View>
-
-          <View style={styles.searchPillsRow}>
-            {hasPolygon && (
-              <View style={styles.boundaryPill}>
-                <Svg width={13} height={13} viewBox="0 0 24 24" style={{ marginRight: 4 }}>
-                  <Polygon
-                    points="4,6 18,3 21,17 12,21 3,15"
-                    fill="rgba(225, 29, 72, 0.16)"
-                    stroke={COLORS.brandRose}
-                    strokeWidth="2"
-                  />
-                </Svg>
-                <Text style={styles.boundaryPillText}>
-                  Drawn Boundary · {item.polygon!.length} pts
-                </Text>
-              </View>
-            )}
-
-            {filterObj.list_type ? (
-              <View style={styles.criteriaPill}>
-                <Ionicons
-                  name="pricetag-outline"
-                  size={12}
-                  color={COLORS.inkSecondary}
-                  style={{ marginRight: 4 }}
-                />
-                <Text style={styles.criteriaPillText}>
-                  {filterObj.list_type === 'RENT' ? 'For Rent' : 'For Sale'}
-                </Text>
-              </View>
-            ) : null}
-
-            {filterObj.prop_type ? (
-              <View style={styles.criteriaPill}>
-                <Ionicons
-                  name="business-outline"
-                  size={12}
-                  color={COLORS.inkSecondary}
-                  style={{ marginRight: 4 }}
-                />
-                <Text style={styles.criteriaPillText}>{filterObj.prop_type}</Text>
-              </View>
-            ) : null}
-
-            {filterObj.bedrooms ? (
-              <View style={styles.criteriaPill}>
-                <Ionicons
-                  name="bed-outline"
-                  size={12}
-                  color={COLORS.inkSecondary}
-                  style={{ marginRight: 4 }}
-                />
-                <Text style={styles.criteriaPillText}>{filterObj.bedrooms}+ Beds</Text>
-              </View>
-            ) : null}
-
-            {filterObj.priceRange ? (
-              <View style={styles.criteriaPill}>
-                <Ionicons
-                  name="cash-outline"
-                  size={12}
-                  color={COLORS.inkSecondary}
-                  style={{ marginRight: 4 }}
-                />
-                <Text style={styles.criteriaPillText}>
-                  {formatPriceRangeLabel(filterObj.priceRange)}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          <View style={styles.searchStatusBar}>
-            <View style={styles.statusLeftCol}>
-              {item.match_count && item.match_count > 0 ? (
-                <View style={styles.matchGlowBadge}>
-                  <Ionicons
-                    name="sparkles"
-                    size={12}
-                    color={COLORS.emerald}
-                    style={{ marginRight: 4 }}
-                  />
-                  <Text style={styles.matchGlowText}>
-                    {item.match_count} new
-                  </Text>
-                </View>
-              ) : null}
-
-              <View style={styles.freqIndicator}>
-                <Ionicons
-                  name={
-                    freq === 'DAILY'
-                      ? 'calendar-outline'
-                      : freq === 'NEVER'
-                        ? 'notifications-off-outline'
-                        : 'flash'
-                  }
-                  size={12.5}
-                  color={freq === 'NEVER' ? COLORS.inkSubtle : COLORS.brandRose}
-                  style={{ marginRight: 4 }}
-                />
-                <Text style={styles.freqText}>
-                  {freq === 'DAILY'
-                    ? 'Daily Digest'
-                    : freq === 'NEVER'
-                      ? 'Alerts Muted'
-                      : 'Instant Alerts'}
-                </Text>
-              </View>
-            </View>
-
-            <TactilePressable
-              haptic="none"
-              scaleTo={0.96}
-              onPress={() => handleRunSearchOnMap(item)}
-              accessibilityLabel={`Run ${item.name} on map`}
-              style={styles.runMapButton}
-            >
-              <Ionicons
-                name="map-outline"
-                size={14}
-                color="#ffffff"
-                style={{ marginRight: 5 }}
-              />
-              <Text style={styles.runMapButtonText}>Run on Map</Text>
-            </TactilePressable>
-          </View>
-        </View>
-      );
-    },
-    [cardWidth, handleRunSearchOnMap]
-  );
-
-  if (loading) {
-    return <SavedSkeleton />;
-  }
-
-  const headerSubtitleText =
-    activeTab === 'homes'
-      ? `${savedHomes.length} luxury ${savedHomes.length === 1 ? 'residence' : 'residences'} favorited`
-      : `${savedSearches.length} active boundary ${savedSearches.length === 1 ? 'alert' : 'alerts'}`;
-
-  const listContentPadding = {
-    paddingTop: insets.top + HEADER_EXPANDED_HEIGHT + 4,
-    paddingBottom: Math.max(insets.bottom, 16) + 84,
-  };
-
-  return (
-    <View style={styles.root}>
-      <StatusBar barStyle="dark-content" />
-
-      <FloatingCollapsibleHeader
-        scrollY={scrollY}
-        title="Saved"
-        subtitle={headerSubtitleText}
-        rightAction={mapPill}
-        onPressCollapsed={handleScrollToTop}
-      />
-
-      {activeTab === 'homes' ? (
-        <AnimatedFlatList
-          ref={homesListRef}
-          data={filteredAndSortedHomes}
-          keyExtractor={(item: any) => item.id}
-          renderItem={renderHomeCard as any}
-          ListHeaderComponent={listControlsHeader}
-          contentContainerStyle={[styles.listContent, listContentPadding]}
-          showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={scrollHandler}
-          removeClippedSubviews={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={COLORS.brandRose}
-              colors={[COLORS.brandRose]}
-              progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT + 4}
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyStateCard}>
-              <View style={styles.emptyIconBubble}>
-                <Ionicons name="heart-outline" size={32} color={COLORS.brandRose} />
-              </View>
-              <Text style={styles.emptyTitle}>No Saved Homes Yet</Text>
-              <Text style={styles.emptySubtitle}>
-                Tap the heart on any residence while exploring the map to track price drops
-                and instant availability.
-              </Text>
               <TactilePressable
-                onPress={handleGoToMap}
-                style={styles.emptyActionButton}
+                haptic="none"
+                scaleTo={0.96}
+                onPress={handleCycleSort}
+                accessibilityLabel={`Sort saved homes, currently ${SORT_LABELS[sortMode]}`}
+                style={styles.sortPill}
               >
                 <Ionicons
-                  name="compass-outline"
-                  size={17}
-                  color="#ffffff"
-                  style={{ marginRight: 6 }}
+                  name="swap-vertical-outline"
+                  size={13}
+                  color={COLORS.inkSecondary}
+                  style={{ marginRight: 5 }}
                 />
-                <Text style={styles.emptyActionText}>Explore Homes on Map</Text>
+                <Text style={styles.sortPillText}>{SORT_LABELS[sortMode]}</Text>
               </TactilePressable>
+            </ScrollView>
+          )}
+
+          {/* Active Tab Content */}
+          {activeTab === 'homes' ? (
+            filteredAndSortedHomes.length > 0 ? (
+              <View style={styles.cardsList}>
+                {filteredAndSortedHomes.map(renderHomeCard)}
+              </View>
+            ) : (
+              <View style={styles.emptyStateCard}>
+                <View style={styles.emptyIconBubble}>
+                  <Ionicons name="heart-outline" size={32} color={COLORS.brandRose} />
+                </View>
+                <Text style={styles.emptyTitle}>No Saved Homes Yet</Text>
+                <Text style={styles.emptySubtitle}>
+                  Tap the heart on any residence while exploring the map to track price drops
+                  and instant availability.
+                </Text>
+                <TactilePressable
+                  onPress={handleGoToMap}
+                  style={styles.emptyActionButton}
+                >
+                  <Ionicons
+                    name="compass-outline"
+                    size={17}
+                    color="#ffffff"
+                    style={{ marginRight: 6 }}
+                  />
+                  <Text style={styles.emptyActionText}>Explore Homes on Map</Text>
+                </TactilePressable>
+              </View>
+            )
+          ) : savedSearches.length > 0 ? (
+            <View style={styles.cardsList}>
+              {savedSearches.map(renderSearchCard)}
             </View>
-          }
-        />
-      ) : (
-        <AnimatedFlatList
-          ref={searchesListRef}
-          data={savedSearches}
-          keyExtractor={(item: any) => item.id}
-          renderItem={renderSearchCard as any}
-          ListHeaderComponent={listControlsHeader}
-          contentContainerStyle={[styles.listContent, listContentPadding]}
-          showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={scrollHandler}
-          removeClippedSubviews={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={COLORS.brandRose}
-              colors={[COLORS.brandRose]}
-              progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT + 4}
-            />
-          }
-          ListEmptyComponent={
+          ) : (
             <View style={styles.emptyStateCard}>
               <View style={styles.emptyIconBubble}>
                 <Ionicons name="notifications-off-outline" size={32} color={COLORS.brandRose} />
@@ -957,9 +908,9 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
                 <Text style={styles.emptyActionText}>Draw & Save on Map</Text>
               </TactilePressable>
             </View>
-          }
-        />
-      )}
+          )}
+        </View>
+      </Animated.ScrollView>
 
       {/* Reanimated Floating Obsidian Undo Banner */}
       {undoToast && (
@@ -1023,6 +974,17 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.canvas,
   },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+  },
+  contentColumn: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
   mapHeaderPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1042,26 +1004,21 @@ const styles = StyleSheet.create({
     color: COLORS.inkPrimary,
   },
 
-  controlsHeader: {
+  segmentedWrap: {
     width: '100%',
-    paddingHorizontal: 16,
-    marginBottom: 14,
+    marginBottom: 12,
   },
-  subFilterRow: {
+  filterStrip: {
+    marginBottom: 16,
+  },
+  filterStripContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 12,
     gap: 8,
-  },
-  subFilterLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    flexShrink: 1,
+    paddingVertical: 2,
   },
   subFilterPill: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     paddingVertical: 7,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.surface,
@@ -1080,24 +1037,31 @@ const styles = StyleSheet.create({
   subFilterPillTextActive: {
     color: '#ffffff',
   },
+  filterDivider: {
+    width: 1,
+    height: 18,
+    backgroundColor: COLORS.borderLight,
+    marginHorizontal: 2,
+  },
   sortPill: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: RADII.pill,
   },
   sortPillText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
     color: COLORS.inkSecondary,
   },
 
-  listContent: {
-    alignItems: 'center',
+  cardsList: {
+    width: '100%',
+    gap: 16,
   },
 
   // Saved Home Card
@@ -1107,14 +1071,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderHairline,
     overflow: 'hidden',
-    marginBottom: 16,
     ...SHADOWS.card,
-  },
-  cardBadgeStack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexWrap: 'wrap',
   },
   typeGlassBadge: {
     backgroundColor: 'rgba(15, 23, 42, 0.72)',
@@ -1136,6 +1093,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: RADII.pill,
+    maxWidth: 196,
   },
   statusGlassText: {
     color: '#ffffff',
@@ -1165,23 +1123,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 4,
-    gap: 8,
+    gap: 10,
   },
   priceMain: {
     fontSize: 21,
     fontWeight: '800',
     color: COLORS.inkPrimary,
     letterSpacing: -0.45,
-  },
-  priceRightMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  rateMuted: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: COLORS.inkMuted,
+    flexShrink: 1,
   },
   propTypeBadge: {
     backgroundColor: COLORS.brandRoseSoft,
@@ -1207,7 +1156,7 @@ const styles = StyleSheet.create({
   addressRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   addressText: {
     flex: 1,
@@ -1215,35 +1164,20 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: COLORS.inkMuted,
   },
-  specsChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  specChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.canvas,
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 9,
-  },
-  specChipText: {
-    fontSize: 12,
+  scanLineText: {
+    fontSize: 12.5,
     fontWeight: '600',
     color: COLORS.inkSecondary,
   },
 
   // Saved Search Card
   searchCard: {
+    width: '100%',
     backgroundColor: COLORS.surface,
     borderRadius: RADII.card,
     borderWidth: 1,
     borderColor: COLORS.borderHairline,
     padding: 16,
-    marginBottom: 14,
     ...SHADOWS.card,
   },
   searchCardHeader: {
@@ -1380,8 +1314,8 @@ const styles = StyleSheet.create({
 
   // Empty State
   emptyStateCard: {
-    marginHorizontal: 16,
-    marginTop: 12,
+    width: '100%',
+    marginTop: 8,
     backgroundColor: COLORS.surface,
     borderRadius: RADII.feedCard,
     borderWidth: 1,

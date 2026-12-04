@@ -19,7 +19,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { TIMINGS } from '../../theme/tokens';
+import { COLORS, TIMINGS } from '../../theme/tokens';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 
 const FALLBACK_LUXURY_PHOTOS = [
@@ -219,7 +219,17 @@ const SwipeableCardPhotoCarouselComponent: React.FC<SwipeableCardPhotoCarouselPr
   const safePhotos = photos.length > 0 ? photos : [FALLBACK_LUXURY_PHOTOS[0]];
 
   return (
-    <View style={[styles.root, { width, height, borderRadius }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          width,
+          height,
+          borderRadius,
+          backgroundColor: showScrim ? '#0f172a' : COLORS.surfaceSubtle,
+        },
+      ]}
+    >
       <GestureDetector gesture={photoTapGesture}>
         <Animated.View style={[styles.trackWrap, dimStyle]}>
           <ScrollView
@@ -326,7 +336,6 @@ const styles = StyleSheet.create({
   root: {
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#0f172a',
   },
   trackWrap: {
     flex: 1,
