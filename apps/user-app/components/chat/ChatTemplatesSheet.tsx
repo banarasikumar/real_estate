@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import {
-  Modal,
   View,
   Text,
   TouchableOpacity,
@@ -27,7 +26,6 @@ export interface ChatTemplatesSheetProps {
   templates: ChatTemplateItem[];
   onClose: () => void;
   onSelectTemplate: (template: ChatTemplateItem) => void;
-  bottomOffset?: number;
   isDark?: boolean;
 }
 
@@ -36,22 +34,21 @@ export const ChatTemplatesSheet: React.FC<ChatTemplatesSheetProps> = ({
   templates,
   onClose,
   onSelectTemplate,
-  bottomOffset = 104,
   isDark = false,
 }) => {
   const opacity = useSharedValue(0);
-  const translateY = useSharedValue(18);
-  const scale = useSharedValue(0.95);
+  const translateY = useSharedValue(12);
+  const scale = useSharedValue(0.96);
 
   useEffect(() => {
     if (visible) {
-      opacity.value = withTiming(1, { duration: 150 });
+      opacity.value = withTiming(1, { duration: 140 });
       translateY.value = withSpring(0, SPRINGS.snappy);
       scale.value = withSpring(1, SPRINGS.snappy);
     } else {
       opacity.value = 0;
-      translateY.value = 18;
-      scale.value = 0.95;
+      translateY.value = 12;
+      scale.value = 0.96;
     }
 
     return () => {
@@ -66,170 +63,147 @@ export const ChatTemplatesSheet: React.FC<ChatTemplatesSheetProps> = ({
     transform: [{ translateY: translateY.value }, { scale: scale.value }],
   }));
 
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent={true}
-      navigationBarTranslucent={true}
-      onRequestClose={onClose}
-    >
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Animated.View
-          style={[
-            styles.trayAnchor,
-            { bottom: bottomOffset },
-            cardAnimatedStyle,
-          ]}
-        >
-          <Pressable
-            style={[
-              styles.sheetCard,
-              isDark ? styles.sheetCardDark : styles.sheetCardLight,
-            ]}
-            onPress={(e) => e.stopPropagation()}
-          >
-            {Platform.OS === 'ios' && (
-              <BlurView
-                intensity={90}
-                tint={isDark ? 'dark' : 'systemChromeMaterialLight'}
-                style={StyleSheet.absoluteFill}
-                pointerEvents="none"
-              />
-            )}
-            <View
-              pointerEvents="none"
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  backgroundColor: isDark
-                    ? Platform.OS === 'ios'
-                      ? 'rgba(30, 41, 59, 0.86)'
-                      : '#1e293b'
-                    : Platform.OS === 'ios'
-                      ? 'rgba(255, 255, 255, 0.88)'
-                      : '#ffffff',
-                },
-              ]}
-            />
+  if (!visible) return null;
 
-            {/* Header Row */}
-            <View style={styles.headerRow}>
-              <View style={styles.headerTextCol}>
+  return (
+    <Animated.View style={[styles.anchorWrap, cardAnimatedStyle]}>
+      <Pressable
+        style={[
+          styles.sheetCard,
+          isDark ? styles.sheetCardDark : styles.sheetCardLight,
+        ]}
+        onPress={(e) => e.stopPropagation()}
+      >
+        {Platform.OS === 'ios' && (
+          <BlurView
+            intensity={90}
+            tint={isDark ? 'dark' : 'systemChromeMaterialLight'}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+        )}
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: isDark
+                ? Platform.OS === 'ios'
+                  ? 'rgba(30, 41, 59, 0.86)'
+                  : '#1e293b'
+                : Platform.OS === 'ios'
+                  ? 'rgba(255, 255, 255, 0.88)'
+                  : '#ffffff',
+            },
+          ]}
+        />
+
+        {/* Header Row */}
+        <View style={styles.headerRow}>
+          <View style={styles.headerTextCol}>
+            <Text
+              style={[
+                styles.headerTitle,
+                { color: isDark ? '#f8fafc' : COLORS.inkPrimary },
+              ]}
+            >
+              Quick Replies
+            </Text>
+            <Text
+              style={[
+                styles.headerCaption,
+                { color: isDark ? '#94a3b8' : COLORS.inkMuted },
+              ]}
+            >
+              Tap any message to autofill
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.closeBtn, isDark && styles.closeBtnDark]}
+            activeOpacity={0.75}
+            onPress={() => {
+              triggerSelectionHaptic();
+              onClose();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Close quick replies"
+          >
+            <Ionicons
+              name="close"
+              size={16}
+              color={isDark ? '#e2e8f0' : COLORS.inkSecondary}
+            />
+          </TouchableOpacity>
+        </View>
+
+        <View
+          style={[
+            styles.headerDivider,
+            isDark && { backgroundColor: 'rgba(255, 255, 255, 0.08)' },
+          ]}
+        />
+
+        {/* Airbnb Editorial Full-Text Seeker Message Cards */}
+        <ScrollView
+          style={styles.listScroll}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {templates.map((item) => (
+            <TouchableOpacity
+              key={item.id}
+              style={[
+                styles.editorialCard,
+                isDark ? styles.editorialCardDark : styles.editorialCardLight,
+              ]}
+              activeOpacity={0.74}
+              onPress={() => {
+                triggerSelectionHaptic();
+                onSelectTemplate(item);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Autofill ${item.label}`}
+            >
+              <View style={styles.cardTopRow}>
                 <Text
                   style={[
-                    styles.headerTitle,
-                    { color: isDark ? '#f8fafc' : COLORS.inkPrimary },
+                    styles.categoryEyebrow,
+                    { color: isDark ? '#fb7185' : COLORS.brandRose },
                   ]}
                 >
-                  Quick Replies
+                  {item.category}
                 </Text>
-                <Text
-                  style={[
-                    styles.headerCaption,
-                    { color: isDark ? '#94a3b8' : COLORS.inkMuted },
-                  ]}
-                >
-                  Tap any message to autofill
-                </Text>
+                <Ionicons
+                  name="add-circle-outline"
+                  size={15}
+                  color={isDark ? '#94a3b8' : COLORS.inkSubtle}
+                />
               </View>
 
-              <TouchableOpacity
+              <Text
                 style={[
-                  styles.closeBtn,
-                  isDark && styles.closeBtnDark,
+                  styles.messageBody,
+                  { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
                 ]}
-                activeOpacity={0.75}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  onClose();
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Close quick replies"
               >
-                <Ionicons
-                  name="close"
-                  size={16}
-                  color={isDark ? '#e2e8f0' : COLORS.inkSecondary}
-                />
-              </TouchableOpacity>
-            </View>
-
-            <View
-              style={[
-                styles.headerDivider,
-                isDark && { backgroundColor: 'rgba(255, 255, 255, 0.08)' },
-              ]}
-            />
-
-            {/* Airbnb Editorial Full-Text Seeker Message Cards */}
-            <ScrollView
-              style={styles.listScroll}
-              contentContainerStyle={styles.listContent}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              {templates.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[
-                    styles.editorialCard,
-                    isDark ? styles.editorialCardDark : styles.editorialCardLight,
-                  ]}
-                  activeOpacity={0.74}
-                  onPress={() => {
-                    triggerSelectionHaptic();
-                    onSelectTemplate(item);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Autofill ${item.label}`}
-                >
-                  <View style={styles.cardTopRow}>
-                    <Text
-                      style={[
-                        styles.categoryEyebrow,
-                        { color: isDark ? '#fb7185' : COLORS.brandRose },
-                      ]}
-                    >
-                      {item.category}
-                    </Text>
-                    <Ionicons
-                      name="add-circle-outline"
-                      size={15}
-                      color={isDark ? '#94a3b8' : COLORS.inkSubtle}
-                    />
-                  </View>
-
-                  <Text
-                    style={[
-                      styles.messageBody,
-                      { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
-                    ]}
-                  >
-                    {item.message}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </Pressable>
-        </Animated.View>
+                {item.message}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
       </Pressable>
-    </Modal>
+    </Animated.View>
   );
 };
 
 export default ChatTemplatesSheet;
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.24)',
-  },
-  trayAnchor: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
+  anchorWrap: {
+    paddingHorizontal: 14,
+    marginBottom: 10,
     alignItems: 'center',
   },
   sheetCard: {
@@ -288,7 +262,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.08)',
   },
   listScroll: {
-    maxHeight: 370,
+    maxHeight: 330,
   },
   listContent: {
     paddingHorizontal: 14,

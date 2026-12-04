@@ -17,6 +17,7 @@ import {
   Modal,
   ScrollView,
   Keyboard,
+  BackHandler,
   Linking,
   Platform,
   ActivityIndicator,
@@ -430,11 +431,15 @@ export default function ChatThreadScreen() {
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navLockRef = useRef(false);
   const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isKeyboardOpenRef = useRef(false);
+  const modalDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const modalDelaySubRef = useRef<{ remove: () => void } | null>(null);
 
   const attachRotate = useSharedValue(0);
   const composerActionScale = useSharedValue(1);
   const propertyCardProgress = useSharedValue(1);
   const isCardExpanded = useSharedValue(1);
+  const forceHiddenSV = useSharedValue(0);
 
   const keyboard = useAnimatedKeyboard({
     isStatusBarTranslucentAndroid: true,
@@ -444,9 +449,14 @@ export default function ChatThreadScreen() {
   const theme = CHAT_THEMES[themeId] || CHAT_THEMES.atelier;
   const isSelectedBuyer = thread?.buyer_id === user?.id;
   const selectedOther = isSelectedBuyer ? thread?.owner : thread?.buyer;
+  const rawOtherName = selectedOther?.full_name?.trim();
   const selectedOtherName =
-    selectedOther?.full_name ||
-    (isSelectedBuyer ? 'Property Advisor' : 'Prospective Buyer');
+    rawOtherName || (isSelectedBuyer ? 'Property Owner' : 'Home Seeker');
+  const rawRoleSubtitle = isSelectedBuyer ? 'Verified Owner' : 'Prospective Buyer';
+  const selectedOtherSubtitle =
+    rawRoleSubtitle.toLowerCase() === selectedOtherName.toLowerCase()
+      ? 'Direct Concierge'
+      : rawRoleSubtitle;
   const selectedOtherAvatar = selectedOther?.avatar_url || DEFAULT_AVATAR;
 
   const selectedPropPrice = (thread?.properties as any)?.price;
@@ -488,11 +498,67 @@ export default function ChatThreadScreen() {
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const sub = Keyboard.addListener(showEvent, () => {
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => {
+      isKeyboardOpenRef.current = true;
+      forceHiddenSV.value = 0;
       scheduleScrollToEnd(40);
     });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      isKeyboardOpenRef.current = false;
+      forceHiddenSV.value = withTiming(1, { duration: 120 });
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [scheduleScrollToEnd, forceHiddenSV]);
+
+  useEffect(() => {
+    if (!attachmentSheetVisible && !templatesSheetVisible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setAttachmentSheetVisible(false);
+      setTemplatesSheetVisible(false);
+      return true;
+    });
     return () => sub.remove();
-  }, [scheduleScrollToEnd]);
+  }, [attachmentSheetVisible, templatesSheetVisible]);
+
+  const openModalAfterKeyboardDismiss = useCallback((openFn: () => void) => {
+    if (modalDelayTimerRef.current) {
+      clearTimeout(modalDelayTimerRef.current);
+      modalDelayTimerRef.current = null;
+    }
+    if (modalDelaySubRef.current) {
+      modalDelaySubRef.current.remove();
+      modalDelaySubRef.current = null;
+    }
+
+    if (!isKeyboardOpenRef.current) {
+      openFn();
+      return;
+    }
+
+    Keyboard.dismiss();
+    let fired = false;
+    const triggerOnce = () => {
+      if (fired) return;
+      fired = true;
+      if (modalDelayTimerRef.current) {
+        clearTimeout(modalDelayTimerRef.current);
+        modalDelayTimerRef.current = null;
+      }
+      if (modalDelaySubRef.current) {
+        modalDelaySubRef.current.remove();
+        modalDelaySubRef.current = null;
+      }
+      openFn();
+    };
+
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    modalDelaySubRef.current = Keyboard.addListener(hideEvent, triggerOnce);
+    modalDelayTimerRef.current = setTimeout(triggerOnce, 180);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -500,10 +566,19 @@ export default function ChatThreadScreen() {
       cancelAnimation(composerActionScale);
       cancelAnimation(propertyCardProgress);
       cancelAnimation(isCardExpanded);
+      cancelAnimation(forceHiddenSV);
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
       if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
+      if (modalDelayTimerRef.current) clearTimeout(modalDelayTimerRef.current);
+      modalDelaySubRef.current?.remove();
     };
-  }, [attachRotate, composerActionScale, propertyCardProgress, isCardExpanded]);
+  }, [
+    attachRotate,
+    composerActionScale,
+    propertyCardProgress,
+    isCardExpanded,
+    forceHiddenSV,
+  ]);
 
   // Hydrate thread if navigated cold without cache
   useEffect(() => {
@@ -666,16 +741,16 @@ export default function ChatThreadScreen() {
 
   // Animated UI-Thread Styles
   const dockKeyboardStyle = useAnimatedStyle(() => {
-    const kbH = keyboard.height.value;
-    if (kbH <= 0) return { transform: [{ translateY: 0 }] };
-    const lift = Math.max(0, kbH - restingBottom + 8);
+    const effectiveKbH = keyboard.height.value * (1 - forceHiddenSV.value);
+    if (effectiveKbH <= 0.5) return { transform: [{ translateY: 0 }] };
+    const lift = Math.max(0, effectiveKbH - restingBottom + 8);
     return { transform: [{ translateY: -lift }] };
   }, [restingBottom]);
 
   const scrollKeyboardSpacerStyle = useAnimatedStyle(() => {
-    const kbH = keyboard.height.value;
-    if (kbH <= 0) return { height: 0 };
-    return { height: Math.max(0, kbH - restingBottom + 8) };
+    const effectiveKbH = keyboard.height.value * (1 - forceHiddenSV.value);
+    if (effectiveKbH <= 0.5) return { height: 0 };
+    return { height: Math.max(0, effectiveKbH - restingBottom + 8) };
   }, [restingBottom]);
 
   const attachPlusStyle = useAnimatedStyle(() => ({
@@ -802,10 +877,11 @@ export default function ChatThreadScreen() {
     setTemplatesSheetVisible(false);
     setAttachmentSheetVisible(false);
     setReplyText(template.message);
+    forceHiddenSV.value = 0;
     requestAnimationFrame(() => {
       chatInputRef.current?.focus();
     });
-  }, []);
+  }, [forceHiddenSV]);
 
   const handleOpenListingFromChat = useCallback(() => {
     if (!thread?.property_id || navLockRef.current) return;
@@ -1309,7 +1385,7 @@ export default function ChatThreadScreen() {
                   style={[styles.modalHeaderSub, { color: theme.metaText }]}
                   numberOfLines={1}
                 >
-                  {isSelectedBuyer ? 'Verified Owner' : 'Prospective Buyer'}
+                  {selectedOtherSubtitle}
                 </Text>
               </Animated.View>
 
@@ -1367,8 +1443,7 @@ export default function ChatThreadScreen() {
               activeOpacity={0.78}
               onPress={() => {
                 triggerSelectionHaptic();
-                Keyboard.dismiss();
-                setOptionsModalVisible(true);
+                openModalAfterKeyboardDismiss(() => setOptionsModalVisible(true));
               }}
               accessibilityRole="button"
               accessibilityLabel="Conversation options"
@@ -1469,7 +1544,7 @@ export default function ChatThreadScreen() {
                   ]}
                   onPress={() => {
                     triggerSelectionHaptic();
-                    setSafetyModalVisible(true);
+                    openModalAfterKeyboardDismiss(() => setSafetyModalVisible(true));
                   }}
                   accessibilityRole="button"
                   accessibilityLabel="View chat safety tips"
@@ -1737,6 +1812,16 @@ export default function ChatThreadScreen() {
           </Animated.View>
         )}
 
+        {(attachmentSheetVisible || templatesSheetVisible) && (
+          <Pressable
+            style={[StyleSheet.absoluteFill, styles.inTreeTrayBackdrop]}
+            onPress={() => {
+              setAttachmentSheetVisible(false);
+              setTemplatesSheetVisible(false);
+            }}
+          />
+        )}
+
         {/* 4. 0ms UI-Thread Keyboard-Synced Floating Liquid-Glass Bottom Dock */}
         <Animated.View
           style={[styles.floatingDockWrap, dockKeyboardStyle]}
@@ -1750,6 +1835,24 @@ export default function ChatThreadScreen() {
           />
 
           <View style={[styles.floatingDockInner, { paddingBottom: restingBottom }]}>
+            <ChatAttachmentSheet
+              visible={attachmentSheetVisible}
+              onClose={() => setAttachmentSheetVisible(false)}
+              onPickCamera={handlePickCamera}
+              onPickLibrary={handlePickLibrary}
+              onPickDocument={handlePickDocument}
+              accentColor={COLORS.brandRose}
+              isDark={theme.isDark}
+            />
+
+            <ChatTemplatesSheet
+              visible={templatesSheetVisible}
+              templates={roleTemplates}
+              onClose={() => setTemplatesSheetVisible(false)}
+              onSelectTemplate={handleAutofillTemplate}
+              isDark={theme.isDark}
+            />
+
             {showPredictiveStrip && (
               <ScrollView
                 horizontal
@@ -1905,6 +2008,11 @@ export default function ChatThreadScreen() {
                   placeholderTextColor={theme.isDark ? '#94a3b8' : COLORS.inkSubtle}
                   value={replyText}
                   onChangeText={setReplyText}
+                  onFocus={() => {
+                    forceHiddenSV.value = 0;
+                    if (attachmentSheetVisible) setAttachmentSheetVisible(false);
+                    if (templatesSheetVisible) setTemplatesSheetVisible(false);
+                  }}
                   multiline
                 />
 
@@ -1950,26 +2058,7 @@ export default function ChatThreadScreen() {
       </Animated.View>
       </View>
 
-      {/* Modals & Popovers */}
-      <ChatAttachmentSheet
-        visible={attachmentSheetVisible}
-        onClose={() => setAttachmentSheetVisible(false)}
-        onPickCamera={handlePickCamera}
-        onPickLibrary={handlePickLibrary}
-        onPickDocument={handlePickDocument}
-        accentColor={COLORS.brandRose}
-        bottomOffset={restingBottom + 62}
-      />
-
-      <ChatTemplatesSheet
-        visible={templatesSheetVisible}
-        templates={roleTemplates}
-        onClose={() => setTemplatesSheetVisible(false)}
-        onSelectTemplate={handleAutofillTemplate}
-        bottomOffset={restingBottom + 62}
-        isDark={theme.isDark}
-      />
-
+      {/* Modals */}
       <ChatOptionsModal
         visible={optionsModalVisible}
         onClose={() => setOptionsModalVisible(false)}
@@ -2464,6 +2553,10 @@ const styles = StyleSheet.create({
   },
 
   // Bottom Floating Liquid-Glass Dock
+  inTreeTrayBackdrop: {
+    backgroundColor: 'rgba(15, 23, 42, 0.18)',
+    zIndex: 23,
+  },
   floatingDockWrap: {
     position: 'absolute',
     left: 0,

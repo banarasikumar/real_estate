@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import {
-  Modal,
   View,
   Text,
   TouchableOpacity,
@@ -17,7 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
-import { SPRINGS } from '../../theme/tokens';
+import { COLORS, SPRINGS } from '../../theme/tokens';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 
 export interface ChatAttachmentSheetProps {
@@ -27,7 +26,7 @@ export interface ChatAttachmentSheetProps {
   onPickLibrary: () => void;
   onPickDocument: () => void;
   accentColor?: string;
-  bottomOffset?: number;
+  isDark?: boolean;
 }
 
 export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
@@ -36,22 +35,22 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
   onPickCamera,
   onPickLibrary,
   onPickDocument,
-  accentColor = '#e11d48',
-  bottomOffset = 104,
+  accentColor = COLORS.brandRose,
+  isDark = false,
 }) => {
   const opacity = useSharedValue(0);
-  const translateY = useSharedValue(16);
-  const scale = useSharedValue(0.94);
+  const translateY = useSharedValue(12);
+  const scale = useSharedValue(0.96);
 
   useEffect(() => {
     if (visible) {
-      opacity.value = withTiming(1, { duration: 150 });
+      opacity.value = withTiming(1, { duration: 140 });
       translateY.value = withSpring(0, SPRINGS.snappy);
       scale.value = withSpring(1, SPRINGS.snappy);
     } else {
       opacity.value = 0;
-      translateY.value = 16;
-      scale.value = 0.94;
+      translateY.value = 12;
+      scale.value = 0.96;
     }
 
     return () => {
@@ -66,6 +65,8 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
     transform: [{ translateY: translateY.value }, { scale: scale.value }],
   }));
 
+  if (!visible) return null;
+
   const handleSelect = (action: () => void) => {
     triggerSelectionHaptic();
     onClose();
@@ -73,144 +74,191 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent={true}
-      navigationBarTranslucent={true}
-      onRequestClose={onClose}
-    >
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Animated.View
+    <Animated.View style={[styles.anchorWrap, trayAnimatedStyle]}>
+      <Pressable
+        style={[styles.card, isDark ? styles.cardDark : styles.cardLight]}
+        onPress={(e) => e.stopPropagation()}
+      >
+        {Platform.OS === 'ios' && (
+          <BlurView
+            intensity={88}
+            tint={isDark ? 'dark' : 'systemChromeMaterialLight'}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+        )}
+        <View
+          pointerEvents="none"
           style={[
-            styles.trayAnchor,
-            { bottom: bottomOffset },
-            trayAnimatedStyle,
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: isDark
+                ? Platform.OS === 'ios'
+                  ? 'rgba(30, 41, 59, 0.86)'
+                  : '#1e293b'
+                : Platform.OS === 'ios'
+                  ? 'rgba(255, 255, 255, 0.86)'
+                  : '#ffffff',
+            },
           ]}
-        >
-          <Pressable style={styles.card} onPress={(e) => e.stopPropagation()}>
-            {Platform.OS === 'ios' && (
-              <BlurView
-                intensity={88}
-                tint="systemChromeMaterialLight"
-                style={StyleSheet.absoluteFill}
-                pointerEvents="none"
-              />
-            )}
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glassVeil]} />
+        />
 
-            <View style={styles.tilesRow}>
-              <TouchableOpacity
-                style={styles.tile}
-                activeOpacity={0.75}
-                onPress={() => handleSelect(onPickCamera)}
-                accessibilityRole="button"
-                accessibilityLabel="Camera"
-              >
-                <View style={[styles.iconCircle, styles.cameraCircle]}>
-                  <Ionicons name="camera" size={23} color={accentColor} />
-                </View>
-                <Text style={styles.tileLabel}>Camera</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.tile}
-                activeOpacity={0.75}
-                onPress={() => handleSelect(onPickLibrary)}
-                accessibilityRole="button"
-                accessibilityLabel="Photos"
-              >
-                <View style={[styles.iconCircle, styles.photosCircle]}>
-                  <Ionicons name="images" size={23} color="#059669" />
-                </View>
-                <Text style={styles.tileLabel}>Photos</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.tile}
-                activeOpacity={0.75}
-                onPress={() => handleSelect(onPickDocument)}
-                accessibilityRole="button"
-                accessibilityLabel="Document"
-              >
-                <View style={[styles.iconCircle, styles.documentCircle]}>
-                  <Ionicons name="document-text" size={23} color="#2563eb" />
-                </View>
-                <Text style={styles.tileLabel}>Document</Text>
-              </TouchableOpacity>
+        <View style={styles.tilesRow}>
+          <TouchableOpacity
+            style={[
+              styles.editorialTile,
+              isDark ? styles.editorialTileDark : styles.editorialTileLight,
+            ]}
+            activeOpacity={0.74}
+            onPress={() => handleSelect(onPickCamera)}
+            accessibilityRole="button"
+            accessibilityLabel="Camera"
+          >
+            <View
+              style={[
+                styles.iconWell,
+                {
+                  backgroundColor: isDark ? 'rgba(225, 29, 72, 0.18)' : '#fff1f2',
+                },
+              ]}
+            >
+              <Ionicons name="camera" size={20} color={accentColor} />
             </View>
-          </Pressable>
-        </Animated.View>
+            <Text
+              style={[
+                styles.tileLabel,
+                { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
+              ]}
+            >
+              Camera
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.editorialTile,
+              isDark ? styles.editorialTileDark : styles.editorialTileLight,
+            ]}
+            activeOpacity={0.74}
+            onPress={() => handleSelect(onPickLibrary)}
+            accessibilityRole="button"
+            accessibilityLabel="Photos"
+          >
+            <View
+              style={[
+                styles.iconWell,
+                {
+                  backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : '#ecfdf5',
+                },
+              ]}
+            >
+              <Ionicons name="images" size={20} color="#059669" />
+            </View>
+            <Text
+              style={[
+                styles.tileLabel,
+                { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
+              ]}
+            >
+              Photos
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.editorialTile,
+              isDark ? styles.editorialTileDark : styles.editorialTileLight,
+            ]}
+            activeOpacity={0.74}
+            onPress={() => handleSelect(onPickDocument)}
+            accessibilityRole="button"
+            accessibilityLabel="Document"
+          >
+            <View
+              style={[
+                styles.iconWell,
+                {
+                  backgroundColor: isDark ? 'rgba(59, 130, 246, 0.18)' : '#eff6ff',
+                },
+              ]}
+            >
+              <Ionicons name="document-text" size={20} color="#2563eb" />
+            </View>
+            <Text
+              style={[
+                styles.tileLabel,
+                { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
+              ]}
+            >
+              Document
+            </Text>
+          </TouchableOpacity>
+        </View>
       </Pressable>
-    </Modal>
+    </Animated.View>
   );
 };
 
 export default ChatAttachmentSheet;
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.16)',
-  },
-  trayAnchor: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
+  anchorWrap: {
+    paddingHorizontal: 14,
+    marginBottom: 10,
     alignItems: 'center',
   },
   card: {
     width: '100%',
-    maxWidth: 420,
-    borderRadius: 26,
+    maxWidth: 460,
+    borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor:
-      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.85)' : 'rgba(15, 23, 42, 0.08)',
     shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.14,
-    shadowRadius: 24,
+    shadowRadius: 22,
     elevation: 12,
   },
-  glassVeil: {
-    backgroundColor:
-      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.97)',
+  cardLight: {
+    borderColor:
+      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.08)',
+  },
+  cardDark: {
+    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
   tilesRow: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 10,
+    gap: 8,
+    padding: 10,
   },
-  tile: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 82,
-    gap: 7,
-  },
-  iconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  editorialTile: {
+    flex: 1,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
-  cameraCircle: {
-    backgroundColor: '#fff1f2',
+  editorialTileLight: {
+    backgroundColor: '#FAF9F7',
+    borderColor: 'rgba(15, 23, 42, 0.06)',
   },
-  photosCircle: {
-    backgroundColor: '#ecfdf5',
+  editorialTileDark: {
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: 'rgba(255, 255, 255, 0.10)',
   },
-  documentCircle: {
-    backgroundColor: '#eff6ff',
+  iconWell: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tileLabel: {
     fontSize: 12.5,
     fontWeight: '600',
-    color: '#0f172a',
     letterSpacing: -0.1,
   },
 });
