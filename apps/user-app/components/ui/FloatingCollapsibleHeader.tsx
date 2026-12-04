@@ -21,6 +21,22 @@ import Animated, {
 } from 'react-native-reanimated';
 import { COLORS } from '../../theme/tokens';
 
+const MIST_COLORS_ANDROID = [
+  'rgba(248, 250, 252, 0.96)',
+  'rgba(248, 250, 252, 0.68)',
+  'rgba(248, 250, 252, 0.24)',
+  'rgba(248, 250, 252, 0)',
+] as const;
+
+const MIST_COLORS_IOS = [
+  'rgba(248, 250, 252, 0.82)',
+  'rgba(248, 250, 252, 0.48)',
+  'rgba(248, 250, 252, 0.16)',
+  'rgba(248, 250, 252, 0)',
+] as const;
+
+const MIST_LOCATIONS = [0, 0.35, 0.72, 1] as const;
+
 export const HEADER_EXPANDED_HEIGHT = 86;
 export const HEADER_COLLAPSED_HEIGHT = 50;
 export const HEADER_COLLAPSE_DISTANCE =
@@ -227,34 +243,27 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, styles.frostedLayer, frostedOverlayStyle]}
         >
+          {Platform.OS === 'ios' ? (
+            <>
+              <BlurView
+                intensity={80}
+                tint="systemChromeMaterialLight"
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.iosVeil]} />
+            </>
+          ) : (
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.androidVeil]} />
+          )}
           <LinearGradient
             pointerEvents="none"
-            colors={[
-              'rgba(15, 23, 42, 0.06)',
-              'rgba(15, 23, 42, 0.018)',
-              'rgba(15, 23, 42, 0)',
-            ]}
-            locations={[0, 0.5, 1]}
-            style={styles.ambientShadow}
+            colors={Platform.OS === 'ios' ? MIST_COLORS_IOS : MIST_COLORS_ANDROID}
+            locations={MIST_LOCATIONS}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={styles.mistSkirt}
           />
-          <View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, styles.roundedSheet]}
-          >
-            {Platform.OS === 'ios' ? (
-              <>
-                <BlurView
-                  intensity={88}
-                  tint="systemChromeMaterialLight"
-                  style={StyleSheet.absoluteFill}
-                  pointerEvents="none"
-                />
-                <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.iosVeil]} />
-              </>
-            ) : (
-              <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.androidVeil]} />
-            )}
-          </View>
         </Animated.View>
       </Animated.View>
 
@@ -358,48 +367,33 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 30,
+    overflow: 'visible',
   },
   backdropBox: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
+    overflow: 'visible',
   },
   canvasBase: {
     backgroundColor: COLORS.canvas,
   },
-  frostedLayer: {},
-  ambientShadow: {
-    position: 'absolute',
-    bottom: -14,
-    left: 0,
-    right: 0,
-    height: 28,
-  },
-  roundedSheet: {
-    borderBottomLeftRadius: 22,
-    borderBottomRightRadius: 22,
-    overflow: 'hidden',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
-    ...(Platform.OS === 'android'
-      ? {
-          backgroundColor: '#ffffff',
-          shadowColor: '#0f172a',
-          elevation: 5,
-        }
-      : {
-          shadowColor: '#0f172a',
-          shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.05,
-          shadowRadius: 12,
-        }),
+  frostedLayer: {
+    overflow: 'visible',
   },
   iosVeil: {
-    backgroundColor: 'rgba(255, 255, 255, 0.82)',
+    backgroundColor: 'rgba(248, 250, 252, 0.72)',
   },
   androidVeil: {
-    backgroundColor: '#ffffff',
+    backgroundColor: 'rgba(248, 250, 252, 0.96)',
+  },
+  mistSkirt: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: -22,
+    height: 22,
   },
   collapsedTapZone: {
     position: 'absolute',
