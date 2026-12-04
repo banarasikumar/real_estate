@@ -21,26 +21,18 @@ import Animated, {
 } from 'react-native-reanimated';
 import { COLORS } from '../../theme/tokens';
 
-const MIST_COLORS_ANDROID = [
-  'rgba(248, 250, 252, 0.96)',
-  'rgba(248, 250, 252, 0.68)',
-  'rgba(248, 250, 252, 0.24)',
-  'rgba(248, 250, 252, 0)',
+const WHISPER_SHADOW_COLORS = [
+  'rgba(15, 23, 42, 0.055)',
+  'rgba(15, 23, 42, 0.018)',
+  'rgba(15, 23, 42, 0)',
 ] as const;
 
-const MIST_COLORS_IOS = [
-  'rgba(248, 250, 252, 0.82)',
-  'rgba(248, 250, 252, 0.48)',
-  'rgba(248, 250, 252, 0.16)',
-  'rgba(248, 250, 252, 0)',
-] as const;
-
-const MIST_LOCATIONS = [0, 0.35, 0.72, 1] as const;
+const WHISPER_SHADOW_LOCATIONS = [0, 0.48, 1] as const;
 
 export const HEADER_EXPANDED_HEIGHT = 86;
-export const HEADER_COLLAPSED_HEIGHT = 50;
+export const HEADER_COLLAPSED_HEIGHT = 42;
 export const HEADER_COLLAPSE_DISTANCE =
-  HEADER_EXPANDED_HEIGHT - HEADER_COLLAPSED_HEIGHT; // 36
+  HEADER_EXPANDED_HEIGHT - HEADER_COLLAPSED_HEIGHT; // 44
 export const COLLAPSIBLE_BAR_HEIGHT = HEADER_COLLAPSED_HEIGHT;
 
 export interface FloatingCollapsibleHeaderProps {
@@ -105,7 +97,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
 
   const dist = Math.max(1, collapseDistance);
   const titleTop = insets.top + (eyebrow ? 29 : 20);
-  const titleTargetDeltaY = eyebrow ? -22 : -13;
+  const titleTargetDeltaY = eyebrow ? -26 : -17;
   const leftInset = leftAction ? 58 : 16;
   const titleMaxWidth = Math.max(160, windowWidth - leftInset - 124);
 
@@ -183,7 +175,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
     const scale = interpolate(
       scrollY.value,
       [0, dist],
-      [1, 0.633],
+      [1, 0.6],
       Extrapolation.CLAMP
     );
     const translateX = (-titleWidth.value * (1 - scale)) / 2;
@@ -202,14 +194,14 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
     const scale = interpolate(
       scrollY.value,
       [0, dist],
-      [1, 0.92],
+      [1, 0.88],
       Extrapolation.CLAMP
     );
     const translateX = (rightWidth.value * (1 - scale)) / 2;
     const translateY = interpolate(
       scrollY.value,
       [0, dist],
-      [0, -15],
+      [0, -18],
       Extrapolation.CLAMP
     );
     return {
@@ -246,7 +238,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           {Platform.OS === 'ios' ? (
             <>
               <BlurView
-                intensity={80}
+                intensity={82}
                 tint="systemChromeMaterialLight"
                 style={StyleSheet.absoluteFill}
                 pointerEvents="none"
@@ -258,11 +250,11 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           )}
           <LinearGradient
             pointerEvents="none"
-            colors={Platform.OS === 'ios' ? MIST_COLORS_IOS : MIST_COLORS_ANDROID}
-            locations={MIST_LOCATIONS}
+            colors={WHISPER_SHADOW_COLORS}
+            locations={WHISPER_SHADOW_LOCATIONS}
             start={{ x: 0, y: 0 }}
             end={{ x: 0, y: 1 }}
-            style={styles.mistSkirt}
+            style={styles.whisperShadow}
           />
         </Animated.View>
       </Animated.View>
@@ -288,7 +280,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
       {leftAction ? (
         <View
           pointerEvents="box-none"
-          style={[styles.leftActionSlot, { top: insets.top + 5 }]}
+          style={[styles.leftActionSlot, { top: insets.top + 1 }]}
         >
           {leftAction}
         </View>
@@ -383,17 +375,17 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   iosVeil: {
-    backgroundColor: 'rgba(248, 250, 252, 0.72)',
+    backgroundColor: 'rgba(248, 250, 252, 0.76)',
   },
   androidVeil: {
-    backgroundColor: 'rgba(248, 250, 252, 0.96)',
+    backgroundColor: 'rgba(248, 250, 252, 0.97)',
   },
-  mistSkirt: {
+  whisperShadow: {
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: -22,
-    height: 22,
+    bottom: -6,
+    height: 6,
   },
   collapsedTapZone: {
     position: 'absolute',
