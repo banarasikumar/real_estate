@@ -21,13 +21,21 @@ import Animated, {
 } from 'react-native-reanimated';
 import { COLORS } from '../../theme/tokens';
 
-const WHISPER_SHADOW_COLORS = [
-  'rgba(15, 23, 42, 0.065)',
-  'rgba(15, 23, 42, 0.02)',
-  'rgba(15, 23, 42, 0)',
+const MIST_COLORS_ANDROID = [
+  'rgba(248, 250, 252, 0.90)',
+  'rgba(248, 250, 252, 0.58)',
+  'rgba(248, 250, 252, 0.20)',
+  'rgba(248, 250, 252, 0)',
 ] as const;
 
-const WHISPER_SHADOW_LOCATIONS = [0, 0.45, 1] as const;
+const MIST_COLORS_IOS = [
+  'rgba(248, 250, 252, 0.78)',
+  'rgba(248, 250, 252, 0.44)',
+  'rgba(248, 250, 252, 0.14)',
+  'rgba(248, 250, 252, 0)',
+] as const;
+
+const MIST_LOCATIONS = [0, 0.36, 0.72, 1] as const;
 
 export const HEADER_EXPANDED_HEIGHT = 86;
 export const HEADER_COLLAPSED_HEIGHT = 42;
@@ -238,7 +246,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           {Platform.OS === 'ios' ? (
             <>
               <BlurView
-                intensity={84}
+                intensity={78}
                 tint="systemChromeMaterialLight"
                 style={StyleSheet.absoluteFill}
                 pointerEvents="none"
@@ -250,11 +258,11 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           )}
           <LinearGradient
             pointerEvents="none"
-            colors={WHISPER_SHADOW_COLORS}
-            locations={WHISPER_SHADOW_LOCATIONS}
+            colors={Platform.OS === 'ios' ? MIST_COLORS_IOS : MIST_COLORS_ANDROID}
+            locations={MIST_LOCATIONS}
             start={{ x: 0, y: 0 }}
             end={{ x: 0, y: 1 }}
-            style={styles.whisperShadow}
+            style={styles.mistSkirt}
           />
         </Animated.View>
       </Animated.View>
@@ -375,17 +383,17 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   iosVeil: {
-    backgroundColor: 'rgba(248, 250, 252, 0.76)',
+    backgroundColor: 'rgba(248, 250, 252, 0.68)',
   },
   androidVeil: {
-    backgroundColor: 'rgba(248, 250, 252, 0.97)',
+    backgroundColor: 'rgba(248, 250, 252, 0.90)',
   },
-  whisperShadow: {
+  mistSkirt: {
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: -6,
-    height: 6,
+    bottom: -14,
+    height: 14,
   },
   collapsedTapZone: {
     position: 'absolute',
