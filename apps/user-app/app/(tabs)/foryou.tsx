@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, type ComponentRef } from 'react';
 import {
   View,
   Text,
@@ -34,7 +34,10 @@ import {
 } from '../../components/RecommendationEditorialCard';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 import { ForYouSkeleton } from '../../components/navigation/TabSkeletons';
-import { FloatingCollapsibleHeader } from '../../components/ui/FloatingCollapsibleHeader';
+import {
+  FloatingCollapsibleHeader,
+  HEADER_EXPANDED_HEIGHT,
+} from '../../components/ui/FloatingCollapsibleHeader';
 import { TactilePressable } from '../../components/ui/TactilePressable';
 import { COLORS, RADII, SHADOWS } from '../../theme/tokens';
 import { triggerSelectionHaptic } from '../../utils/haptics';
@@ -166,6 +169,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
 
   const navLockRef = useRef(false);
   const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollViewRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
 
   const scrollY = useSharedValue(0);
   const pulseOpacity = useSharedValue(1);
@@ -513,6 +517,11 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
     [pulseDotStyle]
   );
 
+  const handleScrollToTop = useCallback(() => {
+    triggerSelectionHaptic();
+    (scrollViewRef.current as any)?.scrollTo?.({ y: 0, animated: true });
+  }, []);
+
   const hasEmptyFilter = filteredPool.length === 0;
 
   return (
@@ -521,17 +530,18 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
 
       <FloatingCollapsibleHeader
         scrollY={scrollY}
+        eyebrow={todayFormattedDate}
         title="Curated for You"
         rightAction={liveAiPill}
-        collapseStart={22}
-        collapseEnd={62}
+        onPressCollapsed={handleScrollToTop}
       />
 
       <Animated.ScrollView
+        ref={scrollViewRef}
         style={styles.scrollView}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingTop: insets.top + 12 },
+          { paddingTop: insets.top + HEADER_EXPANDED_HEIGHT },
         ]}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
@@ -542,19 +552,10 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
             onRefresh={onRefresh}
             tintColor={COLORS.brandRose}
             colors={[COLORS.brandRose]}
-            progressViewOffset={insets.top + 12}
+            progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT}
           />
         }
       >
-        {/* In-Flow Editorial Header */}
-        <View style={styles.editorialHeader}>
-          <View style={styles.headerLeft}>
-            <Text style={styles.headerOverline}>{todayFormattedDate}</Text>
-            <Text style={styles.headerTitle}>Curated for You</Text>
-          </View>
-          {liveAiPill}
-        </View>
-
         {/* Row 1: City Filter Strip */}
         <ScrollView
           horizontal
@@ -927,31 +928,6 @@ const styles = StyleSheet.create({
     paddingBottom: 36,
   },
 
-  // Editorial Large Header
-  editorialHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingBottom: 14,
-  },
-  headerLeft: {
-    flex: 1,
-    marginRight: 12,
-  },
-  headerOverline: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: COLORS.inkMuted,
-    letterSpacing: 0.9,
-    marginBottom: 4,
-  },
-  headerTitle: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.7,
-  },
   aiPill: {
     flexDirection: 'row',
     alignItems: 'center',

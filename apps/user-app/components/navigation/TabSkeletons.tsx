@@ -10,13 +10,13 @@ import { COLORS, RADII } from '../../theme/tokens';
 export const ForYouSkeleton = React.memo(function ForYouSkeleton() {
   return (
     <ShimmerCanvas respectTopInset={true}>
-      {/* Editorial Header */}
+      {/* Editorial Header (matches HEADER_EXPANDED_HEIGHT = 86px) */}
       <View style={styles.headerRow}>
         <View>
-          <SkeletonBlock width={118} height={11} borderRadius={6} style={{ marginBottom: 8 }} />
-          <SkeletonBlock width={210} height={30} borderRadius={9} />
+          <SkeletonBlock width={118} height={11} borderRadius={6} style={{ marginBottom: 7 }} />
+          <SkeletonBlock width={210} height={32} borderRadius={9} />
         </View>
-        <SkeletonBlock width={86} height={30} borderRadius={15} />
+        <SkeletonBlock width={88} height={28} borderRadius={14} style={{ marginTop: 12 }} />
       </View>
 
       {/* City Filter Strip */}
@@ -86,8 +86,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    paddingTop: 6,
-    marginBottom: 16,
+    height: 74,
+    marginBottom: 0,
   },
   pillRow: {
     flexDirection: 'row',
