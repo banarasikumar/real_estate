@@ -1,18 +1,15 @@
-import type { Ionicons } from '@expo/vector-icons';
-
 export interface ChatTemplateItem {
   id: string;
+  category: string;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  accentBg: string;
-  accentColor: string;
   keywords: readonly string[];
   message: string;
 }
 
 interface BuildChatTemplatesParams {
-  isBuyer: boolean;
   propertyTitle?: string | null;
+  /** Retained for signature compatibility; `user-app` always renders Seeker templates. */
+  isBuyer?: boolean;
 }
 
 const formatListingRef = (title?: string | null): string => {
@@ -23,109 +20,56 @@ const formatListingRef = (title?: string | null): string => {
 };
 
 /**
- * Role-aware, property-personalized quick templates for both Buyer & Owner/Advisor flows.
+ * Property-personalized quick templates exclusively for Property Seekers (`apps/user-app`).
+ * Owner/Advisor templates belong strictly in `apps/owner-app`.
  */
 export const buildChatTemplates = ({
-  isBuyer,
   propertyTitle,
 }: BuildChatTemplatesParams): ChatTemplateItem[] => {
   const listingRef = formatListingRef(propertyTitle);
 
-  if (isBuyer) {
-    return [
-      {
-        id: 'buyer-availability',
-        label: 'Check Availability',
-        icon: 'checkmark-circle-outline',
-        accentBg: '#ecfdf5',
-        accentColor: '#059669',
-        keywords: ['available', 'availability', 'still', 'open', 'status', 'hello', 'hi'],
-        message: `Hi! Is ${listingRef} still available? I would love to know the current status.`,
-      },
-      {
-        id: 'buyer-visit',
-        label: 'Schedule a Visit',
-        icon: 'calendar-outline',
-        accentBg: '#fff1f2',
-        accentColor: '#e11d48',
-        keywords: ['visit', 'tour', 'viewing', 'see', 'meet', 'schedule', 'tomorrow', 'weekend'],
-        message: `Could we schedule a private viewing for ${listingRef} this week? Let me know your convenient timings.`,
-      },
-      {
-        id: 'buyer-price',
-        label: 'Price & Charges',
-        icon: 'pricetag-outline',
-        accentBg: '#fffbeb',
-        accentColor: '#d97706',
-        keywords: ['price', 'cost', 'budget', 'negotiable', 'offer', 'maintenance', 'charges', 'discount'],
-        message: `Please share the final all-inclusive price, maintenance charges, and whether there is room for negotiation on ${listingRef}.`,
-      },
-      {
-        id: 'buyer-floorplan',
-        label: 'Floor Plan & RERA',
-        icon: 'document-text-outline',
-        accentBg: '#eff6ff',
-        accentColor: '#2563eb',
-        keywords: ['floor', 'plan', 'layout', 'pdf', 'rera', 'docs', 'documents', 'area', 'sqft', 'brochure'],
-        message: `Could you share the floor plan PDF, carpet area details, and RERA registration info for ${listingRef}?`,
-      },
-      {
-        id: 'buyer-location',
-        label: 'Location & Parking',
-        icon: 'location-outline',
-        accentBg: '#f5f3ff',
-        accentColor: '#7c3aed',
-        keywords: ['location', 'address', 'map', 'pin', 'parking', 'amenities', 'direction'],
-        message: `Could you share the exact locality pin and covered parking details for ${listingRef}?`,
-      },
-    ];
-  }
-
   return [
     {
-      id: 'owner-confirm',
-      label: 'Confirm Available',
-      icon: 'checkmark-circle-outline',
-      accentBg: '#ecfdf5',
-      accentColor: '#059669',
-      keywords: ['yes', 'available', 'still', 'open', 'confirm', 'hello', 'hi'],
-      message: `Yes, ${listingRef} is currently available! Happy to share details or arrange a private tour.`,
+      id: 'seeker-availability',
+      category: 'AVAILABILITY',
+      label: 'Check Availability',
+      keywords: ['available', 'availability', 'still', 'open', 'status', 'hello', 'hi'],
+      message: `Hi, is ${listingRef} still available? Would love to know the current status.`,
     },
     {
-      id: 'owner-slots',
-      label: 'Share Visit Slots',
-      icon: 'calendar-outline',
-      accentBg: '#fff1f2',
-      accentColor: '#e11d48',
-      keywords: ['visit', 'tour', 'slot', 'time', 'tomorrow', 'evening', 'morning', 'schedule'],
-      message: `We have viewing slots open for ${listingRef} between 11 AM – 1 PM and 4 PM – 6 PM. Which works best for you?`,
+      id: 'seeker-visit',
+      category: 'SITE VISIT',
+      label: 'Schedule Visit',
+      keywords: ['visit', 'tour', 'viewing', 'see', 'meet', 'schedule', 'tomorrow', 'weekend'],
+      message: `Could we schedule a private visit for ${listingRef} this week? Please share suitable timings.`,
     },
     {
-      id: 'owner-docs',
-      label: 'Floor Plan & Photos',
-      icon: 'document-text-outline',
-      accentBg: '#eff6ff',
-      accentColor: '#2563eb',
-      keywords: ['floor', 'plan', 'photo', 'brochure', 'video', 'pdf', 'share', 'layout'],
-      message: `Sharing the floor plan, carpet area specifications, and latest walkthrough photos for ${listingRef} shortly.`,
+      id: 'seeker-price',
+      category: 'PRICING',
+      label: 'Price & Charges',
+      keywords: ['price', 'cost', 'budget', 'negotiable', 'offer', 'maintenance', 'charges', 'discount'],
+      message: `Please share the final all-inclusive price, monthly maintenance, and if it is negotiable for ${listingRef}.`,
     },
     {
-      id: 'owner-pricing',
-      label: 'Price Breakdown',
-      icon: 'pricetag-outline',
-      accentBg: '#fffbeb',
-      accentColor: '#d97706',
-      keywords: ['price', 'cost', 'quote', 'breakdown', 'maintenance', 'best', 'negotiable'],
-      message: `Here is the detailed pricing and maintenance breakdown for ${listingRef}. Serious offers are welcome after viewing.`,
+      id: 'seeker-floorplan',
+      category: 'FLOOR PLAN & RERA',
+      label: 'Floor Plan & RERA',
+      keywords: ['floor', 'plan', 'layout', 'pdf', 'rera', 'docs', 'documents', 'area', 'sqft', 'brochure'],
+      message: `Could you share the floor plan PDF, carpet area details, and RERA registration info for ${listingRef}?`,
     },
     {
-      id: 'owner-call',
-      label: 'Quick Call / Tour',
-      icon: 'call-outline',
-      accentBg: '#f5f3ff',
-      accentColor: '#7c3aed',
-      keywords: ['call', 'phone', 'whatsapp', 'talk', 'connect', 'contact', 'discuss'],
-      message: `Would you prefer a quick 5-minute call to discuss ${listingRef} and set up an on-site visit?`,
+      id: 'seeker-location',
+      category: 'LOCATION & PARKING',
+      label: 'Location & Parking',
+      keywords: ['location', 'address', 'map', 'pin', 'parking', 'amenities', 'direction'],
+      message: `Could you share the exact locality pin and covered parking details for ${listingRef}?`,
+    },
+    {
+      id: 'seeker-possession',
+      category: 'POSSESSION & LOAN',
+      label: 'Possession & Loan',
+      keywords: ['possession', 'move', 'ready', 'handover', 'loan', 'bank', 'emi', 'approved'],
+      message: `Is ${listingRef} ready to move in, and is it approved for major bank home loans?`,
     },
   ];
 };
@@ -148,6 +92,7 @@ export const matchChatTemplates = (
     .map((tpl) => {
       let score = 0;
       const labelLower = tpl.label.toLowerCase();
+      const catLower = tpl.category.toLowerCase();
       const msgLower = tpl.message.toLowerCase();
 
       for (const kw of tpl.keywords) {
@@ -163,11 +108,11 @@ export const matchChatTemplates = (
         }
       }
 
-      if (labelLower.includes(q)) {
+      if (labelLower.includes(q) || catLower.includes(q)) {
         score += 2;
       } else {
         for (const tok of tokens) {
-          if (labelLower.includes(tok)) {
+          if (labelLower.includes(tok) || catLower.includes(tok)) {
             score += 2;
             break;
           }

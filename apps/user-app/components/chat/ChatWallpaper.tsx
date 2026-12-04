@@ -8,6 +8,7 @@ export type ChatThemeId = 'atelier' | 'obsidian' | 'terracotta' | 'sage';
 export interface ChatThemeConfig {
   id: ChatThemeId;
   name: string;
+  isDefault?: boolean;
   isDark: boolean;
   canvasBg: string;
   gradientColors: readonly [string, string, string];
@@ -18,6 +19,7 @@ export interface ChatThemeConfig {
   incomingBubbleBg: string;
   incomingBorder: string;
   incomingText: string;
+  headerSolid: string;
   headerVeil: string;
   mistSolid: string;
   mistClear: string;
@@ -33,6 +35,7 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
   atelier: {
     id: 'atelier',
     name: 'Atelier',
+    isDefault: true,
     isDark: false,
     canvasBg: '#faf7f2',
     gradientColors: ['#faf7f2', '#f5efe6', '#faf6ef'],
@@ -43,6 +46,7 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
     incomingBubbleBg: '#ffffff',
     incomingBorder: 'rgba(15, 23, 42, 0.06)',
     incomingText: '#0f172a',
+    headerSolid: '#ffffff',
     headerVeil:
       Platform.OS === 'ios' ? 'rgba(255, 253, 250, 0.78)' : 'rgba(255, 253, 250, 0.94)',
     mistSolid: 'rgba(250, 247, 242, 0.94)',
@@ -57,6 +61,7 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
   obsidian: {
     id: 'obsidian',
     name: 'Midnight',
+    isDefault: false,
     isDark: true,
     canvasBg: '#0f172a',
     gradientColors: ['#0f172a', '#131d31', '#0d1526'],
@@ -67,6 +72,7 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
     incomingBubbleBg: '#1e293b',
     incomingBorder: 'rgba(255, 255, 255, 0.10)',
     incomingText: '#f8fafc',
+    headerSolid: '#0f172a',
     headerVeil: Platform.OS === 'ios' ? 'rgba(15, 23, 42, 0.80)' : 'rgba(15, 23, 42, 0.94)',
     mistSolid: 'rgba(15, 23, 42, 0.94)',
     mistClear: 'rgba(15, 23, 42, 0)',
@@ -80,6 +86,7 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
   terracotta: {
     id: 'terracotta',
     name: 'Terracotta',
+    isDefault: false,
     isDark: false,
     canvasBg: '#faf3ec',
     gradientColors: ['#faf3ec', '#f3e7dc', '#f9f1e9'],
@@ -90,6 +97,7 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
     incomingBubbleBg: '#ffffff',
     incomingBorder: 'rgba(15, 23, 42, 0.06)',
     incomingText: '#0f172a',
+    headerSolid: '#fffcf9',
     headerVeil:
       Platform.OS === 'ios' ? 'rgba(255, 251, 247, 0.78)' : 'rgba(255, 251, 247, 0.94)',
     mistSolid: 'rgba(250, 243, 236, 0.94)',
@@ -104,6 +112,7 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
   sage: {
     id: 'sage',
     name: 'Coastal Sage',
+    isDefault: false,
     isDark: false,
     canvasBg: '#f2f6f3',
     gradientColors: ['#f2f6f3', '#e9f0eb', '#f1f6f2'],
@@ -114,6 +123,7 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
     incomingBubbleBg: '#ffffff',
     incomingBorder: 'rgba(15, 23, 42, 0.06)',
     incomingText: '#0f172a',
+    headerSolid: '#f8fbf9',
     headerVeil:
       Platform.OS === 'ios' ? 'rgba(248, 251, 249, 0.78)' : 'rgba(248, 251, 249, 0.94)',
     mistSolid: 'rgba(242, 246, 243, 0.94)',

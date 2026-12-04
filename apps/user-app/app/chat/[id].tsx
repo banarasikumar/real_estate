@@ -31,7 +31,6 @@ import Animated, {
   interpolate,
   runOnJS,
   useAnimatedKeyboard,
-  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -436,7 +435,6 @@ export default function ChatThreadScreen() {
   const composerActionScale = useSharedValue(1);
   const propertyCardProgress = useSharedValue(1);
   const isCardExpanded = useSharedValue(1);
-  const lastChatScrollY = useSharedValue(0);
 
   const keyboard = useAnimatedKeyboard({
     isStatusBarTranslucentAndroid: true,
@@ -444,6 +442,28 @@ export default function ChatThreadScreen() {
   });
 
   const theme = CHAT_THEMES[themeId] || CHAT_THEMES.atelier;
+  const isSelectedBuyer = thread?.buyer_id === user?.id;
+  const selectedOther = isSelectedBuyer ? thread?.owner : thread?.buyer;
+  const selectedOtherName =
+    selectedOther?.full_name ||
+    (isSelectedBuyer ? 'Property Advisor' : 'Prospective Buyer');
+  const selectedOtherAvatar = selectedOther?.avatar_url || DEFAULT_AVATAR;
+
+  const selectedPropPrice = (thread?.properties as any)?.price;
+  const formattedSelectedPropPrice =
+    typeof selectedPropPrice === 'number' && selectedPropPrice > 0
+      ? formatINRCompact(selectedPropPrice)
+      : null;
+
+  const selectedPropTitle = thread?.properties?.title || selectedOtherName;
+  const selectedPropThumb =
+    thread?.properties?.property_media?.[0]?.url || DEFAULT_PROP_THUMB;
+  const hasSelectedProperty = Boolean(thread?.properties);
+
+  const rawPhone =
+    selectedOther?.phone_number || (thread?.properties as any)?.phone || '';
+  const phoneDigits = String(rawPhone).replace(/[^\d]/g, '');
+  const hasWhatsAppPhone = phoneDigits.length > 0;
   const hasComposerContent = Boolean(
     replyText.trim().length > 0 || stagedAttachments.length > 0
   );
@@ -480,17 +500,10 @@ export default function ChatThreadScreen() {
       cancelAnimation(composerActionScale);
       cancelAnimation(propertyCardProgress);
       cancelAnimation(isCardExpanded);
-      cancelAnimation(lastChatScrollY);
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
       if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
     };
-  }, [
-    attachRotate,
-    composerActionScale,
-    propertyCardProgress,
-    isCardExpanded,
-    lastChatScrollY,
-  ]);
+  }, [attachRotate, composerActionScale, propertyCardProgress, isCardExpanded]);
 
   // Hydrate thread if navigated cold without cache
   useEffect(() => {
@@ -676,7 +689,7 @@ export default function ChatThreadScreen() {
   const propertyCardSlideStyle = useAnimatedStyle(() => ({
     opacity: interpolate(
       propertyCardProgress.value,
-      [0, 0.25, 1],
+      [0, 0.2, 1],
       [0, 0, 1],
       Extrapolation.CLAMP
     ),
@@ -685,9 +698,27 @@ export default function ChatThreadScreen() {
         translateY: interpolate(
           propertyCardProgress.value,
           [0, 1],
-          [-96, 0],
+          [-114, 0],
           Extrapolation.CLAMP
         ),
+      },
+    ],
+  }));
+
+  const headerExpandedVisualStyle = useAnimatedStyle(() => ({
+    opacity: propertyCardProgress.value,
+    transform: [
+      {
+        scale: interpolate(propertyCardProgress.value, [0, 1], [0.88, 1], Extrapolation.CLAMP),
+      },
+    ],
+  }));
+
+  const headerCollapsedVisualStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(propertyCardProgress.value, [0, 1], [1, 0], Extrapolation.CLAMP),
+    transform: [
+      {
+        scale: interpolate(propertyCardProgress.value, [0, 1], [1, 0.88], Extrapolation.CLAMP),
       },
     ],
   }));
@@ -700,54 +731,43 @@ export default function ChatThreadScreen() {
     opacity: interpolate(propertyCardProgress.value, [0, 1], [1, 0], Extrapolation.CLAMP),
   }));
 
-  const headerChevronAnimStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        rotate: `${interpolate(propertyCardProgress.value, [0, 1], [0, 180], Extrapolation.CLAMP)}deg`,
-      },
-    ],
+  const headerCollapsedHandleStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(propertyCardProgress.value, [0, 0.35], [1, 0], Extrapolation.CLAMP),
   }));
-
-  // Simultaneous Scroll + Pan Gestures so swipe-up works even on short/non-scrollable chats
-  const chatScrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      lastChatScrollY.value = event.contentOffset.y;
-    },
-  });
 
   const nativeScrollGesture = useMemo(() => Gesture.Native(), []);
 
+  // Instant swipe-down expand & swipe-up collapse from any scroll position
   const swipeCardGesture = useMemo(
     () =>
       Gesture.Pan()
-        .activeOffsetY([-14, 14])
+        .activeOffsetY([-12, 12])
         .failOffsetX([-20, 20])
         .simultaneousWithExternalGesture(nativeScrollGesture)
         .onUpdate((e) => {
           'worklet';
-          if (e.translationY < -26 && isCardExpanded.value === 1) {
+          if (!hasSelectedProperty) return;
+          if (e.translationY < -22 && isCardExpanded.value === 1) {
             isCardExpanded.value = 0;
             propertyCardProgress.value = withSpring(0, SPRINGS.gentle);
             runOnJS(setCardExpandedState)(false);
-          } else if (
-            isCardExpanded.value === 0 &&
-            ((e.translationY > 36 && lastChatScrollY.value <= 24) || e.translationY > 72)
-          ) {
+          } else if (e.translationY > 22 && isCardExpanded.value === 0) {
             isCardExpanded.value = 1;
             propertyCardProgress.value = withSpring(1, SPRINGS.gentle);
             runOnJS(setCardExpandedState)(true);
           }
         }),
-    [nativeScrollGesture, isCardExpanded, propertyCardProgress, lastChatScrollY]
+    [nativeScrollGesture, hasSelectedProperty, isCardExpanded, propertyCardProgress]
   );
 
   const handleTogglePropertyCard = useCallback(() => {
+    if (!hasSelectedProperty) return;
     triggerSelectionHaptic();
     const expand = isCardExpanded.value === 0;
     isCardExpanded.value = expand ? 1 : 0;
     setCardExpandedState(expand);
     propertyCardProgress.value = withSpring(expand ? 1 : 0, SPRINGS.gentle);
-  }, [isCardExpanded, propertyCardProgress]);
+  }, [hasSelectedProperty, isCardExpanded, propertyCardProgress]);
 
   const handleToggleSelectMsg = useCallback((msgId: string) => {
     triggerSelectionHaptic();
@@ -758,36 +778,12 @@ export default function ChatThreadScreen() {
     setLightboxState({ visible: true, images, initialIndex });
   }, []);
 
-  const isSelectedBuyer = thread?.buyer_id === user?.id;
-  const selectedOther = isSelectedBuyer ? thread?.owner : thread?.buyer;
-  const selectedOtherName =
-    selectedOther?.full_name ||
-    (isSelectedBuyer ? 'Property Advisor' : 'Prospective Buyer');
-  const selectedOtherAvatar = selectedOther?.avatar_url || DEFAULT_AVATAR;
-
-  const selectedPropPrice = (thread?.properties as any)?.price;
-  const formattedSelectedPropPrice =
-    typeof selectedPropPrice === 'number' && selectedPropPrice > 0
-      ? formatINRCompact(selectedPropPrice)
-      : null;
-
-  const selectedPropTitle = thread?.properties?.title || selectedOtherName;
-  const selectedPropThumb =
-    thread?.properties?.property_media?.[0]?.url || DEFAULT_PROP_THUMB;
-  const hasSelectedProperty = Boolean(thread?.properties);
-
-  const rawPhone =
-    selectedOther?.phone_number || (thread?.properties as any)?.phone || '';
-  const phoneDigits = String(rawPhone).replace(/[^\d]/g, '');
-  const hasWhatsAppPhone = phoneDigits.length > 0;
-
   const roleTemplates = useMemo(
     () =>
       buildChatTemplates({
-        isBuyer: Boolean(isSelectedBuyer),
         propertyTitle: thread?.properties?.title,
       }),
-    [isSelectedBuyer, thread?.properties?.title]
+    [thread?.properties?.title]
   );
 
   const matchedTemplates = useMemo(
@@ -1212,381 +1208,30 @@ export default function ChatThreadScreen() {
     );
   }
 
-  const chatScrollTopPad = insets.top + (hasSelectedProperty ? 160 : 68);
+  const chatScrollTopPad = hasSelectedProperty ? 114 : 12;
   const chatScrollBottomPad =
     restingBottom +
     96 +
     (stagedAttachments.length > 0 ? 80 : 0) +
-    (showPredictiveStrip ? 56 : 0);
+    (showPredictiveStrip ? 48 : 0);
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.canvasBg }]}>
+    <View style={[styles.root, { backgroundColor: theme.headerSolid }]}>
       <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
 
-      {/* 1. Hardware-Cached 120fps Vector Doodle Backdrop */}
-      <ChatWallpaper themeId={themeId} />
-
-      {/* 2. Messages Stream Wrapped with Simultaneous Native-Scroll + Pan Gestures */}
-      {loadingMessages ? (
-        <View style={[styles.messagesLoadingWrap, { paddingTop: insets.top + 164 }]}>
-          <View
-            style={[
-              styles.msgSkeletonBubble,
-              styles.msgSkeletonLeft,
-              {
-                width: '66%',
-                backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : '#e7e0d6',
-              },
-            ]}
-          />
-          <View
-            style={[
-              styles.msgSkeletonBubble,
-              styles.msgSkeletonRight,
-              {
-                width: '52%',
-                backgroundColor: theme.isDark ? 'rgba(225,29,72,0.28)' : '#f3d5dc',
-              },
-            ]}
-          />
-          <View
-            style={[
-              styles.msgSkeletonBubble,
-              styles.msgSkeletonLeft,
-              {
-                width: '72%',
-                backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : '#e7e0d6',
-              },
-            ]}
-          />
-        </View>
-      ) : (
-        <GestureDetector gesture={swipeCardGesture}>
-          <GestureDetector gesture={nativeScrollGesture}>
-            <Animated.ScrollView
-              ref={chatScrollViewRef}
-              style={styles.scrollView}
-              contentContainerStyle={[
-                styles.chatMessagesContent,
-                { paddingTop: chatScrollTopPad, paddingBottom: chatScrollBottomPad },
-              ]}
-              showsVerticalScrollIndicator={false}
-              scrollEventThrottle={16}
-              onScroll={chatScrollHandler}
-              keyboardDismissMode="interactive"
-              keyboardShouldPersistTaps="handled"
-            >
-              {/* Centered Compact Safety Pill */}
-              <TouchableOpacity
-                activeOpacity={0.82}
-                style={[
-                  styles.safetyNoticePill,
-                  theme.isDark && styles.safetyNoticePillDark,
-                ]}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  setSafetyModalVisible(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="View chat safety tips"
-              >
-                <Ionicons
-                  name="shield-checkmark-outline"
-                  size={14}
-                  color={theme.isDark ? '#fbbf24' : '#b45309'}
-                  style={styles.safetyNoticeIcon}
-                />
-                <Text
-                  style={[
-                    styles.safetyNoticeText,
-                    theme.isDark && styles.safetyNoticeTextDark,
-                  ]}
-                >
-                  Stay safe: Avoid sharing personal details or making advance payments without verification.{' '}
-                  <Text
-                    style={[
-                      styles.safetyLearnMore,
-                      theme.isDark && styles.safetyLearnMoreDark,
-                    ]}
-                  >
-                    Learn more
-                  </Text>
-                </Text>
-              </TouchableOpacity>
-
-              {/* First-Time Contact Starter Card or Memoized Messages */}
-              {messages.length === 0 ? (
-                <View
-                  style={[
-                    styles.firstContactCard,
-                    theme.isDark && styles.firstContactCardDark,
-                  ]}
-                >
-                  {Platform.OS === 'ios' && (
-                    <BlurView
-                      intensity={80}
-                      tint={theme.isDark ? 'dark' : 'systemChromeMaterialLight'}
-                      style={StyleSheet.absoluteFill}
-                      pointerEvents="none"
-                    />
-                  )}
-                  <View
-                    pointerEvents="none"
-                    style={[
-                      StyleSheet.absoluteFill,
-                      {
-                        backgroundColor: theme.isDark
-                          ? 'rgba(30, 41, 59, 0.86)'
-                          : 'rgba(255, 255, 255, 0.90)',
-                      },
-                    ]}
-                  />
-                  <View style={styles.firstContactInner}>
-                    <View style={styles.firstContactIcon}>
-                      <Ionicons name="sparkles" size={22} color={COLORS.brandRose} />
-                    </View>
-                    <Text
-                      style={[
-                        styles.firstContactTitle,
-                        { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
-                      ]}
-                    >
-                      Start Your Inquiry
-                    </Text>
-                    <Text style={[styles.firstContactSub, { color: theme.metaText }]}>
-                      Tap a suggestion to autofill and customize
-                    </Text>
-
-                    <View
-                      style={[
-                        styles.firstContactList,
-                        theme.isDark && styles.firstContactListDark,
-                      ]}
-                    >
-                      {roleTemplates.slice(0, 4).map((tpl, tplIdx) => (
-                        <React.Fragment key={tpl.id}>
-                          <TouchableOpacity
-                            activeOpacity={0.76}
-                            style={styles.firstContactRow}
-                            onPress={() => handleAutofillTemplate(tpl)}
-                          >
-                            <View
-                              style={[
-                                styles.firstContactRowBadge,
-                                { backgroundColor: tpl.accentBg },
-                              ]}
-                            >
-                              <Ionicons
-                                name={tpl.icon}
-                                size={15}
-                                color={tpl.accentColor}
-                              />
-                            </View>
-                            <View style={styles.firstContactRowText}>
-                              <Text
-                                style={[
-                                  styles.firstContactRowLabel,
-                                  { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {tpl.label}
-                              </Text>
-                              <Text
-                                style={[
-                                  styles.firstContactRowPreview,
-                                  { color: theme.metaText },
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {tpl.message}
-                              </Text>
-                            </View>
-                            <Ionicons
-                              name="return-down-back-outline"
-                              size={14}
-                              color={theme.metaText}
-                            />
-                          </TouchableOpacity>
-                          {tplIdx < 3 && (
-                            <View
-                              style={[
-                                styles.firstContactDivider,
-                                theme.isDark && { backgroundColor: 'rgba(255,255,255,0.08)' },
-                              ]}
-                            />
-                          )}
-                        </React.Fragment>
-                      ))}
-                    </View>
-                  </View>
-                </View>
-              ) : (
-                messages.map((msg, idx) => {
-                  const isUser = msg.sender_id === user.id;
-                  const prevMsg = idx > 0 ? messages[idx - 1] : null;
-                  const nextMsg = idx < messages.length - 1 ? messages[idx + 1] : null;
-
-                  const currentDayKey = getDateDayKey(msg.created_at);
-                  const prevDayKey = getDateDayKey(prevMsg?.created_at);
-                  const nextDayKey = getDateDayKey(nextMsg?.created_at);
-                  const showDatePill = !prevMsg || currentDayKey !== prevDayKey;
-
-                  const currMs = msg.created_at ? new Date(msg.created_at).getTime() : 0;
-                  const prevMs = prevMsg?.created_at
-                    ? new Date(prevMsg.created_at).getTime()
-                    : 0;
-                  const nextMs = nextMsg?.created_at
-                    ? new Date(nextMsg.created_at).getTime()
-                    : 0;
-
-                  const isFirstInGroup =
-                    !prevMsg ||
-                    prevMsg.sender_id !== msg.sender_id ||
-                    currentDayKey !== prevDayKey ||
-                    Math.abs(currMs - prevMs) > GROUP_WINDOW_MS;
-
-                  const isLastInGroup =
-                    !nextMsg ||
-                    nextMsg.sender_id !== msg.sender_id ||
-                    currentDayKey !== nextDayKey ||
-                    Math.abs(nextMs - currMs) > GROUP_WINDOW_MS;
-
-                  const animKey = msg.client_temp_id || msg.id;
-                  const shouldAnimate =
-                    Boolean(animKey && liveAnimatedMsgIdsRef.current.has(animKey)) ||
-                    Boolean(msg.id && liveAnimatedMsgIdsRef.current.has(msg.id));
-
-                  return (
-                    <MessageBubbleRow
-                      key={`${msg.id || 'msg'}-${idx}`}
-                      msg={msg}
-                      isUser={isUser}
-                      isFirstInGroup={isFirstInGroup}
-                      isLastInGroup={isLastInGroup}
-                      isLastMessage={idx === messages.length - 1}
-                      isSelected={selectedMsgId === msg.id}
-                      showDatePill={showDatePill}
-                      shouldAnimate={shouldAnimate}
-                      dateLabel={showDatePill ? formatChatDateLabel(msg.created_at) : ''}
-                      signedUrls={signedUrls}
-                      activeAudioId={activeAudioId}
-                      theme={theme}
-                      onActivateAudio={setActiveAudioId}
-                      onToggleSelect={handleToggleSelectMsg}
-                      onOpenLightbox={handleOpenLightbox}
-                      onRetry={resendMessage}
-                    />
-                  );
-                })
-              )}
-
-              {/* Smooth UI-Thread Keyboard Bottom Spacer */}
-              <Animated.View style={scrollKeyboardSpacerStyle} />
-            </Animated.ScrollView>
-          </GestureDetector>
-        </GestureDetector>
-      )}
-
-      {/* 3. GPU-Only Sliding Editorial Property Card Behind Slim Top Bar */}
-      {thread.properties && (
-        <Animated.View
-          pointerEvents={cardExpandedState ? 'auto' : 'none'}
-          style={[
-            styles.propertyCardLayer,
-            { top: insets.top + 58 },
-            propertyCardSlideStyle,
-          ]}
-        >
-          <View style={styles.propertyCardGlass}>
-            {Platform.OS === 'ios' && (
-              <BlurView
-                intensity={84}
-                tint={theme.isDark ? 'dark' : 'systemChromeMaterialLight'}
-                style={StyleSheet.absoluteFill}
-                pointerEvents="none"
-              />
-            )}
-            <View
-              pointerEvents="none"
-              style={[StyleSheet.absoluteFill, { backgroundColor: theme.headerVeil }]}
-            />
-            <View
-              style={[
-                styles.propertyExpandDivider,
-                theme.isDark && { backgroundColor: 'rgba(255,255,255,0.08)' },
-              ]}
-            />
-            <View style={styles.propertyExpandRow}>
-              <Image
-                source={{ uri: selectedPropThumb }}
-                fadeDuration={0}
-                style={styles.propertyExpandThumb}
-              />
-              <View style={styles.propertyExpandInfo}>
-                <Text
-                  style={[
-                    styles.propertyExpandTitle,
-                    { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
-                  ]}
-                  numberOfLines={2}
-                >
-                  {thread.properties.title}
-                </Text>
-                <View style={styles.propertyExpandAddressRow}>
-                  <Ionicons
-                    name="location-outline"
-                    size={11}
-                    color={theme.metaText}
-                    style={{ marginRight: 3 }}
-                  />
-                  <Text
-                    style={[styles.propertyExpandAddress, { color: theme.metaText }]}
-                    numberOfLines={1}
-                  >
-                    {thread.properties.address || 'Verified luxury residence'}
-                  </Text>
-                </View>
-                <Text style={styles.propertyExpandPrice} numberOfLines={1}>
-                  {formattedSelectedPropPrice || 'Price on request'}
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={styles.propertyExpandViewBtn}
-                activeOpacity={0.8}
-                onPress={handleOpenListingFromChat}
-                accessibilityRole="button"
-                accessibilityLabel="View listing details"
-              >
-                <Text style={styles.propertyExpandViewText}>View</Text>
-                <Ionicons name="chevron-forward" size={13} color={COLORS.brandRose} />
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <LinearGradient
-            pointerEvents="none"
-            colors={[theme.mistSolid, theme.mistClear]}
-            style={styles.headerMist}
-          />
-        </Animated.View>
-      )}
-
-      {/* 4. Dynamic Cross-Fading Slim Top Header Bar */}
-      <View style={[styles.slimHeaderWrap, { paddingTop: insets.top }]} pointerEvents="box-none">
-        {Platform.OS === 'ios' && (
-          <BlurView
-            intensity={86}
-            tint={theme.isDark ? 'dark' : 'systemChromeMaterialLight'}
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          />
-        )}
-        <View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: theme.headerVeil }]}
-        />
-
+      {/* 1. Crisp Solid Opaque Top Header Above Scroll Viewport (Zero Bubble Bleed) */}
+      <View
+        style={[
+          styles.slimHeaderWrap,
+          {
+            paddingTop: insets.top,
+            backgroundColor: theme.headerSolid,
+            borderBottomColor: theme.isDark
+              ? 'rgba(255, 255, 255, 0.08)'
+              : 'rgba(15, 23, 42, 0.07)',
+          },
+        ]}
+      >
         <View style={styles.modalHeaderRow}>
           <TouchableOpacity
             style={[
@@ -1618,34 +1263,48 @@ export default function ChatThreadScreen() {
               hasSelectedProperty ? 'Toggle property details card' : undefined
             }
           >
+            {/* Synchronized Avatar / Property Thumbnail Cross-Fade */}
             <View style={styles.headerThumbWrap}>
-              <Image
-                source={{ uri: selectedOtherAvatar }}
-                fadeDuration={0}
-                style={styles.headerPersonAvatar}
-              />
-              <View style={styles.headerLiveDot} />
+              <Animated.View style={[StyleSheet.absoluteFill, headerExpandedVisualStyle]}>
+                <Image
+                  source={{ uri: selectedOtherAvatar }}
+                  fadeDuration={0}
+                  style={styles.headerPersonAvatar}
+                />
+                <View
+                  style={[
+                    styles.headerLiveDot,
+                    { borderColor: theme.headerSolid },
+                  ]}
+                />
+              </Animated.View>
+
+              {hasSelectedProperty && (
+                <Animated.View style={[StyleSheet.absoluteFill, headerCollapsedVisualStyle]}>
+                  <Image
+                    source={{ uri: selectedPropThumb }}
+                    fadeDuration={0}
+                    style={[
+                      styles.headerPropThumb,
+                      theme.isDark && { borderColor: 'rgba(255, 255, 255, 0.14)' },
+                    ]}
+                  />
+                </Animated.View>
+              )}
             </View>
 
-            {/* Cross-fading title slot: Expanded = Person Name; Collapsed = Property Name */}
+            {/* Synchronized Title Slot: Expanded = Person; Collapsed = Property */}
             <View style={styles.headerTitleSlot} pointerEvents="none">
               <Animated.View style={[styles.headerTextLayer, headerExpandedTitleStyle]}>
-                <View style={styles.headerTitleRow}>
-                  <Text
-                    style={[
-                      styles.modalHeaderName,
-                      { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {selectedOtherName}
-                  </Text>
-                  {hasSelectedProperty && (
-                    <Animated.View style={[styles.headerChevronWrap, headerChevronAnimStyle]}>
-                      <Ionicons name="chevron-down" size={13} color={theme.metaText} />
-                    </Animated.View>
-                  )}
-                </View>
+                <Text
+                  style={[
+                    styles.modalHeaderName,
+                    { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {selectedOtherName}
+                </Text>
                 <Text
                   style={[styles.modalHeaderSub, { color: theme.metaText }]}
                   numberOfLines={1}
@@ -1654,8 +1313,8 @@ export default function ChatThreadScreen() {
                 </Text>
               </Animated.View>
 
-              <Animated.View style={[styles.headerTextLayer, headerCollapsedTitleStyle]}>
-                <View style={styles.headerTitleRow}>
+              {hasSelectedProperty && (
+                <Animated.View style={[styles.headerTextLayer, headerCollapsedTitleStyle]}>
                   <Text
                     style={[
                       styles.modalHeaderName,
@@ -1665,21 +1324,16 @@ export default function ChatThreadScreen() {
                   >
                     {selectedPropTitle}
                   </Text>
-                  {hasSelectedProperty && (
-                    <Animated.View style={[styles.headerChevronWrap, headerChevronAnimStyle]}>
-                      <Ionicons name="chevron-down" size={13} color={theme.metaText} />
-                    </Animated.View>
-                  )}
-                </View>
-                <Text
-                  style={[styles.modalHeaderSub, { color: theme.metaText }]}
-                  numberOfLines={1}
-                >
-                  {formattedSelectedPropPrice
-                    ? `${selectedOtherName} · ${formattedSelectedPropPrice}`
-                    : selectedOtherName}
-                </Text>
-              </Animated.View>
+                  <Text
+                    style={[styles.modalHeaderSub, { color: theme.metaText }]}
+                    numberOfLines={1}
+                  >
+                    {formattedSelectedPropPrice
+                      ? `${selectedOtherName} · ${formattedSelectedPropPrice}`
+                      : selectedOtherName}
+                  </Text>
+                </Animated.View>
+              )}
             </View>
           </TouchableOpacity>
 
@@ -1727,70 +1381,409 @@ export default function ChatThreadScreen() {
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* Centered Pull-Handle Pill shown when Property Card is collapsed */}
+        {hasSelectedProperty && (
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.headerBottomPillWrap, headerCollapsedHandleStyle]}
+          >
+            <View
+              style={[
+                styles.pullHandlePill,
+                {
+                  backgroundColor: theme.isDark
+                    ? 'rgba(255, 255, 255, 0.24)'
+                    : 'rgba(15, 23, 42, 0.16)',
+                },
+              ]}
+            />
+          </Animated.View>
+        )}
       </View>
 
-      {/* 5. 0ms UI-Thread Keyboard-Synced Floating Liquid-Glass Bottom Dock */}
-      <Animated.View
-        style={[styles.floatingDockWrap, dockKeyboardStyle]}
-        pointerEvents="box-none"
-      >
-        <LinearGradient
-          pointerEvents="none"
-          colors={[theme.mistClear, theme.mistSolid, theme.mistSolid]}
-          locations={[0, 0.45, 1]}
-          style={StyleSheet.absoluteFill}
-        />
+      {/* 2. Clipped Chat Viewport Below Solid Header */}
+      <View style={[styles.chatBodyClip, { backgroundColor: theme.canvasBg }]}>
+        {/* Hardware-Cached 120fps Vector Doodle Backdrop */}
+        <ChatWallpaper themeId={themeId} />
 
-        <View style={[styles.floatingDockInner, { paddingBottom: restingBottom }]}>
-          {showPredictiveStrip && (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.predictiveStrip}
-              contentContainerStyle={styles.predictiveContent}
-              keyboardShouldPersistTaps="handled"
-            >
-              {matchedTemplates.map((tpl) => (
+        {/* Messages Stream Wrapped with Simultaneous Native-Scroll + Pan Gestures */}
+        {loadingMessages ? (
+          <View
+            style={[
+              styles.messagesLoadingWrap,
+              { paddingTop: hasSelectedProperty ? 118 : 20 },
+            ]}
+          >
+            <View
+              style={[
+                styles.msgSkeletonBubble,
+                styles.msgSkeletonLeft,
+                {
+                  width: '66%',
+                  backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : '#e7e0d6',
+                },
+              ]}
+            />
+            <View
+              style={[
+                styles.msgSkeletonBubble,
+                styles.msgSkeletonRight,
+                {
+                  width: '52%',
+                  backgroundColor: theme.isDark ? 'rgba(225,29,72,0.28)' : '#f3d5dc',
+                },
+              ]}
+            />
+            <View
+              style={[
+                styles.msgSkeletonBubble,
+                styles.msgSkeletonLeft,
+                {
+                  width: '72%',
+                  backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : '#e7e0d6',
+                },
+              ]}
+            />
+          </View>
+        ) : (
+          <GestureDetector gesture={swipeCardGesture}>
+            <GestureDetector gesture={nativeScrollGesture}>
+              <Animated.ScrollView
+                ref={chatScrollViewRef}
+                style={styles.scrollView}
+                contentContainerStyle={[
+                  styles.chatMessagesContent,
+                  { paddingTop: chatScrollTopPad, paddingBottom: chatScrollBottomPad },
+                ]}
+                showsVerticalScrollIndicator={false}
+                keyboardDismissMode="interactive"
+                keyboardShouldPersistTaps="handled"
+              >
+                {/* Centered Compact Safety Pill */}
                 <TouchableOpacity
-                  key={tpl.id}
-                  activeOpacity={0.78}
+                  activeOpacity={0.82}
                   style={[
-                    styles.predictiveChip,
-                    theme.isDark && styles.predictiveChipDark,
+                    styles.safetyNoticePill,
+                    theme.isDark && styles.safetyNoticePillDark,
                   ]}
-                  onPress={() => handleAutofillTemplate(tpl)}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setSafetyModalVisible(true);
+                  }}
                   accessibilityRole="button"
-                  accessibilityLabel={`Autofill ${tpl.label}`}
+                  accessibilityLabel="View chat safety tips"
                 >
-                  <View
+                  <Ionicons
+                    name="shield-checkmark-outline"
+                    size={14}
+                    color={theme.isDark ? '#fbbf24' : '#b45309'}
+                    style={styles.safetyNoticeIcon}
+                  />
+                  <Text
                     style={[
-                      styles.predictiveChipIcon,
-                      { backgroundColor: tpl.accentBg },
+                      styles.safetyNoticeText,
+                      theme.isDark && styles.safetyNoticeTextDark,
                     ]}
                   >
-                    <Ionicons name={tpl.icon} size={13} color={tpl.accentColor} />
-                  </View>
-                  <View style={styles.predictiveChipTextCol}>
+                    Stay safe: Avoid sharing personal details or making advance payments without verification.{' '}
                     <Text
                       style={[
-                        styles.predictiveChipLabel,
+                        styles.safetyLearnMore,
+                        theme.isDark && styles.safetyLearnMoreDark,
+                      ]}
+                    >
+                      Learn more
+                    </Text>
+                  </Text>
+                </TouchableOpacity>
+
+                {/* First-Time Contact Editorial Seeker Card or Memoized Messages */}
+                {messages.length === 0 ? (
+                  <View
+                    style={[
+                      styles.firstContactCard,
+                      theme.isDark && styles.firstContactCardDark,
+                    ]}
+                  >
+                    {Platform.OS === 'ios' && (
+                      <BlurView
+                        intensity={80}
+                        tint={theme.isDark ? 'dark' : 'systemChromeMaterialLight'}
+                        style={StyleSheet.absoluteFill}
+                        pointerEvents="none"
+                      />
+                    )}
+                    <View
+                      pointerEvents="none"
+                      style={[
+                        StyleSheet.absoluteFill,
+                        {
+                          backgroundColor: theme.isDark
+                            ? 'rgba(30, 41, 59, 0.88)'
+                            : 'rgba(255, 255, 255, 0.94)',
+                        },
+                      ]}
+                    />
+                    <View style={styles.firstContactInner}>
+                      <View style={styles.firstContactIcon}>
+                        <Ionicons name="sparkles" size={20} color={COLORS.brandRose} />
+                      </View>
+                      <Text
+                        style={[
+                          styles.firstContactTitle,
+                          { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
+                        ]}
+                      >
+                        Start Your Inquiry
+                      </Text>
+                      <Text style={[styles.firstContactSub, { color: theme.metaText }]}>
+                        Tap a suggestion below to autofill and customize
+                      </Text>
+
+                      <View style={styles.firstContactCardsStack}>
+                        {roleTemplates.slice(0, 4).map((tpl) => (
+                          <TouchableOpacity
+                            key={tpl.id}
+                            activeOpacity={0.74}
+                            style={[
+                              styles.firstContactItemCard,
+                              theme.isDark
+                                ? styles.firstContactItemCardDark
+                                : styles.firstContactItemCardLight,
+                            ]}
+                            onPress={() => handleAutofillTemplate(tpl)}
+                          >
+                            <View style={styles.firstContactItemTop}>
+                              <Text
+                                style={[
+                                  styles.firstContactItemCategory,
+                                  { color: theme.isDark ? '#fb7185' : COLORS.brandRose },
+                                ]}
+                              >
+                                {tpl.category}
+                              </Text>
+                              <Ionicons
+                                name="add-circle-outline"
+                                size={14}
+                                color={theme.metaText}
+                              />
+                            </View>
+                            <Text
+                              style={[
+                                styles.firstContactItemMessage,
+                                { color: theme.isDark ? '#f1f5f9' : COLORS.inkPrimary },
+                              ]}
+                            >
+                              {tpl.message}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+                ) : (
+                  messages.map((msg, idx) => {
+                    const isUser = msg.sender_id === user.id;
+                    const prevMsg = idx > 0 ? messages[idx - 1] : null;
+                    const nextMsg = idx < messages.length - 1 ? messages[idx + 1] : null;
+
+                    const currentDayKey = getDateDayKey(msg.created_at);
+                    const prevDayKey = getDateDayKey(prevMsg?.created_at);
+                    const nextDayKey = getDateDayKey(nextMsg?.created_at);
+                    const showDatePill = !prevMsg || currentDayKey !== prevDayKey;
+
+                    const currMs = msg.created_at ? new Date(msg.created_at).getTime() : 0;
+                    const prevMs = prevMsg?.created_at
+                      ? new Date(prevMsg.created_at).getTime()
+                      : 0;
+                    const nextMs = nextMsg?.created_at
+                      ? new Date(nextMsg.created_at).getTime()
+                      : 0;
+
+                    const isFirstInGroup =
+                      !prevMsg ||
+                      prevMsg.sender_id !== msg.sender_id ||
+                      currentDayKey !== prevDayKey ||
+                      Math.abs(currMs - prevMs) > GROUP_WINDOW_MS;
+
+                    const isLastInGroup =
+                      !nextMsg ||
+                      nextMsg.sender_id !== msg.sender_id ||
+                      currentDayKey !== nextDayKey ||
+                      Math.abs(nextMs - currMs) > GROUP_WINDOW_MS;
+
+                    const animKey = msg.client_temp_id || msg.id;
+                    const shouldAnimate =
+                      Boolean(animKey && liveAnimatedMsgIdsRef.current.has(animKey)) ||
+                      Boolean(msg.id && liveAnimatedMsgIdsRef.current.has(msg.id));
+
+                    return (
+                      <MessageBubbleRow
+                        key={`${msg.id || 'msg'}-${idx}`}
+                        msg={msg}
+                        isUser={isUser}
+                        isFirstInGroup={isFirstInGroup}
+                        isLastInGroup={isLastInGroup}
+                        isLastMessage={idx === messages.length - 1}
+                        isSelected={selectedMsgId === msg.id}
+                        showDatePill={showDatePill}
+                        shouldAnimate={shouldAnimate}
+                        dateLabel={showDatePill ? formatChatDateLabel(msg.created_at) : ''}
+                        signedUrls={signedUrls}
+                        activeAudioId={activeAudioId}
+                        theme={theme}
+                        onActivateAudio={setActiveAudioId}
+                        onToggleSelect={handleToggleSelectMsg}
+                        onOpenLightbox={handleOpenLightbox}
+                        onRetry={resendMessage}
+                      />
+                    );
+                  })
+                )}
+
+                {/* Smooth UI-Thread Keyboard Bottom Spacer */}
+                <Animated.View style={scrollKeyboardSpacerStyle} />
+              </Animated.ScrollView>
+            </GestureDetector>
+          </GestureDetector>
+        )}
+
+        {/* 3. Solid Opaque Sliding Editorial Property Card (Full-Tap + Minimal Chevron) */}
+        {thread.properties && (
+          <Animated.View
+            pointerEvents={cardExpandedState ? 'auto' : 'none'}
+            style={[
+              styles.propertyCardLayer,
+              {
+                backgroundColor: theme.headerSolid,
+                borderBottomColor: theme.isDark
+                  ? 'rgba(255, 255, 255, 0.08)'
+                  : 'rgba(15, 23, 42, 0.08)',
+              },
+              propertyCardSlideStyle,
+            ]}
+          >
+            <TouchableOpacity
+              style={styles.propertyExpandRow}
+              activeOpacity={0.78}
+              onPress={handleOpenListingFromChat}
+              accessibilityRole="button"
+              accessibilityLabel={`Open details for ${thread.properties.title}`}
+            >
+              <Image
+                source={{ uri: selectedPropThumb }}
+                fadeDuration={0}
+                style={[
+                  styles.propertyExpandThumb,
+                  theme.isDark && { borderColor: 'rgba(255, 255, 255, 0.12)' },
+                ]}
+              />
+              <View style={styles.propertyExpandInfo}>
+                <Text
+                  style={[
+                    styles.propertyExpandTitle,
+                    { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
+                  ]}
+                  numberOfLines={2}
+                >
+                  {thread.properties.title}
+                </Text>
+                <View style={styles.propertyExpandAddressRow}>
+                  <Ionicons
+                    name="location-outline"
+                    size={11}
+                    color={theme.metaText}
+                    style={{ marginRight: 3 }}
+                  />
+                  <Text
+                    style={[styles.propertyExpandAddress, { color: theme.metaText }]}
+                    numberOfLines={1}
+                  >
+                    {thread.properties.address || 'Verified luxury residence'}
+                  </Text>
+                </View>
+                <Text style={styles.propertyExpandPrice} numberOfLines={1}>
+                  {formattedSelectedPropPrice || 'Price on request'}
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={theme.metaText}
+                style={{ marginLeft: 4 }}
+              />
+            </TouchableOpacity>
+
+            {/* Centered Pull-Handle Strip on Property Card */}
+            <TouchableOpacity
+              activeOpacity={0.7}
+              style={styles.propertyCardHandleBtn}
+              onPress={handleTogglePropertyCard}
+              accessibilityRole="button"
+              accessibilityLabel="Collapse property card"
+            >
+              <View
+                style={[
+                  styles.pullHandlePill,
+                  {
+                    backgroundColor: theme.isDark
+                      ? 'rgba(255, 255, 255, 0.24)'
+                      : 'rgba(15, 23, 42, 0.16)',
+                  },
+                ]}
+              />
+            </TouchableOpacity>
+          </Animated.View>
+        )}
+
+        {/* 4. 0ms UI-Thread Keyboard-Synced Floating Liquid-Glass Bottom Dock */}
+        <Animated.View
+          style={[styles.floatingDockWrap, dockKeyboardStyle]}
+          pointerEvents="box-none"
+        >
+          <LinearGradient
+            pointerEvents="none"
+            colors={[theme.mistClear, theme.mistSolid, theme.mistSolid]}
+            locations={[0, 0.45, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+
+          <View style={[styles.floatingDockInner, { paddingBottom: restingBottom }]}>
+            {showPredictiveStrip && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.predictiveStrip}
+                contentContainerStyle={styles.predictiveContent}
+                keyboardShouldPersistTaps="handled"
+              >
+                {matchedTemplates.map((tpl) => (
+                  <TouchableOpacity
+                    key={tpl.id}
+                    activeOpacity={0.76}
+                    style={[
+                      styles.predictivePill,
+                      theme.isDark && styles.predictivePillDark,
+                    ]}
+                    onPress={() => handleAutofillTemplate(tpl)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Autofill ${tpl.label}`}
+                  >
+                    <View style={styles.predictivePillDot} />
+                    <Text
+                      style={[
+                        styles.predictivePillText,
                         { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
                       ]}
                       numberOfLines={1}
                     >
                       {tpl.label}
                     </Text>
-                    <Text
-                      style={[styles.predictiveChipPreview, { color: theme.metaText }]}
-                      numberOfLines={1}
-                    >
-                      {tpl.message}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          )}
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
 
           <StagedAttachmentsTray
             items={stagedAttachments}
@@ -1955,6 +1948,7 @@ export default function ChatThreadScreen() {
           )}
         </View>
       </Animated.View>
+      </View>
 
       {/* Modals & Popovers */}
       <ChatAttachmentSheet
@@ -1973,6 +1967,7 @@ export default function ChatThreadScreen() {
         onClose={() => setTemplatesSheetVisible(false)}
         onSelectTemplate={handleAutofillTemplate}
         bottomOffset={restingBottom + 62}
+        isDark={theme.isDark}
       />
 
       <ChatOptionsModal
@@ -2090,16 +2085,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // Slim Top Header Bar
+  // Solid Top Header Bar + Clipped Chat Viewport
   slimHeaderWrap: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
     zIndex: 22,
-    overflow: 'hidden',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(15, 23, 42, 0.06)',
+    position: 'relative',
+  },
+  chatBodyClip: {
+    flex: 1,
+    overflow: 'hidden',
+    position: 'relative',
   },
   modalHeaderRow: {
     height: 58,
@@ -2123,12 +2118,22 @@ const styles = StyleSheet.create({
     gap: 9,
   },
   headerThumbWrap: {
+    width: 40,
+    height: 40,
     position: 'relative',
   },
   headerPersonAvatar: {
     width: 40,
     height: 40,
     borderRadius: 20,
+    backgroundColor: COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.08)',
+  },
+  headerPropThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     backgroundColor: COLORS.surfaceSubtle,
     borderWidth: 1,
     borderColor: 'rgba(15, 23, 42, 0.08)',
@@ -2142,7 +2147,6 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: COLORS.emerald,
     borderWidth: 1.5,
-    borderColor: '#ffffff',
   },
   headerTitleSlot: {
     flex: 1,
@@ -2156,24 +2160,29 @@ const styles = StyleSheet.create({
     right: 0,
     justifyContent: 'center',
   },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
   modalHeaderName: {
     flexShrink: 1,
     fontSize: 15,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
-  headerChevronWrap: {
-    marginTop: 1,
-  },
   modalHeaderSub: {
     fontSize: 12,
     fontWeight: '500',
     marginTop: 1,
+  },
+  headerBottomPillWrap: {
+    position: 'absolute',
+    bottom: 4,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pullHandlePill: {
+    width: 34,
+    height: 3.5,
+    borderRadius: 2,
   },
   headerActionsCluster: {
     flexDirection: 'row',
@@ -2212,35 +2221,35 @@ const styles = StyleSheet.create({
   // Sliding Editorial Property Showcase Card
   propertyCardLayer: {
     position: 'absolute',
+    top: 0,
     left: 0,
     right: 0,
     zIndex: 18,
-  },
-  propertyCardGlass: {
-    overflow: 'hidden',
-  },
-  propertyExpandDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(15, 23, 42, 0.06)',
-    marginHorizontal: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 4,
   },
   propertyExpandRow: {
-    height: 92,
-    paddingHorizontal: 12,
+    height: 88,
+    paddingHorizontal: 14,
+    paddingTop: 4,
     flexDirection: 'row',
     alignItems: 'center',
   },
   propertyExpandThumb: {
-    width: 88,
-    height: 68,
-    borderRadius: 14,
+    width: 84,
+    height: 64,
+    borderRadius: 13,
     backgroundColor: COLORS.surfaceSubtle,
     borderWidth: 1,
     borderColor: 'rgba(15, 23, 42, 0.06)',
   },
   propertyExpandInfo: {
     flex: 1,
-    marginHorizontal: 11,
+    marginHorizontal: 12,
     justifyContent: 'center',
   },
   propertyExpandTitle: {
@@ -2264,25 +2273,11 @@ const styles = StyleSheet.create({
     color: COLORS.brandRose,
     marginTop: 3,
   },
-  propertyExpandViewBtn: {
-    flexDirection: 'row',
+  propertyCardHandleBtn: {
+    height: 16,
     alignItems: 'center',
-    gap: 2,
-    backgroundColor: '#fff1f2',
-    borderWidth: 1,
-    borderColor: '#fecdd3',
-    borderRadius: 16,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-  },
-  propertyExpandViewText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.brandRose,
-  },
-  headerMist: {
-    height: 10,
-    width: '100%',
+    justifyContent: 'center',
+    paddingBottom: 3,
   },
 
   // Messages & Status
@@ -2378,47 +2373,40 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 14,
   },
-  firstContactList: {
+  firstContactCardsStack: {
     width: '100%',
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
-    borderRadius: 16,
+    gap: 8,
+  },
+  firstContactItemCard: {
+    borderRadius: 14,
     borderWidth: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+  },
+  firstContactItemCardLight: {
+    backgroundColor: '#FAF9F7',
     borderColor: 'rgba(15, 23, 42, 0.06)',
   },
-  firstContactListDark: {
+  firstContactItemCardDark: {
     backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.10)',
   },
-  firstContactRow: {
+  firstContactItemTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 10,
+    justifyContent: 'space-between',
+    marginBottom: 4,
   },
-  firstContactRowBadge: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  firstContactRowText: {
-    flex: 1,
-  },
-  firstContactRowLabel: {
-    fontSize: 13,
+  firstContactItemCategory: {
+    fontSize: 10,
     fontWeight: '700',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
   },
-  firstContactRowPreview: {
-    fontSize: 11.5,
-    marginTop: 1,
-  },
-  firstContactDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(15, 23, 42, 0.06)',
-    marginLeft: 52,
-    marginRight: 12,
+  firstContactItemMessage: {
+    fontSize: 13,
+    lineHeight: 18.5,
+    fontWeight: '500',
   },
 
   datePillWrap: {
@@ -2492,49 +2480,39 @@ const styles = StyleSheet.create({
   },
   predictiveContent: {
     paddingHorizontal: 14,
-    paddingVertical: 4,
+    paddingVertical: 3,
     gap: 8,
     alignItems: 'center',
   },
-  predictiveChip: {
+  predictivePill: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderWidth: 1,
     borderColor: 'rgba(15, 23, 42, 0.08)',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    minHeight: 46,
+    paddingHorizontal: 13,
+    height: 36,
     borderRadius: 18,
-    maxWidth: 250,
-    gap: 8,
+    gap: 7,
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.07,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
   },
-  predictiveChipDark: {
-    backgroundColor: 'rgba(30, 41, 59, 0.95)',
+  predictivePillDark: {
+    backgroundColor: 'rgba(30, 41, 59, 0.96)',
     borderColor: 'rgba(255, 255, 255, 0.14)',
   },
-  predictiveChipIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
+  predictivePillDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.brandRose,
   },
-  predictiveChipTextCol: {
-    flex: 1,
-  },
-  predictiveChipLabel: {
-    fontSize: 12,
+  predictivePillText: {
+    fontSize: 12.5,
     fontWeight: '700',
-  },
-  predictiveChipPreview: {
-    fontSize: 11,
-    marginTop: 1,
   },
   composerCapsule: {
     marginHorizontal: 14,

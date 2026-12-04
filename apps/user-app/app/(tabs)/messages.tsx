@@ -779,31 +779,6 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
             </View>
           )}
 
-          {/* Concierge Assurance Footer Card for sparse inboxes (1-4 threads) */}
-          {filteredThreads.length > 0 && filteredThreads.length <= 4 && (
-            <View style={styles.assuranceCard}>
-              <View style={styles.assuranceIconWrap}>
-                <Ionicons name="shield-checkmark" size={20} color={COLORS.emerald} />
-              </View>
-              <View style={styles.assuranceTextCol}>
-                <Text style={styles.assuranceTitle}>Direct Owner Concierge</Text>
-                <Text style={styles.assuranceDesc}>
-                  Verified listings · Share photos, floor-plan PDFs & voice notes safely in-app.
-                </Text>
-              </View>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                style={styles.assuranceExploreBtn}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  jumpToTabSync(navigation, router, 'index');
-                }}
-              >
-                <Text style={styles.assuranceExploreText}>Explore</Text>
-                <Ionicons name="arrow-forward" size={13} color={COLORS.inkPrimary} />
-              </TouchableOpacity>
-            </View>
-          )}
         </View>
       </Animated.ScrollView>
 
@@ -1261,55 +1236,6 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 11,
     fontWeight: '700',
-  },
-
-  // Concierge Assurance Footer Card
-  assuranceCard: {
-    marginTop: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.84)',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
-    padding: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  assuranceIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#ecfdf5',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  assuranceTextCol: {
-    flex: 1,
-  },
-  assuranceTitle: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-  },
-  assuranceDesc: {
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: COLORS.inkMuted,
-    marginTop: 2,
-  },
-  assuranceExploreBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.surfaceSubtle,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 14,
-  },
-  assuranceExploreText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
   },
 
   // Guest Concierge Showcase

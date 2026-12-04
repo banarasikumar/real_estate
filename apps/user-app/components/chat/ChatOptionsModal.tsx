@@ -91,128 +91,232 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
             <View style={styles.cardBody}>
               <View style={styles.handleBar} />
 
-              {/* Theme Swatches */}
-              <Text style={styles.sectionOverline}>Chat Appearance</Text>
-              <View style={styles.swatchesRow}>
+              {/* Clean Header Row */}
+              <View style={styles.headerRow}>
+                <View style={styles.headerTextCol}>
+                  <Text style={styles.headerTitle}>Chat Settings</Text>
+                  <Text style={styles.headerSubtitle} numberOfLines={1}>
+                    {otherName}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.closeCircleBtn}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    handleClose();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close chat settings"
+                >
+                  <Ionicons name="close" size={16} color={COLORS.inkSecondary} />
+                </TouchableOpacity>
+              </View>
+
+              {/* Live Mini-Wallpaper Theme Picker */}
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionOverline}>Chat Wallpaper</Text>
+                <Text style={styles.sectionCaption}>Tap to preview</Text>
+              </View>
+
+              <View style={styles.themeCardsRow}>
                 {CHAT_THEME_LIST.map((item) => {
                   const isActive = item.id === activeThemeId;
                   return (
                     <TouchableOpacity
                       key={item.id}
-                      activeOpacity={0.78}
-                      style={[styles.swatchItem, isActive && styles.swatchItemActive]}
+                      activeOpacity={0.8}
+                      style={styles.themeTile}
                       onPress={() => {
                         triggerSelectionHaptic();
                         onSelectTheme(item.id);
                       }}
                       accessibilityRole="button"
-                      accessibilityLabel={`${item.name} chat theme`}
+                      accessibilityState={{ selected: isActive }}
+                      accessibilityLabel={`${item.name}${item.isDefault ? ' (Default)' : ''} chat wallpaper`}
                     >
                       <View
                         style={[
-                          styles.swatchCircle,
-                          { backgroundColor: item.swatchBg },
-                          isActive && styles.swatchCircleActive,
+                          styles.miniPreviewCard,
+                          { backgroundColor: item.canvasBg },
+                          isActive && styles.miniPreviewCardActive,
                         ]}
                       >
+                        {/* Mini Top Header Strip */}
                         <View
                           style={[
-                            styles.swatchAccentDot,
-                            { backgroundColor: item.swatchAccent },
+                            styles.miniHeaderBar,
+                            {
+                              backgroundColor: item.headerSolid,
+                              borderBottomColor: item.isDark
+                                ? 'rgba(255,255,255,0.10)'
+                                : 'rgba(15,23,42,0.08)',
+                            },
                           ]}
-                        />
+                        >
+                          <View
+                            style={[
+                              styles.miniHeaderDot,
+                              {
+                                backgroundColor: item.isDark
+                                  ? 'rgba(255,255,255,0.34)'
+                                  : 'rgba(15,23,42,0.22)',
+                              },
+                            ]}
+                          />
+                          <View
+                            style={[
+                              styles.miniHeaderLine,
+                              {
+                                backgroundColor: item.isDark
+                                  ? 'rgba(255,255,255,0.24)'
+                                  : 'rgba(15,23,42,0.14)',
+                              },
+                            ]}
+                          />
+                        </View>
+
+                        {/* Mini Chat Bubbles */}
+                        <View style={styles.miniChatStage}>
+                          <View
+                            style={[
+                              styles.miniIncomingBubble,
+                              {
+                                backgroundColor: item.incomingBubbleBg,
+                                borderColor: item.incomingBorder,
+                              },
+                            ]}
+                          />
+                          <View
+                            style={[
+                              styles.miniOutgoingBubbleWide,
+                              { backgroundColor: item.outgoingBubbleBg },
+                            ]}
+                          />
+                          <View
+                            style={[
+                              styles.miniOutgoingBubbleShort,
+                              { backgroundColor: item.outgoingBubbleBg },
+                            ]}
+                          />
+                        </View>
+
                         {isActive && (
-                          <View style={styles.swatchCheckBadge}>
-                            <Ionicons name="checkmark" size={10} color="#ffffff" />
+                          <View style={styles.miniCheckBadge}>
+                            <Ionicons name="checkmark" size={11} color="#ffffff" />
                           </View>
                         )}
                       </View>
+
                       <Text
-                        style={[styles.swatchLabel, isActive && styles.swatchLabelActive]}
+                        style={[styles.themeName, isActive && styles.themeNameActive]}
                         numberOfLines={1}
                       >
                         {item.name}
                       </Text>
+
+                      {/* Fixed-height badge slot so all 4 tiles stay aligned */}
+                      <View style={styles.defaultBadgeSlot}>
+                        {item.isDefault ? (
+                          <View
+                            style={[
+                              styles.defaultBadge,
+                              isActive && styles.defaultBadgeActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.defaultBadgeText,
+                                isActive && styles.defaultBadgeTextActive,
+                              ]}
+                            >
+                              Default
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
                     </TouchableOpacity>
                   );
                 })}
               </View>
 
-              <View style={styles.divider} />
+              {/* Grouped iOS-Style Actions Card */}
+              <View style={styles.actionsGroupCard}>
+                {hasProperty && (
+                  <>
+                    <TouchableOpacity
+                      style={styles.actionRow}
+                      activeOpacity={0.75}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        handleClose();
+                        onViewProperty();
+                      }}
+                    >
+                      <View style={[styles.actionIcon, { backgroundColor: '#fff1f2' }]}>
+                        <Ionicons name="home-outline" size={17} color={COLORS.brandRose} />
+                      </View>
+                      <Text style={styles.actionText}>View Property Details</Text>
+                      <Ionicons name="chevron-forward" size={16} color={COLORS.inkSubtle} />
+                    </TouchableOpacity>
+                    <View style={styles.rowDivider} />
+                  </>
+                )}
 
-              {/* Action List */}
-              {hasProperty && (
-                <>
-                  <TouchableOpacity
-                    style={styles.actionRow}
-                    activeOpacity={0.75}
-                    onPress={() => {
-                      triggerSelectionHaptic();
-                      handleClose();
-                      onViewProperty();
-                    }}
-                  >
-                    <View style={[styles.actionIcon, { backgroundColor: '#fff1f2' }]}>
-                      <Ionicons name="home-outline" size={18} color={COLORS.brandRose} />
-                    </View>
-                    <Text style={styles.actionText}>View Property Details</Text>
-                    <Ionicons name="chevron-forward" size={16} color={COLORS.inkSubtle} />
-                  </TouchableOpacity>
-                  <View style={styles.rowDivider} />
-                </>
-              )}
+                <TouchableOpacity
+                  style={styles.actionRow}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setView('report');
+                  }}
+                >
+                  <View style={[styles.actionIcon, { backgroundColor: '#fffbeb' }]}>
+                    <Ionicons name="flag-outline" size={17} color="#d97706" />
+                  </View>
+                  <Text style={styles.actionText}>Report User / Listing</Text>
+                  <Ionicons name="chevron-forward" size={16} color={COLORS.inkSubtle} />
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.actionRow}
-                activeOpacity={0.75}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  setView('report');
-                }}
-              >
-                <View style={[styles.actionIcon, { backgroundColor: '#fffbeb' }]}>
-                  <Ionicons name="flag-outline" size={18} color="#d97706" />
-                </View>
-                <Text style={styles.actionText}>Report User / Listing</Text>
-                <Ionicons name="chevron-forward" size={16} color={COLORS.inkSubtle} />
-              </TouchableOpacity>
+                <View style={styles.rowDivider} />
 
-              <View style={styles.rowDivider} />
+                <TouchableOpacity
+                  style={styles.actionRow}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    handleClose();
+                    onBlockUser();
+                  }}
+                >
+                  <View style={[styles.actionIcon, { backgroundColor: '#eef2f6' }]}>
+                    <Ionicons name="ban-outline" size={17} color={COLORS.inkSecondary} />
+                  </View>
+                  <Text style={styles.actionText}>Block {otherName}</Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.actionRow}
-                activeOpacity={0.75}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  handleClose();
-                  onBlockUser();
-                }}
-              >
-                <View style={[styles.actionIcon, { backgroundColor: '#f1f5f9' }]}>
-                  <Ionicons name="ban-outline" size={18} color={COLORS.inkSecondary} />
-                </View>
-                <Text style={styles.actionText}>Block {otherName}</Text>
-              </TouchableOpacity>
+                <View style={styles.rowDivider} />
 
-              <View style={styles.rowDivider} />
-
-              <TouchableOpacity
-                style={styles.actionRow}
-                activeOpacity={0.75}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  handleClose();
-                  onDeleteChat();
-                }}
-              >
-                <View style={[styles.actionIcon, { backgroundColor: '#ffe4e6' }]}>
-                  <Ionicons name="trash-outline" size={18} color="#be123c" />
-                </View>
-                <Text style={styles.actionTextDanger}>Delete Chat</Text>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.actionRow}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    handleClose();
+                    onDeleteChat();
+                  }}
+                >
+                  <View style={[styles.actionIcon, { backgroundColor: '#ffe4e6' }]}>
+                    <Ionicons name="trash-outline" size={17} color="#be123c" />
+                  </View>
+                  <Text style={styles.actionTextDanger}>Delete Chat</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : (
             <View style={styles.cardBody}>
+              <View style={styles.handleBar} />
               <View style={styles.reportHeader}>
                 <TouchableOpacity
                   style={styles.reportBackBtn}
@@ -301,25 +405,25 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 460,
     alignSelf: 'center',
-    borderRadius: 26,
+    borderRadius: 28,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor:
       Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.08)',
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 10 },
+    shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.16,
-    shadowRadius: 24,
+    shadowRadius: 26,
     elevation: 14,
   },
   glassVeil: {
     backgroundColor:
-      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.84)' : 'rgba(255, 255, 255, 0.98)',
+      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.88)' : '#ffffff',
   },
   cardBody: {
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 16,
+    paddingBottom: 18,
   },
   handleBar: {
     width: 36,
@@ -327,7 +431,43 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: '#cbd5e1',
     alignSelf: 'center',
+    marginBottom: 12,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 14,
+  },
+  headerTextCol: {
+    flex: 1,
+    marginRight: 10,
+  },
+  headerTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.3,
+  },
+  headerSubtitle: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: COLORS.inkMuted,
+    marginTop: 1,
+  },
+  closeCircleBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(15, 23, 42, 0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
   sectionOverline: {
     fontSize: 11,
@@ -335,85 +475,149 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
     textTransform: 'uppercase',
     color: COLORS.inkMuted,
-    marginBottom: 10,
   },
-  swatchesRow: {
+  sectionCaption: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: COLORS.inkSubtle,
+  },
+  themeCardsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 14,
+    gap: 9,
+    marginBottom: 16,
   },
-  swatchItem: {
+  themeTile: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 6,
-    borderRadius: 14,
   },
-  swatchItemActive: {
-    backgroundColor: 'rgba(15, 23, 42, 0.04)',
-  },
-  swatchCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 1.5,
-    borderColor: 'rgba(15, 23, 42, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  miniPreviewCard: {
+    width: '100%',
+    height: 84,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.12)',
+    overflow: 'hidden',
     position: 'relative',
-    marginBottom: 5,
+    marginBottom: 6,
   },
-  swatchCircleActive: {
-    borderColor: COLORS.brandRose,
+  miniPreviewCardActive: {
     borderWidth: 2,
+    borderColor: COLORS.brandRose,
   },
-  swatchAccentDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+  miniHeaderBar: {
+    height: 15,
+    paddingHorizontal: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  swatchCheckBadge: {
+  miniHeaderDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  miniHeaderLine: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+    maxWidth: 32,
+  },
+  miniChatStage: {
+    flex: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 7,
+    justifyContent: 'center',
+    gap: 5,
+  },
+  miniIncomingBubble: {
+    width: '64%',
+    height: 11,
+    borderRadius: 5.5,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignSelf: 'flex-start',
+  },
+  miniOutgoingBubbleWide: {
+    width: '56%',
+    height: 11,
+    borderRadius: 5.5,
+    alignSelf: 'flex-end',
+  },
+  miniOutgoingBubbleShort: {
+    width: '38%',
+    height: 10,
+    borderRadius: 5,
+    alignSelf: 'flex-end',
+  },
+  miniCheckBadge: {
     position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    bottom: 5,
+    right: 5,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: COLORS.brandRose,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
     borderColor: '#ffffff',
   },
-  swatchLabel: {
+  themeName: {
     fontSize: 11.5,
-    fontWeight: '500',
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+    textAlign: 'center',
+  },
+  themeNameActive: {
+    color: COLORS.inkPrimary,
+    fontWeight: '800',
+  },
+  defaultBadgeSlot: {
+    height: 19,
+    marginTop: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  defaultBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 99,
+    backgroundColor: '#f1f5f9',
+  },
+  defaultBadgeActive: {
+    backgroundColor: '#fff1f2',
+  },
+  defaultBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '700',
     color: COLORS.inkMuted,
   },
-  swatchLabelActive: {
-    color: COLORS.inkPrimary,
-    fontWeight: '700',
+  defaultBadgeTextActive: {
+    color: COLORS.brandRose,
   },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: COLORS.borderLight,
-    marginBottom: 6,
+  actionsGroupCard: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.06)',
+    overflow: 'hidden',
   },
   rowDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: COLORS.borderSubtle,
-    marginLeft: 48,
+    backgroundColor: 'rgba(15, 23, 42, 0.07)',
+    marginLeft: 58,
   },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 12.5,
     gap: 12,
   },
   actionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
