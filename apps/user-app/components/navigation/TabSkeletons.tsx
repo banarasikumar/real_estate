@@ -81,6 +81,60 @@ export const ForYouSkeleton = React.memo(function ForYouSkeleton() {
   );
 });
 
+/**
+ * Pixel-matched skeleton for the Saved Portal screen.
+ * Mirrors header + segmented switcher + filter/sort row + 2 full-width luxury home cards.
+ */
+export const SavedSkeleton = React.memo(function SavedSkeleton() {
+  return (
+    <ShimmerCanvas respectTopInset={true}>
+      {/* Editorial Header (matches HEADER_EXPANDED_HEIGHT = 86px) */}
+      <View style={styles.headerRow}>
+        <View>
+          <SkeletonBlock width={124} height={30} borderRadius={9} style={{ marginBottom: 8 }} />
+          <SkeletonBlock width={180} height={12} borderRadius={6} />
+        </View>
+        <SkeletonBlock width={72} height={30} borderRadius={15} style={{ marginTop: 10 }} />
+      </View>
+
+      {/* Segmented Switcher */}
+      <SkeletonBlock
+        width="100%"
+        height={44}
+        borderRadius={RADII.segmented}
+        style={{ marginBottom: 14 }}
+      />
+
+      {/* Sub-filter & Sort Strip */}
+      <View style={styles.savedFilterRow}>
+        <View style={styles.savedFilterLeft}>
+          <SkeletonBlock width={64} height={32} borderRadius={16} />
+          <SkeletonBlock width={78} height={32} borderRadius={16} />
+          <SkeletonBlock width={78} height={32} borderRadius={16} />
+        </View>
+        <SkeletonBlock width={86} height={32} borderRadius={16} />
+      </View>
+
+      {/* 2 Full-Width Saved Home Card Placeholders */}
+      {[0, 1].map((idx) => (
+        <View key={idx} style={styles.savedCard}>
+          <SkeletonBlock width="100%" height={220} borderRadius={0} />
+          <View style={styles.savedCardBody}>
+            <SkeletonBlock width="46%" height={22} borderRadius={6} style={{ marginBottom: 10 }} />
+            <SkeletonBlock width="78%" height={16} borderRadius={6} style={{ marginBottom: 8 }} />
+            <SkeletonBlock width="58%" height={12} borderRadius={6} style={{ marginBottom: 12 }} />
+            <View style={styles.savedSpecsRow}>
+              <SkeletonBlock width={72} height={24} borderRadius={8} />
+              <SkeletonBlock width={72} height={24} borderRadius={8} />
+              <SkeletonBlock width={94} height={24} borderRadius={8} />
+            </View>
+          </View>
+        </View>
+      ))}
+    </ShimmerCanvas>
+  );
+});
+
 const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
@@ -119,6 +173,32 @@ const styles = StyleSheet.create({
   },
   railBody: {
     padding: 14,
+  },
+  savedFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  savedFilterLeft: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  savedCard: {
+    width: '100%',
+    borderRadius: RADII.feedCard,
+    backgroundColor: COLORS.surface,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    marginBottom: 16,
+  },
+  savedCardBody: {
+    padding: 16,
+  },
+  savedSpecsRow: {
+    flexDirection: 'row',
+    gap: 8,
   },
 });
 
