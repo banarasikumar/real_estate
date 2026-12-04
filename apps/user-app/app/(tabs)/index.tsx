@@ -61,6 +61,7 @@ import { ContactAgentModal } from '../../components/property';
 import { getEnrichedPropertyDetails } from '../../types/propertyDetails';
 import { formatINRFull } from '../../utils/currency';
 import { primePropertyPreview } from '../../services/propertyPreviewCache';
+import { pushPropertyRouteSync } from '../../utils/navigation';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -207,32 +208,6 @@ function isPointInPolygon(
     if (intersect) inside = !inside;
   }
   return inside;
-}
-
-/**
- * Synchronously pushes the property details route onto the root stack via `dispatchSync`
- * (bypassing Expo Router's 2-render async queue), falling back to `router.push` if unavailable.
- */
-function pushPropertyRouteSync(navigation: any, router: ReturnType<typeof useRouter>, id: string) {
-  let stackNav: any = navigation;
-  while (stackNav) {
-    const routeNames = stackNav.getState?.()?.routeNames;
-    if (Array.isArray(routeNames) && routeNames.includes('property/[id]')) {
-      break;
-    }
-    stackNav = stackNav.getParent?.();
-  }
-  if (typeof stackNav?.dispatchSync === 'function') {
-    stackNav.dispatchSync({
-      type: 'PUSH',
-      payload: {
-        name: 'property/[id]',
-        params: { id },
-      },
-    });
-  } else {
-    router.push(`/property/${id}`);
-  }
 }
 
 function UserAppHomeScreen() {

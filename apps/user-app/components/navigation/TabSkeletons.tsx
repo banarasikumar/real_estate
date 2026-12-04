@@ -1,0 +1,125 @@
+import React from 'react';
+import { View, StyleSheet } from 'react-native';
+import { ShimmerCanvas, SkeletonBlock } from '../ui/ShimmerCanvas';
+import { COLORS, RADII } from '../../theme/tokens';
+
+/**
+ * Pixel-matched skeleton for the For You flagship screen.
+ * Mirrors header + City strip + Lifestyle strip + 420px Hero Spotlight + Horizontal Rail peek.
+ */
+export const ForYouSkeleton = React.memo(function ForYouSkeleton() {
+  return (
+    <ShimmerCanvas respectTopInset={true}>
+      {/* Editorial Header */}
+      <View style={styles.headerRow}>
+        <View>
+          <SkeletonBlock width={118} height={11} borderRadius={6} style={{ marginBottom: 8 }} />
+          <SkeletonBlock width={210} height={30} borderRadius={9} />
+        </View>
+        <SkeletonBlock width={86} height={30} borderRadius={15} />
+      </View>
+
+      {/* City Filter Strip */}
+      <View style={styles.pillRow}>
+        <SkeletonBlock width={94} height={36} borderRadius={18} />
+        <SkeletonBlock width={90} height={36} borderRadius={18} />
+        <SkeletonBlock width={104} height={36} borderRadius={18} />
+        <SkeletonBlock width={96} height={36} borderRadius={18} />
+      </View>
+
+      {/* Lifestyle Filter Strip */}
+      <View style={styles.lifestyleRow}>
+        <SkeletonBlock width={54} height={30} borderRadius={15} />
+        <SkeletonBlock width={72} height={30} borderRadius={15} />
+        <SkeletonBlock width={92} height={30} borderRadius={15} />
+        <SkeletonBlock width={98} height={30} borderRadius={15} />
+      </View>
+
+      {/* Section 1: Today's Spotlight */}
+      <View style={styles.sectionHeaderRow}>
+        <View>
+          <SkeletonBlock width={112} height={10} borderRadius={5} style={{ marginBottom: 7 }} />
+          <SkeletonBlock width={186} height={20} borderRadius={7} />
+        </View>
+        <SkeletonBlock width={92} height={16} borderRadius={8} />
+      </View>
+
+      {/* 420px Hero Card */}
+      <SkeletonBlock
+        width="100%"
+        height={420}
+        borderRadius={RADII.hero}
+        style={{ marginBottom: 26 }}
+      />
+
+      {/* Section 2: Horizontal Rail */}
+      <View style={styles.sectionHeaderRow}>
+        <View>
+          <SkeletonBlock width={174} height={18} borderRadius={7} style={{ marginBottom: 6 }} />
+          <SkeletonBlock width={230} height={12} borderRadius={6} />
+        </View>
+      </View>
+
+      <View style={styles.railRow}>
+        <View style={styles.railCard}>
+          <SkeletonBlock width="100%" height={184} borderRadius={0} />
+          <View style={styles.railBody}>
+            <SkeletonBlock width="48%" height={20} borderRadius={6} style={{ marginBottom: 8 }} />
+            <SkeletonBlock width="84%" height={14} borderRadius={6} style={{ marginBottom: 6 }} />
+            <SkeletonBlock width="62%" height={12} borderRadius={6} />
+          </View>
+        </View>
+        <View style={[styles.railCard, { opacity: 0.7 }]}>
+          <SkeletonBlock width="100%" height={184} borderRadius={0} />
+          <View style={styles.railBody}>
+            <SkeletonBlock width="52%" height={20} borderRadius={6} style={{ marginBottom: 8 }} />
+            <SkeletonBlock width="78%" height={14} borderRadius={6} />
+          </View>
+        </View>
+      </View>
+    </ShimmerCanvas>
+  );
+});
+
+const styles = StyleSheet.create({
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingTop: 6,
+    marginBottom: 16,
+  },
+  pillRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 10,
+  },
+  lifestyleRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 22,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  railRow: {
+    flexDirection: 'row',
+    gap: 14,
+  },
+  railCard: {
+    width: 292,
+    borderRadius: RADII.card,
+    backgroundColor: COLORS.surface,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  railBody: {
+    padding: 14,
+  },
+});
+
+export default ForYouSkeleton;

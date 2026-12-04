@@ -1,449 +1,204 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   FlatList,
-  TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
-  Dimensions,
-  Platform,
   StatusBar,
+  type ListRenderItemInfo,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth, getSavedProperties, toggleSavedProperty, searchProperties } from '@repo/api';
+import {
+  useAuth,
+  getSavedProperties,
+  toggleSavedProperty,
+  getRecommendationRails,
+  type RecommendationRails,
+} from '@repo/api';
 import {
   RecommendationEditorialCard,
 } from '../../components/RecommendationEditorialCard';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
+import { ForYouSkeleton } from '../../components/navigation/TabSkeletons';
+import { FloatingCollapsibleHeader } from '../../components/ui/FloatingCollapsibleHeader';
+import { TactilePressable } from '../../components/ui/TactilePressable';
+import { COLORS, RADII, SHADOWS } from '../../theme/tokens';
+import { triggerSelectionHaptic } from '../../utils/haptics';
+import { jumpToTabSync, openPropertyInstant } from '../../utils/navigation';
+import { savedSearchesStore, type SavedSearchItem } from '../../services/savedSearchesStore';
 import {
   ALL_DEMO_PROPERTIES,
-  LOS_ANGELES_PROPERTIES,
-  NEW_YORK_PROPERTIES,
+  BANGALORE_PROPERTIES,
+  DELHI_PROPERTIES,
+  FOR_YOU_HERO_PROPERTIES,
+  GOA_PROPERTIES,
   MUMBAI_PROPERTIES,
   RANCHI_PROPERTIES,
-  DemoProperty,
+  type DemoProperty,
 } from '../../data/mockProperties';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
 type CityFilter = 'all' | 'mumbai' | 'bangalore' | 'delhi' | 'goa' | 'ranchi';
+type LifestyleFilter = 'ALL' | 'VILLA' | 'PENTHOUSE' | 'APARTMENT' | 'RENT';
 
 interface CityTabItem {
   id: CityFilter;
   label: string;
   cityName: string;
+  icon: keyof typeof Ionicons.glyphMap;
 }
 
-const CITY_TABS: CityTabItem[] = [
-  { id: 'all', label: '🌟 All', cityName: 'All India' },
-  { id: 'mumbai', label: '🌊 Mumbai', cityName: 'Mumbai' },
-  { id: 'bangalore', label: '🌳 Bangalore', cityName: 'Bangalore' },
-  { id: 'delhi', label: '🏛️ New Delhi', cityName: 'New Delhi' },
-  { id: 'goa', label: '🏖️ Goa', cityName: 'Goa' },
-  { id: 'ranchi', label: '🌲 Ranchi', cityName: 'Ranchi' },
+const CITY_TABS: readonly CityTabItem[] = [
+  { id: 'all', label: 'All India', cityName: 'Mumbai', icon: 'compass-outline' },
+  { id: 'mumbai', label: 'Mumbai', cityName: 'Mumbai', icon: 'water-outline' },
+  { id: 'bangalore', label: 'Bangalore', cityName: 'Bangalore', icon: 'leaf-outline' },
+  { id: 'delhi', label: 'New Delhi', cityName: 'New Delhi', icon: 'business-outline' },
+  { id: 'goa', label: 'Goa', cityName: 'Goa', icon: 'sunny-outline' },
+  { id: 'ranchi', label: 'Ranchi', cityName: 'Ranchi', icon: 'trail-sign-outline' },
 ];
+
+interface LifestyleTabItem {
+  id: LifestyleFilter;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}
+
+const LIFESTYLE_TABS: readonly LifestyleTabItem[] = [
+  { id: 'ALL', label: 'All', icon: 'grid-outline' },
+  { id: 'VILLA', label: 'Villas', icon: 'home-outline' },
+  { id: 'PENTHOUSE', label: 'Penthouses', icon: 'sparkles-outline' },
+  { id: 'APARTMENT', label: 'Apartments', icon: 'layers-outline' },
+  { id: 'RENT', label: 'For Rent', icon: 'key-outline' },
+];
+
+const HERO_ID_BY_CITY: Record<CityFilter, string> = {
+  all: 'hero-all-lodha',
+  mumbai: 'hero-mumbai-lodha',
+  bangalore: 'hero-blr-golfshire',
+  delhi: 'hero-delhi-camellias',
+  goa: 'hero-goa-villa',
+  ranchi: 'hero-rnc-1',
+};
+
+const HERO_REASONS_BY_CITY: Record<CityFilter, string> = {
+  all: 'Flagship sea-facing sky residence matching your architectural profile',
+  mumbai: 'Unobstructed Arabian Sea vistas on Altamount Road',
+  bangalore: 'Championship 18-hole golf course estate near Nandi Hills',
+  delhi: 'Private elevator lobby overlooking sanctuary golf greens',
+  goa: 'Restored Portuguese heritage estate with private courtyard pool',
+  ranchi: 'Waterfront architectural villa overlooking Kanke Lake',
+};
+
+const VELOCITY_LABELS = [
+  'High Demand · 18 Tours',
+  'Fast Mover · 34 Saves',
+  'Price Reduced -5%',
+  'Top 1% Viewed',
+  '12 Inquiries Today',
+  '4 Active Offers',
+] as const;
+
+const PERSONALIZED_REASONS = [
+  'Open floor plan with floor-to-ceiling glazing',
+  'Private infinity terrace and panoramic skyline views',
+  'Smart-home automation with dedicated wellness suite',
+  'Quiet landscaped enclave with 24/7 concierge',
+  'Matches your preferred price band and layout specs',
+  'Private elevator foyer with bespoke stone finishes',
+] as const;
+
+const ARCHITECTURAL_REASONS = [
+  'Cantilevered glass volume maximizing natural daylight',
+  'Double-height living room with travertine stone work',
+  'Biophilic courtyard architecture with seamless indoor-outdoor flow',
+  'Minimalist pavilion geometry framing tranquil horizons',
+  'Bespoke timber millwork and sculptural staircase',
+  'Heritage facade restored with contemporary interiors',
+] as const;
 
 interface CuratedProperty extends DemoProperty {
   matchScore?: number;
   matchReason?: string;
   velocityBadge?: string;
-  architectureHighlight?: string;
 }
 
-// Authentic Indian Luxury Properties for Bangalore, Delhi, and Goa
-const BANGALORE_PROPERTIES: DemoProperty[] = [
-  {
-    id: 'blr-1',
-    title: 'Prestige Golfshire Signature Villa',
-    price: 48000000,
-    list_type: 'SALE',
-    prop_type: 'VILLA',
-    bedrooms: 4,
-    bathrooms: 5,
-    area_sqft: 4500,
-    address: 'Nandi Hills Road, Devanahalli, Bangalore',
-    city: 'Bangalore',
-    state: 'Karnataka',
-    latitude: 13.210,
-    longitude: 77.705,
-    isVerified: true,
-    badge: 'Golf Course View',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1613977257363-707ba9348227?w=800&q=80' },
-    ],
-  },
-  {
-    id: 'blr-2',
-    title: 'Indiranagar Prime Modern Penthouse',
-    price: 29000000,
-    list_type: 'SALE',
-    prop_type: 'APARTMENT',
-    bedrooms: 3,
-    bathrooms: 3,
-    area_sqft: 2200,
-    address: '100ft Road, Indiranagar, Bangalore',
-    city: 'Bangalore',
-    state: 'Karnataka',
-    latitude: 12.978,
-    longitude: 77.640,
-    isVerified: true,
-    badge: 'Prime Location',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=80' },
-    ],
-  },
-  {
-    id: 'blr-3',
-    title: 'Total Environment Windmills of Your Mind',
-    price: 42000000,
-    list_type: 'SALE',
-    prop_type: 'APARTMENT',
-    bedrooms: 4,
-    bathrooms: 4,
-    area_sqft: 3800,
-    address: 'EPIP Zone, Whitefield, Bangalore',
-    city: 'Bangalore',
-    state: 'Karnataka',
-    latitude: 12.982,
-    longitude: 77.730,
-    isVerified: true,
-    badge: 'Private Earth Garden',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&q=80' },
-    ],
-  },
-  {
-    id: 'blr-4',
-    title: 'Sobha Kingfisher Tower Sky Mansion',
-    price: 85000000,
-    list_type: 'SALE',
-    prop_type: 'PENTHOUSE',
-    bedrooms: 5,
-    bathrooms: 6,
-    area_sqft: 8300,
-    address: 'Lavelle Road, Ashok Nagar, Bangalore',
-    city: 'Bangalore',
-    state: 'Karnataka',
-    latitude: 12.971,
-    longitude: 77.598,
-    isVerified: true,
-    badge: 'Cubbon Park Panorama',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80' },
-    ],
-  },
-  {
-    id: 'blr-5',
-    title: 'Koramangala 3rd Block Boutique Bungalow',
-    price: 72000000,
-    list_type: 'SALE',
-    prop_type: 'VILLA',
-    bedrooms: 4,
-    bathrooms: 5,
-    area_sqft: 4800,
-    address: '3rd Block, Koramangala, Bangalore',
-    city: 'Bangalore',
-    state: 'Karnataka',
-    latitude: 12.934,
-    longitude: 77.625,
-    isVerified: true,
-    badge: 'Billionaire Boulevard',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=800&q=80' },
-    ],
-  },
-];
+function getLocalPoolForCity(city: CityFilter): DemoProperty[] {
+  if (city === 'mumbai') return MUMBAI_PROPERTIES;
+  if (city === 'bangalore') return BANGALORE_PROPERTIES;
+  if (city === 'delhi') return DELHI_PROPERTIES;
+  if (city === 'goa') return GOA_PROPERTIES;
+  if (city === 'ranchi') return RANCHI_PROPERTIES;
+  return ALL_DEMO_PROPERTIES;
+}
 
-const DELHI_PROPERTIES: DemoProperty[] = [
-  {
-    id: 'del-1',
-    title: 'The Camellias Ultra Luxury Residence',
-    price: 180000000,
-    list_type: 'SALE',
-    prop_type: 'APARTMENT',
-    bedrooms: 5,
-    bathrooms: 6,
-    area_sqft: 7400,
-    address: 'Golf Course Road, DLF Phase 5, Gurugram, Delhi NCR',
-    city: 'New Delhi',
-    state: 'Delhi NCR',
-    latitude: 28.450,
-    longitude: 77.102,
-    isVerified: true,
-    badge: 'Ultra Luxury',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=800&q=80' },
-    ],
-  },
-  {
-    id: 'del-2',
-    title: 'The Magnolias Signature Golf Villa',
-    price: 145000000,
-    list_type: 'SALE',
-    prop_type: 'VILLA',
-    bedrooms: 4,
-    bathrooms: 5,
-    area_sqft: 6500,
-    address: 'DLF Golf Links, Sector 42, Gurugram, Delhi NCR',
-    city: 'New Delhi',
-    state: 'Delhi NCR',
-    latitude: 28.460,
-    longitude: 77.105,
-    isVerified: true,
-    badge: 'Golf Facing',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&q=80' },
-    ],
-  },
-  {
-    id: 'del-3',
-    title: 'Lutyens Bungalow Zone Heritage Estate',
-    price: 450000000,
-    list_type: 'SALE',
-    prop_type: 'HOUSE',
-    bedrooms: 6,
-    bathrooms: 7,
-    area_sqft: 12000,
-    address: 'Amrita Shergill Marg, Lutyens Delhi, New Delhi',
-    city: 'New Delhi',
-    state: 'Delhi',
-    latitude: 28.598,
-    longitude: 77.225,
-    isVerified: true,
-    badge: 'Heritage Zone',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80' },
-    ],
-  },
-  {
-    id: 'del-4',
-    title: 'Panchsheel Park Modernist Mansion',
-    price: 95000000,
-    list_type: 'SALE',
-    prop_type: 'HOUSE',
-    bedrooms: 5,
-    bathrooms: 5,
-    area_sqft: 5500,
-    address: 'Panchsheel Park North, New Delhi',
-    city: 'New Delhi',
-    state: 'Delhi',
-    latitude: 28.545,
-    longitude: 77.215,
-    isVerified: true,
-    badge: 'Private Pool',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=80' },
-    ],
-  },
-];
+function matchesLifestyle(item: CuratedProperty, lifestyle: LifestyleFilter): boolean {
+  if (lifestyle === 'ALL') return true;
+  if (lifestyle === 'RENT') return item.list_type === 'RENT';
+  return String(item.prop_type || '').toUpperCase() === lifestyle;
+}
 
-const GOA_PROPERTIES: DemoProperty[] = [
-  {
-    id: 'goa-1',
-    title: 'Portuguese Heritage Luxury Villa',
-    price: 55000000,
-    list_type: 'SALE',
-    prop_type: 'VILLA',
-    bedrooms: 4,
-    bathrooms: 4.5,
-    area_sqft: 4200,
-    address: 'Assagao, Badem Road, Assagao, North Goa',
-    city: 'Goa',
-    state: 'Goa',
-    latitude: 15.592,
-    longitude: 73.785,
-    isVerified: true,
-    badge: 'Heritage Estate',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&q=80' },
-    ],
-  },
-  {
-    id: 'goa-2',
-    title: 'Anjuna Cliffside Oceanfront Villa',
-    price: 68000000,
-    list_type: 'SALE',
-    prop_type: 'VILLA',
-    bedrooms: 4,
-    bathrooms: 5,
-    area_sqft: 4800,
-    address: 'Anjuna Beach Road, Anjuna, North Goa',
-    city: 'Goa',
-    state: 'Goa',
-    latitude: 15.580,
-    longitude: 73.742,
-    isVerified: true,
-    badge: 'Arabian Sea Sunset',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80' },
-    ],
-  },
-  {
-    id: 'goa-3',
-    title: 'Candolim Beachside Designer Villa',
-    price: 49000000,
-    list_type: 'SALE',
-    prop_type: 'VILLA',
-    bedrooms: 3,
-    bathrooms: 3.5,
-    area_sqft: 3200,
-    address: 'Pintor Vaddo, Candolim, North Goa',
-    city: 'Goa',
-    state: 'Goa',
-    latitude: 15.518,
-    longitude: 73.768,
-    isVerified: true,
-    badge: 'Beachfront Access',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=80' },
-    ],
-  },
-];
-
-// Pre-curated luxury architectural masterpieces for top picks
-const TOP_PICKS_BY_CITY: Record<CityFilter, CuratedProperty> = {
-  all: {
-    id: 'hero-all-lodha',
-    title: 'Lodha Altamount Sea-Facing Sky Villa',
-    price: 385000000, // ₹38.5 Cr
-    list_type: 'SALE',
-    prop_type: 'PENTHOUSE',
-    bedrooms: 5,
-    bathrooms: 6,
-    area_sqft: 6800,
-    address: 'Altamount Road, Billionaires Row, Cumballa Hill, Mumbai',
-    city: 'Mumbai',
-    state: 'Maharashtra',
-    latitude: 18.966,
-    longitude: 72.809,
-    isVerified: true,
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1200&q=85' },
-    ],
-    matchScore: 99,
-    matchReason: 'Flagship luxury residence with 360-degree Arabian Sea vistas matching your luxury architectural preference',
-  },
-  mumbai: {
-    id: 'hero-mumbai-lodha',
-    title: 'Lodha Altamount Sea-Facing Sky Villa',
-    price: 385000000, // ₹38.5 Cr
-    list_type: 'SALE',
-    prop_type: 'PENTHOUSE',
-    bedrooms: 5,
-    bathrooms: 6,
-    area_sqft: 6800,
-    address: 'Altamount Road, Billionaires Row, Cumballa Hill, Mumbai',
-    city: 'Mumbai',
-    state: 'Maharashtra',
-    latitude: 18.966,
-    longitude: 72.809,
-    isVerified: true,
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1200&q=85' },
-    ],
-    matchScore: 99,
-    matchReason: 'Unobstructed Arabian Sea vistas matching your South Mumbai luxury lifestyle',
-  },
-  bangalore: {
-    id: 'hero-blr-golfshire',
-    title: 'Prestige Golfshire Signature Villa',
-    price: 48000000, // ₹4.8 Cr
-    list_type: 'SALE',
-    prop_type: 'VILLA',
-    bedrooms: 4,
-    bathrooms: 5,
-    area_sqft: 5850,
-    address: 'Nandi Hills Road, Devanahalli, Bangalore',
-    city: 'Bangalore',
-    state: 'Karnataka',
-    latitude: 13.210,
-    longitude: 77.705,
-    isVerified: true,
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1613977257363-707ba9348227?w=1200&q=85' },
-    ],
-    matchScore: 99,
-    matchReason: 'Championship 18-hole golf course estate with Nandi Hills views matching your retreat lifestyle',
-  },
-  delhi: {
-    id: 'hero-delhi-camellias',
-    title: 'The Camellias Ultra Luxury Residence',
-    price: 180000000, // ₹18 Cr
-    list_type: 'SALE',
-    prop_type: 'PENTHOUSE',
-    bedrooms: 5,
-    bathrooms: 6,
-    area_sqft: 7400,
-    address: 'Golf Course Road, DLF Phase 5, Gurugram, Delhi NCR',
-    city: 'New Delhi',
-    state: 'Delhi NCR',
-    latitude: 28.450,
-    longitude: 77.102,
-    isVerified: true,
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=1200&q=85' },
-    ],
-    matchScore: 99,
-    matchReason: 'Private elevator lobby with panoramic sanctuary golf greens matching your ultra-luxury profile',
-  },
-  goa: {
-    id: 'hero-goa-villa',
-    title: 'Portuguese Heritage Luxury Villa',
-    price: 55000000, // ₹5.5 Cr
-    list_type: 'SALE',
-    prop_type: 'VILLA',
-    bedrooms: 4,
-    bathrooms: 4.5,
-    area_sqft: 4200,
-    address: 'Assagao, Badem Road, Assagao, North Goa',
-    city: 'Goa',
-    state: 'Goa',
-    latitude: 15.592,
-    longitude: 73.785,
-    isVerified: true,
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=1200&q=85' },
-    ],
-    matchScore: 99,
-    matchReason: 'Restored colonial Portuguese architecture with private swimming pool & tropical courtyards',
-  },
-  ranchi: {
-    id: 'hero-rnc-1',
-    title: 'Kanke Lake Promontory Luxury Estate',
-    price: 45000000,
-    list_type: 'SALE',
-    prop_type: 'VILLA',
-    bedrooms: 5,
-    bathrooms: 5,
-    area_sqft: 5200,
-    address: 'Kanke Dam Road, Kanke, Ranchi, Jharkhand',
-    city: 'Ranchi',
-    state: 'Jharkhand',
-    latitude: 23.421,
-    longitude: 85.322,
-    isVerified: true,
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1613977257363-707ba9348227?w=1200&q=85' },
-    ],
-    matchScore: 97,
-    matchReason: 'Waterfront architectural villa with panoramic lake vistas and private gardens',
-  },
-};
+const RAIL_SNAP_INTERVAL = 292 + 14;
 
 const ForYouScreenContent = React.memo(function ForYouScreenContent() {
   const router = useRouter();
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
   const [selectedCity, setSelectedCity] = useState<CityFilter>('all');
+  const [selectedLifestyle, setSelectedLifestyle] = useState<LifestyleFilter>('ALL');
   const [refreshing, setRefreshing] = useState(false);
   const [savedPropertyIds, setSavedPropertyIds] = useState<Set<string>>(new Set());
+  const [liveRails, setLiveRails] = useState<RecommendationRails | null>(null);
 
-  // Dynamic Apple HIG Today formatted date (e.g. "SATURDAY, SEPTEMBER 19")
+  const navLockRef = useRef(false);
+  const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scrollY = useSharedValue(0);
+  const pulseOpacity = useSharedValue(1);
+
+  useEffect(() => {
+    pulseOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0.35, { duration: 1100, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      false
+    );
+
+    return () => {
+      cancelAnimation(scrollY);
+      cancelAnimation(pulseOpacity);
+      if (navLockTimerRef.current) {
+        clearTimeout(navLockTimerRef.current);
+      }
+    };
+  }, [scrollY, pulseOpacity]);
+
+  const pulseDotStyle = useAnimatedStyle(() => ({
+    opacity: pulseOpacity.value,
+  }));
+
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+    },
+  });
+
   const todayFormattedDate = useMemo(() => {
     return new Date()
       .toLocaleDateString('en-US', {
@@ -454,20 +209,48 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
       .toUpperCase();
   }, []);
 
-  // Load Saved Properties for current user
+  // Load Saved Properties
   useEffect(() => {
+    let active = true;
     if (user?.id) {
       getSavedProperties(user.id)
         .then((data) => {
-          if (Array.isArray(data)) {
-            setSavedPropertyIds(new Set(data.map((item: any) => item.property_id || item.id)));
+          if (active && Array.isArray(data)) {
+            setSavedPropertyIds(
+              new Set(data.map((item: any) => String(item.property_id || item.id)))
+            );
           }
         })
         .catch(() => {});
     }
+    return () => {
+      active = false;
+    };
   }, [user?.id]);
 
-  // Handle Save / Favorite toggle
+  // Hydrate live recommendation rails asynchronously without blocking Frame 1
+  const currentCityTab = useMemo(
+    () => CITY_TABS.find((tab) => tab.id === selectedCity) || CITY_TABS[0],
+    [selectedCity]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const cityParam = selectedCity === 'all' ? undefined : currentCityTab.cityName;
+
+    getRecommendationRails(user?.id, cityParam)
+      .then((rails) => {
+        if (!cancelled && rails) {
+          setLiveRails(rails);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, selectedCity, currentCityTab.cityName]);
+
   const handleToggleSave = useCallback(
     async (propertyId: string) => {
       const isCurrentlySaved = savedPropertyIds.has(propertyId);
@@ -489,504 +272,808 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
     [savedPropertyIds, user?.id]
   );
 
-  // Pull-to-refresh handler
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    if (user?.id) {
-      try {
-        const data = await getSavedProperties(user.id);
-        if (Array.isArray(data)) {
-          setSavedPropertyIds(new Set(data.map((item: any) => item.property_id || item.id)));
-        }
-      } catch (err) {
-        // silent catch
+    const cityParam = selectedCity === 'all' ? undefined : currentCityTab.cityName;
+    try {
+      const [rails, saved] = await Promise.all([
+        getRecommendationRails(user?.id, cityParam).catch(() => null),
+        user?.id ? getSavedProperties(user.id).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (rails) setLiveRails(rails);
+      if (Array.isArray(saved)) {
+        setSavedPropertyIds(
+          new Set(saved.map((item: any) => String(item.property_id || item.id)))
+        );
       }
-    }
-    // Simulate brief network refresh feedback
-    setTimeout(() => {
+    } finally {
       setRefreshing(false);
-    }, 600);
-  }, [user?.id]);
+    }
+  }, [user?.id, selectedCity, currentCityTab.cityName]);
 
-  // Top Pick based on selected city
-  const topPick = useMemo(() => {
-    return TOP_PICKS_BY_CITY[selectedCity] || TOP_PICKS_BY_CITY.all;
-  }, [selectedCity]);
+  const handleOpenProperty = useCallback(
+    (item: CuratedProperty) => {
+      if (!item?.id || navLockRef.current) return;
+      navLockRef.current = true;
+      if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
+      navLockTimerRef.current = setTimeout(() => {
+        navLockRef.current = false;
+        navLockTimerRef.current = null;
+      }, 450);
 
-  // City-filtered pool of demo properties
-  const cityPool = useMemo(() => {
-    if (selectedCity === 'mumbai') return MUMBAI_PROPERTIES;
-    if (selectedCity === 'bangalore') return BANGALORE_PROPERTIES;
-    if (selectedCity === 'delhi') return DELHI_PROPERTIES;
-    if (selectedCity === 'goa') return GOA_PROPERTIES;
-    if (selectedCity === 'ranchi') return RANCHI_PROPERTIES;
-    return [
-      ...MUMBAI_PROPERTIES,
-      ...BANGALORE_PROPERTIES,
-      ...DELHI_PROPERTIES,
-      ...GOA_PROPERTIES,
-      ...RANCHI_PROPERTIES,
-    ];
-  }, [selectedCity]);
+      openPropertyInstant(navigation, router, item);
+    },
+    [navigation, router]
+  );
 
-  // Section 2: AI Personalized For You
-  const personalizedProperties = useMemo(() => {
-    const reasons = [
-      'Matches your preference for open floor plans & floor-to-ceiling glass',
-      'Private infinity pool & panoramic skyline views',
-      'Zero-carbon smart home technology with wellness suite',
-      'Quiet secluded hillside cul-de-sac with 24/7 security',
-      'Matches your preferred price band & high-end kitchen specs',
-      'Direct private elevator access with European craftsmanship',
-    ];
-
-    return cityPool.slice(0, 8).map((prop, idx) => ({
-      ...prop,
-      matchScore: Math.max(92, 98 - (idx % 5)),
-      matchReason: reasons[idx % reasons.length],
-    }));
-  }, [cityPool]);
-
-  // Section 3: Trending in [Selected City] with velocity badges
-  const trendingProperties = useMemo(() => {
-    const velocityBadges = [
-      '🔥 High Demand • 18 Tours Booked',
-      '⚡ Fast Mover • 34 Saves Today',
-      '📈 Price Cut -5% Yesterday',
-      '🌟 Top 1% Most Viewed',
-      '⚡ 12 Inquiries in 24h',
-      '🔥 4 Active Offers',
-    ];
-
-    const startIndex = Math.min(4, Math.max(0, cityPool.length - 8));
-    return cityPool.slice(startIndex, startIndex + 8).map((prop, idx) => ({
-      ...prop,
-      matchScore: Math.max(90, 96 - (idx % 6)),
-      velocityBadge: velocityBadges[idx % velocityBadges.length],
-      matchReason: `High buyer velocity in ${prop.city || 'this district'}`,
-    }));
-  }, [cityPool]);
-
-  // Section 4: Architectural Highlights
-  const architecturalProperties = useMemo(() => {
-    const archReasons = [
-      'Award-winning cantilevered design with floor-to-ceiling glass',
-      'Mid-Century modern post-and-beam construction with Japanese garden',
-      'Brutalist concrete formwork with biophilic internal courtyards',
-      'Double-height 22ft cathedral ceilings with bespoke travertine stone',
-      'Minimalist Bauhaus pavilion framing panoramic natural horizons',
-      'Historic Spanish revival estate with authentic terracotta tiling',
-    ];
-
-    const offset = Math.min(8, Math.max(0, cityPool.length - 7));
-    return cityPool.slice(offset, offset + 7).map((prop, idx) => ({
-      ...prop,
-      matchScore: Math.max(91, 97 - (idx % 4)),
-      matchReason: archReasons[idx % archReasons.length],
-    }));
-  }, [cityPool]);
-
-  const currentCityTab = useMemo(
-    () => CITY_TABS.find((tab) => tab.id === selectedCity) || CITY_TABS[0],
+  const handleSelectCity = useCallback(
+    (cityId: CityFilter) => {
+      if (cityId === selectedCity) return;
+      triggerSelectionHaptic();
+      setSelectedCity(cityId);
+    },
     [selectedCity]
   );
 
-  const renderEditorialRailCard = useCallback(
-    (item: CuratedProperty, showVelocityBadge: boolean) => (
+  const handleSelectLifestyle = useCallback(
+    (lifestyleId: LifestyleFilter) => {
+      if (lifestyleId === selectedLifestyle) return;
+      triggerSelectionHaptic();
+      setSelectedLifestyle(lifestyleId);
+    },
+    [selectedLifestyle]
+  );
+
+  const handleExploreOnMap = useCallback(() => {
+    triggerSelectionHaptic();
+    const targetRegionCity = selectedCity === 'all' ? 'Mumbai' : currentCityTab.cityName;
+    const filters: Record<string, any> = {};
+    if (selectedLifestyle === 'RENT') {
+      filters.list_type = 'RENT';
+    } else if (selectedLifestyle !== 'ALL') {
+      filters.prop_type = selectedLifestyle;
+    }
+
+    const searchPayload: SavedSearchItem = {
+      id: `foryou-jump-${selectedCity}-${selectedLifestyle}`,
+      name:
+        selectedCity === 'all'
+          ? 'Curated India Residences'
+          : `${currentCityTab.cityName} Curated`,
+      query: targetRegionCity,
+      filters,
+      notification_frequency: 'INSTANT',
+      created_at: new Date().toISOString(),
+    };
+
+    savedSearchesStore.triggerRunOnMap(searchPayload);
+    jumpToTabSync(navigation, router, 'index');
+  }, [selectedCity, selectedLifestyle, currentCityTab.cityName, navigation, router]);
+
+  // Local instant pool + live RPC enrichment
+  const cityPool = useMemo(() => getLocalPoolForCity(selectedCity), [selectedCity]);
+
+  const filteredPool = useMemo(
+    () => cityPool.filter((prop) => matchesLifestyle(prop, selectedLifestyle)),
+    [cityPool, selectedLifestyle]
+  );
+
+  const topPick: CuratedProperty | null = useMemo(() => {
+    if (selectedLifestyle === 'ALL') {
+      const heroId = HERO_ID_BY_CITY[selectedCity];
+      const matchedHero =
+        FOR_YOU_HERO_PROPERTIES.find((p) => p.id === heroId) ||
+        FOR_YOU_HERO_PROPERTIES[0];
+      if (matchedHero) {
+        return {
+          ...matchedHero,
+          matchScore: 99,
+          matchReason: HERO_REASONS_BY_CITY[selectedCity],
+        };
+      }
+      if (liveRails?.topPick?.property) {
+        return {
+          ...liveRails.topPick.property,
+          matchScore: liveRails.topPick.matchScore,
+          matchReason: liveRails.topPick.matchReason,
+        };
+      }
+    }
+
+    if (filteredPool.length > 0) {
+      const candidate = filteredPool[0];
+      return {
+        ...candidate,
+        matchScore: 98,
+        matchReason:
+          PERSONALIZED_REASONS[0],
+      };
+    }
+
+    return null;
+  }, [selectedCity, selectedLifestyle, liveRails, filteredPool]);
+
+  const personalizedProperties: CuratedProperty[] = useMemo(() => {
+    const liveItems: CuratedProperty[] = (liveRails?.forYou ?? [])
+      .filter((r) => Boolean(r.property))
+      .map((r) => ({
+        ...(r.property as DemoProperty),
+        matchScore: r.matchScore,
+        matchReason: r.matchReason,
+      }))
+      .filter((p) => matchesLifestyle(p, selectedLifestyle));
+
+    const source =
+      liveItems.length >= 3
+        ? liveItems
+        : filteredPool.slice(0, 8).map((prop, idx) => ({
+            ...prop,
+            matchScore: Math.max(92, 98 - (idx % 5)),
+            matchReason: PERSONALIZED_REASONS[idx % PERSONALIZED_REASONS.length],
+          }));
+
+    return source;
+  }, [liveRails, selectedLifestyle, filteredPool]);
+
+  const trendingProperties: CuratedProperty[] = useMemo(() => {
+    const liveItems: CuratedProperty[] = (liveRails?.trending ?? [])
+      .filter((r) => Boolean(r.property))
+      .map((r, idx) => ({
+        ...(r.property as DemoProperty),
+        matchScore: r.matchScore,
+        matchReason: r.matchReason,
+        velocityBadge: VELOCITY_LABELS[idx % VELOCITY_LABELS.length],
+      }))
+      .filter((p) => matchesLifestyle(p, selectedLifestyle));
+
+    if (liveItems.length >= 3) return liveItems;
+
+    const startIdx = Math.min(3, Math.max(0, filteredPool.length - 8));
+    return filteredPool.slice(startIdx, startIdx + 8).map((prop, idx) => ({
+      ...prop,
+      matchScore: Math.max(90, 96 - (idx % 6)),
+      velocityBadge: VELOCITY_LABELS[idx % VELOCITY_LABELS.length],
+      matchReason: `High buyer velocity in ${prop.city || currentCityTab.cityName}`,
+    }));
+  }, [liveRails, selectedLifestyle, filteredPool, currentCityTab.cityName]);
+
+  const architecturalProperties: CuratedProperty[] = useMemo(() => {
+    const offset = Math.min(6, Math.max(0, filteredPool.length - 7));
+    const slice = filteredPool.slice(offset, offset + 7);
+    const pool = slice.length > 0 ? slice : filteredPool.slice(0, 7);
+    return pool.map((prop, idx) => ({
+      ...prop,
+      matchScore: Math.max(91, 97 - (idx % 4)),
+      matchReason: ARCHITECTURAL_REASONS[idx % ARCHITECTURAL_REASONS.length],
+    }));
+  }, [filteredPool]);
+
+  const verticalFeedProperties: CuratedProperty[] = useMemo(() => {
+    const seen = new Set<string>();
+    const results: CuratedProperty[] = [];
+    const candidates = [...filteredPool];
+    for (let i = 0; i < candidates.length && results.length < 4; i++) {
+      const prop = candidates[i];
+      if (!prop?.id || seen.has(prop.id) || prop.id === topPick?.id) continue;
+      seen.add(prop.id);
+      results.push({
+        ...prop,
+        matchScore: Math.max(91, 97 - i),
+        matchReason: PERSONALIZED_REASONS[(i + 2) % PERSONALIZED_REASONS.length],
+      });
+    }
+    return results;
+  }, [filteredPool, topPick?.id]);
+
+  const renderRailItem = useCallback(
+    ({ item }: ListRenderItemInfo<CuratedProperty>) => (
       <RecommendationEditorialCard
         item={item}
-        isTopPick={false}
-        velocityBadge={showVelocityBadge ? item.velocityBadge : undefined}
+        variant="rail"
         matchScore={item.matchScore}
         matchReason={item.matchReason}
         isSaved={savedPropertyIds.has(item.id)}
         onSaveToggle={() => handleToggleSave(item.id)}
-        onPress={() => router.push(`/property/${item.id}` as any)}
+        onPress={() => handleOpenProperty(item)}
         style={styles.railCardMargin}
       />
     ),
-    [savedPropertyIds, handleToggleSave, router]
-  );
-
-  const renderPersonalizedItem = useCallback(
-    ({ item }: { item: CuratedProperty }) => renderEditorialRailCard(item, false),
-    [renderEditorialRailCard]
+    [savedPropertyIds, handleToggleSave, handleOpenProperty]
   );
 
   const renderTrendingItem = useCallback(
-    ({ item }: { item: CuratedProperty }) => renderEditorialRailCard(item, true),
-    [renderEditorialRailCard]
+    ({ item }: ListRenderItemInfo<CuratedProperty>) => (
+      <RecommendationEditorialCard
+        item={item}
+        variant="rail"
+        velocityBadge={item.velocityBadge}
+        matchScore={item.matchScore}
+        matchReason={item.matchReason}
+        isSaved={savedPropertyIds.has(item.id)}
+        onSaveToggle={() => handleToggleSave(item.id)}
+        onPress={() => handleOpenProperty(item)}
+        style={styles.railCardMargin}
+      />
+    ),
+    [savedPropertyIds, handleToggleSave, handleOpenProperty]
   );
 
-  const renderArchitecturalItem = useCallback(
-    ({ item }: { item: CuratedProperty }) => renderEditorialRailCard(item, false),
-    [renderEditorialRailCard]
+  const keyPersonalized = useCallback((item: CuratedProperty) => `p-${item.id}`, []);
+  const keyTrending = useCallback((item: CuratedProperty) => `t-${item.id}`, []);
+  const keyArchitectural = useCallback((item: CuratedProperty) => `a-${item.id}`, []);
+
+  const liveAiPill = useMemo(
+    () => (
+      <View style={styles.aiPill}>
+        <Animated.View style={[styles.aiPulseDot, pulseDotStyle]} />
+        <Ionicons name="sparkles" size={12} color={COLORS.brandRose} style={{ marginRight: 4 }} />
+        <Text style={styles.aiPillText}>AI Curated</Text>
+      </View>
+    ),
+    [pulseDotStyle]
   );
 
-  const keyPersonalized = useCallback((item: CuratedProperty) => `personalized-${item.id}`, []);
-  const keyTrending = useCallback((item: CuratedProperty) => `trending-${item.id}`, []);
-  const keyArchitectural = useCallback((item: CuratedProperty) => `arch-${item.id}`, []);
+  const hasEmptyFilter = filteredPool.length === 0;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+    <View style={styles.root}>
       <StatusBar barStyle="dark-content" />
 
-      {/* Main Scrollable Discovery Content */}
-      <ScrollView
+      <FloatingCollapsibleHeader
+        scrollY={scrollY}
+        title="Curated for You"
+        rightAction={liveAiPill}
+        collapseStart={22}
+        collapseEnd={62}
+      />
+
+      <Animated.ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingTop: insets.top + 12 },
+        ]}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={scrollHandler}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor="#6366f1"
-            colors={['#6366f1']}
+            tintColor={COLORS.brandRose}
+            colors={[COLORS.brandRose]}
+            progressViewOffset={insets.top + 12}
           />
         }
       >
-        {/* iOS Large Title Navigation Header */}
-        <View style={styles.headerContainer}>
+        {/* In-Flow Editorial Header */}
+        <View style={styles.editorialHeader}>
           <View style={styles.headerLeft}>
-            <Text style={styles.headerSubtitle}>{todayFormattedDate}</Text>
+            <Text style={styles.headerOverline}>{todayFormattedDate}</Text>
             <Text style={styles.headerTitle}>Curated for You</Text>
           </View>
-
-          {/* Right Action: Sparkles AI Engine Active Badge */}
-          <View style={styles.aiBadgeContainer}>
-            <View style={styles.aiBadge}>
-              <View style={styles.pulseDot} />
-              <Ionicons name="sparkles" size={13} color="#6366f1" style={{ marginRight: 4 }} />
-              <Text style={styles.aiBadgeText}>AI Engine Active</Text>
-            </View>
-          </View>
+          {liveAiPill}
         </View>
 
-        {/* City Filter Pills Switcher */}
-        <View style={styles.filterSection}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterBarContent}
-          >
-            {CITY_TABS.map((tab) => {
-              const isActive = selectedCity === tab.id;
-              return (
-                <TouchableOpacity
-                  key={tab.id}
-                  activeOpacity={0.8}
-                  onPress={() => setSelectedCity(tab.id)}
+        {/* Row 1: City Filter Strip */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.cityStripContent}
+          style={styles.cityStrip}
+        >
+          {CITY_TABS.map((tab) => {
+            const isActive = selectedCity === tab.id;
+            return (
+              <TactilePressable
+                key={tab.id}
+                haptic="none"
+                scaleTo={0.96}
+                onPress={() => handleSelectCity(tab.id)}
+                accessibilityLabel={`Filter by ${tab.label}`}
+                style={[
+                  styles.cityPill,
+                  isActive ? styles.cityPillActive : styles.cityPillInactive,
+                ]}
+              >
+                <Ionicons
+                  name={tab.icon}
+                  size={14}
+                  color={isActive ? '#ffffff' : COLORS.inkMuted}
+                  style={{ marginRight: 6 }}
+                />
+                <Text
                   style={[
-                    styles.cityFilterPill,
-                    isActive ? styles.cityFilterPillActive : styles.cityFilterPillInactive,
+                    styles.cityPillText,
+                    isActive ? styles.cityPillTextActive : styles.cityPillTextInactive,
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.cityFilterText,
-                      isActive ? styles.cityFilterTextActive : styles.cityFilterTextInactive,
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        {/* SECTION 1: Today's Top Pick (Massive Hero Card) */}
-        <View style={styles.sectionContainer}>
-          <View style={styles.heroSectionHeader}>
-            <View style={styles.heroOverlineRow}>
-              <Text style={styles.sectionOverline}>TODAY'S TOP PICK</Text>
-              <View style={styles.editorsChoiceBadge}>
-                <Ionicons name="star" size={10} color="#f59e0b" style={{ marginRight: 3 }} />
-                <Text style={styles.editorsChoiceText}>Editor's Choice</Text>
-              </View>
-            </View>
-            <Text style={styles.heroSectionTitle}>
-              {selectedCity === 'all'
-                ? 'Architectural Masterpiece'
-                : `Premier ${currentCityTab.cityName} Residence`}
-            </Text>
-          </View>
-
-          <View style={styles.heroCardWrapper}>
-            <RecommendationEditorialCard
-              item={topPick}
-              isTopPick={true}
-              matchScore={topPick.matchScore || 99}
-              matchReason={topPick.matchReason}
-              isSaved={savedPropertyIds.has(topPick.id)}
-              onSaveToggle={() => handleToggleSave(topPick.id)}
-              onPress={() => router.push(`/property/${topPick.id}` as any)}
-            />
-          </View>
-        </View>
-
-        {/* SECTION 2: AI Personalized For You (Horizontal Rail) */}
-        <View style={styles.sectionContainer}>
-          <View style={styles.sectionHeaderRow}>
-            <View style={{ flex: 1 }}>
-              <View style={styles.sectionTitleWithIcon}>
-                <Ionicons name="sparkles-sharp" size={17} color="#6366f1" style={{ marginRight: 6 }} />
-                <Text style={styles.sectionTitle}>AI Personalized For You</Text>
-              </View>
-              <Text style={styles.sectionSubtitle}>
-                Matched from your lifestyle, spatial taste, and search behavior
-              </Text>
-            </View>
-          </View>
-
-          <FlatList
-            horizontal
-            data={personalizedProperties}
-            keyExtractor={keyPersonalized}
-            renderItem={renderPersonalizedItem}
-            extraData={savedPropertyIds}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.railContentContainer}
-            initialNumToRender={2}
-            maxToRenderPerBatch={2}
-            windowSize={3}
-            removeClippedSubviews={Platform.OS === 'android'}
-          />
-        </View>
-
-        {/* SECTION 3: Trending in [Selected City] (Horizontal Rail with Velocity Badges) */}
-        <View style={styles.sectionContainer}>
-          <View style={styles.sectionHeaderRow}>
-            <View style={{ flex: 1 }}>
-              <View style={styles.sectionTitleWithIcon}>
-                <Ionicons name="flame" size={19} color="#e11d48" style={{ marginRight: 6 }} />
-                <Text style={styles.sectionTitle}>
-                  {selectedCity === 'all'
-                    ? 'Trending Across India'
-                    : `Trending in ${currentCityTab.cityName}`}
+                  {tab.label}
                 </Text>
-              </View>
-              <Text style={styles.sectionSubtitle}>
-                Exceptional buyer velocity, tour requests, and high save rates this week
-              </Text>
+              </TactilePressable>
+            );
+          })}
+        </ScrollView>
+
+        {/* Row 2: Lifestyle Filter Strip */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.lifestyleStripContent}
+          style={styles.lifestyleStrip}
+        >
+          {LIFESTYLE_TABS.map((tab) => {
+            const isActive = selectedLifestyle === tab.id;
+            return (
+              <TactilePressable
+                key={tab.id}
+                haptic="none"
+                scaleTo={0.96}
+                onPress={() => handleSelectLifestyle(tab.id)}
+                accessibilityLabel={`Filter by ${tab.label}`}
+                style={[
+                  styles.lifestylePill,
+                  isActive ? styles.lifestylePillActive : styles.lifestylePillInactive,
+                ]}
+              >
+                <Ionicons
+                  name={tab.icon}
+                  size={12.5}
+                  color={isActive ? COLORS.brandRose : COLORS.inkMuted}
+                  style={{ marginRight: 5 }}
+                />
+                <Text
+                  style={[
+                    styles.lifestylePillText,
+                    isActive
+                      ? styles.lifestylePillTextActive
+                      : styles.lifestylePillTextInactive,
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </TactilePressable>
+            );
+          })}
+        </ScrollView>
+
+        {/* Empty Filter Recovery Card */}
+        {hasEmptyFilter ? (
+          <View style={styles.emptyFilterCard}>
+            <View style={styles.emptyFilterIconWrap}>
+              <Ionicons name="options-outline" size={24} color={COLORS.brandRose} />
             </View>
-          </View>
-
-          <FlatList
-            horizontal
-            data={trendingProperties}
-            keyExtractor={keyTrending}
-            renderItem={renderTrendingItem}
-            extraData={savedPropertyIds}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.railContentContainer}
-            initialNumToRender={2}
-            maxToRenderPerBatch={2}
-            windowSize={3}
-            removeClippedSubviews={Platform.OS === 'android'}
-          />
-        </View>
-
-        {/* SECTION 4: Architectural Highlights (Horizontal Rail) */}
-        <View style={styles.sectionContainer}>
-          <View style={styles.sectionHeaderRow}>
-            <View style={{ flex: 1 }}>
-              <View style={styles.sectionTitleWithIcon}>
-                <Ionicons name="cube-outline" size={18} color="#0284c7" style={{ marginRight: 6 }} />
-                <Text style={styles.sectionTitle}>Architectural Highlights</Text>
-              </View>
-              <Text style={styles.sectionSubtitle}>
-                Iconic mid-century modern, brutalist villas, and glass sky mansions
+            <Text style={styles.emptyFilterTitle}>
+              No residences match this filter
+            </Text>
+            <Text style={styles.emptyFilterSubtitle}>
+              Try switching lifestyle preferences or explore all curated homes in{' '}
+              {selectedCity === 'all' ? 'India' : currentCityTab.cityName}.
+            </Text>
+            <TactilePressable
+              onPress={() => setSelectedLifestyle('ALL')}
+              style={styles.emptyResetButton}
+            >
+              <Text style={styles.emptyResetText}>
+                Show all in {selectedCity === 'all' ? 'All India' : currentCityTab.cityName}
               </Text>
-            </View>
+            </TactilePressable>
           </View>
+        ) : (
+          <>
+            {/* SECTION 1: Today's Spotlight Hero */}
+            {topPick && (
+              <View style={styles.sectionContainer}>
+                <View style={styles.sectionHeaderRow}>
+                  <View style={styles.sectionTitleWrap}>
+                    <Text style={styles.spotlightOverline}>TODAY&apos;S SPOTLIGHT</Text>
+                    <Text style={styles.sectionTitle}>
+                      {selectedCity === 'all'
+                        ? 'Architectural Masterpiece'
+                        : `Premier ${currentCityTab.cityName} Residence`}
+                    </Text>
+                  </View>
 
-          <FlatList
-            horizontal
-            data={architecturalProperties}
-            keyExtractor={keyArchitectural}
-            renderItem={renderArchitecturalItem}
-            extraData={savedPropertyIds}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.railContentContainer}
-            initialNumToRender={2}
-            maxToRenderPerBatch={2}
-            windowSize={3}
-            removeClippedSubviews={Platform.OS === 'android'}
-          />
-        </View>
+                  <TactilePressable
+                    onPress={handleExploreOnMap}
+                    style={styles.mapLinkPill}
+                    accessibilityLabel="Explore spotlight on map"
+                  >
+                    <Ionicons
+                      name="map-outline"
+                      size={13}
+                      color={COLORS.inkPrimary}
+                      style={{ marginRight: 4 }}
+                    />
+                    <Text style={styles.mapLinkText}>Explore on Map</Text>
+                  </TactilePressable>
+                </View>
 
-        {/* Bottom spacing for smooth tab navigation clearance */}
+                <View style={styles.heroWrap}>
+                  <RecommendationEditorialCard
+                    item={topPick}
+                    variant="hero"
+                    matchScore={topPick.matchScore || 99}
+                    matchReason={topPick.matchReason}
+                    isSaved={savedPropertyIds.has(topPick.id)}
+                    onSaveToggle={() => handleToggleSave(topPick.id)}
+                    onPress={() => handleOpenProperty(topPick)}
+                  />
+                </View>
+              </View>
+            )}
+
+            {/* SECTION 2: Matched to Your Taste */}
+            {personalizedProperties.length > 0 && (
+              <View style={styles.sectionContainer}>
+                <View style={styles.sectionHeaderRow}>
+                  <View style={styles.sectionTitleWrap}>
+                    <View style={styles.sectionTitleWithIcon}>
+                      <Ionicons
+                        name="sparkles"
+                        size={16}
+                        color={COLORS.brandRose}
+                        style={{ marginRight: 6 }}
+                      />
+                      <Text style={styles.sectionTitle}>Matched to Your Taste</Text>
+                    </View>
+                    <Text style={styles.sectionSubtitle}>
+                      Curated from your price range, spatial taste, and saves
+                    </Text>
+                  </View>
+
+                  <TactilePressable
+                    onPress={handleExploreOnMap}
+                    style={styles.inlineMapAction}
+                  >
+                    <Text style={styles.inlineMapActionText}>Map</Text>
+                    <Ionicons name="chevron-forward" size={14} color={COLORS.brandRose} />
+                  </TactilePressable>
+                </View>
+
+                <FlatList
+                  horizontal
+                  data={personalizedProperties}
+                  keyExtractor={keyPersonalized}
+                  renderItem={renderRailItem}
+                  extraData={savedPropertyIds}
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.railContent}
+                  snapToInterval={RAIL_SNAP_INTERVAL}
+                  snapToAlignment="start"
+                  decelerationRate="fast"
+                  initialNumToRender={3}
+                  maxToRenderPerBatch={3}
+                  windowSize={4}
+                  removeClippedSubviews={false}
+                />
+              </View>
+            )}
+
+            {/* SECTION 3: High-Demand in [City] */}
+            {trendingProperties.length > 0 && (
+              <View style={styles.sectionContainer}>
+                <View style={styles.sectionHeaderRow}>
+                  <View style={styles.sectionTitleWrap}>
+                    <View style={styles.sectionTitleWithIcon}>
+                      <Ionicons
+                        name="flame"
+                        size={17}
+                        color={COLORS.brandRose}
+                        style={{ marginRight: 6 }}
+                      />
+                      <Text style={styles.sectionTitle}>
+                        {selectedCity === 'all'
+                          ? 'High-Demand Across India'
+                          : `High-Demand in ${currentCityTab.cityName}`}
+                      </Text>
+                    </View>
+                    <Text style={styles.sectionSubtitle}>
+                      Fastest-moving homes by tour requests and recent saves
+                    </Text>
+                  </View>
+
+                  <TactilePressable
+                    onPress={handleExploreOnMap}
+                    style={styles.inlineMapAction}
+                  >
+                    <Text style={styles.inlineMapActionText}>Map</Text>
+                    <Ionicons name="chevron-forward" size={14} color={COLORS.brandRose} />
+                  </TactilePressable>
+                </View>
+
+                <FlatList
+                  horizontal
+                  data={trendingProperties}
+                  keyExtractor={keyTrending}
+                  renderItem={renderTrendingItem}
+                  extraData={savedPropertyIds}
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.railContent}
+                  snapToInterval={RAIL_SNAP_INTERVAL}
+                  snapToAlignment="start"
+                  decelerationRate="fast"
+                  initialNumToRender={3}
+                  maxToRenderPerBatch={3}
+                  windowSize={4}
+                  removeClippedSubviews={false}
+                />
+              </View>
+            )}
+
+            {/* SECTION 4: Architectural Highlights */}
+            {architecturalProperties.length > 0 && (
+              <View style={styles.sectionContainer}>
+                <View style={styles.sectionHeaderRow}>
+                  <View style={styles.sectionTitleWrap}>
+                    <View style={styles.sectionTitleWithIcon}>
+                      <Ionicons
+                        name="cube-outline"
+                        size={17}
+                        color={COLORS.inkPrimary}
+                        style={{ marginRight: 6 }}
+                      />
+                      <Text style={styles.sectionTitle}>Architectural Highlights</Text>
+                    </View>
+                    <Text style={styles.sectionSubtitle}>
+                      Signature glass pavilions, heritage estates, and sky villas
+                    </Text>
+                  </View>
+                </View>
+
+                <FlatList
+                  horizontal
+                  data={architecturalProperties}
+                  keyExtractor={keyArchitectural}
+                  renderItem={renderRailItem}
+                  extraData={savedPropertyIds}
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.railContent}
+                  snapToInterval={RAIL_SNAP_INTERVAL}
+                  snapToAlignment="start"
+                  decelerationRate="fast"
+                  initialNumToRender={3}
+                  maxToRenderPerBatch={3}
+                  windowSize={4}
+                  removeClippedSubviews={false}
+                />
+              </View>
+            )}
+
+            {/* SECTION 5: Explore Curated Residences (Multi-Photo Vertical Feed) */}
+            {verticalFeedProperties.length > 0 && (
+              <View style={styles.sectionContainer}>
+                <View style={styles.sectionHeaderRow}>
+                  <View style={styles.sectionTitleWrap}>
+                    <Text style={styles.sectionTitle}>Explore Curated Residences</Text>
+                    <Text style={styles.sectionSubtitle}>
+                      Swipe through galleries or tap any home for full specifications
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.feedStack}>
+                  {verticalFeedProperties.map((item) => (
+                    <RecommendationEditorialCard
+                      key={`feed-${item.id}`}
+                      item={item}
+                      variant="feed"
+                      matchScore={item.matchScore}
+                      matchReason={item.matchReason}
+                      isSaved={savedPropertyIds.has(item.id)}
+                      onSaveToggle={() => handleToggleSave(item.id)}
+                      onPress={() => handleOpenProperty(item)}
+                    />
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {/* Bottom Map Discovery Banner */}
+            <View style={styles.mapBannerWrap}>
+              <TactilePressable
+                onPress={handleExploreOnMap}
+                scaleTo={0.985}
+                style={styles.mapBannerCard}
+              >
+                <View style={styles.mapBannerIcon}>
+                  <Ionicons name="compass" size={22} color="#ffffff" />
+                </View>
+                <View style={styles.mapBannerTextWrap}>
+                  <Text style={styles.mapBannerTitle}>
+                    Explore All on Interactive Map
+                  </Text>
+                  <Text style={styles.mapBannerSubtitle}>
+                    Draw custom boundaries and inspect live prices across{' '}
+                    {selectedCity === 'all' ? '5 luxury cities' : currentCityTab.cityName}
+                  </Text>
+                </View>
+                <Ionicons name="arrow-forward-circle" size={26} color="#ffffff" />
+              </TactilePressable>
+            </View>
+          </>
+        )}
+
         <View style={styles.bottomSpacer} />
-      </ScrollView>
-    </SafeAreaView>
+      </Animated.ScrollView>
+    </View>
   );
 });
 
-const ForYouScreen = React.memo(function ForYouScreen() {
-  return <LazyTabScreen component={ForYouScreenContent} respectTopInset={true} />;
-}, () => true);
+const ForYouScreen = React.memo(
+  function ForYouScreen() {
+    return (
+      <LazyTabScreen
+        component={ForYouScreenContent}
+        respectTopInset={true}
+        fallback={<ForYouSkeleton />}
+      />
+    );
+  },
+  () => true
+);
 
 export default ForYouScreen;
 
 const styles = StyleSheet.create({
-  safeArea: {
+  root: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: COLORS.canvas,
   },
   scrollView: {
     flex: 1,
-    backgroundColor: '#f8fafc',
   },
   scrollContent: {
-    paddingBottom: 40,
+    paddingBottom: 36,
   },
 
-  // iOS Large Title Navigation Header
-  headerContainer: {
+  // Editorial Large Header
+  editorialHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 10,
     paddingBottom: 14,
   },
   headerLeft: {
     flex: 1,
     marginRight: 12,
   },
-  headerSubtitle: {
-    fontSize: 12,
+  headerOverline: {
+    fontSize: 11.5,
     fontWeight: '700',
-    color: '#64748b',
-    letterSpacing: 0.8,
+    color: COLORS.inkMuted,
+    letterSpacing: 0.9,
     marginBottom: 4,
   },
   headerTitle: {
-    fontSize: 28,
+    fontSize: 30,
     fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.6,
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.7,
   },
-  aiBadgeContainer: {
-    paddingTop: 6,
-  },
-  aiBadge: {
+  aiPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: COLORS.surface,
     paddingVertical: 6,
     paddingHorizontal: 10,
-    borderRadius: 20,
+    borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#6366f1',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
+    borderColor: COLORS.borderLight,
+    ...SHADOWS.floating,
+    shadowOpacity: 0.05,
     elevation: 2,
   },
-  pulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10b981',
+  aiPulseDot: {
+    width: 6.5,
+    height: 6.5,
+    borderRadius: 3.5,
+    backgroundColor: COLORS.emerald,
     marginRight: 6,
   },
-  aiBadgeText: {
-    fontSize: 11,
+  aiPillText: {
+    fontSize: 11.5,
     fontWeight: '700',
-    color: '#4338ca',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.1,
   },
 
-  // City Filter Pills
-  filterSection: {
-    marginBottom: 20,
+  // City Filter Strip
+  cityStrip: {
+    marginBottom: 10,
   },
-  filterBarContent: {
+  cityStripContent: {
     paddingHorizontal: 16,
     gap: 8,
   },
-  cityFilterPill: {
-    paddingVertical: 8,
+  cityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8.5,
     paddingHorizontal: 14,
-    borderRadius: 20,
+    borderRadius: RADII.pill,
     borderWidth: 1,
   },
-  cityFilterPillActive: {
-    backgroundColor: '#0f172a',
-    borderColor: '#0f172a',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
+  cityPillActive: {
+    backgroundColor: COLORS.inkPrimary,
+    borderColor: COLORS.inkPrimary,
+    ...SHADOWS.floating,
+    shadowOpacity: 0.14,
     elevation: 3,
   },
-  cityFilterPillInactive: {
-    backgroundColor: '#ffffff',
-    borderColor: '#e2e8f0',
+  cityPillInactive: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.borderLight,
   },
-  cityFilterText: {
+  cityPillText: {
     fontSize: 13,
     fontWeight: '600',
   },
-  cityFilterTextActive: {
+  cityPillTextActive: {
     color: '#ffffff',
   },
-  cityFilterTextInactive: {
-    color: '#475569',
+  cityPillTextInactive: {
+    color: COLORS.inkSecondary,
   },
 
-  // Section Styles
+  // Lifestyle Filter Strip
+  lifestyleStrip: {
+    marginBottom: 22,
+  },
+  lifestyleStripContent: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  lifestylePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6.5,
+    paddingHorizontal: 12,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+  },
+  lifestylePillActive: {
+    backgroundColor: COLORS.brandRoseSoft,
+    borderColor: COLORS.brandRoseBorder,
+  },
+  lifestylePillInactive: {
+    backgroundColor: COLORS.surfaceSubtle,
+    borderColor: 'transparent',
+  },
+  lifestylePillText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  lifestylePillTextActive: {
+    color: COLORS.brandRose,
+    fontWeight: '700',
+  },
+  lifestylePillTextInactive: {
+    color: COLORS.inkMuted,
+  },
+
+  // Sections
   sectionContainer: {
     marginBottom: 28,
   },
-  heroSectionHeader: {
-    paddingHorizontal: 16,
-    marginBottom: 12,
-  },
-  heroOverlineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
-  sectionOverline: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#6366f1',
-    letterSpacing: 0.8,
-  },
-  editorsChoiceBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fef3c7',
-    paddingVertical: 3,
-    paddingHorizontal: 7,
-    borderRadius: 6,
-  },
-  editorsChoiceText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#92400e',
-  },
-  heroSectionTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#0f172a',
-    letterSpacing: -0.3,
-  },
-  heroCardWrapper: {
-    paddingHorizontal: 16,
-  },
-
-  // Rail Section Headers
   sectionHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    marginBottom: 14,
+    marginBottom: 12,
+    gap: 12,
+  },
+  sectionTitleWrap: {
+    flex: 1,
+  },
+  spotlightOverline: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.brandRose,
+    letterSpacing: 0.9,
+    marginBottom: 3,
   },
   sectionTitleWithIcon: {
     flexDirection: 'row',
@@ -994,25 +1081,146 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   sectionTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: '700',
-    color: '#0f172a',
-    letterSpacing: -0.3,
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.35,
   },
   sectionSubtitle: {
-    fontSize: 12,
-    color: '#64748b',
+    fontSize: 12.5,
+    color: COLORS.inkMuted,
     fontWeight: '500',
-    lineHeight: 16,
+    lineHeight: 17,
   },
-  railContentContainer: {
+  mapLinkPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: RADII.pill,
+  },
+  mapLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkPrimary,
+  },
+  inlineMapAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+  },
+  inlineMapActionText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.brandRose,
+    marginRight: 2,
+  },
+  heroWrap: {
     paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  railContent: {
+    paddingHorizontal: 16,
+    paddingVertical: 2,
   },
   railCardMargin: {
     marginRight: 14,
   },
+  feedStack: {
+    paddingHorizontal: 16,
+    gap: 16,
+    alignItems: 'center',
+  },
+
+  // Empty Filter State
+  emptyFilterCard: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.feedCard,
+    borderWidth: 1,
+    borderColor: COLORS.borderHairline,
+    padding: 24,
+    alignItems: 'center',
+    ...SHADOWS.card,
+  },
+  emptyFilterIconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: COLORS.brandRoseSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  emptyFilterTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+    marginBottom: 6,
+  },
+  emptyFilterSubtitle: {
+    fontSize: 13.5,
+    color: COLORS.inkMuted,
+    textAlign: 'center',
+    lineHeight: 19,
+    marginBottom: 16,
+  },
+  emptyResetButton: {
+    backgroundColor: COLORS.inkPrimary,
+    paddingVertical: 11,
+    paddingHorizontal: 20,
+    borderRadius: RADII.pill,
+  },
+  emptyResetText: {
+    color: '#ffffff',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+
+  // Bottom Map CTA
+  mapBannerWrap: {
+    paddingHorizontal: 16,
+    marginTop: 4,
+  },
+  mapBannerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.inkPrimary,
+    borderRadius: RADII.card,
+    padding: 16,
+    gap: 12,
+    ...SHADOWS.hero,
+    shadowOpacity: 0.14,
+  },
+  mapBannerIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: COLORS.brandRose,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mapBannerTextWrap: {
+    flex: 1,
+  },
+  mapBannerTitle: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  mapBannerSubtitle: {
+    color: '#cbd5e1',
+    fontSize: 12,
+    lineHeight: 16,
+  },
 
   bottomSpacer: {
-    height: 40,
+    height: 24,
   },
 });
