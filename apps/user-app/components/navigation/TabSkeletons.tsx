@@ -132,8 +132,8 @@ export const SavedSkeleton = React.memo(function SavedSkeleton() {
 });
 
 /**
- * Pixel-matched skeleton for the Messages Open Messenger inbox screen.
- * Mirrors white canvas + header + slim search pill + compact filter pills + 6 flat circular-avatar rows.
+ * Pixel-matched skeleton for the Property-First Messages inbox screen.
+ * Mirrors white canvas + header + slim search pill + compact filter pills + 6 rounded-square property rows.
  */
 export const MessagesSkeleton = React.memo(function MessagesSkeleton() {
   return (
@@ -160,14 +160,14 @@ export const MessagesSkeleton = React.memo(function MessagesSkeleton() {
         <SkeletonBlock width={78} height={30} borderRadius={15} />
       </View>
 
-      {/* 6 Flat Circular-Avatar Messenger Rows with Inset Hairlines */}
+      {/* 6 Flat Property-First Messenger Rows with Inset Hairlines */}
       {[0, 1, 2, 3, 4, 5].map((idx) => (
         <View key={idx}>
           <View style={styles.threadSkeletonRow}>
             <SkeletonBlock
               width={52}
               height={52}
-              borderRadius={26}
+              borderRadius={14}
               style={{ marginRight: 13 }}
             />
             <View style={styles.threadSkeletonBody}>

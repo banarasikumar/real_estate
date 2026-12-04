@@ -77,6 +77,8 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
       visible={visible}
       transparent
       animationType="none"
+      statusBarTranslucent={true}
+      navigationBarTranslucent={true}
       onRequestClose={onClose}
     >
       <Pressable style={styles.backdrop} onPress={onClose}>

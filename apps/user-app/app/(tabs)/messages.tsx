@@ -17,6 +17,7 @@ import {
   ScrollView,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   RefreshControl,
   ActivityIndicator,
@@ -26,14 +27,16 @@ import {
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
+  Extrapolation,
   cancelAnimation,
+  interpolate,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -67,6 +70,7 @@ import {
   pickChatDocuments,
 } from '../../components/chat/chatMediaUtils';
 import ChatAttachmentSheet from '../../components/chat/ChatAttachmentSheet';
+import ChatWallpaper from '../../components/chat/ChatWallpaper';
 import StagedAttachmentsTray from '../../components/chat/StagedAttachmentsTray';
 import VoiceNoteRecorderBar from '../../components/chat/VoiceNoteRecorderBar';
 import ChatMediaBubble, { type LightboxImage } from '../../components/chat/ChatMediaBubble';
@@ -260,7 +264,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     Map<string, { staged?: StagedChatAttachment[]; uploaded?: ChatAttachment[] }>
   >(new Map());
   const liveAnimatedMsgIdsRef = useRef<Set<string>>(new Set());
-  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const chatScrollViewRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const inboxScrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navLockRef = useRef(false);
@@ -269,6 +273,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const scrollY = useSharedValue(0);
   const attachRotate = useSharedValue(0);
   const composerActionScale = useSharedValue(1);
+  const propertyCardProgress = useSharedValue(1);
+  const lastChatScrollY = useSharedValue(0);
+  const isDraggingChat = useSharedValue(0);
 
   const hasComposerContent = Boolean(
     replyText.trim().length > 0 || stagedAttachments.length > 0
@@ -299,14 +306,46 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
       cancelAnimation(scrollY);
       cancelAnimation(attachRotate);
       cancelAnimation(composerActionScale);
+      cancelAnimation(propertyCardProgress);
+      cancelAnimation(lastChatScrollY);
+      cancelAnimation(isDraggingChat);
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
       if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
     };
-  }, [scrollY, attachRotate, composerActionScale]);
+  }, [
+    scrollY,
+    attachRotate,
+    composerActionScale,
+    propertyCardProgress,
+    lastChatScrollY,
+    isDraggingChat,
+  ]);
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
       scrollY.value = event.contentOffset.y;
+    },
+  });
+
+  const chatScrollHandler = useAnimatedScrollHandler({
+    onBeginDrag: (event) => {
+      isDraggingChat.value = 1;
+      lastChatScrollY.value = event.contentOffset.y;
+    },
+    onScroll: (event) => {
+      if (isDraggingChat.value !== 1) return;
+      const y = event.contentOffset.y;
+      const dy = y - lastChatScrollY.value;
+
+      if (dy > 6 && y > 24) {
+        propertyCardProgress.value = withTiming(0, { duration: 220 });
+      } else if (dy < -6 || y <= 10) {
+        propertyCardProgress.value = withTiming(1, { duration: 220 });
+      }
+      lastChatScrollY.value = y;
+    },
+    onEndDrag: () => {
+      isDraggingChat.value = 0;
     },
   });
 
@@ -318,11 +357,27 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     transform: [{ scale: composerActionScale.value }],
   }));
 
+  const propertyCardAnimStyle = useAnimatedStyle(() => ({
+    height: interpolate(propertyCardProgress.value, [0, 1], [0, 74], Extrapolation.CLAMP),
+    opacity: interpolate(propertyCardProgress.value, [0, 0.35, 1], [0, 0, 1], Extrapolation.CLAMP),
+    transform: [
+      { translateY: interpolate(propertyCardProgress.value, [0, 1], [-8, 0], Extrapolation.CLAMP) },
+    ],
+  }));
+
+  const headerChevronAnimStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        rotate: `${interpolate(propertyCardProgress.value, [0, 1], [0, 180], Extrapolation.CLAMP)}deg`,
+      },
+    ],
+  }));
+
   const scheduleScrollToEnd = useCallback((delayMs = 80) => {
     if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
     scrollTimerRef.current = setTimeout(() => {
       scrollTimerRef.current = null;
-      scrollViewRef.current?.scrollToEnd({ animated: true });
+      (chatScrollViewRef.current as any)?.scrollToEnd?.({ animated: true });
     }, delayMs);
   }, []);
 
@@ -507,6 +562,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   const handleOpenThread = useCallback(
     async (thread: Conversation) => {
+      propertyCardProgress.value = 1;
       setSelectedThread(thread);
       setStagedAttachments([]);
       setIsRecordingVoice(false);
@@ -524,8 +580,22 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
         }
       }
     },
-    [user?.id, refreshCounts]
+    [user?.id, refreshCounts, propertyCardProgress]
   );
+
+  const handleCloseChatModal = useCallback(() => {
+    Keyboard.dismiss();
+    setIsKeyboardOpen(false);
+    setAttachmentSheetVisible(false);
+    setChatModalVisible(false);
+  }, []);
+
+  const handleTogglePropertyCard = useCallback(() => {
+    triggerSelectionHaptic();
+    propertyCardProgress.value = withTiming(propertyCardProgress.value > 0.5 ? 0 : 1, {
+      duration: 220,
+    });
+  }, [propertyCardProgress]);
 
   const handleOpenListingFromChat = useCallback(() => {
     if (!selectedThread?.property_id || navLockRef.current) return;
@@ -539,6 +609,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     triggerSelectionHaptic();
     Keyboard.dismiss();
     setIsKeyboardOpen(false);
+    setAttachmentSheetVisible(false);
     setChatModalVisible(false);
     openPropertyInstant(
       navigation,
@@ -899,7 +970,12 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                 </View>
 
                 <View style={styles.previewOutgoingRow}>
-                  <View style={styles.previewOutgoingBubble}>
+                  <LinearGradient
+                    colors={['#f43f5e', '#e11d48', '#be123c']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.previewOutgoingBubble}
+                  >
                     <Text style={styles.previewOutgoingText}>
                       Perfect — please share the floor plan PDF as well.
                     </Text>
@@ -912,7 +988,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                         style={{ marginLeft: 4 }}
                       />
                     </View>
-                  </View>
+                  </LinearGradient>
                 </View>
               </View>
 
@@ -1011,8 +1087,40 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
       ? formatINRCompact(selectedPropPrice)
       : null;
 
+  const selectedPropTitle = selectedThread?.properties?.title || selectedOtherName;
   const selectedPropThumb =
     selectedThread?.properties?.property_media?.[0]?.url || DEFAULT_PROP_THUMB;
+  const hasSelectedProperty = Boolean(selectedThread?.properties);
+
+  const handleOpenWhatsApp = async () => {
+    triggerSelectionHaptic();
+    const rawPhone =
+      selectedOther?.phone_number || (selectedThread?.properties as any)?.phone || '';
+    let digits = String(rawPhone).replace(/[^\d]/g, '');
+
+    if (!digits) {
+      Alert.alert(
+        'WhatsApp Unavailable',
+        `${selectedOtherName} has not added a phone number yet.`
+      );
+      return;
+    }
+
+    if (digits.length === 10) {
+      digits = `91${digits}`;
+    }
+
+    const prefill = `Hi ${selectedOtherName}, I'm reaching out regarding ${selectedPropTitle}${
+      formattedSelectedPropPrice ? ` (${formattedSelectedPropPrice})` : ''
+    }.`;
+    const url = `https://wa.me/${digits}?text=${encodeURIComponent(prefill)}`;
+
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('Unable to Open WhatsApp', 'Could not launch WhatsApp on this device.');
+    }
+  };
 
   const inboxSubtitle =
     unreadThreadsTotal > 0
@@ -1026,18 +1134,30 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     !isRecordingVoice &&
     !loadingMessages;
 
-  const composerBottomLift = isKeyboardOpen ? 10 : Math.max(insets.bottom, 26) + 18;
+  const composerBottomLift = isKeyboardOpen
+    ? 8
+    : insets.bottom > 0
+      ? insets.bottom + 8
+      : 12;
+  const chatScrollTopPad = insets.top + (hasSelectedProperty ? 142 : 68);
   const chatScrollBottomPad =
     composerBottomLift +
-    94 +
-    (stagedAttachments.length > 0 ? 84 : 0) +
-    (showQuickReplies ? 44 : 0);
+    82 +
+    (stagedAttachments.length > 0 ? 80 : 0) +
+    (showQuickReplies ? 42 : 0);
 
   const renderThreadCard = (item: Conversation, index: number) => {
     const isBuyer = item.buyer_id === user.id;
     const other = isBuyer ? item.owner : item.buyer;
     const name = other?.full_name || (isBuyer ? 'Property Advisor' : 'Home Seeker');
     const advisorAvatar = other?.avatar_url || DEFAULT_AVATAR;
+    const propTitle = item.properties?.title || name;
+    const propThumb = item.properties?.property_media?.[0]?.url || DEFAULT_PROP_THUMB;
+    const propPriceVal = (item.properties as any)?.price;
+    const propPriceText =
+      typeof propPriceVal === 'number' && propPriceVal > 0
+        ? formatINRCompact(propPriceVal)
+        : null;
 
     const unreadCount = unreadCounts[item.id] || 0;
     const isUnread = unreadCount > 0;
@@ -1052,17 +1172,21 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
           scaleTo={0.99}
           opacityTo={0.96}
           onPress={() => handleOpenThread(item)}
-          accessibilityLabel={`Conversation with ${name} about ${item.properties?.title || 'property'}`}
+          accessibilityLabel={`Conversation about ${propTitle} with ${name}`}
           style={styles.threadRow}
         >
-          {/* Single Clean Circular Advisor Avatar */}
+          {/* Property-First 52px Rounded-Square Thumbnail + Advisor Mini-Badge */}
           <View style={styles.avatarWrap}>
+            <Image
+              source={{ uri: propThumb }}
+              fadeDuration={0}
+              style={styles.propSquareThumb}
+            />
             <Image
               source={{ uri: advisorAvatar }}
               fadeDuration={0}
-              style={styles.advisorAvatar}
+              style={styles.advisorCornerAvatar}
             />
-            {isUnread && <View style={styles.unreadAvatarDot} />}
           </View>
 
           <View style={styles.threadBody}>
@@ -1071,7 +1195,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                 style={[styles.agentName, isUnread && styles.agentNameUnread]}
                 numberOfLines={1}
               >
-                {name}
+                {propTitle}
               </Text>
               <Text style={[styles.timeText, isUnread && styles.timeTextUnread]}>
                 {formattedTime}
@@ -1080,13 +1204,13 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
             <View style={styles.propertyEyebrowRow}>
               <Ionicons
-                name="home-outline"
+                name="person-outline"
                 size={11.5}
                 color={COLORS.inkSubtle}
                 style={{ marginRight: 4 }}
               />
               <Text style={styles.propertyEyebrowText} numberOfLines={1}>
-                {item.properties?.title || 'Property Inquiry'}
+                {propPriceText ? `${name} · ${propPriceText}` : name}
               </Text>
             </View>
 
@@ -1299,39 +1423,48 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
       <Modal
         visible={chatModalVisible}
         animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => {
-          Keyboard.dismiss();
-          setIsKeyboardOpen(false);
-          setChatModalVisible(false);
-        }}
+        presentationStyle={Platform.OS === 'ios' ? 'fullScreen' : undefined}
+        statusBarTranslucent={true}
+        navigationBarTranslucent={true}
+        onRequestClose={handleCloseChatModal}
       >
         <GestureHandlerRootView style={{ flex: 1 }}>
           {selectedThread && (
-            <SafeAreaView style={styles.modalContainer} edges={['top', 'left', 'right']}>
+            <View style={styles.modalContainer}>
+              <StatusBar barStyle="dark-content" />
               <KeyboardAvoidingView
                 style={styles.chatBodyKAV}
-                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
+                behavior="padding"
+                keyboardVerticalOffset={0}
               >
                 <View style={styles.chatStageInner}>
+                  {/* Native Architectural Doodle Wallpaper */}
+                  <ChatWallpaper />
+
                   {/* Messages Thread Area */}
                   {loadingMessages ? (
-                    <View style={styles.messagesLoadingWrap}>
+                    <View
+                      style={[
+                        styles.messagesLoadingWrap,
+                        { paddingTop: insets.top + 148 },
+                      ]}
+                    >
                       <View style={[styles.msgSkeletonBubble, styles.msgSkeletonLeft, { width: '68%' }]} />
                       <View style={[styles.msgSkeletonBubble, styles.msgSkeletonRight, { width: '56%' }]} />
                       <View style={[styles.msgSkeletonBubble, styles.msgSkeletonLeft, { width: '74%' }]} />
                       <View style={[styles.msgSkeletonBubble, styles.msgSkeletonRight, { width: '48%' }]} />
                     </View>
                   ) : (
-                    <ScrollView
-                      ref={scrollViewRef}
+                    <Animated.ScrollView
+                      ref={chatScrollViewRef}
                       style={styles.chatMessagesContainer}
                       contentContainerStyle={[
                         styles.chatMessagesContent,
-                        { paddingBottom: chatScrollBottomPad },
+                        { paddingTop: chatScrollTopPad, paddingBottom: chatScrollBottomPad },
                       ]}
                       showsVerticalScrollIndicator={false}
+                      scrollEventThrottle={16}
+                      onScroll={chatScrollHandler}
                       keyboardDismissMode="interactive"
                       keyboardShouldPersistTaps="handled"
                     >
@@ -1404,6 +1537,67 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                             Boolean(animKey && liveAnimatedMsgIdsRef.current.has(animKey)) ||
                             Boolean(msg.id && liveAnimatedMsgIdsRef.current.has(msg.id));
 
+                          const userCornerStyle = {
+                            borderTopRightRadius: isFirstInGroup ? 20 : 10,
+                            borderBottomRightRadius: isLastInGroup ? 6 : 10,
+                          };
+                          const agentCornerStyle = {
+                            borderTopLeftRadius: isFirstInGroup ? 20 : 10,
+                            borderBottomLeftRadius: isLastInGroup ? 6 : 10,
+                          };
+
+                          const bubbleInnerContent = (
+                            <>
+                              {attachments.length > 0 && (
+                                <ChatMediaBubble
+                                  attachments={attachments}
+                                  signedUrls={signedUrls}
+                                  isOutgoing={isUser}
+                                  caption={hasText ? msg.text : undefined}
+                                  accentColor={COLORS.brandRose}
+                                  activeAudioId={activeAudioId}
+                                  onActivateAudio={setActiveAudioId}
+                                  onOpenLightbox={(images, initialIndex) =>
+                                    setLightboxState({ visible: true, images, initialIndex })
+                                  }
+                                />
+                              )}
+
+                              {hasText && (
+                                <Text
+                                  style={[
+                                    styles.messageText,
+                                    isUser ? styles.userMessageText : styles.agentMessageText,
+                                    attachments.length > 0 && { marginTop: 6 },
+                                  ]}
+                                >
+                                  {msg.text}
+                                </Text>
+                              )}
+
+                              <View style={styles.messageFooterRow}>
+                                <Text
+                                  style={[
+                                    styles.messageTimestamp,
+                                    isUser ? styles.userTimestamp : styles.agentTimestamp,
+                                  ]}
+                                >
+                                  {formattedTime}
+                                </Text>
+                                {isUser && (
+                                  <View style={styles.ticksWrapper}>
+                                    <MessageStatusTicks
+                                      status={msg.status}
+                                      deliveredAt={msg.delivered_at}
+                                      isRead={msg.is_read}
+                                      onRetry={() => resendMessage(msg)}
+                                    />
+                                  </View>
+                                )}
+                              </View>
+                            </>
+                          );
+
                           return (
                             <React.Fragment key={`${msg.id || 'msg'}-${idx}`}>
                               {showDatePill && msg.created_at ? (
@@ -1435,84 +1629,47 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                                       <View style={styles.smallAvatarSpacer} />
                                     ))}
 
-                                  <View
-                                    style={[
-                                      styles.messageBubble,
-                                      isUser ? styles.userBubble : styles.agentBubble,
-                                      isUser
-                                        ? {
-                                            borderTopRightRadius: isFirstInGroup ? 20 : 10,
-                                            borderBottomRightRadius: isLastInGroup ? 6 : 10,
-                                          }
-                                        : {
-                                            borderTopLeftRadius: isFirstInGroup ? 20 : 10,
-                                            borderBottomLeftRadius: isLastInGroup ? 6 : 10,
-                                          },
-                                    ]}
-                                  >
-                                    {attachments.length > 0 && (
-                                      <ChatMediaBubble
-                                        attachments={attachments}
-                                        signedUrls={signedUrls}
-                                        isOutgoing={isUser}
-                                        caption={hasText ? msg.text : undefined}
-                                        accentColor={COLORS.brandRose}
-                                        activeAudioId={activeAudioId}
-                                        onActivateAudio={setActiveAudioId}
-                                        onOpenLightbox={(images, initialIndex) =>
-                                          setLightboxState({ visible: true, images, initialIndex })
-                                        }
-                                      />
-                                    )}
-
-                                    {hasText && (
-                                      <Text
+                                  {isUser ? (
+                                    <View style={[styles.userBubbleShadow, userCornerStyle]}>
+                                      <LinearGradient
+                                        colors={['#f43f5e', '#e11d48', '#be123c']}
+                                        start={{ x: 0, y: 0 }}
+                                        end={{ x: 1, y: 1 }}
                                         style={[
-                                          styles.messageText,
-                                          isUser ? styles.userMessageText : styles.agentMessageText,
-                                          attachments.length > 0 && { marginTop: 6 },
+                                          styles.messageBubble,
+                                          styles.userBubble,
+                                          userCornerStyle,
                                         ]}
                                       >
-                                        {msg.text}
-                                      </Text>
-                                    )}
-
-                                    <View style={styles.messageFooterRow}>
-                                      <Text
-                                        style={[
-                                          styles.messageTimestamp,
-                                          isUser ? styles.userTimestamp : styles.agentTimestamp,
-                                        ]}
-                                      >
-                                        {formattedTime}
-                                      </Text>
-                                      {isUser && (
-                                        <View style={styles.ticksWrapper}>
-                                          <MessageStatusTicks
-                                            status={msg.status}
-                                            deliveredAt={msg.delivered_at}
-                                            isRead={msg.is_read}
-                                            onRetry={() => resendMessage(msg)}
-                                          />
-                                        </View>
-                                      )}
+                                        {bubbleInnerContent}
+                                      </LinearGradient>
                                     </View>
-                                  </View>
+                                  ) : (
+                                    <View
+                                      style={[
+                                        styles.messageBubble,
+                                        styles.agentBubble,
+                                        agentCornerStyle,
+                                      ]}
+                                    >
+                                      {bubbleInnerContent}
+                                    </View>
+                                  )}
                                 </View>
                               </AnimatedMessageRow>
                             </React.Fragment>
                           );
                         })
                       )}
-                    </ScrollView>
+                    </Animated.ScrollView>
                   )}
 
-                  {/* Floating Frosted Liquid-Glass Top Header */}
+                  {/* Edge-to-Edge Frosted Header with Property-First Identity + Swipe-Down Property Card + WhatsApp Button */}
                   <View style={styles.floatingHeaderWrap} pointerEvents="box-none">
-                    <View style={styles.floatingHeaderGlass}>
+                    <View style={[styles.floatingHeaderGlass, { paddingTop: insets.top }]}>
                       {Platform.OS === 'ios' && (
                         <BlurView
-                          intensity={82}
+                          intensity={84}
                           tint="systemChromeMaterialLight"
                           style={StyleSheet.absoluteFill}
                           pointerEvents="none"
@@ -1523,15 +1680,14 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                         style={[StyleSheet.absoluteFill, styles.floatingHeaderVeil]}
                       />
 
+                      {/* Slim Always-Visible Bar */}
                       <View style={styles.modalHeaderRow}>
                         <TouchableOpacity
                           style={styles.modalBackBtn}
                           activeOpacity={0.75}
                           onPress={() => {
                             triggerSelectionHaptic();
-                            Keyboard.dismiss();
-                            setIsKeyboardOpen(false);
-                            setChatModalVisible(false);
+                            handleCloseChatModal();
                           }}
                           accessibilityRole="button"
                           accessibilityLabel="Back to messages"
@@ -1539,55 +1695,103 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                           <Ionicons name="chevron-back" size={21} color={COLORS.inkPrimary} />
                         </TouchableOpacity>
 
-                        <View style={styles.modalAdvisorLeft}>
-                          <View style={styles.modalAdvisorAvatarWrap}>
+                        <TouchableOpacity
+                          style={styles.modalPropertyCenterBtn}
+                          activeOpacity={hasSelectedProperty ? 0.78 : 1}
+                          onPress={hasSelectedProperty ? handleTogglePropertyCard : undefined}
+                          accessibilityRole={hasSelectedProperty ? 'button' : undefined}
+                          accessibilityLabel={
+                            hasSelectedProperty
+                              ? `Toggle property details for ${selectedPropTitle}`
+                              : undefined
+                          }
+                        >
+                          <View style={styles.headerThumbWrap}>
                             <Image
-                              source={{ uri: selectedOtherAvatar }}
+                              source={{
+                                uri: hasSelectedProperty ? selectedPropThumb : selectedOtherAvatar,
+                              }}
                               fadeDuration={0}
-                              style={styles.modalAdvisorAvatar}
+                              style={styles.headerPropThumb}
                             />
-                            <View style={styles.modalAdvisorDot} />
+                            <View style={styles.headerLiveDot} />
                           </View>
-                          <View style={styles.modalAdvisorTextCol}>
-                            <Text style={styles.modalHeaderName} numberOfLines={1}>
-                              {selectedOtherName}
-                            </Text>
-                            <Text style={styles.modalHeaderSub} numberOfLines={1}>
-                              {selectedThread.properties?.title ||
-                                (isSelectedBuyer ? 'Verified Advisor' : 'Home Seeker')}
-                            </Text>
-                          </View>
-                        </View>
 
-                        {selectedThread.property_id ? (
-                          <TouchableOpacity
-                            style={styles.propertyMiniPill}
-                            activeOpacity={0.8}
-                            onPress={handleOpenListingFromChat}
-                            accessibilityRole="button"
-                            accessibilityLabel="Open property listing"
-                          >
+                          <View style={styles.modalAdvisorTextCol}>
+                            <View style={styles.headerTitleRow}>
+                              <Text style={styles.modalHeaderName} numberOfLines={1}>
+                                {selectedPropTitle}
+                              </Text>
+                              {hasSelectedProperty && (
+                                <Animated.View
+                                  style={[styles.headerChevronWrap, headerChevronAnimStyle]}
+                                >
+                                  <Ionicons
+                                    name="chevron-down"
+                                    size={13}
+                                    color={COLORS.inkMuted}
+                                  />
+                                </Animated.View>
+                              )}
+                            </View>
+                            <Text style={styles.modalHeaderSub} numberOfLines={1}>
+                              {formattedSelectedPropPrice
+                                ? `${selectedOtherName} · ${formattedSelectedPropPrice}`
+                                : selectedOtherName}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={styles.whatsappButton}
+                          activeOpacity={0.78}
+                          onPress={handleOpenWhatsApp}
+                          accessibilityRole="button"
+                          accessibilityLabel="Message on WhatsApp"
+                        >
+                          <Ionicons name="logo-whatsapp" size={20} color="#16a34a" />
+                        </TouchableOpacity>
+                      </View>
+
+                      {/* Collapsible Expanded Property Strip */}
+                      {selectedThread.properties && (
+                        <Animated.View style={[styles.propertyExpandWrap, propertyCardAnimStyle]}>
+                          <View style={styles.propertyExpandDivider} />
+                          <View style={styles.propertyExpandRow}>
                             <Image
                               source={{ uri: selectedPropThumb }}
                               fadeDuration={0}
-                              style={styles.propertyMiniThumb}
+                              style={styles.propertyExpandThumb}
                             />
-                            <Text style={styles.propertyMiniPrice} numberOfLines={1}>
-                              {formattedSelectedPropPrice || 'View'}
-                            </Text>
-                            <Ionicons
-                              name="chevron-forward"
-                              size={13}
-                              color={COLORS.inkMuted}
-                            />
-                          </TouchableOpacity>
-                        ) : null}
-                      </View>
+                            <View style={styles.propertyExpandInfo}>
+                              <Text style={styles.propertyExpandTitle} numberOfLines={1}>
+                                {selectedThread.properties.title}
+                              </Text>
+                              <Text style={styles.propertyExpandAddress} numberOfLines={1}>
+                                {selectedThread.properties.address || 'Verified luxury residence'}
+                              </Text>
+                              <Text style={styles.propertyExpandPrice} numberOfLines={1}>
+                                {formattedSelectedPropPrice || 'Price on request'}
+                              </Text>
+                            </View>
+                            <TouchableOpacity
+                              style={styles.propertyExpandViewBtn}
+                              activeOpacity={0.8}
+                              onPress={handleOpenListingFromChat}
+                              accessibilityRole="button"
+                              accessibilityLabel="View listing details"
+                            >
+                              <Text style={styles.propertyExpandViewText}>View</Text>
+                              <Ionicons name="chevron-forward" size={13} color={COLORS.brandRose} />
+                            </TouchableOpacity>
+                          </View>
+                        </Animated.View>
+                      )}
                     </View>
 
                     <LinearGradient
                       pointerEvents="none"
-                      colors={['rgba(246, 247, 249, 0.88)', 'rgba(246, 247, 249, 0)']}
+                      colors={['rgba(246, 242, 236, 0.90)', 'rgba(246, 242, 236, 0)']}
                       style={styles.headerMist}
                     />
                   </View>
@@ -1597,9 +1801,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                     <LinearGradient
                       pointerEvents="none"
                       colors={[
-                        'rgba(246, 247, 249, 0)',
-                        'rgba(246, 247, 249, 0.86)',
-                        'rgba(246, 247, 249, 0.98)',
+                        'rgba(246, 242, 236, 0)',
+                        'rgba(246, 242, 236, 0.88)',
+                        'rgba(246, 242, 236, 0.98)',
                       ]}
                       locations={[0, 0.42, 1]}
                       style={StyleSheet.absoluteFill}
@@ -1757,7 +1961,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                 onPickLibrary={handlePickLibrary}
                 onPickDocument={handlePickDocument}
                 accentColor={COLORS.brandRose}
-                bottomOffset={composerBottomLift + 66}
+                bottomOffset={composerBottomLift + 62}
               />
 
               <ChatImageLightboxModal
@@ -1766,7 +1970,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                 initialIndex={lightboxState.initialIndex}
                 onClose={() => setLightboxState((prev) => ({ ...prev, visible: false }))}
               />
-            </SafeAreaView>
+            </View>
           )}
         </GestureHandlerRootView>
       </Modal>
@@ -1884,23 +2088,23 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
   },
-  advisorAvatar: {
+  propSquareThumb: {
     width: 52,
     height: 52,
-    borderRadius: 26,
+    borderRadius: 14,
     backgroundColor: COLORS.surfaceSubtle,
     borderWidth: 1,
     borderColor: 'rgba(15, 23, 42, 0.06)',
   },
-  unreadAvatarDot: {
+  advisorCornerAvatar: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: COLORS.brandRose,
-    borderWidth: 2,
+    bottom: -2,
+    right: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: COLORS.surfaceSubtle,
+    borderWidth: 1.5,
     borderColor: '#ffffff',
   },
   threadBody: {
@@ -2035,7 +2239,6 @@ const styles = StyleSheet.create({
   },
   previewOutgoingBubble: {
     maxWidth: '84%',
-    backgroundColor: COLORS.inkPrimary,
     borderRadius: 16,
     borderBottomRightRadius: 4,
     paddingHorizontal: 12,
@@ -2180,7 +2383,7 @@ const styles = StyleSheet.create({
   // Open Chat Room
   modalContainer: {
     flex: 1,
-    backgroundColor: '#f6f7f9',
+    backgroundColor: '#f6f2ec',
   },
   chatBodyKAV: {
     flex: 1,
@@ -2199,19 +2402,18 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   floatingHeaderGlass: {
-    height: 60,
     overflow: 'hidden',
   },
   floatingHeaderVeil: {
     backgroundColor:
-      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.76)' : 'rgba(255, 255, 255, 0.94)',
+      Platform.OS === 'ios' ? 'rgba(255, 253, 250, 0.78)' : 'rgba(255, 253, 250, 0.94)',
   },
   headerMist: {
     height: 10,
     width: '100%',
   },
   modalHeaderRow: {
-    flex: 1,
+    height: 58,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
@@ -2225,28 +2427,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  modalAdvisorLeft: {
+  modalPropertyCenterBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
   },
-  modalAdvisorAvatarWrap: {
+  headerThumbWrap: {
     position: 'relative',
   },
-  modalAdvisorAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  headerPropThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     backgroundColor: COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.07)',
   },
-  modalAdvisorDot: {
+  headerLiveDot: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
+    bottom: -1,
+    right: -1,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: COLORS.emerald,
     borderWidth: 1.5,
     borderColor: '#ffffff',
@@ -2254,59 +2458,109 @@ const styles = StyleSheet.create({
   modalAdvisorTextCol: {
     flex: 1,
   },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   modalHeaderName: {
-    fontSize: 15.5,
+    flexShrink: 1,
+    fontSize: 15,
     fontWeight: '700',
     color: COLORS.inkPrimary,
     letterSpacing: -0.2,
   },
+  headerChevronWrap: {
+    marginTop: 1,
+  },
   modalHeaderSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.inkMuted,
+    marginTop: 1,
+  },
+  whatsappButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#e7f9ef',
+    borderWidth: 1,
+    borderColor: 'rgba(22, 163, 74, 0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  propertyExpandWrap: {
+    overflow: 'hidden',
+  },
+  propertyExpandDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(15, 23, 42, 0.06)',
+    marginHorizontal: 12,
+  },
+  propertyExpandRow: {
+    height: 74,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  propertyExpandThumb: {
+    width: 54,
+    height: 54,
+    borderRadius: 12,
+    backgroundColor: COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.06)',
+  },
+  propertyExpandInfo: {
+    flex: 1,
+    marginHorizontal: 10,
+    justifyContent: 'center',
+  },
+  propertyExpandTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  propertyExpandAddress: {
     fontSize: 11.5,
     fontWeight: '500',
     color: COLORS.inkMuted,
     marginTop: 1,
   },
-  propertyMiniPill: {
+  propertyExpandPrice: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: COLORS.brandRose,
+    marginTop: 2,
+  },
+  propertyExpandViewBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    gap: 2,
+    backgroundColor: '#fff1f2',
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.08)',
-    borderRadius: 18,
-    paddingVertical: 4,
-    paddingLeft: 4,
-    paddingRight: 9,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-    maxWidth: 132,
+    borderColor: '#fecdd3',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
-  propertyMiniThumb: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  propertyMiniPrice: {
+  propertyExpandViewText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.inkPrimary,
+    color: COLORS.brandRose,
   },
 
   // Messages Area
   messagesLoadingWrap: {
     flex: 1,
     paddingHorizontal: 16,
-    paddingTop: 78,
+    paddingTop: 148,
     gap: 14,
   },
   msgSkeletonBubble: {
     height: 46,
     borderRadius: 18,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: '#e7e0d6',
   },
   msgSkeletonLeft: {
     alignSelf: 'flex-start',
@@ -2365,9 +2619,9 @@ const styles = StyleSheet.create({
     marginVertical: 12,
   },
   datePill: {
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    backgroundColor: 'rgba(255, 253, 250, 0.92)',
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: 'rgba(120, 100, 80, 0.12)',
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: RADII.pill,
@@ -2398,24 +2652,33 @@ const styles = StyleSheet.create({
   smallAvatarSpacer: {
     width: 34,
   },
-  messageBubble: {
+  userBubbleShadow: {
     maxWidth: '78%',
+    borderRadius: 20,
+    shadowColor: '#be123c',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  messageBubble: {
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 20,
   },
   userBubble: {
-    backgroundColor: COLORS.inkPrimary,
+    overflow: 'hidden',
   },
   agentBubble: {
+    maxWidth: '78%',
     backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.05)',
-    shadowColor: '#0f172a',
+    borderColor: 'rgba(15, 23, 42, 0.06)',
+    shadowColor: '#4a3f35',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
+    shadowOpacity: 0.06,
     shadowRadius: 6,
-    elevation: 1,
+    elevation: 2,
   },
   messageText: {
     fontSize: 15,
@@ -2437,7 +2700,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   userTimestamp: {
-    color: 'rgba(255, 255, 255, 0.62)',
+    color: 'rgba(255, 255, 255, 0.78)',
     textAlign: 'right',
   },
   agentTimestamp: {
@@ -2457,7 +2720,7 @@ const styles = StyleSheet.create({
     zIndex: 25,
   },
   floatingDockInner: {
-    paddingTop: 14,
+    paddingTop: 10,
   },
   quickReplyStrip: {
     maxHeight: 42,
