@@ -132,8 +132,7 @@ export const SavedSkeleton = React.memo(function SavedSkeleton() {
 });
 
 /**
- * Pixel-matched skeleton for the Property-First Messages inbox screen.
- * Mirrors white canvas + header + slim search pill + compact filter pills + 6 rounded-square property rows.
+ * Pixel-matched skeleton for the Airbnb Concierge Residence Card Messages inbox.
  */
 export const MessagesSkeleton = React.memo(function MessagesSkeleton() {
   return (
@@ -144,42 +143,40 @@ export const MessagesSkeleton = React.memo(function MessagesSkeleton() {
           <SkeletonBlock width={150} height={30} borderRadius={9} style={{ marginBottom: 8 }} />
           <SkeletonBlock width={172} height={12} borderRadius={6} />
         </View>
+        <SkeletonBlock width={36} height={36} borderRadius={18} style={{ marginTop: 10 }} />
       </View>
 
       {/* Slim Search Pill */}
       <SkeletonBlock
         width="100%"
-        height={40}
+        height={42}
         borderRadius={20}
-        style={{ marginBottom: 10 }}
+        style={{ marginBottom: 12 }}
       />
 
       {/* Compact Filter Pills */}
       <View style={styles.messagesFilterRow}>
-        <SkeletonBlock width={56} height={30} borderRadius={15} />
-        <SkeletonBlock width={78} height={30} borderRadius={15} />
+        <SkeletonBlock width={58} height={32} borderRadius={16} />
+        <SkeletonBlock width={82} height={32} borderRadius={16} />
       </View>
 
-      {/* 6 Flat Property-First Messenger Rows with Inset Hairlines */}
-      {[0, 1, 2, 3, 4, 5].map((idx) => (
-        <View key={idx}>
-          <View style={styles.threadSkeletonRow}>
-            <SkeletonBlock
-              width={56}
-              height={56}
-              borderRadius={14}
-              style={{ marginRight: 13 }}
-            />
-            <View style={styles.threadSkeletonBody}>
-              <View style={styles.threadSkeletonTop}>
-                <SkeletonBlock width="46%" height={15} borderRadius={6} />
-                <SkeletonBlock width={34} height={11} borderRadius={5} />
-              </View>
-              <SkeletonBlock width="58%" height={11} borderRadius={5} style={{ marginBottom: 6 }} />
-              <SkeletonBlock width="84%" height={12} borderRadius={6} />
+      {/* 4 Elevated Airbnb Residence Card Placeholders */}
+      {[0, 1, 2, 3].map((idx) => (
+        <View key={idx} style={styles.residenceSkeletonCard}>
+          <SkeletonBlock
+            width={64}
+            height={64}
+            borderRadius={15}
+            style={{ marginRight: 13 }}
+          />
+          <View style={styles.threadSkeletonBody}>
+            <View style={styles.threadSkeletonTop}>
+              <SkeletonBlock width="54%" height={15} borderRadius={6} />
+              <SkeletonBlock width={44} height={11} borderRadius={5} />
             </View>
+            <SkeletonBlock width="68%" height={12} borderRadius={5} style={{ marginBottom: 7 }} />
+            <SkeletonBlock width="84%" height={12} borderRadius={6} />
           </View>
-          {idx < 5 && <View style={styles.threadSkeletonDivider} />}
         </View>
       ))}
     </ShimmerCanvas>
@@ -248,22 +245,22 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   messagesCanvas: {
-    backgroundColor: '#ffffff',
+    backgroundColor: '#faf9f7',
   },
   messagesFilterRow: {
     flexDirection: 'row',
     gap: 8,
     marginBottom: 14,
   },
-  threadSkeletonRow: {
+  residenceSkeletonCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 13,
-  },
-  threadSkeletonDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#e2e8f0',
-    marginLeft: 69,
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 13,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.06)',
   },
   threadSkeletonBody: {
     flex: 1,
@@ -272,7 +269,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    marginBottom: 7,
   },
 });
 
