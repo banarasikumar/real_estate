@@ -131,6 +131,55 @@ export const SavedSkeleton = React.memo(function SavedSkeleton() {
   );
 });
 
+/**
+ * Pixel-matched skeleton for the Messages inbox screen.
+ * Mirrors header + rounded search pill + All/Unread segmented bar + 5 dual-avatar thread cards.
+ */
+export const MessagesSkeleton = React.memo(function MessagesSkeleton() {
+  return (
+    <ShimmerCanvas respectTopInset={true}>
+      {/* Editorial Header (matches HEADER_EXPANDED_HEIGHT = 86px) */}
+      <View style={styles.headerRow}>
+        <View>
+          <SkeletonBlock width={150} height={30} borderRadius={9} style={{ marginBottom: 8 }} />
+          <SkeletonBlock width={172} height={12} borderRadius={6} />
+        </View>
+      </View>
+
+      {/* Search Pill */}
+      <SkeletonBlock
+        width="100%"
+        height={46}
+        borderRadius={16}
+        style={{ marginBottom: 12 }}
+      />
+
+      {/* Segmented Control */}
+      <SkeletonBlock
+        width="100%"
+        height={44}
+        borderRadius={RADII.segmented}
+        style={{ marginBottom: 16 }}
+      />
+
+      {/* 5 Dual-Avatar Elevated Thread Cards */}
+      {[0, 1, 2, 3, 4].map((idx) => (
+        <View key={idx} style={styles.threadSkeletonCard}>
+          <SkeletonBlock width={56} height={56} borderRadius={16} style={{ marginRight: 14 }} />
+          <View style={styles.threadSkeletonBody}>
+            <View style={styles.threadSkeletonTop}>
+              <SkeletonBlock width="48%" height={15} borderRadius={6} />
+              <SkeletonBlock width={38} height={11} borderRadius={5} />
+            </View>
+            <SkeletonBlock width="64%" height={11} borderRadius={5} style={{ marginBottom: 7 }} />
+            <SkeletonBlock width="86%" height={12} borderRadius={6} />
+          </View>
+        </View>
+      ))}
+    </ShimmerCanvas>
+  );
+});
+
 const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
@@ -191,6 +240,25 @@ const styles = StyleSheet.create({
   },
   savedCardBody: {
     padding: 16,
+  },
+  threadSkeletonCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  threadSkeletonBody: {
+    flex: 1,
+  },
+  threadSkeletonTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 7,
   },
 });
 
