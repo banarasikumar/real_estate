@@ -6,9 +6,11 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
+  Platform,
 } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
-import { CHAT_ATTACHMENT_LIMITS, formatFileSize } from '@repo/api';
+import { formatFileSize } from '@repo/api';
 import type { StagedChatAttachment } from './chatMediaUtils';
 
 interface StagedAttachmentsTrayProps {
@@ -26,11 +28,15 @@ export const StagedAttachmentsTray: React.FC<StagedAttachmentsTrayProps> = ({
 
   return (
     <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <Text style={[styles.countLabel, { color: accentColor }]}>
-          {items.length} / {CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE} attached
-        </Text>
-      </View>
+      {Platform.OS === 'ios' && (
+        <BlurView
+          intensity={80}
+          tint="systemChromeMaterialLight"
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+      )}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glassVeil]} />
 
       <ScrollView
         horizontal
@@ -43,12 +49,15 @@ export const StagedAttachmentsTray: React.FC<StagedAttachmentsTrayProps> = ({
               <View key={item.localId} style={styles.photoCard}>
                 <Image
                   source={{ uri: item.thumbnailLocalUri || item.localUri }}
+                  fadeDuration={0}
                   style={styles.photoThumb}
                 />
                 <TouchableOpacity
                   style={styles.removeBadge}
                   onPress={() => onRemove(item.localId)}
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${item.fileName}`}
                 >
                   <Ionicons name="close" size={12} color="#ffffff" />
                 </TouchableOpacity>
@@ -69,6 +78,8 @@ export const StagedAttachmentsTray: React.FC<StagedAttachmentsTrayProps> = ({
                 style={styles.docRemoveBtn}
                 onPress={() => onRemove(item.localId)}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${item.fileName}`}
               >
                 <Ionicons name="close-circle" size={18} color="#64748b" />
               </TouchableOpacity>
@@ -84,39 +95,42 @@ export default StagedAttachmentsTray;
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#ffffff',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#e2e8f0',
-    paddingTop: 8,
-    paddingBottom: 6,
+    marginHorizontal: 14,
+    marginBottom: 8,
+    borderRadius: 20,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.07)',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 6,
   },
-  headerRow: {
-    paddingHorizontal: 16,
-    marginBottom: 6,
-  },
-  countLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+  glassVeil: {
+    backgroundColor:
+      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.82)' : 'rgba(255, 255, 255, 0.96)',
   },
   scrollContent: {
-    paddingHorizontal: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     gap: 10,
     alignItems: 'center',
   },
   photoCard: {
     position: 'relative',
-    width: 64,
-    height: 64,
-    borderRadius: 12,
+    width: 60,
+    height: 60,
+    borderRadius: 14,
     overflow: 'visible',
   },
   photoThumb: {
-    width: 64,
-    height: 64,
-    borderRadius: 12,
+    width: 60,
+    height: 60,
+    borderRadius: 14,
     backgroundColor: '#e2e8f0',
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: 'rgba(15, 23, 42, 0.08)',
   },
   removeBadge: {
     position: 'absolute',
@@ -137,7 +151,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8fafc',
     borderWidth: 1,
     borderColor: '#e2e8f0',
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 8,

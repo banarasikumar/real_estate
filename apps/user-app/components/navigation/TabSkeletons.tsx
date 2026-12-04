@@ -132,12 +132,12 @@ export const SavedSkeleton = React.memo(function SavedSkeleton() {
 });
 
 /**
- * Pixel-matched skeleton for the Messages inbox screen.
- * Mirrors header + rounded search pill + All/Unread segmented bar + 5 dual-avatar thread cards.
+ * Pixel-matched skeleton for the Messages Open Messenger inbox screen.
+ * Mirrors white canvas + header + slim search pill + compact filter pills + 6 flat circular-avatar rows.
  */
 export const MessagesSkeleton = React.memo(function MessagesSkeleton() {
   return (
-    <ShimmerCanvas respectTopInset={true}>
+    <ShimmerCanvas respectTopInset={true} style={styles.messagesCanvas}>
       {/* Editorial Header (matches HEADER_EXPANDED_HEIGHT = 86px) */}
       <View style={styles.headerRow}>
         <View>
@@ -146,34 +146,40 @@ export const MessagesSkeleton = React.memo(function MessagesSkeleton() {
         </View>
       </View>
 
-      {/* Search Pill */}
+      {/* Slim Search Pill */}
       <SkeletonBlock
         width="100%"
-        height={46}
-        borderRadius={16}
-        style={{ marginBottom: 12 }}
+        height={40}
+        borderRadius={20}
+        style={{ marginBottom: 10 }}
       />
 
-      {/* Segmented Control */}
-      <SkeletonBlock
-        width="100%"
-        height={44}
-        borderRadius={RADII.segmented}
-        style={{ marginBottom: 16 }}
-      />
+      {/* Compact Filter Pills */}
+      <View style={styles.messagesFilterRow}>
+        <SkeletonBlock width={56} height={30} borderRadius={15} />
+        <SkeletonBlock width={78} height={30} borderRadius={15} />
+      </View>
 
-      {/* 5 Dual-Avatar Elevated Thread Cards */}
-      {[0, 1, 2, 3, 4].map((idx) => (
-        <View key={idx} style={styles.threadSkeletonCard}>
-          <SkeletonBlock width={56} height={56} borderRadius={16} style={{ marginRight: 14 }} />
-          <View style={styles.threadSkeletonBody}>
-            <View style={styles.threadSkeletonTop}>
-              <SkeletonBlock width="48%" height={15} borderRadius={6} />
-              <SkeletonBlock width={38} height={11} borderRadius={5} />
+      {/* 6 Flat Circular-Avatar Messenger Rows with Inset Hairlines */}
+      {[0, 1, 2, 3, 4, 5].map((idx) => (
+        <View key={idx}>
+          <View style={styles.threadSkeletonRow}>
+            <SkeletonBlock
+              width={52}
+              height={52}
+              borderRadius={26}
+              style={{ marginRight: 13 }}
+            />
+            <View style={styles.threadSkeletonBody}>
+              <View style={styles.threadSkeletonTop}>
+                <SkeletonBlock width="46%" height={15} borderRadius={6} />
+                <SkeletonBlock width={34} height={11} borderRadius={5} />
+              </View>
+              <SkeletonBlock width="58%" height={11} borderRadius={5} style={{ marginBottom: 6 }} />
+              <SkeletonBlock width="84%" height={12} borderRadius={6} />
             </View>
-            <SkeletonBlock width="64%" height={11} borderRadius={5} style={{ marginBottom: 7 }} />
-            <SkeletonBlock width="86%" height={12} borderRadius={6} />
           </View>
+          {idx < 5 && <View style={styles.threadSkeletonDivider} />}
         </View>
       ))}
     </ShimmerCanvas>
@@ -241,15 +247,23 @@ const styles = StyleSheet.create({
   savedCardBody: {
     padding: 16,
   },
-  threadSkeletonCard: {
+  messagesCanvas: {
+    backgroundColor: '#ffffff',
+  },
+  messagesFilterRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  threadSkeletonRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surface,
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
+    paddingVertical: 13,
+  },
+  threadSkeletonDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: '#e2e8f0',
+    marginLeft: 65,
   },
   threadSkeletonBody: {
     flex: 1,
@@ -258,7 +272,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 7,
+    marginBottom: 6,
   },
 });
 
