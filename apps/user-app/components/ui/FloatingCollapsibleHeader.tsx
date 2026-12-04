@@ -22,12 +22,12 @@ import Animated, {
 import { COLORS } from '../../theme/tokens';
 
 const WHISPER_SHADOW_COLORS = [
-  'rgba(15, 23, 42, 0.055)',
-  'rgba(15, 23, 42, 0.018)',
+  'rgba(15, 23, 42, 0.065)',
+  'rgba(15, 23, 42, 0.02)',
   'rgba(15, 23, 42, 0)',
 ] as const;
 
-const WHISPER_SHADOW_LOCATIONS = [0, 0.48, 1] as const;
+const WHISPER_SHADOW_LOCATIONS = [0, 0.45, 1] as const;
 
 export const HEADER_EXPANDED_HEIGHT = 86;
 export const HEADER_COLLAPSED_HEIGHT = 42;
@@ -54,8 +54,8 @@ export interface FloatingCollapsibleHeaderProps {
 /**
  * Single-Element Transform Morph Header:
  * Renders exactly ONE title and ONE rightAction element in a sticky overlay above scroll content.
- * As scrollY advances from 0 -> collapseDistance (36px), the backdrop glides up cleanly into a
- * 50px frosted/elevated bar while the single title shrinks left-anchored (30px -> ~19px) and
+ * As scrollY advances from 0 -> collapseDistance (44px), the backdrop glides up cleanly into a
+ * 42px frosted/elevated bar while the single title shrinks left-anchored (30px -> 18px) and
  * the single rightAction glides into vertical alignment with zero duplicate elements.
  */
 const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProps> = ({
@@ -238,7 +238,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           {Platform.OS === 'ios' ? (
             <>
               <BlurView
-                intensity={82}
+                intensity={84}
                 tint="systemChromeMaterialLight"
                 style={StyleSheet.absoluteFill}
                 pointerEvents="none"
@@ -280,7 +280,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
       {leftAction ? (
         <View
           pointerEvents="box-none"
-          style={[styles.leftActionSlot, { top: insets.top + 1 }]}
+          style={[styles.leftActionSlot, { top: insets.top + 4 }]}
         >
           {leftAction}
         </View>
@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
   leftActionSlot: {
     position: 'absolute',
     left: 12,
-    height: 40,
+    height: 34,
     justifyContent: 'center',
     zIndex: 10,
   },
