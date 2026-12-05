@@ -243,6 +243,29 @@ const hydrateLatestConversationPreviews = async (
   }
 };
 
+const CONVERSATION_DETAIL_SELECT = `
+  *,
+  properties (
+    id,
+    title,
+    address,
+    price,
+    property_media (url)
+  ),
+  buyer:profiles!buyer_id (
+    id,
+    full_name,
+    avatar_url,
+    phone_number
+  ),
+  owner:profiles!owner_id (
+    id,
+    full_name,
+    avatar_url,
+    phone_number
+  )
+`;
+
 /**
  * Fetches all active conversation threads for a given user (as buyer or owner).
  * Includes associated property details, counterpart user profile, and live latest message previews.
@@ -253,28 +276,7 @@ export const getUserConversations = async (userId: string): Promise<Conversation
   try {
     const { data, error } = await supabase
       .from('conversations')
-      .select(`
-        *,
-        properties (
-          id,
-          title,
-          address,
-          price,
-          property_media (url)
-        ),
-        buyer:profiles!buyer_id (
-          id,
-          full_name,
-          avatar_url,
-          phone_number
-        ),
-        owner:profiles!owner_id (
-          id,
-          full_name,
-          avatar_url,
-          phone_number
-        )
-      `)
+      .select(CONVERSATION_DETAIL_SELECT)
       .or(`buyer_id.eq.${userId},owner_id.eq.${userId}`)
       .order('last_message_at', { ascending: false });
 
@@ -294,6 +296,46 @@ export const getUserConversations = async (userId: string): Promise<Conversation
   } catch (err) {
     console.error('Unexpected error in getUserConversations:', err);
     return [];
+  }
+};
+
+/**
+ * Fetches a single conversation thread by ID with property & participant details.
+ */
+export const getConversationById = async (
+  conversationId: string
+): Promise<Conversation | null> => {
+  if (!conversationId) return null;
+
+  try {
+    const { data, error } = await supabase
+      .from('conversations')
+      .select(CONVERSATION_DETAIL_SELECT)
+      .eq('id', conversationId)
+      .maybeSingle();
+
+    if (error) {
+      console.warn(
+        `Error fetching detailed conversation (${conversationId}), attempting basic fetch:`,
+        error.message
+      );
+      const fallback = await supabase
+        .from('conversations')
+        .select('*, properties(*)')
+        .eq('id', conversationId)
+        .maybeSingle();
+
+      if (!fallback.data) return null;
+      const hydratedFallback = await hydrateLatestConversationPreviews([fallback.data as any]);
+      return hydratedFallback[0] || (fallback.data as any);
+    }
+
+    if (!data) return null;
+    const hydrated = await hydrateLatestConversationPreviews([data as any]);
+    return hydrated[0] || (data as any);
+  } catch (err) {
+    console.error(`Unexpected error in getConversationById (${conversationId}):`, err);
+    return null;
   }
 };
 
@@ -365,11 +407,73 @@ export const getOrCreateConversation = async (
   }
 };
 
+export interface GetConversationMessagesOptions {
+  limit?: number;
+  before?: string;
+}
+
+export interface ConversationMessagesPage {
+  messages: ChatMessage[];
+  hasMore: boolean;
+}
+
 /**
- * Fetches all chat messages belonging to a conversation ordered chronologically.
+ * Fetches a bounded page of chat messages (newest first in DB, returned oldest-to-newest)
+ * so initial thread loads and upward pagination remain fast on long conversations.
  */
-export const getConversationMessages = async (conversationId: string): Promise<ChatMessage[]> => {
+export const getConversationMessagesPage = async (
+  conversationId: string,
+  options?: GetConversationMessagesOptions
+): Promise<ConversationMessagesPage> => {
+  if (!conversationId) return { messages: [], hasMore: false };
+  const limit = Math.max(1, options?.limit ?? 25);
+
+  try {
+    let query = supabase
+      .from('messages')
+      .select('*')
+      .eq('conversation_id', conversationId)
+      .order('created_at', { ascending: false })
+      .limit(limit + 1);
+
+    if (options?.before) {
+      query = query.lt('created_at', options.before);
+    }
+
+    const { data, error } = await query;
+
+    if (error) {
+      console.error(`Error fetching paged messages for conversation (${conversationId}):`, error);
+      return { messages: [], hasMore: false };
+    }
+
+    const rows = (data as ChatMessage[]) || [];
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    return {
+      messages: pageRows.reverse(),
+      hasMore,
+    };
+  } catch (err) {
+    console.error('Unexpected error in getConversationMessagesPage:', err);
+    return { messages: [], hasMore: false };
+  }
+};
+
+/**
+ * Fetches chat messages belonging to a conversation ordered chronologically.
+ * Pass `options.limit` (and optional `options.before` cursor) for fast bounded loads.
+ */
+export const getConversationMessages = async (
+  conversationId: string,
+  options?: GetConversationMessagesOptions
+): Promise<ChatMessage[]> => {
   if (!conversationId) return [];
+
+  if (options?.limit !== undefined || options?.before !== undefined) {
+    const page = await getConversationMessagesPage(conversationId, options);
+    return page.messages;
+  }
 
   try {
     const { data, error } = await supabase

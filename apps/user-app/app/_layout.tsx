@@ -30,9 +30,8 @@ export default function RootLayout() {
                 name="chat/[id]"
                 options={{
                   headerShown: false,
-                  presentation: 'transparentModal',
                   animation: 'none',
-                  contentStyle: { backgroundColor: 'transparent' },
+                  contentStyle: { backgroundColor: '#faf7f2' },
                 }}
               />
               <Stack.Screen name="notifications" options={{ headerShown: false }} />

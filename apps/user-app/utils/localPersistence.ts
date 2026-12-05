@@ -1,10 +1,16 @@
 import { File, Paths } from 'expo-file-system';
-import type { ChatThemeId } from '../components/chat/ChatWallpaper';
+import type { ChatMessage, Conversation } from '@repo/api';
+import type { ChatThemeId } from '../components/chat/chatThemes';
 
 const AUTH_SESSION_FILE = 'supabase-auth-session.json';
 const CHAT_PREFS_FILE = 'concierge-chat-prefs.json';
+const CHAT_CACHE_FILE = 'concierge-chat-cache.json';
+const MAX_PERSISTED_CONVERSATIONS = 30;
+const MAX_PERSISTED_THREADS = 25;
+const MAX_PERSISTED_MESSAGES_PER_THREAD = 25;
 
 const memoryCache = new Map<string, Record<string, unknown>>();
+const flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function readJsonStore(fileName: string): Record<string, unknown> {
   const cached = memoryCache.get(fileName);
@@ -50,6 +56,32 @@ function writeJsonStore(fileName: string, data: Record<string, unknown>): void {
   } catch {
     // Graceful fallback to in-memory cache if filesystem write fails
   }
+}
+
+function scheduleWriteJsonStore(
+  fileName: string,
+  data: Record<string, unknown>,
+  delayMs = 80
+): void {
+  memoryCache.set(fileName, data);
+  const existing = flushTimers.get(fileName);
+  if (existing) {
+    clearTimeout(existing);
+  }
+  const timer = setTimeout(() => {
+    flushTimers.delete(fileName);
+    const latest = memoryCache.get(fileName) || data;
+    try {
+      const file = new File(Paths.document, fileName);
+      if (!file.exists) {
+        file.create({ intermediates: true, overwrite: true });
+      }
+      file.writeSync(JSON.stringify(latest));
+    } catch {
+      // Graceful fallback to in-memory cache if filesystem write fails
+    }
+  }, delayMs);
+  flushTimers.set(fileName, timer);
 }
 
 /**
@@ -156,5 +188,79 @@ export function recordChatReport(report: ChatReportRecord): void {
   writeChatPrefs({
     ...prefs,
     reports: [report, ...current].slice(0, 50),
+  });
+}
+
+interface PersistedChatCacheStore {
+  conversationsByUser?: Record<string, Conversation[]>;
+  messagesByThread?: Record<string, ChatMessage[]>;
+  threadOrder?: string[];
+  [key: string]: unknown;
+}
+
+function readChatCacheStore(): PersistedChatCacheStore {
+  return readJsonStore(CHAT_CACHE_FILE) as PersistedChatCacheStore;
+}
+
+export function getPersistedConversations(userId?: string | null): Conversation[] {
+  if (!userId) return [];
+  const store = readChatCacheStore();
+  const list = store.conversationsByUser?.[userId];
+  return Array.isArray(list) ? list : [];
+}
+
+export function savePersistedConversations(
+  userId?: string | null,
+  conversations?: Conversation[] | null
+): void {
+  if (!userId || !Array.isArray(conversations)) return;
+  const store = readChatCacheStore();
+  const trimmed = conversations.slice(0, MAX_PERSISTED_CONVERSATIONS);
+  scheduleWriteJsonStore(CHAT_CACHE_FILE, {
+    ...store,
+    conversationsByUser: {
+      ...(store.conversationsByUser || {}),
+      [userId]: trimmed,
+    },
+  });
+}
+
+export function getPersistedThreadMessages(threadId?: string | null): ChatMessage[] | undefined {
+  if (!threadId) return undefined;
+  const key = String(threadId);
+  const store = readChatCacheStore();
+  const list = store.messagesByThread?.[key];
+  return Array.isArray(list) && list.length > 0 ? list : undefined;
+}
+
+export function savePersistedThreadMessages(
+  threadId?: string | null,
+  messages?: ChatMessage[] | null
+): void {
+  if (!threadId || !Array.isArray(messages)) return;
+  const key = String(threadId);
+  const store = readChatCacheStore();
+  const nextByThread: Record<string, ChatMessage[]> = {
+    ...(store.messagesByThread || {}),
+    [key]: messages
+      .filter((m) => !m.id.startsWith('temp_') && !m.id.startsWith('temp-'))
+      .slice(-MAX_PERSISTED_MESSAGES_PER_THREAD),
+  };
+
+  const order = (Array.isArray(store.threadOrder) ? store.threadOrder : []).filter(
+    (id) => id !== key
+  );
+  order.push(key);
+  while (order.length > MAX_PERSISTED_THREADS) {
+    const oldest = order.shift();
+    if (oldest) {
+      delete nextByThread[oldest];
+    }
+  }
+
+  scheduleWriteJsonStore(CHAT_CACHE_FILE, {
+    ...store,
+    messagesByThread: nextByThread,
+    threadOrder: order,
   });
 }

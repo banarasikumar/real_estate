@@ -13,14 +13,32 @@ import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { ChatAttachment, formatDurationMs, formatFileSize } from '@repo/api';
-import { openChatDocument } from './chatMediaUtils';
-import VoiceNoteBubble from './VoiceNoteBubble';
+
+let cachedVoiceNoteBubble: React.ComponentType<{
+  attachment: ChatAttachment;
+  signedUrl?: string;
+  isOutgoing: boolean;
+  accentColor?: string;
+  activeAudioId: string | null;
+  onActivateAudio: (id: string | null) => void;
+}> | null = null;
+
+function getVoiceNoteBubbleComponent() {
+  if (!cachedVoiceNoteBubble) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    cachedVoiceNoteBubble = require('./VoiceNoteBubble').default;
+  }
+  return cachedVoiceNoteBubble!;
+}
+
+function loadChatMediaUtils() {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('./chatMediaUtils') as typeof import('./chatMediaUtils');
+}
 
 export interface LightboxImage {
   url: string;
@@ -61,7 +79,6 @@ const LazyChatImageTile = React.memo<LazyChatImageTileProps>(function LazyChatIm
 }) {
   const [loaded, setLoaded] = useState(false);
   const imageOpacity = useSharedValue(0);
-  const pulseOpacity = useSharedValue(0.65);
 
   useEffect(() => {
     setLoaded(false);
@@ -70,53 +87,29 @@ const LazyChatImageTile = React.memo<LazyChatImageTileProps>(function LazyChatIm
   }, [uri, imageOpacity]);
 
   useEffect(() => {
-    if (loaded) {
-      cancelAnimation(pulseOpacity);
-      return;
-    }
-    pulseOpacity.value = withRepeat(
-      withSequence(
-        withTiming(0.95, { duration: 680 }),
-        withTiming(0.55, { duration: 680 })
-      ),
-      -1,
-      false
-    );
-    return () => {
-      cancelAnimation(pulseOpacity);
-    };
-  }, [loaded, pulseOpacity]);
-
-  useEffect(() => {
     return () => {
       cancelAnimation(imageOpacity);
-      cancelAnimation(pulseOpacity);
     };
-  }, [imageOpacity, pulseOpacity]);
+  }, [imageOpacity]);
 
   const handleLoadEnd = useCallback(() => {
     setLoaded(true);
-    imageOpacity.value = withTiming(1, { duration: 180 });
+    imageOpacity.value = withTiming(1, { duration: 160 });
   }, [imageOpacity]);
 
   const imageRevealStyle = useAnimatedStyle(() => ({
     opacity: imageOpacity.value,
   }));
 
-  const placeholderPulseStyle = useAnimatedStyle(() => ({
-    opacity: pulseOpacity.value,
-  }));
-
   return (
     <TouchableOpacity activeOpacity={0.9} onPress={onPress} style={tileStyle}>
       {!loaded && (
-        <Animated.View
+        <View
           pointerEvents="none"
           style={[
             StyleSheet.absoluteFill,
             styles.imagePlaceholder,
             isOutgoing ? styles.imagePlaceholderOutgoing : styles.imagePlaceholderIncoming,
-            placeholderPulseStyle,
           ]}
         >
           <Ionicons
@@ -124,7 +117,7 @@ const LazyChatImageTile = React.memo<LazyChatImageTileProps>(function LazyChatIm
             size={22}
             color={isOutgoing ? 'rgba(255,255,255,0.58)' : 'rgba(100,116,139,0.58)'}
           />
-        </Animated.View>
+        </View>
       )}
 
       {mediaReady && uri ? (
@@ -250,7 +243,7 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
     }
     setOpeningDocId(doc.id);
     try {
-      await openChatDocument(url, doc.file_name, doc.mime_type);
+      await loadChatMediaUtils().openChatDocument(url, doc.file_name, doc.mime_type);
     } catch (err) {
       console.error('Error opening document:', err);
       Alert.alert('Open Failed', 'Unable to download or preview this document.');
@@ -298,9 +291,19 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
       )}
 
       {/* Voice Notes (deferred native audio player mount until slide settles) */}
-      {audios.map((audio) =>
-        mediaReady ? (
-          <VoiceNoteBubble
+      {audios.map((audio) => {
+        if (!mediaReady) {
+          return (
+            <VoiceNotePlaceholder
+              key={audio.id}
+              durationMs={audio.duration_ms}
+              isOutgoing={isOutgoing}
+            />
+          );
+        }
+        const VoiceBubbleComponent = getVoiceNoteBubbleComponent();
+        return (
+          <VoiceBubbleComponent
             key={audio.id}
             attachment={audio}
             signedUrl={signedUrls[audio.storage_path]}
@@ -309,14 +312,8 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
             activeAudioId={activeAudioId}
             onActivateAudio={onActivateAudio}
           />
-        ) : (
-          <VoiceNotePlaceholder
-            key={audio.id}
-            durationMs={audio.duration_ms}
-            isOutgoing={isOutgoing}
-          />
-        )
-      )}
+        );
+      })}
 
       {/* Document Cards */}
       {docs.map((doc) => {

@@ -1,4 +1,8 @@
 import type { Conversation, ChatMessage } from '@repo/api';
+import {
+  getPersistedThreadMessages,
+  savePersistedThreadMessages,
+} from '../utils/localPersistence';
 
 const MAX_CACHED_THREADS = 50;
 const MAX_CACHED_MESSAGE_THREADS = 25;
@@ -10,6 +14,7 @@ export interface CachedThreadPreview {
 
 const threadCache = new Map<string, Conversation>();
 const messagesCache = new Map<string, ChatMessage[]>();
+const hasMoreHistoryMap = new Map<string, boolean>();
 const signedUrlsCache = new Map<string, Record<string, string>>();
 const previewOverrides = new Map<string, CachedThreadPreview>();
 const prefsListeners = new Set<() => void>();
@@ -58,7 +63,8 @@ export function getChatThread(id?: string | null): Conversation | undefined {
  */
 export function primeChatMessages(
   id?: string | null,
-  messages?: ChatMessage[] | null
+  messages?: ChatMessage[] | null,
+  hasMore?: boolean
 ): void {
   if (!id || !Array.isArray(messages)) return;
   const key = String(id);
@@ -66,11 +72,16 @@ export function primeChatMessages(
     messagesCache.delete(key);
   }
   messagesCache.set(key, messages);
+  if (typeof hasMore === 'boolean') {
+    hasMoreHistoryMap.set(key, hasMore);
+  }
+  savePersistedThreadMessages(key, messages);
 
   if (messagesCache.size > MAX_CACHED_MESSAGE_THREADS) {
     const oldestKey = messagesCache.keys().next().value;
     if (oldestKey !== undefined) {
       messagesCache.delete(oldestKey);
+      hasMoreHistoryMap.delete(oldestKey);
       signedUrlsCache.delete(oldestKey);
     }
   }
@@ -78,7 +89,60 @@ export function primeChatMessages(
 
 export function getChatMessages(id?: string | null): ChatMessage[] | undefined {
   if (!id) return undefined;
-  return messagesCache.get(String(id));
+  const key = String(id);
+  const inMemory = messagesCache.get(key);
+  if (inMemory) {
+    return inMemory;
+  }
+  const fromDisk = getPersistedThreadMessages(key);
+  if (fromDisk && fromDisk.length > 0) {
+    messagesCache.set(key, fromDisk);
+    return fromDisk;
+  }
+  return undefined;
+}
+
+export function setChatThreadHasMore(id?: string | null, hasMore?: boolean): void {
+  if (!id || typeof hasMore !== 'boolean') return;
+  hasMoreHistoryMap.set(String(id), hasMore);
+}
+
+export function getChatThreadHasMore(id?: string | null): boolean | undefined {
+  if (!id) return undefined;
+  return hasMoreHistoryMap.get(String(id));
+}
+
+/**
+ * Merges a freshly fetched latest-N tail slice with any older in-memory messages already loaded
+ * so refreshing the tail never discards scrolled-up history.
+ */
+export function mergeLatestThreadMessages(
+  existing: ChatMessage[],
+  incomingLatest: ChatMessage[]
+): ChatMessage[] {
+  if (!existing || existing.length === 0) return incomingLatest;
+  if (!incomingLatest || incomingLatest.length === 0) return existing;
+
+  const earliestIncomingMs = incomingLatest[0]?.created_at
+    ? new Date(incomingLatest[0].created_at).getTime()
+    : Number.POSITIVE_INFINITY;
+  const incomingIds = new Set(incomingLatest.map((m) => m.id));
+  const incomingTempIds = new Set(
+    incomingLatest.map((m) => m.client_temp_id).filter((v): v is string => Boolean(v))
+  );
+
+  const olderKept = existing.filter((m) => {
+    if (incomingIds.has(m.id)) return false;
+    if (m.client_temp_id && incomingTempIds.has(m.client_temp_id)) return false;
+    if (m.id.startsWith('temp_') || m.id.startsWith('temp-')) {
+      return true;
+    }
+    const createdMs = m.created_at ? new Date(m.created_at).getTime() : 0;
+    return Number.isFinite(createdMs) && createdMs < earliestIncomingMs;
+  });
+
+  const combined = [...olderKept, ...incomingLatest];
+  return Array.from(new Map(combined.map((m) => [m.id, m])).values());
 }
 
 export function primeChatSignedUrls(

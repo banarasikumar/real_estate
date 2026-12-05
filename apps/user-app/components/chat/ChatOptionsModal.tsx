@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
-import { CHAT_THEME_LIST, type ChatThemeId } from './ChatWallpaper';
+import { CHAT_THEME_LIST, type ChatThemeId } from './chatThemes';
 import { COLORS, RADII } from '../../theme/tokens';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 

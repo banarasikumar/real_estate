@@ -34,8 +34,10 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   useAuth,
   getUserConversations,
-  getConversationMessages,
+  getConversationMessagesPage,
   getMessageAttachments,
+  getSignedChatAttachmentUrls,
+  collectChatAttachmentPaths,
   formatMessagePreview,
   subscribeToUserConversations,
   markConversationMessagesAsRead,
@@ -55,13 +57,18 @@ import { AuthSheetModal } from '../../components/auth/AuthSheetModal';
 import {
   getCachedThreadPreview,
   getChatMessages,
+  getChatSignedUrls,
+  mergeLatestThreadMessages,
   primeChatMessages,
+  primeChatSignedUrls,
   subscribeChatPrefsChange,
   updateCachedThreadPreview,
 } from '../../services/chatThreadCache';
 import {
   getBlockedUserIds,
   getHiddenThreadIds,
+  getPersistedConversations,
+  savePersistedConversations,
   unblockUserId,
   unhideThreadId,
 } from '../../utils/localPersistence';
@@ -301,12 +308,19 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const { user } = useAuth();
   const { refreshCounts } = useNotification();
 
+  const initialPersistedThreads = useMemo(
+    () => getPersistedConversations(user?.id),
+    [user?.id]
+  );
+
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [activeFilter, setActiveFilter] = useState<FilterType>('ALL');
-  const [threads, setThreads] = useState<Conversation[]>([]);
+  const [threads, setThreads] = useState<Conversation[]>(() => initialPersistedThreads);
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
-  const [loadingThreads, setLoadingThreads] = useState<boolean>(Boolean(user?.id));
+  const [loadingThreads, setLoadingThreads] = useState<boolean>(
+    () => Boolean(user?.id) && initialPersistedThreads.length === 0
+  );
   const [refreshing, setRefreshing] = useState(false);
 
   // Local visibility / block filters persisted via FileSystem
@@ -323,6 +337,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   const inboxScrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const prefetchedIdsRef = useRef<Set<string>>(new Set());
+  const navLockRef = useRef(false);
+  const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unreadClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollY = useSharedValue(0);
 
   const syncLocalPrefs = useCallback(() => {
@@ -375,6 +392,8 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   useEffect(() => {
     return () => {
       cancelAnimation(scrollY);
+      if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
+      if (unreadClearTimerRef.current) clearTimeout(unreadClearTimerRef.current);
     };
   }, [scrollY]);
 
@@ -425,6 +444,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
         return tb - ta;
       });
       setThreads(nextThreads);
+      savePersistedConversations(user.id, nextThreads);
       const nextUnreads = unreadsData || {};
       setUnreadCounts((prev) => (unreadMapsEqual(prev, nextUnreads) ? prev : nextUnreads));
     } catch (err) {
@@ -436,6 +456,13 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   }, [user?.id]);
 
   useEffect(() => {
+    if (user?.id) {
+      const persisted = getPersistedConversations(user.id);
+      if (persisted.length > 0) {
+        setThreads((prev) => (prev.length > 0 ? prev : persisted));
+        setLoadingThreads(false);
+      }
+    }
     loadConversations();
     const unsubPrefs = subscribeChatPrefsChange(() => {
       syncLocalPrefs();
@@ -563,72 +590,98 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   const handleOpenThread = useCallback(
     (item: Conversation) => {
+      if (navLockRef.current) return;
+      navLockRef.current = true;
+      if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
+      navLockTimerRef.current = setTimeout(() => {
+        navLockRef.current = false;
+        navLockTimerRef.current = null;
+      }, 420);
+
       perfStart('open chat');
       openChatInstant(navigation, router, item);
       perfMark('push dispatched');
       triggerSelectionHaptic();
-      requestAnimationFrame(() => {
+
+      if (unreadClearTimerRef.current) clearTimeout(unreadClearTimerRef.current);
+      unreadClearTimerRef.current = setTimeout(() => {
+        unreadClearTimerRef.current = null;
         startTransition(() => {
           setUnreadCounts((prev) =>
             (prev[item.id] || 0) > 0 ? { ...prev, [item.id]: 0 } : prev
           );
         });
-      });
+      }, 220);
     },
     [navigation, router]
   );
 
-  // Pre-warm the chat/[id] route module once after Inbox settles so first tap has 0ms require() lag
-  useEffect(() => {
-    if (loadingThreads) return;
-    const timer = setTimeout(() => {
-      void import('../chat/[id]').catch(() => undefined);
-    }, 220);
-    return () => clearTimeout(timer);
-  }, [loadingThreads]);
-
-  // Quiet Top-6 Background Prefetch after Inbox settles so tapping opens Frame-1 text instantly
+  // Quiet Top-10 Parallel Batched Prefetch (latest 25 msgs + signed media URLs)
   useEffect(() => {
     if (!user?.id || loadingThreads || visibleThreads.length === 0) return;
 
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const targets = visibleThreads.slice(0, 6);
-      for (let i = 0; i < targets.length; i += 1) {
-        const conv = targets[i];
+      const targets = visibleThreads
+        .slice(0, 10)
+        .filter((conv) => Boolean(conv.id) && !prefetchedIdsRef.current.has(conv.id));
+
+      if (targets.length === 0) return;
+
+      const BATCH_SIZE = 4;
+      for (let offset = 0; offset < targets.length; offset += BATCH_SIZE) {
         if (cancelled) return;
-        if (!conv.id || prefetchedIdsRef.current.has(conv.id) || getChatMessages(conv.id)) {
-          continue;
-        }
-        prefetchedIdsRef.current.add(conv.id);
-        try {
-          const data = await getConversationMessages(conv.id);
-          if (cancelled) return;
-          const unique = Array.from(new Map((data || []).map((m) => [m.id, m])).values());
-          const mapped: ChatMessage[] = unique.map((m) => ({
-            ...m,
-            status: m.status || (m.delivered_at ? ('delivered' as const) : ('sent' as const)),
-          }));
-          primeChatMessages(conv.id, mapped);
-          if (mapped.length > 0) {
-            const latest = mapped[mapped.length - 1];
-            const preview = formatMessagePreview(
-              latest.text || '',
-              getMessageAttachments(latest)
-            );
-            if (preview) {
-              updateCachedThreadPreview(conv.id, preview, latest.created_at);
-              mergeCachedPreviews();
+        const batch = targets.slice(offset, offset + BATCH_SIZE);
+        let anyPreviewUpdated = false;
+
+        await Promise.allSettled(
+          batch.map(async (conv) => {
+            prefetchedIdsRef.current.add(conv.id);
+            const page = await getConversationMessagesPage(conv.id, { limit: 25 });
+            if (cancelled) return;
+
+            const unique = Array.from(new Map((page.messages || []).map((m) => [m.id, m])).values());
+            const mapped: ChatMessage[] = unique.map((m) => ({
+              ...m,
+              status: m.status || (m.delivered_at ? ('delivered' as const) : ('sent' as const)),
+            }));
+            const existingCached = getChatMessages(conv.id);
+            const merged = existingCached
+              ? mergeLatestThreadMessages(existingCached, mapped)
+              : mapped;
+
+            primeChatMessages(conv.id, merged, page.hasMore);
+
+            if (merged.length > 0) {
+              const latest = merged[merged.length - 1];
+              const preview = formatMessagePreview(
+                latest.text || '',
+                getMessageAttachments(latest)
+              );
+              if (preview) {
+                updateCachedThreadPreview(conv.id, preview, latest.created_at);
+                anyPreviewUpdated = true;
+              }
+
+              const existingUrls = getChatSignedUrls(conv.id) || {};
+              const recentPaths = collectChatAttachmentPaths(merged.slice(-10)).filter(
+                (p) => !existingUrls[p]
+              );
+              if (recentPaths.length > 0) {
+                const signedMap = await getSignedChatAttachmentUrls(recentPaths);
+                if (!cancelled && Object.keys(signedMap).length > 0) {
+                  primeChatSignedUrls(conv.id, signedMap);
+                }
+              }
             }
-          }
-        } catch {
-          // Best-effort quiet background prefetch
-        }
-        if (!cancelled && i < targets.length - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 120));
+          })
+        );
+
+        if (!cancelled && anyPreviewUpdated) {
+          mergeCachedPreviews();
         }
       }
-    }, 350);
+    }, 150);
 
     return () => {
       cancelled = true;
