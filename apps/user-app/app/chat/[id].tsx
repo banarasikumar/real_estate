@@ -86,9 +86,14 @@ import {
   type ChatTemplateItem,
 } from '../../components/chat/chatTemplates';
 import {
+  getChatMessages,
+  getChatSignedUrls,
   getChatThread,
   notifyChatPrefsChange,
+  primeChatMessages,
+  primeChatSignedUrls,
   primeChatThread,
+  updateCachedThreadPreview,
 } from '../../services/chatThreadCache';
 import {
   blockUserId,
@@ -100,7 +105,7 @@ import {
 import { COLORS, RADII, SPRINGS } from '../../theme/tokens';
 import { formatINRCompact } from '../../utils/currency';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
-import { openPropertyInstant } from '../../utils/navigation';
+import { openPropertyInstant, popRouteSync } from '../../utils/navigation';
 
 const DEFAULT_AVATAR =
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=180&q=80';
@@ -400,8 +405,14 @@ export default function ChatThreadScreen() {
   );
   const [themeId, setThemeId] = useState<ChatThemeId>(() => getChatThemePreference());
 
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loadingMessages, setLoadingMessages] = useState(true);
+  const initialCachedMessages = useMemo(() => getChatMessages(threadId), [threadId]);
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    () => initialCachedMessages || []
+  );
+  const [loadingMessages, setLoadingMessages] = useState<boolean>(
+    () => !initialCachedMessages
+  );
+  const [transitionReady, setTransitionReady] = useState(false);
   const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
@@ -414,7 +425,9 @@ export default function ChatThreadScreen() {
   const [safetyModalVisible, setSafetyModalVisible] = useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [processingMedia, setProcessingMedia] = useState(false);
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>(
+    () => getChatSignedUrls(threadId) || {}
+  );
   const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
   const [lightboxState, setLightboxState] = useState<{
     visible: boolean;
@@ -442,6 +455,7 @@ export default function ChatThreadScreen() {
   const propertyCardProgress = useSharedValue(1);
   const isCardExpanded = useSharedValue(1);
   const forceHiddenSV = useSharedValue(0);
+  const wallpaperOpacity = useSharedValue(0);
 
   const keyboard = useAnimatedKeyboard({
     isStatusBarTranslucentAndroid: true,
@@ -563,12 +577,32 @@ export default function ChatThreadScreen() {
   }, []);
 
   useEffect(() => {
+    if (initialCachedMessages && initialCachedMessages.length > 0) {
+      requestAnimationFrame(() => {
+        (chatScrollViewRef.current as any)?.scrollToEnd?.({ animated: false });
+      });
+    }
+  }, [initialCachedMessages]);
+
+  // Defer SVG doodle pattern rasterization & network subscriptions until slide completes
+  useEffect(() => {
+    const delayMs = Platform.OS === 'ios' ? 240 : 210;
+    const timer = setTimeout(() => {
+      setTransitionReady(true);
+      wallpaperOpacity.value = withTiming(1, { duration: 180 });
+    }, delayMs);
+
+    return () => clearTimeout(timer);
+  }, [wallpaperOpacity]);
+
+  useEffect(() => {
     return () => {
       cancelAnimation(attachRotate);
       cancelAnimation(composerActionScale);
       cancelAnimation(propertyCardProgress);
       cancelAnimation(isCardExpanded);
       cancelAnimation(forceHiddenSV);
+      cancelAnimation(wallpaperOpacity);
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
       if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
       if (modalDelayTimerRef.current) clearTimeout(modalDelayTimerRef.current);
@@ -580,6 +614,7 @@ export default function ChatThreadScreen() {
     propertyCardProgress,
     isCardExpanded,
     forceHiddenSV,
+    wallpaperOpacity,
   ]);
 
   // Hydrate thread if navigated cold without cache
@@ -608,31 +643,42 @@ export default function ChatThreadScreen() {
     };
   }, [thread, threadId, user?.id]);
 
-  const hydrateSignedUrls = useCallback(async (msgs: ChatMessage[]) => {
-    const paths = collectChatAttachmentPaths(msgs);
-    if (paths.length === 0) return;
-    const map = await getSignedChatAttachmentUrls(paths);
-    if (Object.keys(map).length > 0) {
-      setSignedUrls((prev) => ({ ...prev, ...map }));
-    }
-  }, []);
+  const hydrateSignedUrls = useCallback(
+    async (msgs: ChatMessage[], targetThreadId?: string) => {
+      const paths = collectChatAttachmentPaths(msgs);
+      if (paths.length === 0) return;
+      const map = await getSignedChatAttachmentUrls(paths);
+      if (Object.keys(map).length > 0) {
+        if (targetThreadId) {
+          primeChatSignedUrls(targetThreadId, map);
+        }
+        setSignedUrls((prev) => ({ ...prev, ...map }));
+      }
+    },
+    []
+  );
 
-  // Load messages + subscribe to Realtime delivery & read receipts
+  // Load messages + subscribe to Realtime delivery & read receipts AFTER slide-in settles
   useEffect(() => {
-    if (!thread?.id || !user?.id) {
-      setMessages([]);
-      setLoadingMessages(false);
+    if (!transitionReady || !thread?.id || !user?.id) {
+      if (!thread?.id || !user?.id) {
+        setMessages([]);
+        setLoadingMessages(false);
+      }
       return;
     }
 
     let isMounted = true;
     liveAnimatedMsgIdsRef.current.clear();
-    setLoadingMessages(true);
+    const hadCached = Boolean(getChatMessages(thread.id));
+    if (!hadCached) {
+      setLoadingMessages(true);
+    }
 
     markMessagesAsDelivered(thread.id, user.id).catch(console.error);
     markConversationMessagesAsRead(thread.id, user.id)
-      .then(() => {
-        if (isMounted) {
+      .then((res) => {
+        if (isMounted && (res?.count ?? 0) > 0) {
           refreshCounts();
           notifyChatPrefsChange();
         }
@@ -647,10 +693,34 @@ export default function ChatThreadScreen() {
             ...m,
             status: m.status || (m.delivered_at ? ('delivered' as const) : ('sent' as const)),
           }));
+          const prevCached = getChatMessages(thread.id);
+          const sameTail =
+            prevCached &&
+            prevCached.length === mapped.length &&
+            prevCached[prevCached.length - 1]?.id === mapped[mapped.length - 1]?.id;
+
+          primeChatMessages(thread.id, mapped);
           setMessages(mapped);
           setLoadingMessages(false);
-          hydrateSignedUrls(mapped).catch(console.error);
-          scheduleScrollToEnd(90);
+
+          if (mapped.length > 0) {
+            const latest = mapped[mapped.length - 1];
+            const previewText = formatMessagePreview(
+              latest.text || '',
+              getMessageAttachments(latest)
+            );
+            if (previewText) {
+              updateCachedThreadPreview(thread.id, previewText, latest.created_at);
+              if (!sameTail) {
+                notifyChatPrefsChange();
+              }
+            }
+          }
+
+          hydrateSignedUrls(mapped, thread.id).catch(console.error);
+          if (!sameTail) {
+            scheduleScrollToEnd(hadCached ? 40 : 90);
+          }
         }
       })
       .catch((err) => {
@@ -663,15 +733,17 @@ export default function ChatThreadScreen() {
       (newMsg) => {
         if (!isMounted) return;
         if (getMessageAttachments(newMsg).length > 0) {
-          hydrateSignedUrls([newMsg]).catch(console.error);
+          hydrateSignedUrls([newMsg], thread.id).catch(console.error);
         }
 
         if (newMsg.sender_id !== user.id) {
           markMessagesAsDelivered(thread.id, user.id).catch(console.error);
           markConversationMessagesAsRead(thread.id, user.id)
-            .then(() => {
-              refreshCounts();
-              notifyChatPrefsChange();
+            .then((res) => {
+              if (isMounted && (res?.count ?? 0) > 0) {
+                refreshCounts();
+                notifyChatPrefsChange();
+              }
             })
             .catch((err) => console.error('[Chat] Error marking incoming read:', err));
         }
@@ -697,11 +769,12 @@ export default function ChatThreadScreen() {
               ...newMsg,
               status: newMsg.delivered_at ? 'delivered' : 'sent',
             };
+            primeChatMessages(thread.id, updated);
             return updated;
           }
 
           liveAnimatedMsgIdsRef.current.add(newMsg.id);
-          return [
+          const appended: ChatMessage[] = [
             ...prev,
             {
               ...newMsg,
@@ -713,14 +786,23 @@ export default function ChatThreadScreen() {
                   : undefined,
             },
           ];
+          primeChatMessages(thread.id, appended);
+          return appended;
         });
+
+        const incomingPreview = formatMessagePreview(
+          newMsg.text || '',
+          getMessageAttachments(newMsg)
+        );
+        updateCachedThreadPreview(thread.id, incomingPreview, newMsg.created_at);
+        notifyChatPrefsChange();
 
         scheduleScrollToEnd(50);
       },
       (updatedMsg) => {
         if (!isMounted) return;
-        setMessages((prev) =>
-          prev.map((m) =>
+        setMessages((prev) => {
+          const next = prev.map((m) =>
             m.id === updatedMsg.id
               ? {
                   ...m,
@@ -730,18 +812,30 @@ export default function ChatThreadScreen() {
                     : updatedMsg.status || m.status || 'sent',
                 }
               : m
-          )
-        );
+          );
+          primeChatMessages(thread.id, next);
+          return next;
+        });
       }
     );
 
     return () => {
       isMounted = false;
-      unsubscribe();
+      setTimeout(() => {
+        try {
+          unsubscribe();
+        } catch {
+          // ignore channel teardown errors
+        }
+      }, 0);
     };
-  }, [thread?.id, user?.id, refreshCounts, hydrateSignedUrls, scheduleScrollToEnd]);
+  }, [transitionReady, thread?.id, user?.id, refreshCounts, hydrateSignedUrls, scheduleScrollToEnd]);
 
   // Animated UI-Thread Styles
+  const wallpaperFadeStyle = useAnimatedStyle(() => ({
+    opacity: wallpaperOpacity.value,
+  }));
+
   const dockKeyboardStyle = useAnimatedStyle(() => {
     const effectiveKbH = keyboard.height.value * (1 - forceHiddenSV.value);
     if (effectiveKbH <= 0.5) return { transform: [{ translateY: 0 }] };
@@ -901,6 +995,14 @@ export default function ChatThreadScreen() {
     });
   }, [forceHiddenSV]);
 
+  const handleGoBack = useCallback(() => {
+    triggerSelectionHaptic();
+    if (isKeyboardOpenRef.current) {
+      Keyboard.dismiss();
+    }
+    popRouteSync(navigation, router);
+  }, [navigation, router]);
+
   const handleOpenListingFromChat = useCallback(() => {
     if (!thread?.property_id || navLockRef.current) return;
     navLockRef.current = true;
@@ -1041,7 +1143,11 @@ export default function ChatThreadScreen() {
       created_at: new Date().toISOString(),
     };
 
-    setMessages((prev) => [...prev, optimisticMsg]);
+    setMessages((prev) => {
+      const next = [...prev, optimisticMsg];
+      primeChatMessages(thread.id, next);
+      return next;
+    });
     scheduleScrollToEnd(40);
 
     try {
@@ -1060,23 +1166,29 @@ export default function ChatThreadScreen() {
         retryPayloadMapRef.current.delete(clientTempId);
         const realMsg = res.data;
         if (getMessageAttachments(realMsg).length > 0) {
-          hydrateSignedUrls([realMsg]).catch(console.error);
+          hydrateSignedUrls([realMsg], thread.id).catch(console.error);
         }
         setMessages((prev) => {
-          if (prev.some((m) => m.id === realMsg.id)) {
-            return prev.filter((m) => m.id !== clientTempId);
-          }
-          return prev.map((m) =>
-            m.id === clientTempId
-              ? { ...realMsg, status: realMsg.delivered_at ? 'delivered' : 'sent' }
-              : m
-          );
+          const next: ChatMessage[] = prev.some((m) => m.id === realMsg.id)
+            ? prev.filter((m) => m.id !== clientTempId)
+            : prev.map((m) =>
+                m.id === clientTempId
+                  ? {
+                      ...realMsg,
+                      status: realMsg.delivered_at ? ('delivered' as const) : ('sent' as const),
+                    }
+                  : m
+              );
+          primeChatMessages(thread.id, next);
+          return next;
         });
+        const nowIso = realMsg.created_at || new Date().toISOString();
         const updatedPreview = formatMessagePreview(text, uploadedAttachments);
+        updateCachedThreadPreview(thread.id, updatedPreview, nowIso);
         const updatedThread = {
           ...thread,
           last_message: updatedPreview,
-          last_message_at: new Date().toISOString(),
+          last_message_at: nowIso,
         };
         primeChatThread(updatedThread);
         setThread(updatedThread);
@@ -1085,18 +1197,26 @@ export default function ChatThreadScreen() {
         if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
           retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
         }
-        setMessages((prev) =>
-          prev.map((m) => (m.id === clientTempId ? { ...m, status: 'failed' } : m))
-        );
+        setMessages((prev) => {
+          const next = prev.map((m) =>
+            m.id === clientTempId ? { ...m, status: 'failed' as const } : m
+          );
+          primeChatMessages(thread.id, next);
+          return next;
+        });
       }
     } catch (err) {
       console.error('[Chat] Error sending message:', err);
       if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
         retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
       }
-      setMessages((prev) =>
-        prev.map((m) => (m.id === clientTempId ? { ...m, status: 'failed' } : m))
-      );
+      setMessages((prev) => {
+        const next = prev.map((m) =>
+          m.id === clientTempId ? { ...m, status: 'failed' as const } : m
+        );
+        primeChatMessages(thread.id, next);
+        return next;
+      });
     } finally {
       setSending(false);
     }
@@ -1131,18 +1251,24 @@ export default function ChatThreadScreen() {
           retryPayloadMapRef.current.delete(tempKey);
           const realMsg = res.data;
           if (getMessageAttachments(realMsg).length > 0) {
-            hydrateSignedUrls([realMsg]).catch(console.error);
+            hydrateSignedUrls([realMsg], thread.id).catch(console.error);
           }
           setMessages((prev) => {
-            if (prev.some((m) => m.id === realMsg.id)) {
-              return prev.filter((m) => m.id !== failedMsg.id);
-            }
-            return prev.map((m) =>
-              m.id === failedMsg.id
-                ? { ...realMsg, status: realMsg.delivered_at ? 'delivered' : 'sent' }
-                : m
-            );
+            const next: ChatMessage[] = prev.some((m) => m.id === realMsg.id)
+              ? prev.filter((m) => m.id !== failedMsg.id)
+              : prev.map((m) =>
+                  m.id === failedMsg.id
+                    ? {
+                        ...realMsg,
+                        status: realMsg.delivered_at ? ('delivered' as const) : ('sent' as const),
+                      }
+                    : m
+                );
+            primeChatMessages(thread.id, next);
+            return next;
           });
+          const resentPreview = formatMessagePreview(failedMsg.text || '', uploadedAttachments);
+          updateCachedThreadPreview(thread.id, resentPreview, realMsg.created_at);
           notifyChatPrefsChange();
         } else {
           setMessages((prev) =>
@@ -1248,7 +1374,7 @@ export default function ChatThreadScreen() {
             }
             hideThreadId(thread.id);
             notifyChatPrefsChange();
-            router.back();
+            popRouteSync(navigation, router);
           },
         },
       ]
@@ -1268,7 +1394,7 @@ export default function ChatThreadScreen() {
           onPress: () => {
             hideThreadId(thread.id);
             notifyChatPrefsChange();
-            router.back();
+            popRouteSync(navigation, router);
           },
         },
       ]
@@ -1294,7 +1420,7 @@ export default function ChatThreadScreen() {
         <TouchableOpacity
           style={styles.fallbackBackBtn}
           activeOpacity={0.8}
-          onPress={() => router.back()}
+          onPress={handleGoBack}
         >
           <Text style={styles.fallbackBackText}>Back to Messages</Text>
         </TouchableOpacity>
@@ -1334,11 +1460,7 @@ export default function ChatThreadScreen() {
               theme.isDark && { backgroundColor: 'rgba(255,255,255,0.10)' },
             ]}
             activeOpacity={0.75}
-            onPress={() => {
-              triggerSelectionHaptic();
-              Keyboard.dismiss();
-              router.back();
-            }}
+            onPress={handleGoBack}
             accessibilityRole="button"
             accessibilityLabel="Back to messages"
           >
@@ -1492,8 +1614,15 @@ export default function ChatThreadScreen() {
 
       {/* 2. Clipped Chat Viewport Below Solid Header */}
       <View style={[styles.chatBodyClip, { backgroundColor: theme.canvasBg }]}>
-        {/* Hardware-Cached 120fps Vector Doodle Backdrop */}
-        <ChatWallpaper themeId={themeId} />
+        {/* Hardware-Cached 120fps Vector Doodle Backdrop mounted post-transition */}
+        {transitionReady && (
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, wallpaperFadeStyle]}
+          >
+            <ChatWallpaper themeId={themeId} />
+          </Animated.View>
+        )}
 
         {/* Messages Stream Wrapped with Simultaneous Native-Scroll + Pan Gestures */}
         {loadingMessages ? (
@@ -2073,88 +2202,94 @@ export default function ChatThreadScreen() {
       </Animated.View>
       </View>
 
-      {/* Modals */}
-      <ChatOptionsModal
-        visible={optionsModalVisible}
-        onClose={() => setOptionsModalVisible(false)}
-        otherName={selectedOtherName}
-        hasProperty={hasSelectedProperty}
-        activeThemeId={themeId}
-        onSelectTheme={handleSelectTheme}
-        onViewProperty={handleOpenListingFromChat}
-        onSubmitReport={handleSubmitReport}
-        onBlockUser={handleBlockUser}
-        onDeleteChat={handleDeleteChat}
-      />
+      {/* Modals (Lazy-mounted only when opened) */}
+      {optionsModalVisible && (
+        <ChatOptionsModal
+          visible={optionsModalVisible}
+          onClose={() => setOptionsModalVisible(false)}
+          otherName={selectedOtherName}
+          hasProperty={hasSelectedProperty}
+          activeThemeId={themeId}
+          onSelectTheme={handleSelectTheme}
+          onViewProperty={handleOpenListingFromChat}
+          onSubmitReport={handleSubmitReport}
+          onBlockUser={handleBlockUser}
+          onDeleteChat={handleDeleteChat}
+        />
+      )}
 
       {/* Safety Guide Read-More Modal */}
-      <Modal
-        visible={safetyModalVisible}
-        transparent
-        animationType="fade"
-        statusBarTranslucent={true}
-        navigationBarTranslucent={true}
-        onRequestClose={() => setSafetyModalVisible(false)}
-      >
-        <Pressable
-          style={styles.safetyBackdrop}
-          onPress={() => setSafetyModalVisible(false)}
+      {safetyModalVisible && (
+        <Modal
+          visible={safetyModalVisible}
+          transparent
+          animationType="fade"
+          statusBarTranslucent={true}
+          navigationBarTranslucent={true}
+          onRequestClose={() => setSafetyModalVisible(false)}
         >
           <Pressable
-            style={styles.safetyModalCard}
-            onPress={(e) => e.stopPropagation()}
+            style={styles.safetyBackdrop}
+            onPress={() => setSafetyModalVisible(false)}
           >
-            {Platform.OS === 'ios' && (
-              <BlurView
-                intensity={88}
-                tint="systemChromeMaterialLight"
-                style={StyleSheet.absoluteFill}
-                pointerEvents="none"
-              />
-            )}
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.safetyModalVeil]} />
+            <Pressable
+              style={styles.safetyModalCard}
+              onPress={(e) => e.stopPropagation()}
+            >
+              {Platform.OS === 'ios' && (
+                <BlurView
+                  intensity={88}
+                  tint="systemChromeMaterialLight"
+                  style={StyleSheet.absoluteFill}
+                  pointerEvents="none"
+                />
+              )}
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.safetyModalVeil]} />
 
-            <View style={styles.safetyModalInner}>
-              <View style={styles.safetyShieldCircle}>
-                <Ionicons name="shield-checkmark" size={24} color="#b45309" />
-              </View>
-              <Text style={styles.safetyModalTitle}>Concierge Safety Tips</Text>
+              <View style={styles.safetyModalInner}>
+                <View style={styles.safetyShieldCircle}>
+                  <Ionicons name="shield-checkmark" size={24} color="#b45309" />
+                </View>
+                <Text style={styles.safetyModalTitle}>Concierge Safety Tips</Text>
 
-              <View style={styles.safetyTipsList}>
-                {SAFETY_TIPS.map((tip) => (
-                  <View key={tip.title} style={styles.safetyTipRow}>
-                    <View style={styles.safetyTipIcon}>
-                      <Ionicons name={tip.icon} size={16} color="#b45309" />
+                <View style={styles.safetyTipsList}>
+                  {SAFETY_TIPS.map((tip) => (
+                    <View key={tip.title} style={styles.safetyTipRow}>
+                      <View style={styles.safetyTipIcon}>
+                        <Ionicons name={tip.icon} size={16} color="#b45309" />
+                      </View>
+                      <View style={styles.safetyTipTextCol}>
+                        <Text style={styles.safetyTipTitle}>{tip.title}</Text>
+                        <Text style={styles.safetyTipDesc}>{tip.desc}</Text>
+                      </View>
                     </View>
-                    <View style={styles.safetyTipTextCol}>
-                      <Text style={styles.safetyTipTitle}>{tip.title}</Text>
-                      <Text style={styles.safetyTipDesc}>{tip.desc}</Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
+                  ))}
+                </View>
 
-              <TouchableOpacity
-                style={styles.safetyGotItBtn}
-                activeOpacity={0.82}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  setSafetyModalVisible(false);
-                }}
-              >
-                <Text style={styles.safetyGotItText}>Got it</Text>
-              </TouchableOpacity>
-            </View>
+                <TouchableOpacity
+                  style={styles.safetyGotItBtn}
+                  activeOpacity={0.82}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setSafetyModalVisible(false);
+                  }}
+                >
+                  <Text style={styles.safetyGotItText}>Got it</Text>
+                </TouchableOpacity>
+              </View>
+            </Pressable>
           </Pressable>
-        </Pressable>
-      </Modal>
+        </Modal>
+      )}
 
-      <ChatImageLightboxModal
-        visible={lightboxState.visible}
-        images={lightboxState.images}
-        initialIndex={lightboxState.initialIndex}
-        onClose={() => setLightboxState((prev) => ({ ...prev, visible: false }))}
-      />
+      {lightboxState.visible && (
+        <ChatImageLightboxModal
+          visible={lightboxState.visible}
+          images={lightboxState.images}
+          initialIndex={lightboxState.initialIndex}
+          onClose={() => setLightboxState((prev) => ({ ...prev, visible: false }))}
+        />
+      )}
     </View>
   );
 }

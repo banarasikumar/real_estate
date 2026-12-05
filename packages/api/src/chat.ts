@@ -169,8 +169,83 @@ export const formatINRPrice = (price: number | string | null | undefined): strin
 };
 
 /**
+ * Hydrates missing or stale `last_message` / `last_message_at` previews from the newest
+ * real rows in `messages` so inbox cards always display the latest chat snippet.
+ */
+const hydrateLatestConversationPreviews = async (
+  conversations: Conversation[]
+): Promise<Conversation[]> => {
+  if (!Array.isArray(conversations) || conversations.length === 0) {
+    return conversations || [];
+  }
+
+  const convIds = conversations.map((c) => c.id).filter(Boolean);
+  if (convIds.length === 0) return conversations;
+
+  try {
+    const { data: latestRows, error } = await supabase
+      .from('messages')
+      .select('conversation_id, text, attachments, created_at')
+      .in('conversation_id', convIds)
+      .order('created_at', { ascending: false })
+      .limit(Math.max(60, convIds.length * 6));
+
+    if (error || !Array.isArray(latestRows) || latestRows.length === 0) {
+      return conversations;
+    }
+
+    const latestByConv = new Map<string, { preview: string; created_at: string }>();
+    for (const row of latestRows) {
+      const convId = row?.conversation_id;
+      if (!convId || latestByConv.has(convId)) continue;
+      const preview = formatMessagePreview(
+        row.text || '',
+        getMessageAttachments(row as Partial<ChatMessage>)
+      );
+      if (preview) {
+        latestByConv.set(convId, {
+          preview,
+          created_at: row.created_at || '',
+        });
+      }
+    }
+
+    const merged = conversations.map((c) => {
+      const latest = latestByConv.get(c.id);
+      if (!latest) return c;
+
+      const dbPreview = (c.last_message || '').trim();
+      const dbTime = c.last_message_at ? new Date(c.last_message_at).getTime() : 0;
+      const msgTime = latest.created_at ? new Date(latest.created_at).getTime() : 0;
+
+      if (
+        !dbPreview ||
+        dbPreview === 'Inquiry initiated' ||
+        (Number.isFinite(msgTime) && msgTime >= dbTime)
+      ) {
+        return {
+          ...c,
+          last_message: latest.preview || dbPreview,
+          last_message_at: latest.created_at || c.last_message_at,
+        };
+      }
+      return c;
+    });
+
+    return merged.sort((a, b) => {
+      const ta = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
+      const tb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
+      return tb - ta;
+    });
+  } catch (err) {
+    console.warn('Could not hydrate latest conversation previews:', err);
+    return conversations;
+  }
+};
+
+/**
  * Fetches all active conversation threads for a given user (as buyer or owner).
- * Includes associated property details and counterpart user profile.
+ * Includes associated property details, counterpart user profile, and live latest message previews.
  */
 export const getUserConversations = async (userId: string): Promise<Conversation[]> => {
   if (!userId) return [];
@@ -212,10 +287,10 @@ export const getUserConversations = async (userId: string): Promise<Conversation
         .or(`buyer_id.eq.${userId},owner_id.eq.${userId}`)
         .order('last_message_at', { ascending: false });
 
-      return (fallback.data as any[]) || [];
+      return await hydrateLatestConversationPreviews((fallback.data as any[]) || []);
     }
 
-    return (data as any[]) || [];
+    return await hydrateLatestConversationPreviews((data as any[]) || []);
   } catch (err) {
     console.error('Unexpected error in getUserConversations:', err);
     return [];
@@ -358,7 +433,7 @@ export const sendChatMessage = async (
     }
 
     // 2. Update conversation last_message preview & timestamp
-    await supabase
+    const { error: convUpdateErr } = await supabase
       .from('conversations')
       .update({
         last_message: previewText,
@@ -366,6 +441,10 @@ export const sendChatMessage = async (
         updated_at: new Date().toISOString(),
       })
       .eq('id', conversationId);
+
+    if (convUpdateErr) {
+      console.warn('Error updating conversation preview (non-fatal):', convUpdateErr.message);
+    }
 
     return { success: true, data: data as ChatMessage };
   } catch (err) {

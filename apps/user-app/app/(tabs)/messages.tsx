@@ -33,10 +33,14 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   useAuth,
   getUserConversations,
+  getConversationMessages,
+  getMessageAttachments,
+  formatMessagePreview,
   subscribeToUserConversations,
   markConversationMessagesAsRead,
   getConversationUnreadCounts,
   type Conversation,
+  type ChatMessage,
 } from '@repo/api';
 import { useNotification } from '../../context/NotificationContext';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
@@ -47,7 +51,13 @@ import {
 } from '../../components/ui/FloatingCollapsibleHeader';
 import { TactilePressable } from '../../components/ui/TactilePressable';
 import { AuthSheetModal } from '../../components/auth/AuthSheetModal';
-import { subscribeChatPrefsChange } from '../../services/chatThreadCache';
+import {
+  getCachedThreadPreview,
+  getChatMessages,
+  primeChatMessages,
+  subscribeChatPrefsChange,
+  updateCachedThreadPreview,
+} from '../../services/chatThreadCache';
 import {
   getBlockedUserIds,
   getHiddenThreadIds,
@@ -139,6 +149,27 @@ function getMediaPreviewMeta(lastMessage?: string | null): {
   return { icon: null, text: cleaned || raw };
 }
 
+function arraysEqual(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function unreadMapsEqual(
+  a: Record<string, number>,
+  b: Record<string, number>
+): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (a[k] !== b[k]) return false;
+  }
+  return true;
+}
+
 const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const router = useRouter();
   const navigation = useNavigation();
@@ -167,11 +198,54 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
 
   const inboxScrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const prefetchedIdsRef = useRef<Set<string>>(new Set());
   const scrollY = useSharedValue(0);
 
   const syncLocalPrefs = useCallback(() => {
-    setHiddenIds(getHiddenThreadIds());
-    setBlockedIds(getBlockedUserIds());
+    const nextHidden = getHiddenThreadIds();
+    const nextBlocked = getBlockedUserIds();
+    setHiddenIds((prev) => (arraysEqual(prev, nextHidden) ? prev : nextHidden));
+    setBlockedIds((prev) => (arraysEqual(prev, nextBlocked) ? prev : nextBlocked));
+  }, []);
+
+  const mergeCachedPreviews = useCallback(() => {
+    setThreads((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next = prev.map((t) => {
+        const cached = getCachedThreadPreview(t.id);
+        if (!cached) return t;
+        const currMsg = (t.last_message || '').trim();
+        const currMs = t.last_message_at ? new Date(t.last_message_at).getTime() : 0;
+        const nextMs = cached.last_message_at
+          ? new Date(cached.last_message_at).getTime()
+          : 0;
+        const shouldUpdate =
+          !currMsg ||
+          currMsg === 'Inquiry initiated' ||
+          (Number.isFinite(nextMs) && nextMs > currMs) ||
+          (Number.isFinite(nextMs) && nextMs === currMs && cached.last_message !== currMsg);
+        if (
+          shouldUpdate &&
+          (cached.last_message !== t.last_message ||
+            cached.last_message_at !== t.last_message_at)
+        ) {
+          changed = true;
+          return {
+            ...t,
+            last_message: cached.last_message,
+            last_message_at: cached.last_message_at,
+          };
+        }
+        return t;
+      });
+      if (!changed) return prev;
+      return next.sort((a, b) => {
+        const ta = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
+        const tb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
+        return tb - ta;
+      });
+    });
   }, []);
 
   useEffect(() => {
@@ -200,8 +274,35 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
         getUserConversations(user.id),
         getConversationUnreadCounts(user.id),
       ]);
-      setThreads(convsData || []);
-      setUnreadCounts(unreadsData || {});
+      const nextThreads = (convsData || []).map((t) => {
+        const cached = getCachedThreadPreview(t.id);
+        if (!cached) return t;
+        const currMsg = (t.last_message || '').trim();
+        const currMs = t.last_message_at ? new Date(t.last_message_at).getTime() : 0;
+        const nextMs = cached.last_message_at
+          ? new Date(cached.last_message_at).getTime()
+          : 0;
+        if (
+          !currMsg ||
+          currMsg === 'Inquiry initiated' ||
+          (Number.isFinite(nextMs) && nextMs >= currMs)
+        ) {
+          return {
+            ...t,
+            last_message: cached.last_message,
+            last_message_at: cached.last_message_at,
+          };
+        }
+        return t;
+      });
+      nextThreads.sort((a, b) => {
+        const ta = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
+        const tb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
+        return tb - ta;
+      });
+      setThreads(nextThreads);
+      const nextUnreads = unreadsData || {};
+      setUnreadCounts((prev) => (unreadMapsEqual(prev, nextUnreads) ? prev : nextUnreads));
     } catch (err) {
       console.error('[Messages] Error loading conversations:', err);
     } finally {
@@ -214,9 +315,13 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     loadConversations();
     const unsubPrefs = subscribeChatPrefsChange(() => {
       syncLocalPrefs();
+      mergeCachedPreviews();
       if (user?.id) {
         getConversationUnreadCounts(user.id)
-          .then((counts) => setUnreadCounts(counts || {}))
+          .then((counts) => {
+            const next = counts || {};
+            setUnreadCounts((prev) => (unreadMapsEqual(prev, next) ? prev : next));
+          })
           .catch(() => undefined);
       }
     });
@@ -231,17 +336,28 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
       };
     }
     return () => unsubPrefs();
-  }, [loadConversations, syncLocalPrefs, user?.id]);
+  }, [loadConversations, syncLocalPrefs, mergeCachedPreviews, user?.id]);
 
   useFocusEffect(
     useCallback(() => {
       syncLocalPrefs();
-      if (user?.id) {
+      mergeCachedPreviews();
+      if (!user?.id) return;
+      let active = true;
+      const timer = setTimeout(() => {
         getConversationUnreadCounts(user.id)
-          .then((counts) => setUnreadCounts(counts || {}))
+          .then((counts) => {
+            if (!active) return;
+            const next = counts || {};
+            setUnreadCounts((prev) => (unreadMapsEqual(prev, next) ? prev : next));
+          })
           .catch(() => undefined);
-      }
-    }, [syncLocalPrefs, user?.id])
+      }, 280);
+      return () => {
+        active = false;
+        clearTimeout(timer);
+      };
+    }, [syncLocalPrefs, mergeCachedPreviews, user?.id])
   );
 
   const onRefresh = useCallback(() => {
@@ -324,11 +440,58 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const handleOpenThread = useCallback(
     (item: Conversation) => {
       triggerSelectionHaptic();
-      setUnreadCounts((prev) => ({ ...prev, [item.id]: 0 }));
+      setUnreadCounts((prev) =>
+        (prev[item.id] || 0) > 0 ? { ...prev, [item.id]: 0 } : prev
+      );
       openChatInstant(navigation, router, item);
     },
     [navigation, router]
   );
+
+  // Quiet Top-3 Background Prefetch after Inbox settles so tapping opens Frame-1 messages
+  useEffect(() => {
+    if (!user?.id || loadingThreads || visibleThreads.length === 0) return;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const targets = visibleThreads.slice(0, 3);
+      for (const conv of targets) {
+        if (cancelled) return;
+        if (!conv.id || prefetchedIdsRef.current.has(conv.id) || getChatMessages(conv.id)) {
+          continue;
+        }
+        prefetchedIdsRef.current.add(conv.id);
+        try {
+          const data = await getConversationMessages(conv.id);
+          if (cancelled) return;
+          const unique = Array.from(new Map((data || []).map((m) => [m.id, m])).values());
+          const mapped: ChatMessage[] = unique.map((m) => ({
+            ...m,
+            status: m.status || (m.delivered_at ? ('delivered' as const) : ('sent' as const)),
+          }));
+          primeChatMessages(conv.id, mapped);
+          if (mapped.length > 0) {
+            const latest = mapped[mapped.length - 1];
+            const preview = formatMessagePreview(
+              latest.text || '',
+              getMessageAttachments(latest)
+            );
+            if (preview) {
+              updateCachedThreadPreview(conv.id, preview, latest.created_at);
+              mergeCachedPreviews();
+            }
+          }
+        } catch {
+          // Best-effort quiet background prefetch
+        }
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [user?.id, loadingThreads, visibleThreads, mergeCachedPreviews]);
 
   // ---------------------------------------------------------------------------
   // Concierge Guest Showcase (Signed-Out Experience)

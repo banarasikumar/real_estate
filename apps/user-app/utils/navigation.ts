@@ -99,6 +99,39 @@ export function openChatInstant(
 }
 
 /**
+ * Synchronously pops the top stack screen via `dispatchSync` (bypassing Expo Router's
+ * multi-render async queue), falling back to `router.back()`.
+ */
+export function popRouteSync(
+  navigation: any,
+  router: ReturnType<typeof useRouter>
+): void {
+  let stackNav: any = navigation;
+  while (stackNav) {
+    const routeNames = stackNav.getState?.()?.routeNames;
+    if (
+      Array.isArray(routeNames) &&
+      (routeNames.includes('chat/[id]') || routeNames.includes('property/[id]'))
+    ) {
+      break;
+    }
+    stackNav = stackNav.getParent?.();
+  }
+
+  const stackIndex = stackNav?.getState?.()?.index ?? 0;
+  if (typeof stackNav?.dispatchSync === 'function' && stackIndex > 0) {
+    stackNav.dispatchSync({
+      type: 'POP',
+      payload: { count: 1 },
+    });
+  } else if (typeof router.canGoBack === 'function' ? router.canGoBack() : true) {
+    router.back();
+  } else {
+    router.navigate('/(tabs)/messages' as any);
+  }
+}
+
+/**
  * Jumps synchronously to any keep-alive tab in `expo-router/ui` `TabSlot`.
  */
 export function jumpToTabSync(
