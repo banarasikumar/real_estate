@@ -137,7 +137,7 @@ interface MessageRowMeta {
   isUser: boolean;
   isFirstInGroup: boolean;
   isLastInGroup: boolean;
-  isLastMessage: boolean;
+  isLastFromSender: boolean;
   showDatePill: boolean;
   dateLabel: string;
   shouldAnimate: boolean;
@@ -283,8 +283,7 @@ interface MessageBubbleRowProps {
   isUser: boolean;
   isFirstInGroup: boolean;
   isLastInGroup: boolean;
-  isLastMessage: boolean;
-  isSelected: boolean;
+  showMetaLine: boolean;
   showDatePill: boolean;
   shouldAnimate: boolean;
   dateLabel: string;
@@ -293,7 +292,7 @@ interface MessageBubbleRowProps {
   activeAudioId: string | null;
   theme: ChatThemeConfig;
   onActivateAudio: (id: string | null) => void;
-  onToggleSelect: (msgId: string) => void;
+  onToggleSelect: (msgId: string, currentlyVisible: boolean) => void;
   onOpenLightbox: (images: LightboxImage[], initialIndex: number) => void;
   onRetry: (msg: ChatMessage) => void;
 }
@@ -303,8 +302,7 @@ const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbl
   isUser,
   isFirstInGroup,
   isLastInGroup,
-  isLastMessage,
-  isSelected,
+  showMetaLine,
   showDatePill,
   shouldAnimate,
   dateLabel,
@@ -319,7 +317,6 @@ const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbl
 }) {
   const attachments = getMessageAttachments(msg);
   const hasText = Boolean(msg.text && msg.text.trim().length > 0);
-  const showMetaLine = isLastMessage || isSelected || msg.status === 'failed';
   const time12h = showMetaLine ? formatChat12HourTime(msg.created_at) : '';
 
   const cornerStyle = isUser
@@ -360,7 +357,7 @@ const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbl
               if (msg.status === 'failed' && isUser) {
                 onRetry(msg);
               } else {
-                onToggleSelect(msg.id);
+                onToggleSelect(msg.id, showMetaLine);
               }
             }}
             style={({ pressed }) => [
@@ -474,7 +471,7 @@ export default function ChatThreadScreen() {
   const [showSlowSpinner, setShowSlowSpinner] = useState(false);
   const [transitionReady, setTransitionReady] = useState(false);
   const [windowStart, setWindowStart] = useState<number | null>(null);
-  const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
+  const [metaVisibilityOverrides, setMetaVisibilityOverrides] = useState<Record<string, boolean>>({});
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -1120,9 +1117,12 @@ export default function ChatThreadScreen() {
     }
   }, [hasSelectedProperty, isCardExpanded, propertyCardProgress]);
 
-  const handleToggleSelectMsg = useCallback((msgId: string) => {
+  const handleToggleSelectMsg = useCallback((msgId: string, currentlyVisible: boolean) => {
     triggerSelectionHaptic();
-    setSelectedMsgId((prev) => (prev === msgId ? null : msgId));
+    setMetaVisibilityOverrides((prev) => ({
+      ...prev,
+      [msgId]: !currentlyVisible,
+    }));
   }, []);
 
   const handleOpenLightbox = useCallback((images: LightboxImage[], initialIndex: number) => {
@@ -1608,6 +1608,17 @@ export default function ChatThreadScreen() {
     const totalLen = messages.length;
     if (totalLen === 0 || !senderId) return [];
 
+    let lastUserMsgIdx = -1;
+    let lastOtherMsgIdx = -1;
+    for (let i = totalLen - 1; i >= 0; i -= 1) {
+      if (messages[i].sender_id === senderId) {
+        if (lastUserMsgIdx === -1) lastUserMsgIdx = i;
+      } else if (lastOtherMsgIdx === -1) {
+        lastOtherMsgIdx = i;
+      }
+      if (lastUserMsgIdx !== -1 && lastOtherMsgIdx !== -1) break;
+    }
+
     const startIdx =
       windowStart !== null
         ? Math.max(0, Math.min(windowStart, totalLen))
@@ -1652,7 +1663,7 @@ export default function ChatThreadScreen() {
         isUser,
         isFirstInGroup,
         isLastInGroup,
-        isLastMessage: idx === totalLen - 1,
+        isLastFromSender: idx === lastUserMsgIdx || idx === lastOtherMsgIdx,
         showDatePill,
         dateLabel: showDatePill ? formatChatDateLabel(msg.created_at) : '',
         shouldAnimate,
@@ -2134,28 +2145,33 @@ export default function ChatThreadScreen() {
                     </View>
                   </View>
                 ) : (
-                  messageRowMeta.map((row) => (
-                    <MessageBubbleRow
-                      key={row.animKey}
-                      msg={row.msg}
-                      isUser={row.isUser}
-                      isFirstInGroup={row.isFirstInGroup}
-                      isLastInGroup={row.isLastInGroup}
-                      isLastMessage={row.isLastMessage}
-                      isSelected={selectedMsgId === row.msg.id}
-                      showDatePill={row.showDatePill}
-                      shouldAnimate={row.shouldAnimate}
-                      dateLabel={row.dateLabel}
-                      signedUrls={signedUrls}
-                      mediaReady={transitionReady}
-                      activeAudioId={activeAudioId}
-                      theme={theme}
-                      onActivateAudio={setActiveAudioId}
-                      onToggleSelect={handleToggleSelectMsg}
-                      onOpenLightbox={handleOpenLightbox}
-                      onRetry={resendMessage}
-                    />
-                  ))
+                  messageRowMeta.map((row) => {
+                    const override = metaVisibilityOverrides[row.msg.id];
+                    const showMetaLine =
+                      row.msg.status === 'failed' ||
+                      (override !== undefined ? override : row.isLastFromSender);
+                    return (
+                      <MessageBubbleRow
+                        key={row.animKey}
+                        msg={row.msg}
+                        isUser={row.isUser}
+                        isFirstInGroup={row.isFirstInGroup}
+                        isLastInGroup={row.isLastInGroup}
+                        showMetaLine={showMetaLine}
+                        showDatePill={row.showDatePill}
+                        shouldAnimate={row.shouldAnimate}
+                        dateLabel={row.dateLabel}
+                        signedUrls={signedUrls}
+                        mediaReady={transitionReady}
+                        activeAudioId={activeAudioId}
+                        theme={theme}
+                        onActivateAudio={setActiveAudioId}
+                        onToggleSelect={handleToggleSelectMsg}
+                        onOpenLightbox={handleOpenLightbox}
+                        onRetry={resendMessage}
+                      />
+                    );
+                  })
                 )}
                 </Animated.View>
 
