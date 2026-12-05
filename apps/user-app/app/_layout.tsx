@@ -30,9 +30,9 @@ export default function RootLayout() {
                 name="chat/[id]"
                 options={{
                   headerShown: false,
-                  animation: 'ios_from_right',
-                  gestureEnabled: true,
-                  contentStyle: { backgroundColor: '#faf7f2' },
+                  presentation: 'transparentModal',
+                  animation: 'none',
+                  contentStyle: { backgroundColor: 'transparent' },
                 }}
               />
               <Stack.Screen name="notifications" options={{ headerShown: false }} />

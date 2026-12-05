@@ -18,6 +18,8 @@ import {
   ScrollView,
   Keyboard,
   BackHandler,
+  Dimensions,
+  useWindowDimensions,
   Linking,
   Platform,
   ActivityIndicator,
@@ -27,6 +29,7 @@ import {
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
+  Easing,
   Extrapolation,
   cancelAnimation,
   interpolate,
@@ -114,6 +117,7 @@ const DEFAULT_PROP_THUMB =
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 const PROPERTY_DRAWER_HEIGHT = 104;
+const INITIAL_SCREEN_WIDTH = Dimensions.get('window').width;
 
 const SAFETY_TIPS = [
   {
@@ -394,6 +398,7 @@ export default function ChatThreadScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
   const { user } = useAuth();
   const { refreshCounts } = useNotification();
 
@@ -447,9 +452,11 @@ export default function ChatThreadScreen() {
   const navLockRef = useRef(false);
   const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isKeyboardOpenRef = useRef(false);
+  const isClosingRef = useRef(false);
   const modalDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const modalDelaySubRef = useRef<{ remove: () => void } | null>(null);
 
+  const chatSlideX = useSharedValue(INITIAL_SCREEN_WIDTH);
   const attachRotate = useSharedValue(0);
   const composerActionScale = useSharedValue(1);
   const propertyCardProgress = useSharedValue(1);
@@ -530,16 +537,6 @@ export default function ChatThreadScreen() {
     };
   }, [scheduleScrollToEnd, forceHiddenSV]);
 
-  useEffect(() => {
-    if (!attachmentSheetVisible && !templatesSheetVisible) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setAttachmentSheetVisible(false);
-      setTemplatesSheetVisible(false);
-      return true;
-    });
-    return () => sub.remove();
-  }, [attachmentSheetVisible, templatesSheetVisible]);
-
   const openModalAfterKeyboardDismiss = useCallback((openFn: () => void) => {
     if (modalDelayTimerRef.current) {
       clearTimeout(modalDelayTimerRef.current);
@@ -584,19 +581,27 @@ export default function ChatThreadScreen() {
     }
   }, [initialCachedMessages]);
 
+  // Launch 60/120fps Reanimated slide-in immediately on Frame 0 (zero Fragment wait)
+  useEffect(() => {
+    chatSlideX.value = withTiming(0, {
+      duration: 225,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [chatSlideX]);
+
   // Defer SVG doodle pattern rasterization & network subscriptions until slide completes
   useEffect(() => {
-    const delayMs = Platform.OS === 'ios' ? 240 : 210;
     const timer = setTimeout(() => {
       setTransitionReady(true);
       wallpaperOpacity.value = withTiming(1, { duration: 180 });
-    }, delayMs);
+    }, 235);
 
     return () => clearTimeout(timer);
   }, [wallpaperOpacity]);
 
   useEffect(() => {
     return () => {
+      cancelAnimation(chatSlideX);
       cancelAnimation(attachRotate);
       cancelAnimation(composerActionScale);
       cancelAnimation(propertyCardProgress);
@@ -609,6 +614,7 @@ export default function ChatThreadScreen() {
       modalDelaySubRef.current?.remove();
     };
   }, [
+    chatSlideX,
     attachRotate,
     composerActionScale,
     propertyCardProgress,
@@ -832,6 +838,22 @@ export default function ChatThreadScreen() {
   }, [transitionReady, thread?.id, user?.id, refreshCounts, hydrateSignedUrls, scheduleScrollToEnd]);
 
   // Animated UI-Thread Styles
+  const sheetSlideStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: chatSlideX.value }],
+  }));
+
+  const backdropScrimStyle = useAnimatedStyle(
+    () => ({
+      opacity: interpolate(
+        chatSlideX.value,
+        [0, Math.max(screenWidth, 1)],
+        [0.18, 0],
+        Extrapolation.CLAMP
+      ),
+    }),
+    [screenWidth]
+  );
+
   const wallpaperFadeStyle = useAnimatedStyle(() => ({
     opacity: wallpaperOpacity.value,
   }));
@@ -995,13 +1017,43 @@ export default function ChatThreadScreen() {
     });
   }, [forceHiddenSV]);
 
+  const finishPop = useCallback(() => {
+    popRouteSync(navigation, router);
+  }, [navigation, router]);
+
   const handleGoBack = useCallback(() => {
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
     triggerSelectionHaptic();
     if (isKeyboardOpenRef.current) {
       Keyboard.dismiss();
     }
-    popRouteSync(navigation, router);
-  }, [navigation, router]);
+    setAttachmentSheetVisible(false);
+    setTemplatesSheetVisible(false);
+    chatSlideX.value = withTiming(
+      Math.max(screenWidth, INITIAL_SCREEN_WIDTH),
+      { duration: 195, easing: Easing.inOut(Easing.cubic) },
+      (finished) => {
+        'worklet';
+        if (finished) {
+          runOnJS(finishPop)();
+        }
+      }
+    );
+  }, [chatSlideX, screenWidth, finishPop]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (attachmentSheetVisible || templatesSheetVisible) {
+        setAttachmentSheetVisible(false);
+        setTemplatesSheetVisible(false);
+        return true;
+      }
+      handleGoBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [attachmentSheetVisible, templatesSheetVisible, handleGoBack]);
 
   const handleOpenListingFromChat = useCallback(() => {
     if (!thread?.property_id || navLockRef.current) return;
@@ -1374,7 +1426,7 @@ export default function ChatThreadScreen() {
             }
             hideThreadId(thread.id);
             notifyChatPrefsChange();
-            popRouteSync(navigation, router);
+            handleGoBack();
           },
         },
       ]
@@ -1394,7 +1446,7 @@ export default function ChatThreadScreen() {
           onPress: () => {
             hideThreadId(thread.id);
             notifyChatPrefsChange();
-            popRouteSync(navigation, router);
+            handleGoBack();
           },
         },
       ]
@@ -1403,27 +1455,53 @@ export default function ChatThreadScreen() {
 
   if (loadingThread) {
     return (
-      <View style={[styles.fallbackRoot, { backgroundColor: theme.canvasBg }]}>
-        <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
-        <ActivityIndicator size="large" color={COLORS.brandRose} />
+      <View style={styles.transparentStage}>
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.slideScrim, backdropScrimStyle]}
+        />
+        <Animated.View
+          style={[
+            styles.fallbackRoot,
+            styles.slidingSheetShadow,
+            { backgroundColor: theme.canvasBg },
+            sheetSlideStyle,
+          ]}
+        >
+          <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
+          <ActivityIndicator size="large" color={COLORS.brandRose} />
+        </Animated.View>
       </View>
     );
   }
 
   if (!thread || !user) {
     return (
-      <View style={[styles.fallbackRoot, { backgroundColor: theme.canvasBg }]}>
-        <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
-        <Text style={[styles.fallbackTitle, { color: theme.incomingText }]}>
-          Conversation Unavailable
-        </Text>
-        <TouchableOpacity
-          style={styles.fallbackBackBtn}
-          activeOpacity={0.8}
-          onPress={handleGoBack}
+      <View style={styles.transparentStage}>
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.slideScrim, backdropScrimStyle]}
+        />
+        <Animated.View
+          style={[
+            styles.fallbackRoot,
+            styles.slidingSheetShadow,
+            { backgroundColor: theme.canvasBg },
+            sheetSlideStyle,
+          ]}
         >
-          <Text style={styles.fallbackBackText}>Back to Messages</Text>
-        </TouchableOpacity>
+          <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
+          <Text style={[styles.fallbackTitle, { color: theme.incomingText }]}>
+            Conversation Unavailable
+          </Text>
+          <TouchableOpacity
+            style={styles.fallbackBackBtn}
+            activeOpacity={0.8}
+            onPress={handleGoBack}
+          >
+            <Text style={styles.fallbackBackText}>Back to Messages</Text>
+          </TouchableOpacity>
+        </Animated.View>
       </View>
     );
   }
@@ -1437,8 +1515,20 @@ export default function ChatThreadScreen() {
     (hasSelectedProperty && reserveExpandedBottomPad ? PROPERTY_DRAWER_HEIGHT : 0);
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.headerSolid }]}>
-      <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
+    <View style={styles.transparentStage}>
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, styles.slideScrim, backdropScrimStyle]}
+      />
+      <Animated.View
+        style={[
+          styles.root,
+          styles.slidingSheetShadow,
+          { backgroundColor: theme.headerSolid },
+          sheetSlideStyle,
+        ]}
+      >
+        <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
 
       {/* 1. Crisp Solid Opaque Top Header Above Scroll Viewport (Zero Bubble Bleed) */}
       <View
@@ -2290,11 +2380,26 @@ export default function ChatThreadScreen() {
           onClose={() => setLightboxState((prev) => ({ ...prev, visible: false }))}
         />
       )}
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  transparentStage: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  slideScrim: {
+    backgroundColor: '#0f172a',
+  },
+  slidingSheetShadow: {
+    shadowColor: '#0f172a',
+    shadowOffset: { width: -4, height: 0 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    elevation: 16,
+  },
   root: {
     flex: 1,
   },
