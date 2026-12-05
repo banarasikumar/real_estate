@@ -108,6 +108,7 @@ const DEFAULT_PROP_THUMB =
   'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=240&q=80';
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
+const PROPERTY_DRAWER_HEIGHT = 104;
 
 const SAFETY_TIPS = [
   {
@@ -773,38 +774,32 @@ export default function ChatThreadScreen() {
         translateY: interpolate(
           propertyCardProgress.value,
           [0, 1],
-          [-114, 0],
+          [-PROPERTY_DRAWER_HEIGHT - 6, 0],
           Extrapolation.CLAMP
         ),
       },
     ],
   }));
 
-  const headerExpandedVisualStyle = useAnimatedStyle(() => ({
-    opacity: propertyCardProgress.value,
-    transform: [
-      {
-        scale: interpolate(propertyCardProgress.value, [0, 1], [0.88, 1], Extrapolation.CLAMP),
-      },
-    ],
-  }));
-
-  const headerCollapsedVisualStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(propertyCardProgress.value, [0, 1], [1, 0], Extrapolation.CLAMP),
-    transform: [
-      {
-        scale: interpolate(propertyCardProgress.value, [0, 1], [1, 0.88], Extrapolation.CLAMP),
-      },
-    ],
-  }));
-
-  const headerExpandedTitleStyle = useAnimatedStyle(() => ({
+  const personExpandedSubStyle = useAnimatedStyle(() => ({
     opacity: propertyCardProgress.value,
   }));
 
-  const headerCollapsedTitleStyle = useAnimatedStyle(() => ({
+  const personCollapsedSubStyle = useAnimatedStyle(() => ({
     opacity: interpolate(propertyCardProgress.value, [0, 1], [1, 0], Extrapolation.CLAMP),
   }));
+
+  const chatTopSpacerStyle = useAnimatedStyle(() => {
+    if (!hasSelectedProperty) return { height: 0 };
+    return {
+      height: interpolate(
+        propertyCardProgress.value,
+        [0, 1],
+        [0, PROPERTY_DRAWER_HEIGHT],
+        Extrapolation.CLAMP
+      ),
+    };
+  }, [hasSelectedProperty]);
 
   const headerCollapsedHandleStyle = useAnimatedStyle(() => ({
     opacity: interpolate(propertyCardProgress.value, [0, 0.35], [1, 0], Extrapolation.CLAMP),
@@ -1284,7 +1279,7 @@ export default function ChatThreadScreen() {
     );
   }
 
-  const chatScrollTopPad = hasSelectedProperty ? 114 : 12;
+  const chatScrollTopPad = 12;
   const chatScrollBottomPad =
     restingBottom +
     96 +
@@ -1339,77 +1334,71 @@ export default function ChatThreadScreen() {
               hasSelectedProperty ? 'Toggle property details card' : undefined
             }
           >
-            {/* Synchronized Avatar / Property Thumbnail Cross-Fade */}
+            {/* Rock-Steady Person Avatar + Name with Cross-Fading Role / Property Subtitle */}
             <View style={styles.headerThumbWrap}>
-              <Animated.View style={[StyleSheet.absoluteFill, headerExpandedVisualStyle]}>
-                <Image
-                  source={{ uri: selectedOtherAvatar }}
-                  fadeDuration={0}
-                  style={styles.headerPersonAvatar}
-                />
-                <View
-                  style={[
-                    styles.headerLiveDot,
-                    { borderColor: theme.headerSolid },
-                  ]}
-                />
-              </Animated.View>
-
-              {hasSelectedProperty && (
-                <Animated.View style={[StyleSheet.absoluteFill, headerCollapsedVisualStyle]}>
-                  <Image
-                    source={{ uri: selectedPropThumb }}
-                    fadeDuration={0}
-                    style={[
-                      styles.headerPropThumb,
-                      theme.isDark && { borderColor: 'rgba(255, 255, 255, 0.14)' },
-                    ]}
-                  />
-                </Animated.View>
-              )}
+              <Image
+                source={{ uri: selectedOtherAvatar }}
+                fadeDuration={0}
+                style={styles.headerPersonAvatar}
+              />
+              <View
+                style={[
+                  styles.headerLiveDot,
+                  { borderColor: theme.headerSolid },
+                ]}
+              />
             </View>
 
-            {/* Synchronized Title Slot: Expanded = Person; Collapsed = Property */}
             <View style={styles.headerTitleSlot} pointerEvents="none">
-              <Animated.View style={[styles.headerTextLayer, headerExpandedTitleStyle]}>
-                <Text
-                  style={[
-                    styles.modalHeaderName,
-                    { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {selectedOtherName}
-                </Text>
-                <Text
-                  style={[styles.modalHeaderSub, { color: theme.metaText }]}
-                  numberOfLines={1}
-                >
-                  {selectedOtherSubtitle}
-                </Text>
-              </Animated.View>
+              <Text
+                style={[
+                  styles.modalHeaderName,
+                  { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
+                ]}
+                numberOfLines={1}
+              >
+                {selectedOtherName}
+              </Text>
 
-              {hasSelectedProperty && (
-                <Animated.View style={[styles.headerTextLayer, headerCollapsedTitleStyle]}>
-                  <Text
-                    style={[
-                      styles.modalHeaderName,
-                      { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {selectedPropTitle}
-                  </Text>
+              <View style={styles.headerSubSlot}>
+                <Animated.View style={[styles.headerSubLayer, personExpandedSubStyle]}>
                   <Text
                     style={[styles.modalHeaderSub, { color: theme.metaText }]}
                     numberOfLines={1}
                   >
-                    {formattedSelectedPropPrice
-                      ? `${selectedOtherName} · ${formattedSelectedPropPrice}`
-                      : selectedOtherName}
+                    {selectedOtherSubtitle}
                   </Text>
                 </Animated.View>
-              )}
+
+                {hasSelectedProperty && (
+                  <Animated.View style={[styles.headerSubLayer, personCollapsedSubStyle]}>
+                    <View style={styles.collapsedSubRow}>
+                      <Text
+                        style={[
+                          styles.modalHeaderSub,
+                          styles.collapsedPropTitle,
+                          { color: theme.metaText },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {selectedPropTitle}
+                      </Text>
+                      {formattedSelectedPropPrice ? (
+                        <Text
+                          style={[
+                            styles.modalHeaderSub,
+                            styles.collapsedPropPrice,
+                            { color: theme.metaText },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {` · ${formattedSelectedPropPrice}`}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </Animated.View>
+                )}
+              </View>
             </View>
           </TouchableOpacity>
 
@@ -1487,7 +1476,7 @@ export default function ChatThreadScreen() {
           <View
             style={[
               styles.messagesLoadingWrap,
-              { paddingTop: hasSelectedProperty ? 118 : 20 },
+              { paddingTop: hasSelectedProperty ? PROPERTY_DRAWER_HEIGHT + 16 : 16 },
             ]}
           >
             <View
@@ -1535,6 +1524,9 @@ export default function ChatThreadScreen() {
                 keyboardDismissMode="interactive"
                 keyboardShouldPersistTaps="handled"
               >
+                {/* Synchronized Collapsible Top Spacer above Stay Safe & messages */}
+                <Animated.View style={chatTopSpacerStyle} />
+
                 {/* Centered Compact Safety Pill */}
                 <TouchableOpacity
                   activeOpacity={0.82}
@@ -2219,14 +2211,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(15, 23, 42, 0.08)',
   },
-  headerPropThumb: {
-    width: 40,
-    height: 40,
-    borderRadius: 11,
-    backgroundColor: COLORS.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.08)',
-  },
   headerLiveDot: {
     position: 'absolute',
     bottom: 0,
@@ -2239,18 +2223,31 @@ const styles = StyleSheet.create({
   },
   headerTitleSlot: {
     flex: 1,
-    height: 38,
-    position: 'relative',
     justifyContent: 'center',
   },
-  headerTextLayer: {
+  headerSubSlot: {
+    height: 17,
+    position: 'relative',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  headerSubLayer: {
     position: 'absolute',
     left: 0,
     right: 0,
     justifyContent: 'center',
   },
-  modalHeaderName: {
+  collapsedSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  collapsedPropTitle: {
     flexShrink: 1,
+  },
+  collapsedPropPrice: {
+    flexShrink: 0,
+  },
+  modalHeaderName: {
     fontSize: 15,
     fontWeight: '700',
     letterSpacing: -0.2,
@@ -2258,7 +2255,6 @@ const styles = StyleSheet.create({
   modalHeaderSub: {
     fontSize: 12,
     fontWeight: '500',
-    marginTop: 1,
   },
   headerBottomPillWrap: {
     position: 'absolute',
