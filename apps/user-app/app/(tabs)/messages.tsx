@@ -1,107 +1,389 @@
-import React, { useState, useEffect, useCallback, useRef, type ComponentRef } from 'react';
+import React, {
+  startTransition,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  type ComponentRef,
+} from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  FlatList,
   Image,
   TouchableOpacity,
+  Pressable,
   TextInput,
   Modal,
-  ScrollView,
-  KeyboardAvoidingView,
   Platform,
   RefreshControl,
-  ActivityIndicator,
-  Alert,
+  ScrollView,
+  StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, {
+  cancelAnimation,
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   useAuth,
   getUserConversations,
   getConversationMessages,
-  sendChatMessage,
-  subscribeToConversationMessages,
+  getMessageAttachments,
+  formatMessagePreview,
   subscribeToUserConversations,
   markConversationMessagesAsRead,
-  markMessagesAsDelivered,
   getConversationUnreadCounts,
-  uploadChatAttachment,
-  getSignedChatAttachmentUrls,
-  deleteChatAttachment,
-  getMessageAttachments,
-  deriveMessageType,
-  formatMessagePreview,
-  collectChatAttachmentPaths,
-  CHAT_ATTACHMENT_LIMITS,
-  Conversation,
-  ChatMessage,
-  ChatAttachment,
+  type Conversation,
+  type ChatMessage,
 } from '@repo/api';
-import { MessageStatusTicks } from '../../components/MessageStatusTicks';
 import { useNotification } from '../../context/NotificationContext';
-import {
-  StagedChatAttachment,
-  pickChatImages,
-  pickChatDocuments,
-} from '../../components/chat/chatMediaUtils';
-import ChatAttachmentSheet from '../../components/chat/ChatAttachmentSheet';
-import StagedAttachmentsTray from '../../components/chat/StagedAttachmentsTray';
-import VoiceNoteRecorderBar from '../../components/chat/VoiceNoteRecorderBar';
-import ChatMediaBubble, { type LightboxImage } from '../../components/chat/ChatMediaBubble';
-import ChatImageLightboxModal from '../../components/chat/ChatImageLightboxModal';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
+import { MessagesSkeleton } from '../../components/navigation/TabSkeletons';
+import {
+  FloatingCollapsibleHeader,
+  HEADER_EXPANDED_HEIGHT,
+} from '../../components/ui/FloatingCollapsibleHeader';
+import { TactilePressable } from '../../components/ui/TactilePressable';
+import { AuthSheetModal } from '../../components/auth/AuthSheetModal';
+import {
+  getCachedThreadPreview,
+  getChatMessages,
+  primeChatMessages,
+  subscribeChatPrefsChange,
+  updateCachedThreadPreview,
+} from '../../services/chatThreadCache';
+import {
+  getBlockedUserIds,
+  getHiddenThreadIds,
+  unblockUserId,
+  unhideThreadId,
+} from '../../utils/localPersistence';
+import { COLORS, RADII, SHADOWS } from '../../theme/tokens';
+import { formatINRCompact } from '../../utils/currency';
+import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
+import { formatTime12h, formatDayMonth } from '../../utils/fastDateFormat';
+import { perfMark, perfStart } from '../../utils/perfTrace';
+import { jumpToTabSync, openChatInstant } from '../../utils/navigation';
 
 type FilterType = 'ALL' | 'UNREAD';
 
+const DEFAULT_AVATAR =
+  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=180&q=80';
+const DEFAULT_PROP_THUMB =
+  'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=240&q=80';
+
+const INBOX_SAFETY_TIPS = [
+  {
+    icon: 'shield-checkmark-outline' as const,
+    title: 'Verify Before Paying',
+    desc: 'Never send token advances or deposits before visiting the residence and verifying title / RERA records.',
+  },
+  {
+    icon: 'lock-closed-outline' as const,
+    title: 'Protect Personal Details',
+    desc: 'Avoid sharing Aadhaar, PAN copies, bank details, or OTPs over chat prior to formal agreement signing.',
+  },
+  {
+    icon: 'document-text-outline' as const,
+    title: 'Keep Terms In-App',
+    desc: 'Keep quotes, floor plans, and scheduled tour confirmations documented inside this thread.',
+  },
+] as const;
+
+function stripEmojiGlyphs(input: string): string {
+  return input
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function formatInboxTime12h(dateStr?: string | null): string {
+  if (!dateStr) return '';
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return '';
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfYesterday = new Date(startOfToday.getTime() - 86400000);
+
+  if (date >= startOfToday) {
+    return formatTime12h(dateStr);
+  }
+  if (date >= startOfYesterday) return 'Yesterday';
+  return formatDayMonth(dateStr);
+}
+
+function getMediaPreviewMeta(lastMessage?: string | null): {
+  icon: keyof typeof Ionicons.glyphMap | null;
+  text: string;
+} {
+  const raw = (lastMessage || '').trim();
+  if (!raw) {
+    return { icon: null, text: 'Conversation started' };
+  }
+
+  const lower = raw.toLowerCase();
+  const cleaned = stripEmojiGlyphs(raw);
+
+  if (raw.includes('📷') || lower.startsWith('photo') || /\b\d+\s+photos?\b/.test(lower)) {
+    return { icon: 'camera-outline', text: cleaned || 'Photo' };
+  }
+  if (raw.includes('🎤') || lower.includes('voice note') || lower.includes('audio')) {
+    return { icon: 'mic-outline', text: cleaned || 'Voice note' };
+  }
+  if (
+    raw.includes('📄') ||
+    raw.includes('📎') ||
+    lower.includes('document') ||
+    lower.endsWith('.pdf')
+  ) {
+    return { icon: 'document-text-outline', text: cleaned || 'Document' };
+  }
+
+  return { icon: null, text: cleaned || raw };
+}
+
+function arraysEqual(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function unreadMapsEqual(
+  a: Record<string, number>,
+  b: Record<string, number>
+): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (a[k] !== b[k]) return false;
+  }
+  return true;
+}
+
+interface ResidenceCardProps {
+  item: Conversation;
+  currentUserId: string;
+  unreadCount: number;
+  onOpenThread: (item: Conversation) => void;
+}
+
+const ResidenceCard = React.memo(function ResidenceCard({
+  item,
+  currentUserId,
+  unreadCount,
+  onOpenThread,
+}: ResidenceCardProps) {
+  const isBuyer = item.buyer_id === currentUserId;
+  const other = isBuyer ? item.owner : item.buyer;
+  const name = other?.full_name || (isBuyer ? 'Property Advisor' : 'Home Seeker');
+  const roleLabel = isBuyer ? 'Owner' : 'Buyer';
+  const advisorAvatar = other?.avatar_url || DEFAULT_AVATAR;
+  const propTitle = item.properties?.title || name;
+  const propThumb = item.properties?.property_media?.[0]?.url || DEFAULT_PROP_THUMB;
+  const propPriceVal = (item.properties as any)?.price;
+  const propPriceText =
+    typeof propPriceVal === 'number' && propPriceVal > 0
+      ? formatINRCompact(propPriceVal)
+      : null;
+
+  const isUnread = unreadCount > 0;
+  const formattedTime = formatInboxTime12h(item.last_message_at);
+  const mediaMeta = getMediaPreviewMeta(item.last_message);
+  const handlePress = useCallback(() => {
+    onOpenThread(item);
+  }, [onOpenThread, item]);
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      android_ripple={{ color: 'rgba(15, 23, 42, 0.05)' }}
+      accessibilityRole="button"
+      accessibilityLabel={`Conversation about ${propTitle} with ${name}`}
+      style={({ pressed }) => [
+        styles.residenceCard,
+        isUnread && styles.residenceCardUnread,
+        pressed && styles.residenceCardPressed,
+      ]}
+    >
+      <Image
+        source={{ uri: propThumb }}
+        fadeDuration={0}
+        style={styles.residenceThumb}
+      />
+
+      <View style={styles.residenceBody}>
+        {/* Line 1: Property Title + 12h Time */}
+        <View style={styles.residenceTopRow}>
+          <Text
+            style={[styles.residenceTitle, isUnread && styles.residenceTitleUnread]}
+            numberOfLines={1}
+          >
+            {propTitle}
+          </Text>
+          <Text style={[styles.timeText, isUnread && styles.timeTextUnread]}>
+            {formattedTime}
+          </Text>
+        </View>
+
+        {/* Line 2: Inline Person Avatar + Person Name + Role Badge + Price Pill */}
+        <View style={styles.personMetaRow}>
+          <Image
+            source={{ uri: advisorAvatar }}
+            fadeDuration={0}
+            style={styles.inlinePersonAvatar}
+          />
+          <Text style={styles.personNameText} numberOfLines={1}>
+            {name}
+          </Text>
+          <View style={[styles.roleBadge, isBuyer ? styles.roleBadgeOwner : styles.roleBadgeBuyer]}>
+            <Text
+              style={[
+                styles.roleBadgeText,
+                isBuyer ? styles.roleBadgeOwnerText : styles.roleBadgeBuyerText,
+              ]}
+            >
+              {roleLabel}
+            </Text>
+          </View>
+          {propPriceText ? (
+            <View style={styles.priceBadge}>
+              <Text style={styles.priceBadgeText}>{propPriceText}</Text>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Line 3: Message Preview + Unread Pill */}
+        <View style={styles.previewRow}>
+          <View style={styles.previewTextCluster}>
+            {mediaMeta.icon ? (
+              <Ionicons
+                name={mediaMeta.icon}
+                size={13.5}
+                color={isUnread ? COLORS.inkPrimary : COLORS.inkMuted}
+                style={{ marginRight: 5 }}
+              />
+            ) : null}
+            <Text
+              style={[styles.previewText, isUnread && styles.previewTextUnread]}
+              numberOfLines={1}
+            >
+              {mediaMeta.text}
+            </Text>
+          </View>
+
+          {isUnread && (
+            <View style={styles.unreadPill}>
+              <Text style={styles.unreadPillText}>
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+    </Pressable>
+  );
+});
+
 const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const router = useRouter();
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { refreshCounts } = useNotification();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [activeFilter, setActiveFilter] = useState<FilterType>('ALL');
   const [threads, setThreads] = useState<Conversation[]>([]);
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
-  const [selectedThread, setSelectedThread] = useState<Conversation | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loadingThreads, setLoadingThreads] = useState(true);
-  const [loadingMessages, setLoadingMessages] = useState(false);
-  const [chatModalVisible, setChatModalVisible] = useState(false);
-  const [replyText, setReplyText] = useState('');
-  const [sending, setSending] = useState(false);
+  const [loadingThreads, setLoadingThreads] = useState<boolean>(Boolean(user?.id));
   const [refreshing, setRefreshing] = useState(false);
 
-  // Rich media chat state
-  const [stagedAttachments, setStagedAttachments] = useState<StagedChatAttachment[]>([]);
-  const [attachmentSheetVisible, setAttachmentSheetVisible] = useState(false);
-  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
-  const [processingMedia, setProcessingMedia] = useState(false);
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
-  const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
-  const [lightboxState, setLightboxState] = useState<{
-    visible: boolean;
-    images: LightboxImage[];
-    initialIndex: number;
-  }>({ visible: false, images: [], initialIndex: 0 });
+  // Local visibility / block filters persisted via FileSystem
+  const [hiddenIds, setHiddenIds] = useState<string[]>(() => getHiddenThreadIds());
+  const [blockedIds, setBlockedIds] = useState<string[]>(() => getBlockedUserIds());
 
-  const retryPayloadMapRef = useRef<
-    Map<string, { staged?: StagedChatAttachment[]; uploaded?: ChatAttachment[] }>
-  >(new Map());
-  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  // Inbox Options Modal (`menu` | `manage` | `safety`)
+  const [inboxMenuVisible, setInboxMenuVisible] = useState(false);
+  const [inboxMenuView, setInboxMenuView] = useState<'menu' | 'manage' | 'safety'>('menu');
 
-  const hydrateSignedUrls = useCallback(async (msgs: ChatMessage[]) => {
-    const paths = collectChatAttachmentPaths(msgs);
-    if (paths.length === 0) return;
-    const map = await getSignedChatAttachmentUrls(paths);
-    if (Object.keys(map).length > 0) {
-      setSignedUrls((prev) => ({ ...prev, ...map }));
-    }
+  // Auth modal for signed-out concierge showcase
+  const [authModalVisible, setAuthModalVisible] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
+
+  const inboxScrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const prefetchedIdsRef = useRef<Set<string>>(new Set());
+  const scrollY = useSharedValue(0);
+
+  const syncLocalPrefs = useCallback(() => {
+    const nextHidden = getHiddenThreadIds();
+    const nextBlocked = getBlockedUserIds();
+    setHiddenIds((prev) => (arraysEqual(prev, nextHidden) ? prev : nextHidden));
+    setBlockedIds((prev) => (arraysEqual(prev, nextBlocked) ? prev : nextBlocked));
   }, []);
 
-  // Load user conversations & unread counts
+  const mergeCachedPreviews = useCallback(() => {
+    setThreads((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next = prev.map((t) => {
+        const cached = getCachedThreadPreview(t.id);
+        if (!cached) return t;
+        const currMsg = (t.last_message || '').trim();
+        const currMs = t.last_message_at ? new Date(t.last_message_at).getTime() : 0;
+        const nextMs = cached.last_message_at
+          ? new Date(cached.last_message_at).getTime()
+          : 0;
+        const shouldUpdate =
+          !currMsg ||
+          currMsg === 'Inquiry initiated' ||
+          (Number.isFinite(nextMs) && nextMs > currMs) ||
+          (Number.isFinite(nextMs) && nextMs === currMs && cached.last_message !== currMsg);
+        if (
+          shouldUpdate &&
+          (cached.last_message !== t.last_message ||
+            cached.last_message_at !== t.last_message_at)
+        ) {
+          changed = true;
+          return {
+            ...t,
+            last_message: cached.last_message,
+            last_message_at: cached.last_message_at,
+          };
+        }
+        return t;
+      });
+      if (!changed) return prev;
+      return next.sort((a, b) => {
+        const ta = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
+        const tb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
+        return tb - ta;
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(scrollY);
+    };
+  }, [scrollY]);
+
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+    },
+  });
+
   const loadConversations = useCallback(async () => {
     if (!user?.id) {
       setThreads([]);
@@ -116,10 +398,37 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
         getUserConversations(user.id),
         getConversationUnreadCounts(user.id),
       ]);
-      setThreads(convsData || []);
-      setUnreadCounts(unreadsData || {});
+      const nextThreads = (convsData || []).map((t) => {
+        const cached = getCachedThreadPreview(t.id);
+        if (!cached) return t;
+        const currMsg = (t.last_message || '').trim();
+        const currMs = t.last_message_at ? new Date(t.last_message_at).getTime() : 0;
+        const nextMs = cached.last_message_at
+          ? new Date(cached.last_message_at).getTime()
+          : 0;
+        if (
+          !currMsg ||
+          currMsg === 'Inquiry initiated' ||
+          (Number.isFinite(nextMs) && nextMs >= currMs)
+        ) {
+          return {
+            ...t,
+            last_message: cached.last_message,
+            last_message_at: cached.last_message_at,
+          };
+        }
+        return t;
+      });
+      nextThreads.sort((a, b) => {
+        const ta = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
+        const tb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
+        return tb - ta;
+      });
+      setThreads(nextThreads);
+      const nextUnreads = unreadsData || {};
+      setUnreadCounts((prev) => (unreadMapsEqual(prev, nextUnreads) ? prev : nextUnreads));
     } catch (err) {
-      console.error('Error loading conversations:', err);
+      console.error('[Messages] Error loading conversations:', err);
     } finally {
       setLoadingThreads(false);
       setRefreshing(false);
@@ -128,1277 +437,1377 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   useEffect(() => {
     loadConversations();
+    const unsubPrefs = subscribeChatPrefsChange(() => {
+      syncLocalPrefs();
+      mergeCachedPreviews();
+      if (user?.id) {
+        getConversationUnreadCounts(user.id)
+          .then((counts) => {
+            const next = counts || {};
+            setUnreadCounts((prev) => (unreadMapsEqual(prev, next) ? prev : next));
+          })
+          .catch(() => undefined);
+      }
+    });
 
     if (user?.id) {
       const unsub = subscribeToUserConversations(user.id, () => {
         loadConversations();
       });
-      return () => unsub();
+      return () => {
+        unsub();
+        unsubPrefs();
+      };
     }
-  }, [loadConversations, user?.id]);
+    return () => unsubPrefs();
+  }, [loadConversations, syncLocalPrefs, mergeCachedPreviews, user?.id]);
 
-  // Load messages and subscribe when thread is opened
+  useFocusEffect(
+    useCallback(() => {
+      syncLocalPrefs();
+      mergeCachedPreviews();
+      if (!user?.id) return;
+      let active = true;
+      const timer = setTimeout(() => {
+        getConversationUnreadCounts(user.id)
+          .then((counts) => {
+            if (!active) return;
+            const next = counts || {};
+            setUnreadCounts((prev) => (unreadMapsEqual(prev, next) ? prev : next));
+          })
+          .catch(() => undefined);
+      }, 280);
+      return () => {
+        active = false;
+        clearTimeout(timer);
+      };
+    }, [syncLocalPrefs, mergeCachedPreviews, user?.id])
+  );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    syncLocalPrefs();
+    loadConversations();
+  }, [loadConversations, syncLocalPrefs]);
+
+  const handleScrollToTop = useCallback(() => {
+    triggerSelectionHaptic();
+    (inboxScrollRef.current as any)?.scrollTo?.({ y: 0, animated: true });
+  }, []);
+
+  const visibleThreads = useMemo(() => {
+    if (!user?.id) return [];
+    return threads.filter((thread) => {
+      if (hiddenIds.includes(thread.id)) return false;
+      const isBuyer = thread.buyer_id === user.id;
+      const otherId = isBuyer ? thread.owner?.id || thread.owner_id : thread.buyer?.id || thread.buyer_id;
+      if (otherId && blockedIds.includes(otherId)) return false;
+      return true;
+    });
+  }, [threads, hiddenIds, blockedIds, user?.id]);
+
+  const unreadThreadsTotal = useMemo(
+    () => visibleThreads.filter((t) => (unreadCounts[t.id] || 0) > 0).length,
+    [visibleThreads, unreadCounts]
+  );
+
+  const filteredThreads = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return visibleThreads.filter((thread) => {
+      const unreadCount = unreadCounts[thread.id] || 0;
+      if (activeFilter === 'UNREAD' && unreadCount === 0) {
+        return false;
+      }
+
+      if (!q) return true;
+
+      const isBuyer = thread.buyer_id === user?.id;
+      const otherName = isBuyer
+        ? thread.owner?.full_name || 'Property Advisor'
+        : thread.buyer?.full_name || 'Home Seeker';
+      const propTitle = thread.properties?.title || '';
+      const lastMsg = thread.last_message || '';
+
+      return (
+        otherName.toLowerCase().includes(q) ||
+        propTitle.toLowerCase().includes(q) ||
+        lastMsg.toLowerCase().includes(q)
+      );
+    });
+  }, [visibleThreads, unreadCounts, activeFilter, searchQuery, user?.id]);
+
+  const handleMarkAllRead = useCallback(async () => {
+    if (!user?.id) return;
+    triggerSuccessHaptic();
+    const unreadList = visibleThreads.filter((t) => (unreadCounts[t.id] || 0) > 0);
+    if (unreadList.length === 0) return;
+
+    await Promise.all(
+      unreadList.map((t) => markConversationMessagesAsRead(t.id, user.id).catch(() => undefined))
+    );
+    setUnreadCounts((prev) => {
+      const next = { ...prev };
+      unreadList.forEach((t) => {
+        next[t.id] = 0;
+      });
+      return next;
+    });
+    refreshCounts();
+  }, [user?.id, visibleThreads, unreadCounts, refreshCounts]);
+
+  const handleOpenAuth = useCallback((mode: 'login' | 'signup') => {
+    triggerSelectionHaptic();
+    setAuthModalMode(mode);
+    setAuthModalVisible(true);
+  }, []);
+
+  const handleOpenThread = useCallback(
+    (item: Conversation) => {
+      perfStart('open chat');
+      openChatInstant(navigation, router, item);
+      perfMark('push dispatched');
+      triggerSelectionHaptic();
+      requestAnimationFrame(() => {
+        startTransition(() => {
+          setUnreadCounts((prev) =>
+            (prev[item.id] || 0) > 0 ? { ...prev, [item.id]: 0 } : prev
+          );
+        });
+      });
+    },
+    [navigation, router]
+  );
+
+  // Pre-warm the chat/[id] route module once after Inbox settles so first tap has 0ms require() lag
   useEffect(() => {
-    if (!selectedThread?.id || !user?.id) {
-      setMessages([]);
-      return;
-    }
+    if (loadingThreads) return;
+    const timer = setTimeout(() => {
+      void import('../chat/[id]').catch(() => undefined);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [loadingThreads]);
 
-    let isMounted = true;
-    setLoadingMessages(true);
+  // Quiet Top-6 Background Prefetch after Inbox settles so tapping opens Frame-1 text instantly
+  useEffect(() => {
+    if (!user?.id || loadingThreads || visibleThreads.length === 0) return;
 
-    // On selecting thread, immediately mark conversation messages as delivered and read
-    markMessagesAsDelivered(selectedThread.id, user.id).catch(console.error);
-    markConversationMessagesAsRead(selectedThread.id, user.id)
-      .then(() => {
-        if (isMounted) {
-          setUnreadCounts((prev) => ({ ...prev, [selectedThread.id]: 0 }));
-          refreshCounts();
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const targets = visibleThreads.slice(0, 6);
+      for (let i = 0; i < targets.length; i += 1) {
+        const conv = targets[i];
+        if (cancelled) return;
+        if (!conv.id || prefetchedIdsRef.current.has(conv.id) || getChatMessages(conv.id)) {
+          continue;
         }
-      })
-      .catch((err) => console.error('Error marking read on thread select:', err));
-
-    getConversationMessages(selectedThread.id)
-      .then((data) => {
-        if (isMounted) {
+        prefetchedIdsRef.current.add(conv.id);
+        try {
+          const data = await getConversationMessages(conv.id);
+          if (cancelled) return;
           const unique = Array.from(new Map((data || []).map((m) => [m.id, m])).values());
-          const mapped = unique.map((m) => ({
+          const mapped: ChatMessage[] = unique.map((m) => ({
             ...m,
             status: m.status || (m.delivered_at ? ('delivered' as const) : ('sent' as const)),
           }));
-          setMessages(mapped);
-          setLoadingMessages(false);
-          hydrateSignedUrls(mapped).catch(console.error);
-          setTimeout(() => {
-            scrollViewRef.current?.scrollToEnd({ animated: true });
-          }, 100);
-        }
-      })
-      .catch((err) => {
-        console.error('Error loading messages:', err);
-        if (isMounted) setLoadingMessages(false);
-      });
-
-    // Realtime subscription with onMessage AND onMessageUpdate
-    const unsubscribe = subscribeToConversationMessages(
-      selectedThread.id,
-      // onMessage: appends new incoming message
-      (newMsg) => {
-        if (isMounted) {
-          if (getMessageAttachments(newMsg).length > 0) {
-            hydrateSignedUrls([newMsg]).catch(console.error);
-          }
-
-          // If counterpart sent this while viewing thread, mark as delivered and read immediately
-          if (newMsg.sender_id !== user.id) {
-            markMessagesAsDelivered(selectedThread.id, user.id).catch(console.error);
-            markConversationMessagesAsRead(selectedThread.id, user.id)
-              .then(() => {
-                setUnreadCounts((prev) => ({ ...prev, [selectedThread.id]: 0 }));
-                refreshCounts();
-              })
-              .catch((err) => console.error('Error marking incoming message read:', err));
-          }
-
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === newMsg.id)) return prev;
-
-            // Match pending optimistic message
-            const optIdx = prev.findIndex(
-              (m) =>
-                (Boolean(m.client_temp_id && newMsg.client_temp_id && m.client_temp_id === newMsg.client_temp_id)) ||
-                ((m.id.startsWith('temp_') || m.id.startsWith('temp-')) &&
-                  m.sender_id === newMsg.sender_id &&
-                  m.text === newMsg.text &&
-                  getMessageAttachments(m).length === getMessageAttachments(newMsg).length)
+          primeChatMessages(conv.id, mapped);
+          if (mapped.length > 0) {
+            const latest = mapped[mapped.length - 1];
+            const preview = formatMessagePreview(
+              latest.text || '',
+              getMessageAttachments(latest)
             );
-            if (optIdx !== -1) {
-              const updated = [...prev];
-              updated[optIdx] = {
-                ...newMsg,
-                status: newMsg.delivered_at ? 'delivered' : 'sent',
-              };
-              return updated;
+            if (preview) {
+              updateCachedThreadPreview(conv.id, preview, latest.created_at);
+              mergeCachedPreviews();
             }
-
-            return [
-              ...prev,
-              {
-                ...newMsg,
-                status:
-                  newMsg.sender_id === user.id
-                    ? newMsg.delivered_at
-                      ? 'delivered'
-                      : 'sent'
-                    : undefined,
-              },
-            ];
-          });
-
-          setTimeout(() => {
-            scrollViewRef.current?.scrollToEnd({ animated: true });
-          }, 50);
+          }
+        } catch {
+          // Best-effort quiet background prefetch
         }
-      },
-      // onMessageUpdate: updates message when delivered_at arrives, turning single tick to double gray tick in real time
-      (updatedMsg) => {
-        if (isMounted) {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === updatedMsg.id
-                ? {
-                    ...m,
-                    ...updatedMsg,
-                    status: updatedMsg.delivered_at
-                      ? ('delivered' as const)
-                      : (updatedMsg.status || m.status || 'sent'),
-                  }
-                : m
-            )
-          );
+        if (!cancelled && i < targets.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 120));
         }
       }
-    );
+    }, 350);
 
     return () => {
-      isMounted = false;
-      unsubscribe();
+      cancelled = true;
+      clearTimeout(timer);
     };
-  }, [selectedThread?.id, user?.id, refreshCounts, hydrateSignedUrls]);
+  }, [user?.id, loadingThreads, visibleThreads, mergeCachedPreviews]);
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadConversations();
-  };
-
-  const handleOpenThread = async (thread: Conversation) => {
-    setSelectedThread(thread);
-    setStagedAttachments([]);
-    setIsRecordingVoice(false);
-    setActiveAudioId(null);
-    setChatModalVisible(true);
-
-    if (user?.id) {
-      try {
-        markMessagesAsDelivered(thread.id, user.id).catch(console.error);
-        await markConversationMessagesAsRead(thread.id, user.id);
-        setUnreadCounts((prev) => ({ ...prev, [thread.id]: 0 }));
-        refreshCounts();
-      } catch (err) {
-        console.error('Error marking conversation messages as read on open:', err);
-      }
-    }
-  };
-
-  const toOptimisticAttachments = (staged: StagedChatAttachment[]): ChatAttachment[] =>
-    staged.map((s) => ({
-      id: s.localId,
-      type: s.type,
-      storage_path: '',
-      thumbnail_path: null,
-      file_name: s.fileName,
-      mime_type: s.mimeType,
-      size_bytes: s.sizeBytes,
-      width: s.width ?? null,
-      height: s.height ?? null,
-      duration_ms: s.durationMs ?? null,
-      waveform: s.waveform ?? null,
-      local_preview_uri: s.localUri,
-    }));
-
-  const uploadStagedBatch = async (
-    convId: string,
-    staged: StagedChatAttachment[]
-  ): Promise<ChatAttachment[]> => {
-    const uploaded: ChatAttachment[] = [];
-    try {
-      for (const item of staged) {
-        const res = await uploadChatAttachment({
-          conversationId: convId,
-          type: item.type,
-          fileName: item.fileName,
-          mimeType: item.mimeType,
-          sizeBytes: item.sizeBytes,
-          body: item.arrayBuffer,
-          thumbnailBody: item.thumbnailArrayBuffer,
-          thumbnailMimeType: item.thumbnailArrayBuffer ? 'image/jpeg' : undefined,
-          width: item.width,
-          height: item.height,
-          durationMs: item.durationMs,
-          waveform: item.waveform,
-        });
-        if (!res.success || !res.attachment) {
-          throw new Error(
-            typeof res.error === 'string'
-              ? res.error
-              : res.error?.message || `Failed to upload ${item.fileName}`
-          );
-        }
-        uploaded.push({ ...res.attachment, local_preview_uri: item.localUri });
-      }
-      return uploaded;
-    } catch (err) {
-      for (const partial of uploaded) {
-        deleteChatAttachment(partial.storage_path, partial.thumbnail_path).catch(() => undefined);
-      }
-      throw err;
-    }
-  };
-
-  const handleSendMessage = async (overrideStaged?: StagedChatAttachment[]) => {
-    const activeStaged = overrideStaged || stagedAttachments;
-    const text = overrideStaged ? '' : replyText.trim();
-    if ((!text && activeStaged.length === 0) || !selectedThread?.id || !user?.id || sending) return;
-
-    setSending(true);
-    if (!overrideStaged) {
-      setReplyText('');
-      setStagedAttachments([]);
-    }
-
-    const clientTempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const optimisticAttachments = toOptimisticAttachments(activeStaged);
-
-    const optimisticMsg: ChatMessage = {
-      id: clientTempId,
-      conversation_id: selectedThread.id,
-      sender_id: user.id,
-      text,
-      message_type: deriveMessageType(optimisticAttachments),
-      attachments: optimisticAttachments,
-      client_temp_id: clientTempId,
-      status: 'sending',
-      is_read: false,
-      created_at: new Date().toISOString(),
-    };
-
-    setMessages((prev) => [...prev, optimisticMsg]);
-    setTimeout(() => {
-      scrollViewRef.current?.scrollToEnd({ animated: true });
-    }, 50);
-
-    try {
-      let uploadedAttachments: ChatAttachment[] = [];
-      if (activeStaged.length > 0) {
-        uploadedAttachments = await uploadStagedBatch(selectedThread.id, activeStaged);
-        retryPayloadMapRef.current.set(clientTempId, { uploaded: uploadedAttachments });
-      }
-
-      const res = await sendChatMessage(selectedThread.id, user.id, text, {
-        attachments: uploadedAttachments,
-        clientTempId,
-      });
-
-      if (res.success && res.data) {
-        retryPayloadMapRef.current.delete(clientTempId);
-        const realMsg = res.data;
-        if (getMessageAttachments(realMsg).length > 0) {
-          hydrateSignedUrls([realMsg]).catch(console.error);
-        }
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === realMsg.id)) {
-            return prev.filter((m) => m.id !== clientTempId);
-          }
-          return prev.map((m) =>
-            m.id === clientTempId
-              ? { ...realMsg, status: realMsg.delivered_at ? 'delivered' : 'sent' }
-              : m
-          );
-        });
-        const preview = formatMessagePreview(text, uploadedAttachments);
-        setThreads((prev) =>
-          prev.map((t) =>
-            t.id === selectedThread.id
-              ? { ...t, last_message: preview, last_message_at: new Date().toISOString() }
-              : t
-          )
-        );
-      } else {
-        if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
-          retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
-        }
-        setMessages((prev) =>
-          prev.map((m) => (m.id === clientTempId ? { ...m, status: 'failed' } : m))
-        );
-      }
-    } catch (err) {
-      console.error('Error sending message:', err);
-      if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
-        retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
-      }
-      setMessages((prev) =>
-        prev.map((m) => (m.id === clientTempId ? { ...m, status: 'failed' } : m))
-      );
-    } finally {
-      setSending(false);
-    }
-  };
-
-  // Resend handler: retries sending the failed message (text or rich media)
-  const resendMessage = async (failedMsg: ChatMessage) => {
-    if (!selectedThread?.id || !user?.id) return;
-
-    const tempKey = failedMsg.client_temp_id || failedMsg.id;
-    const retryData = retryPayloadMapRef.current.get(tempKey);
-
-    setMessages((prev) =>
-      prev.map((m) => (m.id === failedMsg.id ? { ...m, status: 'sending' } : m))
-    );
-
-    try {
-      let uploadedAttachments: ChatAttachment[] = retryData?.uploaded || [];
-      if (uploadedAttachments.length === 0 && retryData?.staged && retryData.staged.length > 0) {
-        uploadedAttachments = await uploadStagedBatch(selectedThread.id, retryData.staged);
-        retryPayloadMapRef.current.set(tempKey, { uploaded: uploadedAttachments });
-      }
-
-      const res = await sendChatMessage(selectedThread.id, user.id, failedMsg.text, {
-        attachments: uploadedAttachments,
-        clientTempId: tempKey,
-      });
-
-      if (res.success && res.data) {
-        retryPayloadMapRef.current.delete(tempKey);
-        const realMsg = res.data;
-        if (getMessageAttachments(realMsg).length > 0) {
-          hydrateSignedUrls([realMsg]).catch(console.error);
-        }
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === realMsg.id)) {
-            return prev.filter((m) => m.id !== failedMsg.id);
-          }
-          return prev.map((m) =>
-            m.id === failedMsg.id
-              ? { ...realMsg, status: realMsg.delivered_at ? 'delivered' : 'sent' }
-              : m
-          );
-        });
-
-        const preview = formatMessagePreview(failedMsg.text, uploadedAttachments);
-        setThreads((prev) =>
-          prev.map((t) =>
-            t.id === selectedThread.id
-              ? { ...t, last_message: preview, last_message_at: new Date().toISOString() }
-              : t
-          )
-        );
-      } else {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === failedMsg.id ? { ...m, status: 'failed' } : m))
-        );
-      }
-    } catch (err) {
-      console.error('Error resending message:', err);
-      setMessages((prev) =>
-        prev.map((m) => (m.id === failedMsg.id ? { ...m, status: 'failed' } : m))
-      );
-    }
-  };
-
-  const appendStagedAttachments = (items: StagedChatAttachment[]) => {
-    if (!items || items.length === 0) return;
-    setStagedAttachments((prev) =>
-      [...prev, ...items].slice(0, CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE)
-    );
-  };
-
-  const handlePickCamera = async () => {
-    setProcessingMedia(true);
-    try {
-      const remaining = CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE - stagedAttachments.length;
-      const items = await pickChatImages('camera', remaining);
-      appendStagedAttachments(items);
-    } catch (err: any) {
-      Alert.alert('Photo Error', err?.message || 'Unable to process photo.');
-    } finally {
-      setProcessingMedia(false);
-    }
-  };
-
-  const handlePickLibrary = async () => {
-    setProcessingMedia(true);
-    try {
-      const remaining = CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE - stagedAttachments.length;
-      const items = await pickChatImages('library', remaining);
-      appendStagedAttachments(items);
-    } catch (err: any) {
-      Alert.alert('Photo Error', err?.message || 'Unable to process selected photos.');
-    } finally {
-      setProcessingMedia(false);
-    }
-  };
-
-  const handlePickDocument = async () => {
-    setProcessingMedia(true);
-    try {
-      const remaining = CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE - stagedAttachments.length;
-      const items = await pickChatDocuments(remaining);
-      appendStagedAttachments(items);
-    } catch (err: any) {
-      Alert.alert('Document Error', err?.message || 'Unable to attach document.');
-    } finally {
-      setProcessingMedia(false);
-    }
-  };
-
-  const handleSendVoiceNote = (voiceStaged: StagedChatAttachment) => {
-    setIsRecordingVoice(false);
-    handleSendMessage([voiceStaged]);
-  };
-
-  const unreadThreadsTotal = threads.filter((t) => (unreadCounts[t.id] || 0) > 0).length;
-
-  const filteredThreads = threads.filter((thread) => {
-    const unreadCount = unreadCounts[thread.id] || 0;
-    if (activeFilter === 'UNREAD' && unreadCount === 0) {
-      return false;
-    }
-
-    const isBuyer = thread.buyer_id === user?.id;
-    const otherName = isBuyer
-      ? thread.owner?.full_name || 'Property Owner'
-      : thread.buyer?.full_name || 'Buyer';
-    const propTitle = thread.properties?.title || '';
-    const lastMsg = thread.last_message || '';
-
-    const matchesSearch =
-      otherName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      propTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      lastMsg.toLowerCase().includes(searchQuery.toLowerCase());
-
-    return matchesSearch;
-  });
-
+  // ---------------------------------------------------------------------------
+  // Concierge Guest Showcase (Signed-Out Experience)
+  // ---------------------------------------------------------------------------
   if (!user) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.emptyState}>
-          <View style={styles.emptyIconCircle}>
-            <Ionicons name="chatbubbles-outline" size={40} color="#e11d48" />
+      <View style={styles.root}>
+        <StatusBar barStyle="dark-content" />
+
+        <FloatingCollapsibleHeader
+          scrollY={scrollY}
+          title="Messages"
+          subtitle="Direct advisor concierge"
+          onPressCollapsed={handleScrollToTop}
+        />
+
+        <Animated.ScrollView
+          ref={inboxScrollRef}
+          style={styles.scrollView}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingTop: insets.top + HEADER_EXPANDED_HEIGHT + 8,
+              paddingBottom: Math.max(insets.bottom, 16) + 84,
+              paddingHorizontal: 16,
+            },
+          ]}
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={scrollHandler}
+        >
+          <View style={styles.contentColumn}>
+            <View style={styles.guestShowcaseCard}>
+              <View style={styles.previewStage}>
+                <View style={styles.previewAdvisorRow}>
+                  <Image
+                    source={{ uri: DEFAULT_AVATAR }}
+                    fadeDuration={0}
+                    style={styles.previewAvatar}
+                  />
+                  <View style={styles.previewIncomingBubble}>
+                    <Text style={styles.previewIncomingText}>
+                      Good afternoon! Private viewing at Worli Sea Face is open at 4 PM.
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.previewOutgoingRow}>
+                  <LinearGradient
+                    colors={['#fb7185', '#e11d48', '#be123c']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.previewOutgoingBubble}
+                  >
+                    <Text style={styles.previewOutgoingText}>
+                      Perfect — please share the floor plan PDF as well.
+                    </Text>
+                    <View style={styles.previewTickRow}>
+                      <Text style={styles.previewTickTime}>4:12 PM</Text>
+                      <Ionicons
+                        name="checkmark-done"
+                        size={14}
+                        color="#38bdf8"
+                        style={{ marginLeft: 4 }}
+                      />
+                    </View>
+                  </LinearGradient>
+                </View>
+              </View>
+
+              <Text style={styles.guestTitle}>Direct Concierge Chat</Text>
+              <Text style={styles.guestSubtitle}>
+                Connect in real time with verified property owners and luxury advisors.
+              </Text>
+
+              <View style={styles.guestFeaturesList}>
+                <View style={styles.guestFeatureRow}>
+                  <View style={styles.guestFeatureIcon}>
+                    <Ionicons
+                      name="shield-checkmark-outline"
+                      size={17}
+                      color={COLORS.emerald}
+                    />
+                  </View>
+                  <Text style={styles.guestFeatureText}>
+                    Verified property owners & dedicated advisors
+                  </Text>
+                </View>
+
+                <View style={styles.guestFeatureRow}>
+                  <View style={[styles.guestFeatureIcon, styles.guestFeatureIconRose]}>
+                    <Ionicons name="images-outline" size={17} color={COLORS.brandRose} />
+                  </View>
+                  <Text style={styles.guestFeatureText}>
+                    Share photos, voice notes & floor-plan PDFs
+                  </Text>
+                </View>
+
+                <View style={styles.guestFeatureRow}>
+                  <View style={styles.guestFeatureIcon}>
+                    <Ionicons
+                      name="checkmark-done-outline"
+                      size={17}
+                      color={COLORS.inkPrimary}
+                    />
+                  </View>
+                  <Text style={styles.guestFeatureText}>
+                    Instant delivery & read-receipt indicators
+                  </Text>
+                </View>
+              </View>
+
+              <TactilePressable
+                onPress={() => handleOpenAuth('login')}
+                scaleTo={0.98}
+                style={styles.guestPrimaryBtn}
+              >
+                <Ionicons
+                  name="log-in-outline"
+                  size={18}
+                  color="#ffffff"
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={styles.guestPrimaryBtnText}>Sign In to Message</Text>
+              </TactilePressable>
+
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => handleOpenAuth('signup')}
+                style={styles.guestSecondaryLink}
+              >
+                <Text style={styles.guestSecondaryText}>
+                  New here? <Text style={styles.guestSecondaryHighlight}>Create Account</Text>
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
-          <Text style={styles.emptyTitle}>Sign In to View Messages</Text>
-          <Text style={styles.emptySubtitle}>
-            Log in to chat directly with property owners and brokers in real time.
-          </Text>
-          <TouchableOpacity
-            style={styles.signInButton}
-            onPress={() => router.push('/login')}
-          >
-            <Text style={styles.signInButtonText}>Go to Login</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
+        </Animated.ScrollView>
+
+        <AuthSheetModal
+          visible={authModalVisible}
+          initialMode={authModalMode}
+          onClose={() => setAuthModalVisible(false)}
+        />
+      </View>
     );
   }
 
-  const isSelectedBuyer = selectedThread?.buyer_id === user.id;
-  const selectedOther = isSelectedBuyer ? selectedThread?.owner : selectedThread?.buyer;
-  const selectedOtherName = selectedOther?.full_name || (isSelectedBuyer ? 'Property Owner / Agent' : 'Prospective Buyer');
-  const selectedOtherAvatar =
-    selectedOther?.avatar_url ||
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
+  if (loadingThreads) {
+    return <MessagesSkeleton />;
+  }
 
-  const renderThreadItem = ({ item }: { item: Conversation }) => {
-    const isBuyer = item.buyer_id === user.id;
-    const other = isBuyer ? item.owner : item.buyer;
-    const name = other?.full_name || (isBuyer ? 'Property Owner' : 'Inquirer');
-    const avatar =
-      other?.avatar_url ||
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
-    const propThumb = item.properties?.property_media?.[0]?.url;
+  const inboxSubtitle =
+    unreadThreadsTotal > 0
+      ? `${unreadThreadsTotal} unread ${unreadThreadsTotal === 1 ? 'conversation' : 'conversations'}`
+      : `${visibleThreads.length} active ${visibleThreads.length === 1 ? 'conversation' : 'conversations'}`;
 
-    const unreadCount = unreadCounts[item.id] || 0;
-
-    const formattedTime = item.last_message_at
-      ? new Date(item.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : '';
-
-    return (
-      <TouchableOpacity
-        style={[styles.threadItem, unreadCount > 0 && styles.threadItemUnread]}
-        onPress={() => handleOpenThread(item)}
-        activeOpacity={0.7}
-      >
-        <View style={styles.avatarContainer}>
-          <Image source={{ uri: propThumb || avatar }} style={styles.avatar} />
-          {unreadCount > 0 ? (
-            <View style={styles.unreadDot} />
-          ) : (
-            <View style={styles.onlineDot} />
-          )}
-        </View>
-
-        <View style={styles.threadContent}>
-          <View style={styles.threadHeader}>
-            <Text style={[styles.agentName, unreadCount > 0 && styles.agentNameUnread]} numberOfLines={1}>
-              {name}
-            </Text>
-            <Text style={[styles.timeText, unreadCount > 0 && styles.timeTextUnread]}>
-              {formattedTime}
-            </Text>
-          </View>
-
-          <View style={styles.propertyTag}>
-            <Ionicons name="business-outline" size={11} color="#e11d48" style={{ marginRight: 3 }} />
-            <Text style={styles.propertyTagText} numberOfLines={1}>
-              {item.properties?.title || 'Property Inquiry'}
-            </Text>
-          </View>
-
-          <View style={styles.previewRow}>
-            <Text style={[styles.previewText, unreadCount > 0 && styles.previewTextUnread]} numberOfLines={1}>
-              {item.last_message || 'Conversation started'}
-            </Text>
-            {unreadCount > 0 && (
-              <View style={styles.unreadBadge}>
-                <Text style={styles.unreadBadgeText}>{unreadCount}</Text>
-              </View>
-            )}
-          </View>
-        </View>
-      </TouchableOpacity>
-    );
-  };
+  const manageCount = hiddenIds.length + blockedIds.length;
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Search Header */}
-      <View style={styles.header}>
-        <View style={styles.searchBox}>
-          <Ionicons name="search-outline" size={18} color="#94a3b8" style={{ marginRight: 8 }} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search conversations..."
-            placeholderTextColor="#94a3b8"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
+    <View style={styles.root}>
+      <StatusBar barStyle="dark-content" />
+
+      <FloatingCollapsibleHeader
+        scrollY={scrollY}
+        title="Messages"
+        subtitle={inboxSubtitle}
+        onPressCollapsed={handleScrollToTop}
+        rightAction={
+          <TouchableOpacity
+            style={styles.headerMenuBtn}
+            activeOpacity={0.78}
+            onPress={() => {
+              triggerSelectionHaptic();
+              setInboxMenuView('menu');
+              setInboxMenuVisible(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Messages options"
+          >
+            <Ionicons name="ellipsis-vertical" size={18} color={COLORS.inkPrimary} />
+            {manageCount > 0 && <View style={styles.headerMenuDot} />}
+          </TouchableOpacity>
+        }
+      />
+
+      <Animated.ScrollView
+        ref={inboxScrollRef}
+        style={styles.scrollView}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: insets.top + HEADER_EXPANDED_HEIGHT + 4,
+            paddingBottom: Math.max(insets.bottom, 16) + 92,
+            paddingHorizontal: 16,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={scrollHandler}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={COLORS.brandRose}
+            colors={[COLORS.brandRose]}
+            progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT + 4}
           />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={18} color="#94a3b8" />
+        }
+      >
+        <View style={styles.contentColumn}>
+          {/* Slim Search Pill */}
+          <View style={[styles.searchBox, searchFocused && styles.searchBoxFocused]}>
+            <Ionicons
+              name="search-outline"
+              size={17}
+              color={searchFocused ? COLORS.inkPrimary : COLORS.inkMuted}
+              style={{ marginRight: 8 }}
+            />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search residences, owners, or messages..."
+              placeholderTextColor={COLORS.inkSubtle}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setSearchQuery('');
+                }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+              >
+                <Ionicons name="close-circle" size={17} color={COLORS.inkSubtle} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Compact Filter Pills */}
+          <View style={styles.filterPillsRow}>
+            <TouchableOpacity
+              activeOpacity={0.78}
+              onPress={() => {
+                if (activeFilter !== 'ALL') {
+                  triggerSelectionHaptic();
+                  setActiveFilter('ALL');
+                }
+              }}
+              style={[styles.filterPill, activeFilter === 'ALL' && styles.filterPillActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: activeFilter === 'ALL' }}
+            >
+              <Text
+                style={[
+                  styles.filterPillText,
+                  activeFilter === 'ALL' && styles.filterPillTextActive,
+                ]}
+              >
+                All
+              </Text>
             </TouchableOpacity>
-          )}
-        </View>
-      </View>
 
-      {/* Filter Tabs */}
-      <View style={styles.filterRow}>
-        <TouchableOpacity
-          style={[styles.filterChip, activeFilter === 'ALL' && styles.filterChipActive]}
-          onPress={() => setActiveFilter('ALL')}
-        >
-          <Text style={[styles.filterChipText, activeFilter === 'ALL' && styles.filterChipTextActive]}>
-            All Messages ({threads.length})
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.filterChip, activeFilter === 'UNREAD' && styles.filterChipActive]}
-          onPress={() => setActiveFilter('UNREAD')}
-        >
-          <Text style={[styles.filterChipText, activeFilter === 'UNREAD' && styles.filterChipTextActive]}>
-            Unread ({unreadThreadsTotal})
-          </Text>
-        </TouchableOpacity>
-      </View>
+            <TouchableOpacity
+              activeOpacity={0.78}
+              onPress={() => {
+                if (activeFilter !== 'UNREAD') {
+                  triggerSelectionHaptic();
+                  setActiveFilter('UNREAD');
+                }
+              }}
+              style={[styles.filterPill, activeFilter === 'UNREAD' && styles.filterPillActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: activeFilter === 'UNREAD' }}
+            >
+              <Text
+                style={[
+                  styles.filterPillText,
+                  activeFilter === 'UNREAD' && styles.filterPillTextActive,
+                ]}
+              >
+                {unreadThreadsTotal > 0 ? `Unread · ${unreadThreadsTotal}` : 'Unread'}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-      {loadingThreads ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#e11d48" />
-        </View>
-      ) : (
-        <FlatList
-          data={filteredThreads}
-          keyExtractor={(item) => item.id}
-          renderItem={renderThreadItem}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#e11d48']} />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
+          {/* Elevated Residence Cards List */}
+          {filteredThreads.length > 0 ? (
+            <View style={styles.threadsStack}>
+              {filteredThreads.map((item) => (
+                <ResidenceCard
+                  key={item.id}
+                  item={item}
+                  currentUserId={user.id}
+                  unreadCount={unreadCounts[item.id] || 0}
+                  onOpenThread={handleOpenThread}
+                />
+              ))}
+            </View>
+          ) : (
+            <View style={styles.emptyCard}>
               <View style={styles.emptyIconCircle}>
-                <Ionicons name="chatbubbles-outline" size={40} color="#94a3b8" />
+                <Ionicons
+                  name={
+                    activeFilter === 'UNREAD'
+                      ? 'checkmark-done-outline'
+                      : 'chatbubbles-outline'
+                  }
+                  size={30}
+                  color={COLORS.brandRose}
+                />
               </View>
               <Text style={styles.emptyTitle}>
-                {activeFilter === 'UNREAD' ? 'No Unread Messages' : 'No Conversations Yet'}
+                {activeFilter === 'UNREAD'
+                  ? 'All Caught Up'
+                  : searchQuery.trim()
+                    ? 'No Matches Found'
+                    : 'No Conversations Yet'}
               </Text>
               <Text style={styles.emptySubtitle}>
                 {activeFilter === 'UNREAD'
-                  ? "You have caught up with all messages! When owners reply, they'll appear here."
-                  : searchQuery
-                  ? `No conversations matched "${searchQuery}".`
-                  : "You don't have any active chats yet. Inquire on a property listing to chat with verified sellers in real-time!"}
+                  ? 'Every advisor message has been read. New replies will appear right here.'
+                  : searchQuery.trim()
+                    ? `No conversations matched "${searchQuery.trim()}".`
+                    : 'Tap Contact Agent or Schedule Tour on any listing to start a real-time chat.'}
               </Text>
-            </View>
-          }
-        />
-      )}
-
-      {/* Conversation Thread Modal */}
-      <Modal
-        visible={chatModalVisible}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setChatModalVisible(false)}
-      >
-        {selectedThread && (
-          <SafeAreaView style={styles.modalContainer}>
-            {/* Modal Header */}
-            <View style={styles.modalHeader}>
-              <TouchableOpacity
-                style={styles.modalCloseButton}
-                onPress={() => setChatModalVisible(false)}
-              >
-                <Ionicons name="close" size={24} color="#0f172a" />
-              </TouchableOpacity>
-
-              <View style={styles.modalHeaderCenter}>
-                <Text style={styles.modalHeaderName}>{selectedOtherName}</Text>
-                <Text style={styles.modalHeaderRole}>
-                  {isSelectedBuyer ? 'Listing Owner / Agent' : 'Home Seeker'}
-                </Text>
-              </View>
-
-              {selectedThread.property_id ? (
-                <TouchableOpacity
-                  style={styles.modalPropLink}
+              {activeFilter === 'ALL' && !searchQuery.trim() ? (
+                <TactilePressable
                   onPress={() => {
-                    setChatModalVisible(false);
-                    router.push(`/property/${selectedThread.property_id}`);
+                    triggerSelectionHaptic();
+                    jumpToTabSync(navigation, router, 'index');
+                  }}
+                  style={styles.emptyCtaBtn}
+                >
+                  <Ionicons
+                    name="compass-outline"
+                    size={16}
+                    color="#ffffff"
+                    style={{ marginRight: 6 }}
+                  />
+                  <Text style={styles.emptyCtaText}>Explore Residences</Text>
+                </TactilePressable>
+              ) : null}
+            </View>
+          )}
+
+        </View>
+      </Animated.ScrollView>
+
+      {/* Inbox Options & Hidden/Blocked Modal */}
+      <Modal
+        visible={inboxMenuVisible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent={true}
+        navigationBarTranslucent={true}
+        onRequestClose={() => setInboxMenuVisible(false)}
+      >
+        <Pressable
+          style={styles.menuBackdrop}
+          onPress={() => setInboxMenuVisible(false)}
+        >
+          <Pressable
+            style={styles.menuSheetCard}
+            onPress={(e) => e.stopPropagation()}
+          >
+            {Platform.OS === 'ios' && (
+              <BlurView
+                intensity={88}
+                tint="systemChromeMaterialLight"
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+            )}
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.menuGlassVeil]} />
+
+            {inboxMenuView === 'menu' ? (
+              <View style={styles.menuBody}>
+                <View style={styles.menuHandle} />
+
+                <TouchableOpacity
+                  style={styles.menuRow}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    setInboxMenuVisible(false);
+                    handleMarkAllRead();
                   }}
                 >
-                  <Ionicons name="business-outline" size={20} color="#e11d48" />
+                  <View style={[styles.menuIconCircle, { backgroundColor: '#ecfdf5' }]}>
+                    <Ionicons name="checkmark-done" size={18} color={COLORS.emerald} />
+                  </View>
+                  <Text style={styles.menuRowText}>Mark all as read</Text>
                 </TouchableOpacity>
-              ) : (
-                <View style={{ width: 32 }} />
-              )}
-            </View>
 
-            {/* Property Banner in Chat */}
-            {selectedThread.properties && (
-              <TouchableOpacity
-                style={styles.chatPropertyBanner}
-                onPress={() => {
-                  setChatModalVisible(false);
-                  router.push(`/property/${selectedThread.property_id}`);
-                }}
-              >
-                <Image
-                  source={{
-                    uri:
-                      selectedThread.properties.property_media?.[0]?.url ||
-                      'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=150',
+                <View style={styles.menuDivider} />
+
+                <TouchableOpacity
+                  style={styles.menuRow}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setInboxMenuView('manage');
                   }}
-                  style={styles.chatPropThumb}
-                />
-                <View style={styles.chatPropInfo}>
-                  <Text style={styles.chatPropTitle} numberOfLines={1}>
-                    {selectedThread.properties.title}
-                  </Text>
-                  <Text style={styles.chatPropSub}>Tap to view listing details</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
-              </TouchableOpacity>
-            )}
+                >
+                  <View style={[styles.menuIconCircle, { backgroundColor: '#f1f5f9' }]}>
+                    <Ionicons name="eye-off-outline" size={18} color={COLORS.inkSecondary} />
+                  </View>
+                  <Text style={styles.menuRowText}>Hidden & Blocked Chats</Text>
+                  {manageCount > 0 && (
+                    <View style={styles.menuCountBadge}>
+                      <Text style={styles.menuCountText}>{manageCount}</Text>
+                    </View>
+                  )}
+                  <Ionicons name="chevron-forward" size={16} color={COLORS.inkSubtle} />
+                </TouchableOpacity>
 
-            {/* Messages ScrollView */}
-            {loadingMessages ? (
-              <View style={styles.center}>
-                <ActivityIndicator size="small" color="#e11d48" />
+                <View style={styles.menuDivider} />
+
+                <TouchableOpacity
+                  style={styles.menuRow}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setInboxMenuView('safety');
+                  }}
+                >
+                  <View style={[styles.menuIconCircle, { backgroundColor: '#fffbeb' }]}>
+                    <Ionicons name="shield-checkmark-outline" size={18} color="#d97706" />
+                  </View>
+                  <Text style={styles.menuRowText}>Safety Guidelines</Text>
+                  <Ionicons name="chevron-forward" size={16} color={COLORS.inkSubtle} />
+                </TouchableOpacity>
+              </View>
+            ) : inboxMenuView === 'manage' ? (
+              <View style={styles.menuBody}>
+                <View style={styles.subHeader}>
+                  <TouchableOpacity
+                    style={styles.subBackBtn}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setInboxMenuView('menu');
+                    }}
+                  >
+                    <Ionicons name="arrow-back" size={18} color={COLORS.inkPrimary} />
+                  </TouchableOpacity>
+                  <Text style={styles.subTitle}>Hidden & Blocked</Text>
+                  <View style={{ width: 34 }} />
+                </View>
+
+                {manageCount === 0 ? (
+                  <Text style={styles.manageEmptyText}>
+                    No hidden conversations or blocked users right now.
+                  </Text>
+                ) : (
+                  <ScrollView style={styles.manageScroll} showsVerticalScrollIndicator={false}>
+                    {hiddenIds.map((hid) => {
+                      const t = threads.find((item) => item.id === hid);
+                      const label = t?.properties?.title || 'Hidden conversation';
+                      return (
+                        <View key={hid} style={styles.manageRow}>
+                          <Ionicons
+                            name="chatbubble-outline"
+                            size={16}
+                            color={COLORS.inkMuted}
+                          />
+                          <Text style={styles.manageRowLabel} numberOfLines={1}>
+                            {label}
+                          </Text>
+                          <TouchableOpacity
+                            style={styles.restoreBtn}
+                            onPress={() => {
+                              triggerSuccessHaptic();
+                              unhideThreadId(hid);
+                              syncLocalPrefs();
+                            }}
+                          >
+                            <Text style={styles.restoreBtnText}>Restore</Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })}
+
+                    {blockedIds.map((bid) => (
+                      <View key={bid} style={styles.manageRow}>
+                        <Ionicons name="ban-outline" size={16} color="#be123c" />
+                        <Text style={styles.manageRowLabel} numberOfLines={1}>
+                          Blocked Contact ({bid.slice(0, 6)}…)
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.restoreBtn}
+                          onPress={() => {
+                            triggerSuccessHaptic();
+                            unblockUserId(bid);
+                            syncLocalPrefs();
+                          }}
+                        >
+                          <Text style={styles.restoreBtnText}>Unblock</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </ScrollView>
+                )}
               </View>
             ) : (
-              <ScrollView
-                ref={scrollViewRef}
-                style={styles.chatMessagesContainer}
-                contentContainerStyle={styles.chatMessagesContent}
-              >
-                <View style={styles.encryptionNotice}>
-                  <Ionicons name="shield-checkmark-outline" size={12} color="#10b981" style={{ marginRight: 4 }} />
-                  <Text style={styles.encryptionText}>End-to-end verified real-time inquiry</Text>
-                </View>
-
-                {messages.length === 0 ? (
-                  <View style={{ alignItems: 'center', paddingVertical: 30 }}>
-                    <Text style={{ fontSize: 13, color: '#94a3b8' }}>
-                      No messages yet. Send a message to start chatting!
-                    </Text>
-                  </View>
-                ) : (
-                  messages.map((msg, idx) => {
-                    const isUser = msg.sender_id === user.id;
-                    const attachments = getMessageAttachments(msg);
-                    const hasText = Boolean(msg.text && msg.text.trim().length > 0);
-                    const formattedTime = msg.created_at
-                      ? new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                      : '';
-
-                    return (
-                      <View
-                        key={`${msg.id || 'msg'}-${idx}`}
-                        style={[
-                          styles.messageBubbleWrapper,
-                          isUser ? styles.userBubbleWrapper : styles.agentBubbleWrapper,
-                        ]}
-                      >
-                        {!isUser && (
-                          <Image source={{ uri: selectedOtherAvatar }} style={styles.smallAvatar} />
-                        )}
-                        <View
-                          style={[
-                            styles.messageBubble,
-                            isUser ? styles.userBubble : styles.agentBubble,
-                          ]}
-                        >
-                          {attachments.length > 0 && (
-                            <ChatMediaBubble
-                              attachments={attachments}
-                              signedUrls={signedUrls}
-                              isOutgoing={isUser}
-                              caption={hasText ? msg.text : undefined}
-                              accentColor="#e11d48"
-                              activeAudioId={activeAudioId}
-                              onActivateAudio={setActiveAudioId}
-                              onOpenLightbox={(images, initialIndex) =>
-                                setLightboxState({ visible: true, images, initialIndex })
-                              }
-                            />
-                          )}
-                          {hasText && (
-                            <Text
-                              style={[
-                                styles.messageText,
-                                isUser ? styles.userMessageText : styles.agentMessageText,
-                                attachments.length > 0 && { marginTop: 6 },
-                              ]}
-                            >
-                              {msg.text}
-                            </Text>
-                          )}
-                          <View style={styles.messageFooterRow}>
-                            <Text style={[styles.messageTimestamp, isUser ? styles.userTimestamp : styles.agentTimestamp]}>
-                              {formattedTime}
-                            </Text>
-                            {isUser && (
-                              <View style={styles.ticksWrapper}>
-                                <MessageStatusTicks
-                                  status={msg.status}
-                                  deliveredAt={msg.delivered_at}
-                                  isRead={msg.is_read}
-                                  onRetry={() => resendMessage(msg)}
-                                />
-                              </View>
-                            )}
-                          </View>
-                        </View>
-                      </View>
-                    );
-                  })
-                )}
-              </ScrollView>
-            )}
-
-            {/* Input Bar */}
-            <KeyboardAvoidingView
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-              keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-            >
-              <StagedAttachmentsTray
-                items={stagedAttachments}
-                onRemove={(localId) =>
-                  setStagedAttachments((prev) => prev.filter((item) => item.localId !== localId))
-                }
-                accentColor="#e11d48"
-              />
-
-              {isRecordingVoice ? (
-                <VoiceNoteRecorderBar
-                  onCancel={() => setIsRecordingVoice(false)}
-                  onSendVoiceNote={handleSendVoiceNote}
-                  accentColor="#e11d48"
-                />
-              ) : (
-                <View style={styles.inputBar}>
+              <View style={styles.menuBody}>
+                <View style={styles.subHeader}>
                   <TouchableOpacity
-                    style={styles.attachButton}
-                    onPress={() => setAttachmentSheetVisible(true)}
-                    disabled={processingMedia || sending}
-                    activeOpacity={0.7}
+                    style={styles.subBackBtn}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setInboxMenuView('menu');
+                    }}
                   >
-                    {processingMedia ? (
-                      <ActivityIndicator size="small" color="#e11d48" />
-                    ) : (
-                      <Ionicons name="add" size={24} color="#64748b" />
-                    )}
+                    <Ionicons name="arrow-back" size={18} color={COLORS.inkPrimary} />
                   </TouchableOpacity>
-
-                  <TextInput
-                    style={styles.chatInput}
-                    placeholder="Type a message..."
-                    placeholderTextColor="#94a3b8"
-                    value={replyText}
-                    onChangeText={setReplyText}
-                    multiline
-                  />
-
-                  {!replyText.trim() && stagedAttachments.length === 0 ? (
-                    <TouchableOpacity
-                      style={styles.micButton}
-                      onPress={() => setIsRecordingVoice(true)}
-                      disabled={sending || processingMedia}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="mic-outline" size={20} color="#e11d48" />
-                    </TouchableOpacity>
-                  ) : (
-                    <TouchableOpacity
-                      style={[styles.sendButton, sending && styles.sendButtonDisabled]}
-                      onPress={() => handleSendMessage()}
-                      disabled={sending}
-                    >
-                      {sending ? (
-                        <ActivityIndicator size="small" color="#ffffff" />
-                      ) : (
-                        <Ionicons name="send" size={18} color="#ffffff" />
-                      )}
-                    </TouchableOpacity>
-                  )}
+                  <Text style={styles.subTitle}>Safety Guidelines</Text>
+                  <View style={{ width: 34 }} />
                 </View>
-              )}
-            </KeyboardAvoidingView>
 
-            <ChatAttachmentSheet
-              visible={attachmentSheetVisible}
-              onClose={() => setAttachmentSheetVisible(false)}
-              onPickCamera={handlePickCamera}
-              onPickLibrary={handlePickLibrary}
-              onPickDocument={handlePickDocument}
-              accentColor="#e11d48"
-            />
+                <View style={styles.safetyTipsStack}>
+                  {INBOX_SAFETY_TIPS.map((tip) => (
+                    <View key={tip.title} style={styles.safetyTipRow}>
+                      <View style={styles.safetyTipIcon}>
+                        <Ionicons name={tip.icon} size={16} color="#b45309" />
+                      </View>
+                      <View style={styles.safetyTipTextCol}>
+                        <Text style={styles.safetyTipTitle}>{tip.title}</Text>
+                        <Text style={styles.safetyTipDesc}>{tip.desc}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
 
-            <ChatImageLightboxModal
-              visible={lightboxState.visible}
-              images={lightboxState.images}
-              initialIndex={lightboxState.initialIndex}
-              onClose={() => setLightboxState((prev) => ({ ...prev, visible: false }))}
-            />
-          </SafeAreaView>
-        )}
+                <TouchableOpacity
+                  style={styles.safetyCloseBtn}
+                  activeOpacity={0.85}
+                  onPress={() => setInboxMenuVisible(false)}
+                >
+                  <Text style={styles.safetyCloseText}>Got it</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </Pressable>
+        </Pressable>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 });
 
-const MessagesScreen = React.memo(function MessagesScreen() {
-  return <LazyTabScreen component={MessagesScreenContent} respectTopInset={false} />;
-}, () => true);
+const MessagesScreen = React.memo(
+  function MessagesScreen() {
+    return (
+      <LazyTabScreen
+        component={MessagesScreenContent}
+        respectTopInset={true}
+        fallback={<MessagesSkeleton />}
+      />
+    );
+  },
+  () => true
+);
 
 export default MessagesScreen;
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#faf9f7',
   },
-  center: {
+  scrollView: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
-  header: {
+  scrollContent: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: '#ffffff',
   },
+  contentColumn: {
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
+
+  // Header ⋮ Menu Button
+  headerMenuBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(15, 23, 42, 0.055)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  headerMenuDot: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: COLORS.brandRose,
+  },
+
+  // Slim Search Pill & Filter Pills
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 44,
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.07)',
+    paddingHorizontal: 14,
+    height: 42,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  searchBoxFocused: {
+    borderColor: COLORS.inkPrimary,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
-    color: '#0f172a',
+    fontSize: 14.5,
+    fontWeight: '400',
+    color: COLORS.inkPrimary,
+    paddingVertical: 0,
   },
-  filterRow: {
+  filterPillsRow: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingBottom: 10,
+    alignItems: 'center',
     gap: 8,
+    marginTop: 12,
+    marginBottom: 14,
   },
-  filterChip: {
+  filterPill: {
+    height: 32,
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  filterChipActive: {
-    backgroundColor: '#fff1f2',
-    borderColor: '#fecdd3',
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  filterChipTextActive: {
-    color: '#e11d48',
-  },
-  listContent: {
-    paddingBottom: 30,
-  },
-  threadItem: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderRadius: 16,
     backgroundColor: '#ffffff',
-  },
-  avatarContainer: {
-    position: 'relative',
-    marginRight: 14,
-  },
-  avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: '#e2e8f0',
-  },
-  onlineDot: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 13,
-    height: 13,
-    borderRadius: 6.5,
-    backgroundColor: '#10b981',
-    borderWidth: 2,
-    borderColor: '#ffffff',
-  },
-  threadContent: {
-    flex: 1,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.07)',
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  threadHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 3,
+  filterPillActive: {
+    backgroundColor: COLORS.inkPrimary,
+    borderColor: COLORS.inkPrimary,
   },
-  agentName: {
-    fontSize: 15,
+  filterPillText: {
+    fontSize: 12.5,
     fontWeight: '600',
-    color: '#0f172a',
+    color: '#475569',
+  },
+  filterPillTextActive: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+
+  // Elevated Airbnb Residence Cards
+  threadsStack: {
+    width: '100%',
+    gap: 12,
+  },
+  residenceCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.06)',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.045,
+    shadowRadius: 12,
+    elevation: 2,
+  },
+  residenceCardUnread: {
+    borderColor: COLORS.brandRoseBorder,
+  },
+  residenceCardPressed: {
+    backgroundColor: '#f8fafc',
+    transform: [{ scale: 0.99 }],
+  },
+  residenceThumb: {
+    width: 64,
+    height: 64,
+    borderRadius: 15,
+    backgroundColor: COLORS.surfaceSubtle,
+  },
+  residenceBody: {
     flex: 1,
-    marginRight: 8,
+    marginLeft: 13,
+    justifyContent: 'center',
+  },
+  residenceTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  residenceTitle: {
+    flex: 1,
+    fontSize: 15.5,
+    fontWeight: '600',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.15,
+  },
+  residenceTitleUnread: {
+    fontWeight: '700',
   },
   timeText: {
-    fontSize: 12,
-    color: '#94a3b8',
+    fontSize: 11.5,
     fontWeight: '500',
+    color: COLORS.inkSubtle,
   },
-  propertyTag: {
+  timeTextUnread: {
+    color: COLORS.brandRose,
+    fontWeight: '600',
+  },
+  personMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 4,
+    marginTop: 4,
+    gap: 6,
   },
-  propertyTagText: {
-    fontSize: 12,
-    color: '#e11d48',
-    fontWeight: '600',
+  inlinePersonAvatar: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: COLORS.surfaceSubtle,
+  },
+  personNameText: {
+    flexShrink: 1,
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: COLORS.inkSecondary,
+  },
+  roleBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  roleBadgeOwner: {
+    backgroundColor: '#ecfdf5',
+  },
+  roleBadgeBuyer: {
+    backgroundColor: '#f1f5f9',
+  },
+  roleBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  roleBadgeOwnerText: {
+    color: COLORS.emerald,
+  },
+  roleBadgeBuyerText: {
+    color: COLORS.inkMuted,
+  },
+  priceBadge: {
+    backgroundColor: '#fff1f2',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  priceBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.brandRose,
   },
   previewRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
+    marginTop: 5,
+    gap: 8,
+  },
+  previewTextCluster: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
   },
   previewText: {
-    fontSize: 13,
-    color: '#64748b',
     flex: 1,
+    fontSize: 13.5,
+    fontWeight: '400',
+    color: COLORS.inkMuted,
   },
-  emptyState: {
+  previewTextUnread: {
+    fontWeight: '600',
+    color: COLORS.inkPrimary,
+  },
+  unreadPill: {
+    backgroundColor: COLORS.brandRose,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: 24,
   },
-  emptyIconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#fff1f2',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    color: '#64748b',
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  signInButton: {
-    backgroundColor: '#e11d48',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 12,
-    shadowColor: '#e11d48',
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  signInButtonText: {
+  unreadPillText: {
     color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  modalCloseButton: {
-    padding: 4,
-  },
-  modalHeaderCenter: {
-    alignItems: 'center',
-  },
-  modalHeaderName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  modalHeaderRole: {
-    fontSize: 12,
-    color: '#64748b',
-  },
-  modalPropLink: {
-    padding: 6,
-    backgroundColor: '#fff1f2',
-    borderRadius: 8,
-  },
-  chatPropertyBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  chatPropThumb: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: '#e2e8f0',
-  },
-  chatPropInfo: {
-    flex: 1,
-    marginLeft: 10,
-  },
-  chatPropTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  chatPropSub: {
     fontSize: 11,
-    color: '#e11d48',
-    fontWeight: '500',
+    fontWeight: '700',
   },
-  chatMessagesContainer: {
-    flex: 1,
+
+  // Guest Concierge Showcase
+  guestShowcaseCard: {
+    width: '100%',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.hero,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 20,
+    ...SHADOWS.card,
+    shadowOpacity: 0.04,
+    elevation: 2,
   },
-  chatMessagesContent: {
-    padding: 16,
-    gap: 12,
+  previewStage: {
+    backgroundColor: COLORS.canvas,
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    gap: 10,
   },
-  encryptionNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 6,
-    marginBottom: 8,
-  },
-  encryptionText: {
-    fontSize: 11,
-    color: '#64748b',
-    fontWeight: '500',
-  },
-  messageBubbleWrapper: {
+  previewAdvisorRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    marginBottom: 4,
+    gap: 8,
   },
-  userBubbleWrapper: {
-    justifyContent: 'flex-end',
-  },
-  agentBubbleWrapper: {
-    justifyContent: 'flex-start',
-  },
-  smallAvatar: {
+  previewAvatar: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    marginRight: 8,
-    marginBottom: 2,
+    backgroundColor: COLORS.surfaceSubtle,
   },
-  messageBubble: {
-    maxWidth: '78%',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 18,
-  },
-  userBubble: {
-    backgroundColor: '#e11d48',
-    borderBottomRightRadius: 4,
-  },
-  agentBubble: {
-    backgroundColor: '#ffffff',
+  previewIncomingBubble: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
     borderBottomLeftRadius: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: COLORS.borderLight,
   },
-  messageText: {
-    fontSize: 14,
-    lineHeight: 20,
+  previewIncomingText: {
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: COLORS.inkPrimary,
+    fontWeight: '500',
   },
-  userMessageText: {
+  previewOutgoingRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  previewOutgoingBubble: {
+    maxWidth: '84%',
+    borderRadius: 16,
+    borderBottomRightRadius: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  previewOutgoingText: {
+    fontSize: 12.5,
+    lineHeight: 17,
     color: '#ffffff',
+    fontWeight: '500',
   },
-  agentMessageText: {
-    color: '#0f172a',
-  },
-  messageTimestamp: {
-    fontSize: 10,
-  },
-  userTimestamp: {
-    color: 'rgba(255,255,255,0.75)',
-    textAlign: 'right',
-  },
-  agentTimestamp: {
-    color: '#94a3b8',
-  },
-  messageFooterRow: {
+  previewTickRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
     marginTop: 4,
   },
-  ticksWrapper: {
-    marginLeft: 4,
-    alignSelf: 'center',
-  },
-  threadItemUnread: {
-    backgroundColor: '#fffbfa',
-  },
-  unreadDot: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 13,
-    height: 13,
-    borderRadius: 6.5,
-    backgroundColor: '#e11d48',
-    borderWidth: 2,
-    borderColor: '#ffffff',
-  },
-  agentNameUnread: {
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  timeTextUnread: {
-    color: '#e11d48',
-    fontWeight: '700',
-  },
-  previewTextUnread: {
-    fontWeight: '600',
-    color: '#0f172a',
-  },
-  unreadBadge: {
-    backgroundColor: '#e11d48',
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-    marginLeft: 8,
-  },
-  unreadBadgeText: {
-    color: '#ffffff',
+  previewTickTime: {
     fontSize: 10,
-    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.72)',
   },
-  inputBar: {
+  guestTitle: {
+    fontSize: 21,
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.4,
+    marginBottom: 6,
+  },
+  guestSubtitle: {
+    fontSize: 13.5,
+    color: COLORS.inkMuted,
+    lineHeight: 19,
+    marginBottom: 18,
+  },
+  guestFeaturesList: {
+    gap: 12,
+    marginBottom: 22,
+  },
+  guestFeatureRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: '#ffffff',
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    gap: 8,
+    gap: 12,
   },
-  attachButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#f1f5f9',
+  guestFeatureIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: COLORS.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  micButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#fff1f2',
-    borderWidth: 1,
-    borderColor: '#fecdd3',
-    alignItems: 'center',
-    justifyContent: 'center',
+  guestFeatureIconRose: {
+    backgroundColor: COLORS.brandRoseSoft,
   },
-  chatInput: {
+  guestFeatureText: {
     flex: 1,
-    backgroundColor: '#f1f5f9',
-    borderRadius: 22,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    maxHeight: 100,
-    fontSize: 14,
-    color: '#0f172a',
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
   },
-  sendButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#e11d48',
+  guestPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.brandRose,
+    borderRadius: RADII.pill,
+    height: 50,
+    ...SHADOWS.floating,
+    shadowColor: COLORS.brandRose,
+    shadowOpacity: 0.22,
+  },
+  guestPrimaryBtnText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  guestSecondaryLink: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    marginTop: 4,
+  },
+  guestSecondaryText: {
+    fontSize: 13.5,
+    color: COLORS.inkMuted,
+    fontWeight: '500',
+  },
+  guestSecondaryHighlight: {
+    color: COLORS.inkPrimary,
+    fontWeight: '700',
+  },
+
+  // Empty Inbox Card
+  emptyCard: {
+    width: '100%',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.feedCard,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 28,
+    alignItems: 'center',
+  },
+  emptyIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: COLORS.brandRoseSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+    marginBottom: 6,
+  },
+  emptySubtitle: {
+    fontSize: 13.5,
+    color: COLORS.inkMuted,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  emptyCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.inkPrimary,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: RADII.pill,
+    marginTop: 18,
+  },
+  emptyCtaText: {
+    color: '#ffffff',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+
+  // Inbox Options Modal
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.32)',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 14,
+    paddingBottom: Platform.OS === 'ios' ? 28 : 18,
+  },
+  menuSheetCard: {
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
+    borderRadius: 26,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor:
+      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.08)',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
+    elevation: 14,
+  },
+  menuGlassVeil: {
+    backgroundColor:
+      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.84)' : 'rgba(255, 255, 255, 0.98)',
+  },
+  menuBody: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 18,
+  },
+  menuHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#cbd5e1',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    gap: 12,
+  },
+  menuIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendButtonDisabled: {
-    opacity: 0.4,
+  menuRowText: {
+    flex: 1,
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: COLORS.inkPrimary,
+  },
+  menuCountBadge: {
+    backgroundColor: COLORS.brandRoseSoft,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  menuCountText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.brandRose,
+  },
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: COLORS.borderSubtle,
+    marginLeft: 48,
+  },
+  subHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  subBackBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.surfaceSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  manageEmptyText: {
+    fontSize: 13.5,
+    color: COLORS.inkMuted,
+    textAlign: 'center',
+    paddingVertical: 22,
+  },
+  manageScroll: {
+    maxHeight: 260,
+  },
+  manageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    gap: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.borderSubtle,
+  },
+  manageRowLabel: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: COLORS.inkPrimary,
+  },
+  restoreBtn: {
+    backgroundColor: COLORS.brandRoseSoft,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  restoreBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.brandRose,
+  },
+  safetyTipsStack: {
+    gap: 12,
+    marginBottom: 16,
+  },
+  safetyTipRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  safetyTipIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#fffbeb',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  safetyTipTextCol: {
+    flex: 1,
+  },
+  safetyTipTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+  },
+  safetyTipDesc: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.inkMuted,
+    marginTop: 2,
+  },
+  safetyCloseBtn: {
+    backgroundColor: COLORS.inkPrimary,
+    borderRadius: RADII.pill,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  safetyCloseText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

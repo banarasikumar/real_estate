@@ -1,29 +1,54 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef, type ComponentRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  FlatList,
-  Image,
+  ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
   Share,
-  Animated,
-  Dimensions,
-  Platform,
+  StatusBar,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import Animated, {
+  cancelAnimation,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Polygon } from 'react-native-svg';
 import { useAuth, getSavedProperties, toggleSavedProperty } from '@repo/api';
-import { savedSearchesStore, SavedSearchItem } from '../../services/savedSearchesStore';
+import { savedSearchesStore, type SavedSearchItem } from '../../services/savedSearchesStore';
 import { MobileSaveSearchModal } from '../../components/MobileSaveSearchModal';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
-import { primePropertyPreview } from '../../services/propertyPreviewCache';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+import { SavedSkeleton } from '../../components/navigation/TabSkeletons';
+import {
+  FloatingCollapsibleHeader,
+  HEADER_EXPANDED_HEIGHT,
+} from '../../components/ui/FloatingCollapsibleHeader';
+import {
+  AnimatedSegmentedControl,
+  type SegmentedOption,
+} from '../../components/ui/AnimatedSegmentedControl';
+import { TactilePressable } from '../../components/ui/TactilePressable';
+import { SpringHeartButton } from '../../components/ui/SpringHeartButton';
+import {
+  SwipeableCardPhotoCarousel,
+  extractCardPhotos,
+} from '../../components/ui/SwipeableCardPhotoCarousel';
+import { COLORS, RADII, SHADOWS, SPRINGS } from '../../theme/tokens';
+import {
+  formatINRCompact,
+  formatINRFull,
+  formatINRPerSqft,
+} from '../../utils/currency';
+import { triggerSelectionHaptic } from '../../utils/haptics';
+import { jumpToTabSync, openPropertyInstant } from '../../utils/navigation';
 
 interface SavedPropertyItem {
   id: string;
@@ -35,6 +60,7 @@ interface SavedPropertyItem {
   bathrooms?: number;
   area_sqft?: number;
   address?: string;
+  city?: string;
   property_media?: { url: string }[];
   statusBadge?: {
     type: 'price_drop' | 'new' | 'contract';
@@ -46,7 +72,7 @@ interface SavedPropertyItem {
 const LUXURY_SAVED_HOMES: SavedPropertyItem[] = [
   {
     id: 'mum-2',
-    title: 'Lodha Park • 3 BHK Horizon Suite',
+    title: 'Lodha Park · 3 BHK Horizon Suite',
     price: 32000000,
     prop_type: 'APARTMENT',
     list_type: 'SALE',
@@ -54,11 +80,14 @@ const LUXURY_SAVED_HOMES: SavedPropertyItem[] = [
     bathrooms: 3,
     area_sqft: 1850,
     address: 'Lodha Park, Worli, Mumbai',
-    property_media: [{ url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=80' }],
+    city: 'Mumbai',
+    property_media: [
+      { url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=900&q=85' },
+    ],
     statusBadge: {
       type: 'price_drop',
       label: 'Price Reduced',
-      sublabel: '-₹15,00,000',
+      sublabel: '-₹15 L',
     },
   },
   {
@@ -71,10 +100,13 @@ const LUXURY_SAVED_HOMES: SavedPropertyItem[] = [
     bathrooms: 5,
     area_sqft: 4500,
     address: 'Nandi Hills Road, Devanahalli, Bangalore',
-    property_media: [{ url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80' }],
+    city: 'Bangalore',
+    property_media: [
+      { url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=900&q=85' },
+    ],
     statusBadge: {
       type: 'new',
-      label: '✨ New to Market',
+      label: 'New to Market',
     },
   },
   {
@@ -87,7 +119,10 @@ const LUXURY_SAVED_HOMES: SavedPropertyItem[] = [
     bathrooms: 4,
     area_sqft: 3800,
     address: 'Badem Road, Assagao, North Goa',
-    property_media: [{ url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&q=80' }],
+    city: 'Goa',
+    property_media: [
+      { url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=900&q=85' },
+    ],
     statusBadge: {
       type: 'contract',
       label: 'Under Contract',
@@ -97,6 +132,13 @@ const LUXURY_SAVED_HOMES: SavedPropertyItem[] = [
 
 type MainTab = 'homes' | 'searches';
 type FilterType = 'ALL' | 'SALE' | 'RENT';
+type SortMode = 'RECENT' | 'PRICE_ASC' | 'PRICE_DESC';
+
+const SORT_LABELS: Record<SortMode, string> = {
+  RECENT: 'Sort: Recent',
+  PRICE_ASC: 'Sort: Low',
+  PRICE_DESC: 'Sort: High',
+};
 
 function formatSavedTime(dateStr?: string): string {
   if (!dateStr) return 'Saved recently';
@@ -107,40 +149,76 @@ function formatSavedTime(dateStr?: string): string {
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays === 1) return 'Saved yesterday';
   if (diffDays < 30) return `Saved ${diffDays}d ago`;
-  return `Saved ${new Date(dateStr).toLocaleDateString()}`;
+  return `Saved ${new Date(dateStr).toLocaleDateString('en-IN')}`;
+}
+
+function formatPriceRangeLabel(range?: string): string {
+  switch (range) {
+    case 'above_3cr':
+      return '₹3 Cr+';
+    case '1cr_3cr':
+      return '₹1–3 Cr';
+    case 'under_1cr':
+      return 'Under ₹1 Cr';
+    default:
+      return 'Price Filtered';
+  }
 }
 
 const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() {
   const router = useRouter();
-  const { user } = useAuth();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const { user } = useAuth();
 
-  // Active Main Tab: 'homes' or 'searches'
   const [activeTab, setActiveTab] = useState<MainTab>('homes');
   const [homeSubFilter, setHomeSubFilter] = useState<FilterType>('ALL');
+  const [sortMode, setSortMode] = useState<SortMode>('RECENT');
 
-  // Saved Homes State
   const [savedHomes, setSavedHomes] = useState<SavedPropertyItem[]>(LUXURY_SAVED_HOMES);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(Boolean(user?.id));
   const [refreshing, setRefreshing] = useState(false);
 
-  // Undo Toast State
   const [undoToast, setUndoToast] = useState<{ property: SavedPropertyItem } | null>(null);
-  const undoToastAnim = useRef(new Animated.Value(100)).current;
-  const undoTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const undoTranslateY = useSharedValue(120);
+  const undoOpacity = useSharedValue(0);
+  const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const undoDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Saved Searches State from Reactive Store
   const [savedSearches, setSavedSearches] = useState<SavedSearchItem[]>(() =>
     savedSearchesStore.getSearches()
   );
-
-  // Edit Search Modal State
   const [editingSearchId, setEditingSearchId] = useState<string | null>(null);
 
-  // Sliding pill animated position
-  const tabSliderAnim = useRef(new Animated.Value(0)).current;
+  const scrollViewRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const navLockRef = useRef(false);
+  const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Sync saved searches from store
+  const scrollY = useSharedValue(0);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(scrollY);
+      cancelAnimation(undoTranslateY);
+      cancelAnimation(undoOpacity);
+      if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+      if (undoDismissTimerRef.current) clearTimeout(undoDismissTimerRef.current);
+      if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
+    };
+  }, [scrollY, undoTranslateY, undoOpacity]);
+
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+    },
+  });
+
+  const undoBannerStyle = useAnimatedStyle(() => ({
+    opacity: undoOpacity.value,
+    transform: [{ translateY: undoTranslateY.value }],
+  }));
+
   useEffect(() => {
     const unsubscribe = savedSearchesStore.subscribe((searches) => {
       setSavedSearches(searches);
@@ -149,33 +227,20 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
     return () => unsubscribe();
   }, [user?.id]);
 
-  // Tab switch animation
-  const handleTabSwitch = (tab: MainTab) => {
-    setActiveTab(tab);
-    Animated.spring(tabSliderAnim, {
-      toValue: tab === 'homes' ? 0 : 1,
-      damping: 20,
-      stiffness: 240,
-      useNativeDriver: false,
-    }).start();
-  };
-
-  // Fetch Saved Homes
   const fetchHomes = useCallback(async () => {
     try {
       if (user?.id) {
         const data = await getSavedProperties(user.id);
         if (data && data.length > 0) {
-          // Merge with mock badges if available
           const enhanced = data.map((item: any, idx: number) => ({
             ...item,
             statusBadge:
               item.statusBadge ||
               (idx === 0
-                ? { type: 'price_drop', label: 'Price Reduced', sublabel: '-₹50,000/mo' }
+                ? { type: 'price_drop', label: 'Price Reduced', sublabel: '-₹5 L' }
                 : idx === 1
-                ? { type: 'new', label: '✨ New' }
-                : undefined),
+                  ? { type: 'new', label: 'New Listing' }
+                  : undefined),
           }));
           setSavedHomes(enhanced as SavedPropertyItem[]);
           return;
@@ -183,621 +248,688 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
       }
       setSavedHomes(LUXURY_SAVED_HOMES);
     } catch (error) {
-      console.warn('Error fetching saved properties:', error);
+      console.warn('[Saved] Error fetching saved properties:', error);
       setSavedHomes(LUXURY_SAVED_HOMES);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user]);
+  }, [user?.id]);
 
   useEffect(() => {
     fetchHomes();
   }, [fetchHomes]);
 
-  const onRefresh = () => {
+  const onRefresh = useCallback(() => {
     setRefreshing(true);
     fetchHomes();
     savedSearchesStore.syncWithRemote(user?.id);
-  };
+  }, [fetchHomes, user?.id]);
 
-  // Remove saved property with instant feedback & Undo option
-  const handleRemoveHome = (property: SavedPropertyItem) => {
-    // Remove immediately from UI
-    setSavedHomes((prev) => prev.filter((p) => p.id !== property.id));
+  const handleOpenProperty = useCallback(
+    (item: SavedPropertyItem) => {
+      if (!item?.id || navLockRef.current) return;
+      navLockRef.current = true;
+      if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
+      navLockTimerRef.current = setTimeout(() => {
+        navLockRef.current = false;
+        navLockTimerRef.current = null;
+      }, 450);
 
-    // Show Undo Toast
-    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
-    setUndoToast({ property });
+      openPropertyInstant(navigation, router, item);
+    },
+    [navigation, router]
+  );
 
-    Animated.spring(undoToastAnim, {
-      toValue: 0,
-      damping: 18,
-      stiffness: 220,
-      useNativeDriver: true,
-    }).start();
+  const handleGoToMap = useCallback(() => {
+    triggerSelectionHaptic();
+    jumpToTabSync(navigation, router, 'index');
+  }, [navigation, router]);
 
-    undoTimeoutRef.current = setTimeout(() => {
-      Animated.timing(undoToastAnim, {
-        toValue: 120,
-        duration: 250,
-        useNativeDriver: true,
-      }).start(() => setUndoToast(null));
+  const handleScrollToTop = useCallback(() => {
+    triggerSelectionHaptic();
+    (scrollViewRef.current as any)?.scrollTo?.({ y: 0, animated: true });
+  }, []);
 
-      // Trigger API removal after undo window expires
-      if (user?.id) {
-        toggleSavedProperty(user.id, property.id).catch(console.warn);
+  const handleTabSwitch = useCallback(
+    (nextKey: string) => {
+      const nextTab = nextKey as MainTab;
+      if (nextTab === activeTab) return;
+      setActiveTab(nextTab);
+      if (scrollY.value > 0) {
+        (scrollViewRef.current as any)?.scrollTo?.({ y: 0, animated: true });
       }
-    }, 4500);
-  };
+    },
+    [activeTab, scrollY]
+  );
 
-  // Undo removal
-  const handleUndoRemove = () => {
+  const handleCycleSort = useCallback(() => {
+    triggerSelectionHaptic();
+    setSortMode((prev) =>
+      prev === 'RECENT' ? 'PRICE_ASC' : prev === 'PRICE_ASC' ? 'PRICE_DESC' : 'RECENT'
+    );
+  }, []);
+
+  const handleRemoveHome = useCallback(
+    (property: SavedPropertyItem) => {
+      setSavedHomes((prev) => prev.filter((p) => p.id !== property.id));
+
+      if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+      if (undoDismissTimerRef.current) clearTimeout(undoDismissTimerRef.current);
+      setUndoToast({ property });
+
+      undoTranslateY.value = 120;
+      undoOpacity.value = 0;
+      undoTranslateY.value = withSpring(0, SPRINGS.snappy);
+      undoOpacity.value = withTiming(1, { duration: 180 });
+
+      undoTimeoutRef.current = setTimeout(() => {
+        undoTranslateY.value = withTiming(120, { duration: 220 });
+        undoOpacity.value = withTiming(0, { duration: 180 });
+        undoDismissTimerRef.current = setTimeout(() => setUndoToast(null), 230);
+
+        if (user?.id) {
+          toggleSavedProperty(user.id, property.id).catch(console.warn);
+        }
+      }, 4500);
+    },
+    [undoTranslateY, undoOpacity, user?.id]
+  );
+
+  const handleUndoRemove = useCallback(() => {
     if (!undoToast) return;
+    triggerSelectionHaptic();
     const restored = undoToast.property;
-    setSavedHomes((prev) => [restored, ...prev]);
+    setSavedHomes((prev) =>
+      prev.some((p) => p.id === restored.id) ? prev : [restored, ...prev]
+    );
 
-    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
-    Animated.timing(undoToastAnim, {
-      toValue: 120,
-      duration: 200,
-      useNativeDriver: true,
-    }).start(() => setUndoToast(null));
-  };
+    if (undoTimeoutRef.current) {
+      clearTimeout(undoTimeoutRef.current);
+      undoTimeoutRef.current = null;
+    }
+    if (undoDismissTimerRef.current) {
+      clearTimeout(undoDismissTimerRef.current);
+      undoDismissTimerRef.current = null;
+    }
 
-  // Quick Share Property
-  const handleShareProperty = async (item: SavedPropertyItem) => {
+    undoTranslateY.value = withTiming(120, { duration: 180 });
+    undoOpacity.value = withTiming(0, { duration: 150 });
+    undoDismissTimerRef.current = setTimeout(() => setUndoToast(null), 190);
+  }, [undoToast, undoTranslateY, undoOpacity]);
+
+  const handleShareProperty = useCallback(async (item: SavedPropertyItem) => {
+    triggerSelectionHaptic();
     try {
-      const priceStr =
-        item.list_type === 'RENT'
-          ? `₹${item.price?.toLocaleString('en-IN')}/mo`
-          : `₹${item.price?.toLocaleString('en-IN')}`;
+      const priceStr = formatINRFull(item.price, item.list_type);
       await Share.share({
         title: item.title,
-        message: `Check out this luxury property: ${item.title} (${priceStr}) at ${item.address || 'prime location'}.`,
+        message: `Check out this residence: ${item.title} (${priceStr}) at ${item.address || 'prime location'}.`,
         url: item.property_media?.[0]?.url,
       });
     } catch (e) {
-      console.warn('Share error:', e);
+      console.warn('[Saved] Share error:', e);
     }
-  };
+  }, []);
 
-  // Run Saved Search on Map CTA
-  const handleRunSearchOnMap = (search: SavedSearchItem) => {
-    savedSearchesStore.triggerRunOnMap(search);
-    router.push('/(tabs)');
-  };
+  const handleRunSearchOnMap = useCallback(
+    (search: SavedSearchItem) => {
+      triggerSelectionHaptic();
+      savedSearchesStore.triggerRunOnMap(search);
+      jumpToTabSync(navigation, router, 'index');
+    },
+    [navigation, router]
+  );
 
-  // Filtered properties
-  const filteredHomes = savedHomes.filter((item) => {
-    if (homeSubFilter === 'ALL') return true;
-    return item.list_type === homeSubFilter;
-  });
+  const filteredAndSortedHomes = useMemo(() => {
+    const filtered = savedHomes.filter((item) => {
+      if (homeSubFilter === 'ALL') return true;
+      return item.list_type === homeSubFilter;
+    });
 
-  // Calculate pill slider left interpolator
-  const pillSliderLeft = tabSliderAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0%', '50%'],
-  });
+    if (sortMode === 'PRICE_ASC') {
+      return [...filtered].sort((a, b) => (a.price || 0) - (b.price || 0));
+    }
+    if (sortMode === 'PRICE_DESC') {
+      return [...filtered].sort((a, b) => (b.price || 0) - (a.price || 0));
+    }
+    return filtered;
+  }, [savedHomes, homeSubFilter, sortMode]);
 
-  // -------------------------------------------------------------
-  // Render Tab 1: Saved Homes
-  // -------------------------------------------------------------
-  const renderHomeCard = ({ item }: { item: SavedPropertyItem }) => {
-    const imageUrl =
-      item.property_media?.[0]?.url ||
-      'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=80';
+  const cardWidth = Math.min(Math.max(windowWidth - 32, 280), 600);
+
+  const segmentedOptions: readonly SegmentedOption[] = useMemo(
+    () => [
+      {
+        key: 'homes',
+        label: 'Homes',
+        icon: 'heart',
+        count: savedHomes.length,
+      },
+      {
+        key: 'searches',
+        label: 'Searches',
+        icon: 'notifications',
+        count: savedSearches.length,
+      },
+    ],
+    [savedHomes.length, savedSearches.length]
+  );
+
+  const mapPill = useMemo(
+    () => (
+      <TactilePressable
+        onPress={handleGoToMap}
+        scaleTo={0.95}
+        accessibilityLabel="Explore on Map"
+        style={styles.mapHeaderPill}
+      >
+        <Ionicons
+          name="map-outline"
+          size={14}
+          color={COLORS.inkPrimary}
+          style={{ marginRight: 5 }}
+        />
+        <Text style={styles.mapHeaderText}>Map</Text>
+      </TactilePressable>
+    ),
+    [handleGoToMap]
+  );
+
+  const renderHomeCard = (item: SavedPropertyItem) => {
+    const photos = extractCardPhotos(item, 5);
     const isRent = item.list_type === 'RENT';
-    const priceFormatted = isRent
-      ? `₹${item.price?.toLocaleString('en-IN') || '0'}/mo`
-      : `₹${item.price?.toLocaleString('en-IN') || '0'}`;
+    const compactPrice = formatINRCompact(item.price, item.list_type);
+    const pricePerSqft = formatINRPerSqft(item.price, item.area_sqft, item.list_type);
 
-    const pricePerSqft =
-      item.area_sqft && item.price && !isRent
-        ? `₹${Math.round(item.price / item.area_sqft).toLocaleString('en-IN')}/sqft`
-        : null;
+    const badge = item.statusBadge;
+    const badgeBg =
+      badge?.type === 'price_drop'
+        ? 'rgba(225, 29, 72, 0.92)'
+        : badge?.type === 'new'
+          ? 'rgba(5, 150, 105, 0.92)'
+          : 'rgba(217, 119, 6, 0.92)';
+
+    const scanParts: string[] = [];
+    if (item.bedrooms) scanParts.push(`${item.bedrooms} bd`);
+    if (item.bathrooms) scanParts.push(`${item.bathrooms} ba`);
+    if (item.area_sqft) scanParts.push(`${item.area_sqft.toLocaleString('en-IN')} sqft`);
+    if (pricePerSqft) scanParts.push(pricePerSqft);
+    const scanLine = scanParts.join(' · ');
+
+    const rightTagLabel = isRent
+      ? 'FOR RENT'
+      : item.prop_type
+        ? item.prop_type.replace('_', ' ')
+        : 'FOR SALE';
 
     return (
-      <TouchableOpacity
-        style={styles.luxuryCard}
-        activeOpacity={0.92}
-        onPress={() => {
-          primePropertyPreview(item);
-          router.push(`/property/${item.id}`);
-        }}
-      >
-        {/* Visual Hero Image Container */}
-        <View style={styles.cardImageContainer}>
-          <Image source={{ uri: imageUrl }} style={styles.cardImage} resizeMode="cover" />
-
-          {/* Top Left Badges */}
-          <View style={styles.cardTopLeftBadges}>
-            {/* For Sale / For Rent Badge */}
-            <View style={styles.typeBadge}>
-              <Text style={styles.typeBadgeText}>
-                {isRent ? 'For Rent' : 'For Sale'}
-              </Text>
-            </View>
-
-            {/* Price Drop / Status Badge */}
-            {item.statusBadge && (
-              <View
-                style={[
-                  styles.statusBadge,
-                  item.statusBadge.type === 'price_drop'
-                    ? styles.statusBadgePriceDrop
-                    : item.statusBadge.type === 'new'
-                    ? styles.statusBadgeNew
-                    : styles.statusBadgeContract,
-                ]}
-              >
+      <View key={item.id} style={[styles.luxuryCard, { width: cardWidth }]}>
+        <SwipeableCardPhotoCarousel
+          photos={photos}
+          width={cardWidth - 2}
+          height={216}
+          borderRadius={0}
+          onPressPhoto={() => handleOpenProperty(item)}
+          dotsBottomOffset={10}
+          topLeftOverlay={
+            badge ? (
+              <View style={[styles.statusGlassBadge, { backgroundColor: badgeBg }]}>
                 <Ionicons
                   name={
-                    item.statusBadge.type === 'price_drop'
+                    badge.type === 'price_drop'
                       ? 'trending-down'
-                      : item.statusBadge.type === 'new'
-                      ? 'sparkles'
-                      : 'hourglass-outline'
+                      : badge.type === 'new'
+                        ? 'sparkles'
+                        : 'time-outline'
                   }
-                  size={12}
+                  size={11.5}
                   color="#ffffff"
                   style={{ marginRight: 4 }}
                 />
-                <Text style={styles.statusBadgeText}>
-                  {item.statusBadge.label}
-                  {item.statusBadge.sublabel ? ` ${item.statusBadge.sublabel}` : ''}
+                <Text style={styles.statusGlassText} numberOfLines={1}>
+                  {badge.label}
+                  {badge.sublabel ? ` ${badge.sublabel}` : ''}
                 </Text>
               </View>
-            )}
-          </View>
+            ) : (
+              <View style={styles.typeGlassBadge}>
+                <Text style={styles.typeGlassText}>
+                  {isRent ? 'For Rent' : 'For Sale'}
+                </Text>
+              </View>
+            )
+          }
+          topRightOverlay={
+            <View style={styles.cardTopActions}>
+              <TouchableOpacity
+                style={styles.shareCircleBtn}
+                onPress={() => handleShareProperty(item)}
+                activeOpacity={0.82}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Share ${item.title}`}
+              >
+                <Ionicons name="share-outline" size={16} color="#ffffff" />
+              </TouchableOpacity>
 
-          {/* Top Right Action Icons (Share & Heart) */}
-          <View style={styles.cardTopRightActions}>
-            <TouchableOpacity
-              style={styles.cardActionCircle}
-              onPress={() => handleShareProperty(item)}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="share-outline" size={18} color="#0f172a" />
-            </TouchableOpacity>
+              <SpringHeartButton
+                isSaved={true}
+                onToggle={() => handleRemoveHome(item)}
+                variant="glass"
+                size={36}
+                accessibilityLabel={`Remove ${item.title} from saved`}
+              />
+            </View>
+          }
+        />
 
-            <TouchableOpacity
-              style={[styles.cardActionCircle, styles.cardHeartActive]}
-              onPress={() => handleRemoveHome(item)}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="heart" size={19} color="#e11d48" />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Card Body Details */}
-        <View style={styles.cardBody}>
+        <TactilePressable
+          swipeSafe
+          scaleTo={0.985}
+          opacityTo={0.94}
+          onPress={() => handleOpenProperty(item)}
+          accessibilityLabel={`${item.title}, ${compactPrice}`}
+          style={styles.cardBody}
+        >
           <View style={styles.priceRow}>
-            <Text style={styles.priceMain}>{priceFormatted}</Text>
-            {item.prop_type && (
-              <View style={styles.propTypeBadge}>
-                <Text style={styles.propTypeText}>
-                  {item.prop_type.replace('_', ' ')}
-                </Text>
-              </View>
-            )}
+            <Text style={styles.priceMain} numberOfLines={1}>
+              {compactPrice}
+            </Text>
+            <View style={styles.propTypeBadge}>
+              <Text style={styles.propTypeText}>{rightTagLabel}</Text>
+            </View>
           </View>
 
           <Text style={styles.propertyTitle} numberOfLines={1}>
             {item.title}
           </Text>
 
-          {item.address && (
+          {item.address ? (
             <View style={styles.addressRow}>
-              <Ionicons name="location-sharp" size={13} color="#64748b" style={{ marginRight: 4 }} />
+              <Ionicons
+                name="location-sharp"
+                size={13}
+                color={COLORS.inkMuted}
+                style={{ marginRight: 4 }}
+              />
               <Text style={styles.addressText} numberOfLines={1}>
                 {item.address}
               </Text>
             </View>
-          )}
+          ) : null}
 
-          {/* Specs Chip Row */}
-          <View style={styles.specsChipsRow}>
-            {item.bedrooms ? (
-              <View style={styles.specChip}>
-                <Ionicons name="bed-outline" size={13} color="#334155" style={{ marginRight: 4 }} />
-                <Text style={styles.specChipText}>{item.bedrooms} Beds</Text>
-              </View>
-            ) : null}
-
-            {item.bathrooms ? (
-              <View style={styles.specChip}>
-                <Ionicons name="water-outline" size={13} color="#334155" style={{ marginRight: 4 }} />
-                <Text style={styles.specChipText}>{item.bathrooms} Baths</Text>
-              </View>
-            ) : null}
-
-            {item.area_sqft ? (
-              <View style={styles.specChip}>
-                <Ionicons name="scan-outline" size={13} color="#334155" style={{ marginRight: 4 }} />
-                <Text style={styles.specChipText}>{item.area_sqft.toLocaleString()} sqft</Text>
-              </View>
-            ) : null}
-
-            {pricePerSqft ? (
-              <View style={styles.specChipMuted}>
-                <Text style={styles.specChipTextMuted}>{pricePerSqft}</Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-      </TouchableOpacity>
+          {scanLine ? (
+            <Text style={styles.scanLineText} numberOfLines={1}>
+              {scanLine}
+            </Text>
+          ) : null}
+        </TactilePressable>
+      </View>
     );
   };
 
-  // -------------------------------------------------------------
-  // Render Tab 2: Saved Searches
-  // -------------------------------------------------------------
-  const renderSearchCard = ({ item }: { item: SavedSearchItem }) => {
-    const hasPolygon = item.polygon && item.polygon.length > 0;
+  const renderSearchCard = (item: SavedSearchItem) => {
+    const hasPolygon = Boolean(item.polygon && item.polygon.length > 0);
     const filterObj = item.filters || {};
     const freq = item.notification_frequency || 'INSTANT';
 
     return (
-      <View style={styles.searchCard}>
-        {/* Search Header Row */}
+      <View key={item.id} style={styles.searchCard}>
         <View style={styles.searchCardHeader}>
-          <View style={styles.searchIconWrap}>
+          <View
+            style={[
+              styles.searchIconWrap,
+              hasPolygon && styles.searchIconWrapBoundary,
+            ]}
+          >
             <Ionicons
               name={hasPolygon ? 'shapes-outline' : 'search'}
               size={18}
-              color={hasPolygon ? '#2563eb' : '#0f172a'}
+              color={hasPolygon ? COLORS.brandRose : COLORS.inkPrimary}
             />
           </View>
+
           <View style={styles.searchTitleWrap}>
             <Text style={styles.searchName} numberOfLines={1}>
               {item.name}
             </Text>
-            <Text style={styles.searchDate}>{formatSavedTime(item.created_at)}</Text>
+            <Text style={styles.searchDate} numberOfLines={1}>
+              {item.query ? `${item.query} · ` : ''}
+              {formatSavedTime(item.created_at)}
+            </Text>
           </View>
-          <TouchableOpacity
-            style={styles.searchEditBtn}
+
+          <TactilePressable
             onPress={() => setEditingSearchId(item.id)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            hitSlop={8}
+            accessibilityLabel={`Edit ${item.name}`}
+            style={styles.searchEditBtn}
           >
-            <Ionicons name="ellipsis-horizontal" size={18} color="#64748b" />
-          </TouchableOpacity>
+            <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.inkMuted} />
+          </TactilePressable>
         </View>
 
-        {/* Criteria Summary Pills */}
         <View style={styles.searchPillsRow}>
           {hasPolygon && (
             <View style={styles.boundaryPill}>
               <Svg width={13} height={13} viewBox="0 0 24 24" style={{ marginRight: 4 }}>
                 <Polygon
                   points="4,6 18,3 21,17 12,21 3,15"
-                  fill="rgba(37, 99, 235, 0.2)"
-                  stroke="#2563eb"
+                  fill="rgba(225, 29, 72, 0.16)"
+                  stroke={COLORS.brandRose}
                   strokeWidth="2"
                 />
               </Svg>
               <Text style={styles.boundaryPillText}>
-                Drawn Boundary ({item.polygon!.length} pts)
+                Drawn Boundary · {item.polygon!.length} pts
               </Text>
             </View>
           )}
 
-          {filterObj.list_type && (
+          {filterObj.list_type ? (
             <View style={styles.criteriaPill}>
-              <Ionicons name="pricetag-outline" size={12} color="#475569" style={{ marginRight: 4 }} />
+              <Ionicons
+                name="pricetag-outline"
+                size={12}
+                color={COLORS.inkSecondary}
+                style={{ marginRight: 4 }}
+              />
               <Text style={styles.criteriaPillText}>
                 {filterObj.list_type === 'RENT' ? 'For Rent' : 'For Sale'}
               </Text>
             </View>
-          )}
+          ) : null}
 
-          {filterObj.prop_type && (
+          {filterObj.prop_type ? (
             <View style={styles.criteriaPill}>
-              <Ionicons name="business-outline" size={12} color="#475569" style={{ marginRight: 4 }} />
+              <Ionicons
+                name="business-outline"
+                size={12}
+                color={COLORS.inkSecondary}
+                style={{ marginRight: 4 }}
+              />
               <Text style={styles.criteriaPillText}>{filterObj.prop_type}</Text>
             </View>
-          )}
+          ) : null}
 
-          {filterObj.bedrooms && (
+          {filterObj.bedrooms ? (
             <View style={styles.criteriaPill}>
-              <Ionicons name="bed-outline" size={12} color="#475569" style={{ marginRight: 4 }} />
+              <Ionicons
+                name="bed-outline"
+                size={12}
+                color={COLORS.inkSecondary}
+                style={{ marginRight: 4 }}
+              />
               <Text style={styles.criteriaPillText}>{filterObj.bedrooms}+ Beds</Text>
             </View>
-          )}
+          ) : null}
 
-          {filterObj.priceRange && (
+          {filterObj.priceRange ? (
             <View style={styles.criteriaPill}>
-              <Ionicons name="cash-outline" size={12} color="#475569" style={{ marginRight: 4 }} />
-              <Text style={styles.criteriaPillText}>Price Filtered</Text>
+              <Ionicons
+                name="cash-outline"
+                size={12}
+                color={COLORS.inkSecondary}
+                style={{ marginRight: 4 }}
+              />
+              <Text style={styles.criteriaPillText}>
+                {formatPriceRangeLabel(filterObj.priceRange)}
+              </Text>
             </View>
-          )}
+          ) : null}
         </View>
 
-        {/* Notification Status & Matches Bar */}
         <View style={styles.searchStatusBar}>
           <View style={styles.statusLeftCol}>
-            {/* New Matches Badge */}
             {item.match_count && item.match_count > 0 ? (
               <View style={styles.matchGlowBadge}>
-                <Ionicons name="sparkles" size={12} color="#059669" style={{ marginRight: 4 }} />
-                <Text style={styles.matchGlowText}>{item.match_count} new listings</Text>
+                <Ionicons
+                  name="sparkles"
+                  size={12}
+                  color={COLORS.emerald}
+                  style={{ marginRight: 4 }}
+                />
+                <Text style={styles.matchGlowText}>
+                  {item.match_count} new
+                </Text>
               </View>
             ) : null}
 
-            {/* Notification Frequency Indicator */}
             <View style={styles.freqIndicator}>
               <Ionicons
                 name={
                   freq === 'DAILY'
                     ? 'calendar-outline'
                     : freq === 'NEVER'
-                    ? 'notifications-off-outline'
-                    : 'flash'
+                      ? 'notifications-off-outline'
+                      : 'flash'
                 }
-                size={12}
-                color={freq === 'NEVER' ? '#94a3b8' : '#e11d48'}
+                size={12.5}
+                color={freq === 'NEVER' ? COLORS.inkSubtle : COLORS.brandRose}
                 style={{ marginRight: 4 }}
               />
               <Text style={styles.freqText}>
                 {freq === 'DAILY'
                   ? 'Daily Digest'
                   : freq === 'NEVER'
-                  ? 'Alerts Muted'
-                  : 'Instant Alerts'}
+                    ? 'Alerts Muted'
+                    : 'Instant Alerts'}
               </Text>
             </View>
           </View>
 
-          {/* CTA: Run on Map */}
-          <TouchableOpacity
-            style={styles.runMapButton}
-            activeOpacity={0.85}
+          <TactilePressable
+            haptic="none"
+            scaleTo={0.96}
             onPress={() => handleRunSearchOnMap(item)}
+            accessibilityLabel={`Run ${item.name} on map`}
+            style={styles.runMapButton}
           >
-            <Ionicons name="map-outline" size={14} color="#ffffff" style={{ marginRight: 5 }} />
+            <Ionicons
+              name="map-outline"
+              size={14}
+              color="#ffffff"
+              style={{ marginRight: 5 }}
+            />
             <Text style={styles.runMapButtonText}>Run on Map</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         </View>
       </View>
     );
   };
 
+  if (loading) {
+    return <SavedSkeleton />;
+  }
+
+  const headerSubtitleText =
+    activeTab === 'homes'
+      ? `${savedHomes.length} luxury ${savedHomes.length === 1 ? 'residence' : 'residences'} favorited`
+      : `${savedSearches.length} active boundary ${savedSearches.length === 1 ? 'alert' : 'alerts'}`;
+
   return (
-    <SafeAreaView style={styles.safeContainer} edges={['top']}>
-      {/* iOS Luxury Large Title Header */}
-      <View style={styles.headerSection}>
-        <View style={styles.titleRow}>
-          <View>
-            <Text style={styles.largeTitle}>Saved</Text>
-            <Text style={styles.headerSubtitle}>
-              {activeTab === 'homes'
-                ? `${savedHomes.length} luxury residences favorited`
-                : `${savedSearches.length} active boundary alerts`}
-            </Text>
+    <View style={styles.root}>
+      <StatusBar barStyle="dark-content" />
+
+      <FloatingCollapsibleHeader
+        scrollY={scrollY}
+        title="Saved"
+        subtitle={headerSubtitleText}
+        rightAction={mapPill}
+        onPressCollapsed={handleScrollToTop}
+      />
+
+      <Animated.ScrollView
+        ref={scrollViewRef}
+        style={styles.scrollView}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: insets.top + HEADER_EXPANDED_HEIGHT + 4,
+            paddingBottom: Math.max(insets.bottom, 16) + 84,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={scrollHandler}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={COLORS.brandRose}
+            colors={[COLORS.brandRose]}
+            progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT + 4}
+          />
+        }
+      >
+        <View style={styles.contentColumn}>
+          {/* Persistent Full-Width Segmented Control */}
+          <View style={styles.segmentedWrap}>
+            <AnimatedSegmentedControl
+              options={segmentedOptions}
+              selectedKey={activeTab}
+              onSelect={handleTabSwitch}
+            />
           </View>
 
-          <TouchableOpacity
-            style={styles.headerExplorePill}
-            onPress={() => router.push('/(tabs)')}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="map" size={14} color="#0f172a" style={{ marginRight: 5 }} />
-            <Text style={styles.headerExploreText}>Map</Text>
-          </TouchableOpacity>
-        </View>
+          {/* Horizontally Scrollable Filter + Sort Strip */}
+          {activeTab === 'homes' && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.filterStrip}
+              contentContainerStyle={styles.filterStripContent}
+            >
+              {(
+                [
+                  { id: 'ALL', label: `All (${savedHomes.length})` },
+                  { id: 'SALE', label: 'For Sale' },
+                  { id: 'RENT', label: 'For Rent' },
+                ] as const
+              ).map((filter) => {
+                const isSelected = homeSubFilter === filter.id;
+                return (
+                  <TactilePressable
+                    key={filter.id}
+                    scaleTo={0.96}
+                    onPress={() => setHomeSubFilter(filter.id)}
+                    style={[
+                      styles.subFilterPill,
+                      isSelected && styles.subFilterPillActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.subFilterPillText,
+                        isSelected && styles.subFilterPillTextActive,
+                      ]}
+                    >
+                      {filter.label}
+                    </Text>
+                  </TactilePressable>
+                );
+              })}
 
-        {/* iOS Fluid Segmented Switcher */}
-        <View style={styles.segmentedContainer}>
-          <Animated.View
-            style={[
-              styles.segmentedSlider,
-              {
-                left: pillSliderLeft,
-              },
-            ]}
-          />
+              <View style={styles.filterDivider} />
 
-          <TouchableOpacity
-            style={styles.segmentedTab}
-            activeOpacity={0.9}
-            onPress={() => handleTabSwitch('homes')}
-          >
-            <View style={styles.tabContentInner}>
-              <Ionicons
-                name="home"
-                size={14}
-                color={activeTab === 'homes' ? '#0f172a' : '#64748b'}
-                style={{ marginRight: 6 }}
-              />
-              <Text
-                style={[
-                  styles.tabLabel,
-                  activeTab === 'homes' && styles.tabLabelActive,
-                ]}
+              <TactilePressable
+                haptic="none"
+                scaleTo={0.96}
+                onPress={handleCycleSort}
+                accessibilityLabel={`Sort saved homes, currently ${SORT_LABELS[sortMode]}`}
+                style={styles.sortPill}
               >
-                Saved Homes
-              </Text>
-              <View
-                style={[
-                  styles.countBadge,
-                  activeTab === 'homes' && styles.countBadgeActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.countBadgeText,
-                    activeTab === 'homes' && styles.countBadgeTextActive,
-                  ]}
-                >
-                  {savedHomes.length}
-                </Text>
+                <Ionicons
+                  name="swap-vertical-outline"
+                  size={13}
+                  color={COLORS.inkSecondary}
+                  style={{ marginRight: 5 }}
+                />
+                <Text style={styles.sortPillText}>{SORT_LABELS[sortMode]}</Text>
+              </TactilePressable>
+            </ScrollView>
+          )}
+
+          {/* Active Tab Content */}
+          {activeTab === 'homes' ? (
+            filteredAndSortedHomes.length > 0 ? (
+              <View style={styles.cardsList}>
+                {filteredAndSortedHomes.map(renderHomeCard)}
               </View>
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.segmentedTab}
-            activeOpacity={0.9}
-            onPress={() => handleTabSwitch('searches')}
-          >
-            <View style={styles.tabContentInner}>
-              <Ionicons
-                name="search"
-                size={14}
-                color={activeTab === 'searches' ? '#0f172a' : '#64748b'}
-                style={{ marginRight: 6 }}
-              />
-              <Text
-                style={[
-                  styles.tabLabel,
-                  activeTab === 'searches' && styles.tabLabelActive,
-                ]}
-              >
-                Saved Searches
-              </Text>
-              <View
-                style={[
-                  styles.countBadge,
-                  activeTab === 'searches' && styles.countBadgeActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.countBadgeText,
-                    activeTab === 'searches' && styles.countBadgeTextActive,
-                  ]}
-                >
-                  {savedSearches.length}
+            ) : (
+              <View style={styles.emptyStateCard}>
+                <View style={styles.emptyIconBubble}>
+                  <Ionicons name="heart-outline" size={32} color={COLORS.brandRose} />
+                </View>
+                <Text style={styles.emptyTitle}>No Saved Homes Yet</Text>
+                <Text style={styles.emptySubtitle}>
+                  Tap the heart on any residence while exploring the map to track price drops
+                  and instant availability.
                 </Text>
+                <TactilePressable
+                  onPress={handleGoToMap}
+                  style={styles.emptyActionButton}
+                >
+                  <Ionicons
+                    name="compass-outline"
+                    size={17}
+                    color="#ffffff"
+                    style={{ marginRight: 6 }}
+                  />
+                  <Text style={styles.emptyActionText}>Explore Homes on Map</Text>
+                </TactilePressable>
               </View>
+            )
+          ) : savedSearches.length > 0 ? (
+            <View style={styles.cardsList}>
+              {savedSearches.map(renderSearchCard)}
             </View>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Sub-Filters Bar for Saved Homes */}
-      {activeTab === 'homes' && (
-        <View style={styles.subFilterBar}>
-          {(
-            [
-              { id: 'ALL', label: `All (${savedHomes.length})` },
-              { id: 'SALE', label: 'For Sale' },
-              { id: 'RENT', label: 'For Rent' },
-            ] as const
-          ).map((filter) => {
-            const isSelected = homeSubFilter === filter.id;
-            return (
-              <TouchableOpacity
-                key={filter.id}
-                style={[styles.subFilterPill, isSelected && styles.subFilterPillActive]}
-                onPress={() => setHomeSubFilter(filter.id)}
-                activeOpacity={0.75}
-              >
-                <Text
-                  style={[
-                    styles.subFilterPillText,
-                    isSelected && styles.subFilterPillTextActive,
-                  ]}
-                >
-                  {filter.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
-
-      {/* Main Content Area */}
-      {loading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#0f172a" />
-          <Text style={styles.loadingText}>Curating your portfolio...</Text>
-        </View>
-      ) : activeTab === 'homes' ? (
-        <FlatList
-          data={filteredHomes}
-          keyExtractor={(item) => item.id}
-          renderItem={renderHomeCard}
-          contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 80 }]}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#0f172a']} />
-          }
-          ListEmptyComponent={
-            <View style={styles.appleEmptyState}>
+          ) : (
+            <View style={styles.emptyStateCard}>
               <View style={styles.emptyIconBubble}>
-                <Ionicons name="heart-dislike-outline" size={38} color="#94a3b8" />
-              </View>
-              <Text style={styles.emptyTitle}>No Saved Homes Yet</Text>
-              <Text style={styles.emptySubtitle}>
-                Tap the heart icon on any residence while exploring the map to track price
-                reductions and availability.
-              </Text>
-              <TouchableOpacity
-                style={styles.emptyActionButton}
-                onPress={() => router.push('/(tabs)')}
-                activeOpacity={0.88}
-              >
-                <Ionicons name="compass-outline" size={17} color="#ffffff" style={{ marginRight: 6 }} />
-                <Text style={styles.emptyActionText}>Explore Homes on Map</Text>
-              </TouchableOpacity>
-            </View>
-          }
-        />
-      ) : (
-        <FlatList
-          data={savedSearches}
-          keyExtractor={(item) => item.id}
-          renderItem={renderSearchCard}
-          contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 80 }]}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#0f172a']} />
-          }
-          ListEmptyComponent={
-            <View style={styles.appleEmptyState}>
-              <View style={styles.emptyIconBubble}>
-                <Ionicons name="notifications-off-outline" size={38} color="#94a3b8" />
+                <Ionicons name="notifications-off-outline" size={32} color={COLORS.brandRose} />
               </View>
               <Text style={styles.emptyTitle}>No Saved Searches</Text>
               <Text style={styles.emptySubtitle}>
-                Draw a freehand boundary or apply your price and bedroom preferences on the map,
-                then tap "Save search" for instant alerts.
+                Draw a custom boundary or set your filters on the map, then tap Save Search
+                for instant alerts.
               </Text>
-              <TouchableOpacity
+              <TactilePressable
+                onPress={handleGoToMap}
                 style={styles.emptyActionButton}
-                onPress={() => router.push('/(tabs)')}
-                activeOpacity={0.88}
               >
-                <Ionicons name="shapes-outline" size={17} color="#ffffff" style={{ marginRight: 6 }} />
+                <Ionicons
+                  name="shapes-outline"
+                  size={17}
+                  color="#ffffff"
+                  style={{ marginRight: 6 }}
+                />
                 <Text style={styles.emptyActionText}>Draw & Save on Map</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             </View>
-          }
-        />
-      )}
+          )}
+        </View>
+      </Animated.ScrollView>
 
-      {/* Floating iOS Undo Banner */}
+      {/* Reanimated Floating Obsidian Undo Banner */}
       {undoToast && (
         <Animated.View
           style={[
             styles.undoBanner,
-            {
-              bottom: insets.bottom + 16,
-              transform: [{ translateY: undoToastAnim }],
-            },
+            { bottom: Math.max(insets.bottom, 12) + 12 },
+            undoBannerStyle,
           ]}
         >
           <View style={styles.undoTextWrap}>
             <Text style={styles.undoTitle} numberOfLines={1}>
-              Removed "{undoToast.property.title}"
+              Removed &ldquo;{undoToast.property.title}&rdquo;
             </Text>
           </View>
           <TouchableOpacity
             style={styles.undoButton}
             onPress={handleUndoRemove}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
           >
             <Text style={styles.undoButtonText}>Undo</Text>
           </TouchableOpacity>
@@ -818,348 +950,235 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
           }}
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 });
 
-const SavedPortalScreen = React.memo(function SavedPortalScreen() {
-  return <LazyTabScreen component={SavedPortalScreenContent} respectTopInset={true} />;
-}, () => true);
+const SavedPortalScreen = React.memo(
+  function SavedPortalScreen() {
+    return (
+      <LazyTabScreen
+        component={SavedPortalScreenContent}
+        respectTopInset={true}
+        fallback={<SavedSkeleton />}
+      />
+    );
+  },
+  () => true
+);
 
 export default SavedPortalScreen;
 
 const styles = StyleSheet.create({
-  safeContainer: {
+  root: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: COLORS.canvas,
   },
-  headerSection: {
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+  scrollView: {
+    flex: 1,
   },
-  titleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
+  scrollContent: {
+    paddingHorizontal: 16,
   },
-  largeTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.6,
+  contentColumn: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
   },
-  headerSubtitle: {
-    fontSize: 13,
-    color: '#64748b',
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  headerExplorePill: {
+  mapHeaderPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: COLORS.surface,
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
+    paddingVertical: 6.5,
+    borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: COLORS.borderLight,
+    ...SHADOWS.floating,
+    shadowOpacity: 0.05,
+    elevation: 2,
   },
-  headerExploreText: {
-    fontSize: 12,
+  mapHeaderText: {
+    fontSize: 12.5,
     fontWeight: '700',
-    color: '#0f172a',
+    color: COLORS.inkPrimary,
   },
-  segmentedContainer: {
-    position: 'relative',
-    flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
-    borderRadius: 14,
-    padding: 3,
-    height: 42,
+
+  segmentedWrap: {
+    width: '100%',
+    marginBottom: 12,
   },
-  segmentedSlider: {
-    position: 'absolute',
-    top: 3,
-    bottom: 3,
-    width: '50%',
-    backgroundColor: '#ffffff',
-    borderRadius: 11,
-    shadowColor: '#0f172a',
-    shadowOpacity: 0.1,
-    shadowRadius: 5,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+  filterStrip: {
+    marginBottom: 16,
   },
-  segmentedTab: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 1,
-  },
-  tabContentInner: {
+  filterStripContent: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  tabLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  tabLabelActive: {
-    color: '#0f172a',
-    fontWeight: '800',
-  },
-  countBadge: {
-    backgroundColor: '#e2e8f0',
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 10,
-    marginLeft: 6,
-  },
-  countBadgeActive: {
-    backgroundColor: '#0f172a',
-  },
-  countBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#64748b',
-  },
-  countBadgeTextActive: {
-    color: '#ffffff',
-  },
-  subFilterBar: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
     gap: 8,
+    paddingVertical: 2,
   },
   subFilterPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 18,
-    backgroundColor: '#f8fafc',
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: COLORS.borderLight,
   },
   subFilterPillActive: {
-    backgroundColor: '#0f172a',
-    borderColor: '#0f172a',
+    backgroundColor: COLORS.inkPrimary,
+    borderColor: COLORS.inkPrimary,
   },
   subFilterPillText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
-    color: '#64748b',
+    color: COLORS.inkSecondary,
   },
   subFilterPillTextActive: {
     color: '#ffffff',
-    fontWeight: '700',
   },
-  listContent: {
-    padding: 18,
-    gap: 16,
+  filterDivider: {
+    width: 1,
+    height: 18,
+    backgroundColor: COLORS.borderLight,
+    marginHorizontal: 2,
   },
-  centerContainer: {
-    flex: 1,
+  sortPill: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
   },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#64748b',
-    fontWeight: '500',
+  sortPillText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
   },
 
-  // -------------------------------------------------------------
-  // Luxury Home Card Styles
-  // -------------------------------------------------------------
+  cardsList: {
+    width: '100%',
+    gap: 16,
+  },
+
+  // Saved Home Card
   luxuryCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 22,
-    overflow: 'hidden',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.feedCard,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#0f172a',
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    borderColor: COLORS.borderHairline,
+    overflow: 'hidden',
+    ...SHADOWS.card,
   },
-  cardImageContainer: {
-    position: 'relative',
-    width: '100%',
-    height: 220,
-    backgroundColor: '#e2e8f0',
-  },
-  cardImage: {
-    width: '100%',
-    height: '100%',
-  },
-  cardTopLeftBadges: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    flexDirection: 'column',
-    gap: 6,
-  },
-  typeBadge: {
-    backgroundColor: 'rgba(15, 23, 42, 0.82)',
+  typeGlassBadge: {
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 8,
-    alignSelf: 'flex-start',
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
   },
-  typeBadgeText: {
+  typeGlassText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  statusGlassBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADII.pill,
+    maxWidth: 196,
+  },
+  statusGlassText: {
     color: '#ffffff',
     fontSize: 11,
     fontWeight: '700',
   },
-  statusBadge: {
+  cardTopActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 8,
-    alignSelf: 'flex-start',
-  },
-  statusBadgePriceDrop: {
-    backgroundColor: '#e11d48',
-  },
-  statusBadgeNew: {
-    backgroundColor: '#059669',
-  },
-  statusBadgeContract: {
-    backgroundColor: '#475569',
-  },
-  statusBadgeText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  cardTopRightActions: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    flexDirection: 'row',
     gap: 8,
   },
-  cardActionCircle: {
+  shareCircleBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#ffffff',
+    backgroundColor: 'rgba(15, 23, 42, 0.46)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 5,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-  },
-  cardHeartActive: {
-    backgroundColor: '#ffffff',
   },
   cardBody: {
     padding: 16,
   },
   priceRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 4,
+    gap: 10,
   },
   priceMain: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.4,
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.45,
+    flexShrink: 1,
   },
   propTypeBadge: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: COLORS.brandRoseSoft,
+    borderWidth: 1,
+    borderColor: COLORS.brandRoseBorder,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 2.5,
     borderRadius: 6,
   },
   propTypeText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
-    color: '#475569',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    color: COLORS.brandRose,
+    letterSpacing: 0.3,
   },
   propertyTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1e293b',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.2,
     marginBottom: 4,
   },
   addressRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   addressText: {
-    fontSize: 13,
-    color: '#64748b',
     flex: 1,
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: COLORS.inkMuted,
   },
-  specsChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    paddingTop: 12,
-  },
-  specChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  specChipText: {
-    fontSize: 12,
+  scanLineText: {
+    fontSize: 12.5,
     fontWeight: '600',
-    color: '#334155',
-  },
-  specChipMuted: {
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    backgroundColor: '#f1f5f9',
-  },
-  specChipTextMuted: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#64748b',
+    color: COLORS.inkSecondary,
   },
 
-  // -------------------------------------------------------------
-  // Saved Search Card Styles
-  // -------------------------------------------------------------
+  // Saved Search Card
   searchCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
-    padding: 16,
+    width: '100%',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.card,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#0f172a',
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    borderColor: COLORS.borderHairline,
+    padding: 16,
+    ...SHADOWS.card,
   },
   searchCardHeader: {
     flexDirection: 'row',
@@ -1167,97 +1186,108 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   searchIconWrap: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
     borderRadius: 12,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: COLORS.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
+    marginRight: 12,
+  },
+  searchIconWrapBoundary: {
+    backgroundColor: COLORS.brandRoseSoft,
   },
   searchTitleWrap: {
     flex: 1,
+    marginRight: 8,
   },
   searchName: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '700',
-    color: '#0f172a',
+    color: COLORS.inkPrimary,
+    marginBottom: 2,
   },
   searchDate: {
     fontSize: 12,
-    color: '#94a3b8',
     fontWeight: '500',
-    marginTop: 1,
+    color: COLORS.inkMuted,
   },
   searchEditBtn: {
-    padding: 6,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.canvas,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchPillsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 7,
     marginBottom: 14,
   },
   boundaryPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eff6ff',
-    borderRadius: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    backgroundColor: COLORS.brandRoseSoft,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
+    borderColor: COLORS.brandRoseBorder,
+    paddingHorizontal: 9,
+    paddingVertical: 4.5,
+    borderRadius: 8,
   },
   boundaryPillText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: '#2563eb',
+    color: COLORS.brandRoseDark,
   },
   criteriaPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    borderRadius: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    backgroundColor: COLORS.canvas,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: COLORS.borderLight,
+    paddingHorizontal: 9,
+    paddingVertical: 4.5,
+    borderRadius: 8,
   },
   criteriaPillText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
-    color: '#475569',
+    color: COLORS.inkSecondary,
   },
   searchStatusBar: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    justifyContent: 'space-between',
     paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderSubtle,
+    gap: 10,
   },
   statusLeftCol: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
     flexWrap: 'wrap',
+    gap: 10,
     flex: 1,
-    paddingRight: 8,
   },
   matchGlowBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ecfdf5',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    backgroundColor: COLORS.emeraldSoft,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: COLORS.emeraldBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: RADII.pill,
   },
   matchGlowText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: '#059669',
+    color: COLORS.emerald,
   },
   freqIndicator: {
     flexDirection: 'row',
@@ -1266,120 +1296,103 @@ const styles = StyleSheet.create({
   freqText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748b',
+    color: COLORS.inkMuted,
   },
   runMapButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0f172a',
+    backgroundColor: COLORS.inkPrimary,
     paddingHorizontal: 14,
     paddingVertical: 9,
-    borderRadius: 12,
-    shadowColor: '#0f172a',
-    shadowOpacity: 0.18,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    borderRadius: RADII.pill,
   },
   runMapButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
     color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 
-  // -------------------------------------------------------------
-  // Apple-Quality Empty States
-  // -------------------------------------------------------------
-  appleEmptyState: {
+  // Empty State
+  emptyStateCard: {
+    width: '100%',
+    marginTop: 8,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.feedCard,
+    borderWidth: 1,
+    borderColor: COLORS.borderHairline,
+    padding: 28,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 50,
-    paddingHorizontal: 24,
+    ...SHADOWS.card,
   },
   emptyIconBubble: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    backgroundColor: '#f1f5f9',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: COLORS.brandRoseSoft,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    marginBottom: 14,
   },
   emptyTitle: {
-    fontSize: 19,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 8,
-    letterSpacing: -0.3,
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+    marginBottom: 6,
   },
   emptySubtitle: {
-    fontSize: 14,
-    color: '#64748b',
+    fontSize: 13.5,
+    color: COLORS.inkMuted,
     textAlign: 'center',
-    lineHeight: 21,
-    marginBottom: 24,
-    paddingHorizontal: 16,
+    lineHeight: 20,
+    marginBottom: 20,
   },
   emptyActionButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0f172a',
-    paddingHorizontal: 22,
-    paddingVertical: 13,
-    borderRadius: 14,
-    shadowColor: '#0f172a',
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    backgroundColor: COLORS.inkPrimary,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: RADII.pill,
   },
   emptyActionText: {
     color: '#ffffff',
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
   },
 
-  // -------------------------------------------------------------
-  // Undo Toast Banner
-  // -------------------------------------------------------------
+  // Floating Undo Banner
   undoBanner: {
     position: 'absolute',
-    left: 20,
-    right: 20,
-    backgroundColor: '#0f172a',
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    left: 16,
+    right: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    shadowColor: '#000000',
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
-    zIndex: 99,
+    backgroundColor: COLORS.inkPrimary,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    ...SHADOWS.hero,
+    zIndex: 40,
   },
   undoTextWrap: {
     flex: 1,
-    paddingRight: 10,
+    marginRight: 12,
   },
   undoTitle: {
     color: '#ffffff',
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
   },
   undoButton: {
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    backgroundColor: COLORS.brandRose,
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 10,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
   },
   undoButtonText: {
     color: '#ffffff',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
 });

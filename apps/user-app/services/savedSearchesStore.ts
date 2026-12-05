@@ -5,17 +5,17 @@ export interface SavedSearchItem extends SavedSearch {
   isCustomBoundary?: boolean;
 }
 
-// Initial curated luxury saved searches for out-of-the-box delight
+// Initial curated Indian luxury saved searches for out-of-the-box delight
 export const INITIAL_SAVED_SEARCHES: SavedSearchItem[] = [
   {
-    id: 'search-la-luxury',
-    name: 'Los Angeles Luxury Estates',
-    query: 'Los Angeles CA homes',
+    id: 'search-mumbai-luxury',
+    name: 'South Mumbai Sea-Facing Estates',
+    query: 'Mumbai',
     notification_frequency: 'INSTANT',
     alert_new_matches: true,
     alert_price_drop: true,
-    match_count: 2,
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString(), // 2 days ago
+    match_count: 3,
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString(),
     filters: {
       list_type: 'SALE',
       prop_type: 'VILLA',
@@ -26,39 +26,39 @@ export const INITIAL_SAVED_SEARCHES: SavedSearchItem[] = [
     polygon: null,
   },
   {
-    id: 'search-custom-boundary',
-    name: 'Bel-Air & Sunset Boundary',
-    query: 'Custom Drawn Boundary Area',
+    id: 'search-bandra-boundary',
+    name: 'Bandra–Worli Custom Boundary',
+    query: 'Mumbai',
     notification_frequency: 'INSTANT',
     alert_new_matches: true,
     alert_price_drop: true,
     match_count: 5,
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5).toISOString(), // 5 days ago
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5).toISOString(),
     isCustomBoundary: true,
     filters: {
       list_type: 'SALE',
-      prop_type: 'HOUSE',
+      prop_type: 'APARTMENT',
     },
     polygon: [
-      { latitude: 34.088, longitude: -118.448 },
-      { latitude: 34.095, longitude: -118.435 },
-      { latitude: 34.082, longitude: -118.420 },
-      { latitude: 34.072, longitude: -118.438 },
-      { latitude: 34.088, longitude: -118.448 },
+      { latitude: 19.062, longitude: 72.824 },
+      { latitude: 19.066, longitude: 72.838 },
+      { latitude: 19.018, longitude: 72.836 },
+      { latitude: 19.012, longitude: 72.815 },
+      { latitude: 19.062, longitude: 72.824 },
     ],
   },
   {
-    id: 'search-miami-waterfront',
-    name: 'Miami Beachfront Penthouses',
-    query: 'Miami FL waterfront',
+    id: 'search-bangalore-penthouses',
+    name: 'Indiranagar & Whitefield Penthouses',
+    query: 'Bangalore',
     notification_frequency: 'DAILY',
     alert_new_matches: true,
     alert_price_drop: true,
-    match_count: 1,
+    match_count: 2,
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 12).toISOString(),
     filters: {
       list_type: 'SALE',
-      prop_type: 'APARTMENT',
+      prop_type: 'PENTHOUSE',
       bedrooms: 3,
       priceRange: '1cr_3cr',
     },

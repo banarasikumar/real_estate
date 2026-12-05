@@ -1,25 +1,36 @@
-import React, { useRef } from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Image,
-  TouchableOpacity,
-  Animated,
-  Dimensions,
-  StyleProp,
-  ViewStyle,
+  useWindowDimensions,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { COLORS, RADII, SHADOWS } from '../theme/tokens';
+import {
+  formatINRCompact,
+  formatINRFull,
+  formatINRPerSqft,
+} from '../utils/currency';
+import { TactilePressable } from './ui/TactilePressable';
+import { SpringHeartButton } from './ui/SpringHeartButton';
+import {
+  SwipeableCardPhotoCarousel,
+  extractCardPhotos,
+} from './ui/SwipeableCardPhotoCarousel';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+export type EditorialCardVariant = 'hero' | 'rail' | 'feed';
 
 export interface RecommendationEditorialCardProps {
-  item: any; // Property item with recommendation metadata
-  matchScore?: number; // e.g. 98
-  matchReason?: string; // e.g. 'Matches your luxury villa preference'
-  isTopPick?: boolean; // Large hero format vs standard carousel card
+  item: any;
+  matchScore?: number;
+  matchReason?: string;
+  /** Backwards-compatible flag; `variant` takes precedence when provided. */
+  isTopPick?: boolean;
+  variant?: EditorialCardVariant;
   onPress?: () => void;
   onSaveToggle?: () => void;
   isSaved?: boolean;
@@ -27,26 +38,30 @@ export interface RecommendationEditorialCardProps {
   velocityBadge?: string;
 }
 
+const RAIL_CARD_WIDTH = 292;
+const RAIL_IMAGE_HEIGHT = 184;
+const HERO_CARD_HEIGHT = 420;
+const FEED_IMAGE_HEIGHT = 224;
+
 /**
- * Smart price formatter adhering to Apple HIG luxury typography.
- * Strictly formats prices in Indian Rupees (₹ Cr / ₹ L / ₹k).
+ * Strips leading/inline emojis and stray decorative glyphs from recommendation strings
+ * so card typography remains clean and editorial.
+ */
+export function sanitizeEditorialText(text?: string | null): string {
+  if (!text) return '';
+  return text
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+    .replace(/\s*[•·]\s*/g, ' · ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/**
+ * Smart price formatter adhering to Indian luxury notation (₹ Cr / ₹ L / ₹k).
  */
 export function formatEditorialPrice(item: any): string {
   const price = item?.price ?? item?.salePrice ?? item?.rentPrice ?? 0;
-  const isRent = item?.list_type === 'RENT';
-
-  if (price >= 10000000) {
-    const cr = price / 10000000;
-    return `₹${cr % 1 === 0 ? cr.toFixed(0) : cr.toFixed(2)} Cr${isRent ? '/mo' : ''}`;
-  }
-  if (price >= 100000) {
-    const l = price / 100000;
-    return `₹${l % 1 === 0 ? l.toFixed(0) : l.toFixed(1)} L${isRent ? '/mo' : ''}`;
-  }
-  if (price >= 1000) {
-    return `₹${(price / 1000).toFixed(0)}k${isRent ? '/mo' : ''}`;
-  }
-  return `₹${price.toLocaleString('en-IN')}${isRent ? '/mo' : ''}`;
+  return formatINRCompact(price, item?.list_type);
 }
 
 const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCardProps> = ({
@@ -54,489 +69,736 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
   matchScore,
   matchReason,
   isTopPick = false,
+  variant,
   onPress,
   onSaveToggle,
   isSaved = false,
   style,
   velocityBadge,
 }) => {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const { width: windowWidth } = useWindowDimensions();
+  const cardVariant: EditorialCardVariant = variant ?? (isTopPick ? 'hero' : 'rail');
 
-  const handleSavePress = () => {
-    Animated.sequence([
-      Animated.timing(scaleAnim, {
-        toValue: 0.78,
-        duration: 90,
-        useNativeDriver: true,
-      }),
-      Animated.spring(scaleAnim, {
-        toValue: 1.25,
-        friction: 3,
-        tension: 45,
-        useNativeDriver: true,
-      }),
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        friction: 5,
-        tension: 40,
-        useNativeDriver: true,
-      }),
-    ]).start();
-
-    onSaveToggle?.();
-  };
+  const photos = useMemo(() => extractCardPhotos(item, 5), [item]);
+  const primaryPhoto = photos[0];
 
   const score = matchScore ?? item?.matchScore ?? 98;
-  const reason =
+  const rawReason =
     matchReason ??
     item?.matchReason ??
     item?.aiRecommendationReason ??
-    'Matches your preferred architectural style & luxury price band';
+    'Matches your preferred architectural style & price band';
+  const cleanReason = useMemo(() => sanitizeEditorialText(rawReason), [rawReason]);
 
-  const imageUrl =
-    item?.property_media?.[0]?.url ||
-    item?.imageUrl ||
-    item?.thumbnailUrl ||
-    item?.photos?.[0] ||
-    'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1200&q=85';
+  const rawVelocity = velocityBadge ?? item?.velocityBadge;
+  const cleanVelocity = useMemo(() => sanitizeEditorialText(rawVelocity), [rawVelocity]);
 
-  const formattedPrice = formatEditorialPrice(item);
-  const city = item?.city || (item?.address?.split(',')[1]?.trim()) || 'Luxury Estate';
+  const formattedCompactPrice = useMemo(() => formatEditorialPrice(item), [item]);
+  const formattedFullPrice = useMemo(
+    () => formatINRFull(item?.price ?? item?.salePrice ?? item?.rentPrice, item?.list_type),
+    [item]
+  );
+  const pricePerSqft = useMemo(
+    () => formatINRPerSqft(item?.price, item?.area_sqft, item?.list_type),
+    [item?.price, item?.area_sqft, item?.list_type]
+  );
 
-  return (
-    <TouchableOpacity
-      activeOpacity={0.93}
-      onPress={onPress}
-      style={[
-        styles.container,
-        isTopPick ? styles.heroContainer : styles.railContainer,
-        style,
-      ]}
-    >
-      {/* Background High-Resolution Architectural Image */}
-      <Image
-        source={{ uri: imageUrl }}
-        style={StyleSheet.absoluteFill}
-        resizeMode="cover"
-      />
+  const city = item?.city || item?.address?.split(',')[1]?.trim() || 'India';
+  const isRent = item?.list_type === 'RENT';
+  const isVerified = item?.isVerified !== false && item?.is_verified !== false;
 
-      {/* Luxury Cinematic Scrim Gradient (App Store style) */}
-      <LinearGradient
-        colors={[
-          'rgba(15, 23, 42, 0.45)',
-          'rgba(15, 23, 42, 0.08)',
-          'rgba(15, 23, 42, 0.65)',
-          'rgba(15, 23, 42, 0.96)',
-        ]}
-        locations={[0, 0.28, 0.62, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+  const specsLine = useMemo(() => {
+    const parts: string[] = [];
+    if (item?.bedrooms !== undefined && item?.bedrooms !== null) {
+      parts.push(`${item.bedrooms} bd`);
+    }
+    if (item?.bathrooms !== undefined && item?.bathrooms !== null) {
+      parts.push(`${item.bathrooms} ba`);
+    }
+    if (item?.area_sqft) {
+      parts.push(`${Number(item.area_sqft).toLocaleString('en-IN')} sqft`);
+    }
+    if (item?.prop_type && cardVariant === 'hero') {
+      const label = String(item.prop_type);
+      parts.push(label.charAt(0) + label.slice(1).toLowerCase());
+    }
+    return parts.join(' · ');
+  }, [item?.bedrooms, item?.bathrooms, item?.area_sqft, item?.prop_type, cardVariant]);
 
-      {/* Top Floating Glassmorphic Badges */}
-      <View style={styles.topRow}>
-        {/* Glassmorphic Match Badge with Emerald Gradient & Border */}
-        <LinearGradient
-          colors={['rgba(5, 150, 105, 0.95)', 'rgba(4, 120, 87, 0.92)']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.matchBadge}
+  const fullWidthCardWidth = Math.min(Math.max(windowWidth - 32, 280), 600);
+
+  // ---------------------------------------------------------------------------
+  // 1. HERO VARIANT — Full-bleed flagship spotlight with multi-photo swipe
+  // ---------------------------------------------------------------------------
+  if (cardVariant === 'hero') {
+    return (
+      <View style={[styles.heroOuter, { width: fullWidthCardWidth }, style]}>
+        <SwipeableCardPhotoCarousel
+          photos={photos}
+          width={fullWidthCardWidth}
+          height={HERO_CARD_HEIGHT}
+          borderRadius={RADII.hero}
+          onPressPhoto={onPress}
+          showScrim={true}
+          topLeftOverlay={
+            <View style={styles.heroMatchPill}>
+              <Ionicons
+                name="sparkles"
+                size={12}
+                color="#34d399"
+                style={styles.pillIcon}
+              />
+              <Text style={styles.heroMatchText}>{score}% Match</Text>
+            </View>
+          }
+          topRightOverlay={
+            <View style={styles.topRightRow}>
+              <View style={styles.heroCityPill}>
+                <Ionicons
+                  name="location-sharp"
+                  size={11}
+                  color="#f8fafc"
+                  style={styles.pillIcon}
+                />
+                <Text style={styles.heroCityText} numberOfLines={1}>
+                  {city}
+                </Text>
+              </View>
+              {isVerified && (
+                <View style={styles.heroVerifiedPill}>
+                  <Ionicons name="shield-checkmark" size={12} color="#38bdf8" />
+                </View>
+              )}
+              {onSaveToggle && (
+                <SpringHeartButton
+                  isSaved={isSaved}
+                  onToggle={onSaveToggle}
+                  variant="glass"
+                  size={36}
+                />
+              )}
+            </View>
+          }
+          bottomOverlay={
+            <TactilePressable
+              swipeSafe
+              scaleTo={0.985}
+              opacityTo={0.95}
+              onPress={onPress}
+              accessibilityLabel={`${item?.title || 'Spotlight Residence'}, ${formattedCompactPrice}`}
+              style={styles.heroBottomInner}
+            >
+              <View style={styles.heroPriceRow}>
+                <Text style={styles.heroPriceText}>{formattedCompactPrice}</Text>
+                {pricePerSqft ? (
+                  <View style={styles.heroSqftRatePill}>
+                    <Text style={styles.heroSqftRateText}>{pricePerSqft}</Text>
+                  </View>
+                ) : null}
+              </View>
+
+              <Text style={styles.heroTitleText} numberOfLines={2}>
+                {item?.title || 'Prime Architectural Residence'}
+              </Text>
+
+              {item?.address ? (
+                <View style={styles.heroAddressRow}>
+                  <Ionicons
+                    name="location"
+                    size={12}
+                    color="#cbd5e1"
+                    style={styles.addressIcon}
+                  />
+                  <Text style={styles.heroAddressText} numberOfLines={1}>
+                    {item.address}
+                  </Text>
+                </View>
+              ) : null}
+
+              {specsLine ? (
+                <Text style={styles.heroSpecsText} numberOfLines={1}>
+                  {specsLine}
+                </Text>
+              ) : null}
+
+              {cleanReason ? (
+                <View style={styles.heroInsightBar}>
+                  <Ionicons
+                    name="sparkles-outline"
+                    size={13}
+                    color="#fb7185"
+                    style={styles.insightIcon}
+                  />
+                  <Text style={styles.heroInsightText} numberOfLines={1}>
+                    {cleanReason}
+                  </Text>
+                </View>
+              ) : null}
+            </TactilePressable>
+          }
+        />
+      </View>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. FEED VARIANT — Vertical full-width Airbnb multi-photo editorial card
+  // ---------------------------------------------------------------------------
+  if (cardVariant === 'feed') {
+    return (
+      <View style={[styles.feedCard, { width: fullWidthCardWidth }, style]}>
+        <SwipeableCardPhotoCarousel
+          photos={photos}
+          width={fullWidthCardWidth - 2}
+          height={FEED_IMAGE_HEIGHT}
+          borderRadius={0}
+          onPressPhoto={onPress}
+          showScrim={false}
+          dotsBottomOffset={10}
+          topLeftOverlay={
+            <View style={styles.glassMatchBadge}>
+              <Ionicons
+                name={cleanVelocity ? 'flame' : 'sparkles'}
+                size={11}
+                color={cleanVelocity ? '#fb7185' : '#34d399'}
+                style={styles.pillIcon}
+              />
+              <Text style={styles.glassMatchText} numberOfLines={1}>
+                {cleanVelocity || `${score}% Match`}
+              </Text>
+            </View>
+          }
+          topRightOverlay={
+            onSaveToggle ? (
+              <SpringHeartButton
+                isSaved={isSaved}
+                onToggle={onSaveToggle}
+                variant="glass"
+                size={36}
+              />
+            ) : undefined
+          }
+        />
+
+        <TactilePressable
+          swipeSafe
+          scaleTo={0.985}
+          opacityTo={0.94}
+          onPress={onPress}
+          accessibilityLabel={`${item?.title || 'Residence'}, ${formattedFullPrice}`}
+          style={styles.feedBody}
         >
-          <Text style={styles.matchBadgeText}>✨ {score}% Match</Text>
-        </LinearGradient>
+          <View style={styles.lightPriceRow}>
+            <Text style={styles.feedPriceText}>{formattedFullPrice}</Text>
+            <View style={styles.rightTagCluster}>
+              {pricePerSqft ? (
+                <Text style={styles.feedRateText}>{pricePerSqft}</Text>
+              ) : null}
+              <View style={styles.listTag}>
+                <Text style={styles.listTagText}>
+                  {isRent ? 'RENT' : 'SALE'}
+                </Text>
+              </View>
+            </View>
+          </View>
 
-        <View style={styles.topRightRow}>
-          {/* City Tag Pill */}
-          {city ? (
-            <View style={styles.cityPill}>
-              <Ionicons name="location-sharp" size={11} color="#f8fafc" style={{ marginRight: 3 }} />
-              <Text style={styles.cityPillText} numberOfLines={1}>
-                {city}
+          <Text style={styles.feedTitleText} numberOfLines={1}>
+            {item?.title || 'Luxury Residence'}
+          </Text>
+
+          {item?.address ? (
+            <View style={styles.lightAddressRow}>
+              <Ionicons
+                name="location-sharp"
+                size={13}
+                color={COLORS.inkMuted}
+                style={styles.addressIcon}
+              />
+              <Text style={styles.lightAddressText} numberOfLines={1}>
+                {item.address}
               </Text>
             </View>
           ) : null}
 
-          {/* Verified Listing Badge */}
-          {item?.isVerified !== false && (
-            <View style={styles.verifiedBadge}>
-              <Ionicons name="shield-checkmark" size={11} color="#38bdf8" style={{ marginRight: 3 }} />
-              <Text style={styles.verifiedBadgeText}>Verified</Text>
-            </View>
-          )}
+          <View style={styles.feedSpecsRow}>
+            {specsLine ? (
+              <Text style={styles.lightSpecsText}>{specsLine}</Text>
+            ) : null}
+            {item?.prop_type ? (
+              <View style={styles.propTypeChip}>
+                <Text style={styles.propTypeText}>{item.prop_type}</Text>
+              </View>
+            ) : null}
+          </View>
 
-          {/* Interactive Heart / Save Button with Smooth Scale Feedback */}
+          {cleanReason ? (
+            <View style={styles.lightInsightRow}>
+              <Ionicons
+                name="sparkles-outline"
+                size={13}
+                color={COLORS.brandRose}
+                style={styles.insightIcon}
+              />
+              <Text style={styles.lightInsightText} numberOfLines={1}>
+                {cleanReason}
+              </Text>
+            </View>
+          ) : null}
+        </TactilePressable>
+      </View>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. RAIL VARIANT — Airbnb-inspired clean light horizontal rail card
+  //    Single crisp photo (no inner horizontal pager) to avoid rail scroll conflict.
+  // ---------------------------------------------------------------------------
+  const isVelocityTrending = Boolean(cleanVelocity);
+
+  return (
+    <TactilePressable
+      swipeSafe
+      scaleTo={0.98}
+      opacityTo={0.94}
+      onPress={onPress}
+      accessibilityLabel={`${item?.title || 'Curated Residence'}, ${formattedCompactPrice}`}
+      style={[styles.railCard, style]}
+    >
+      <View style={styles.railMediaWrap}>
+        <Image
+          source={{ uri: primaryPhoto }}
+          fadeDuration={0}
+          style={styles.railImage}
+          resizeMode="cover"
+        />
+
+        {/* Top Row Overlays */}
+        <View pointerEvents="box-none" style={styles.railTopOverlay}>
+          <View
+            style={[
+              styles.glassMatchBadge,
+              isVelocityTrending && styles.velocityRosePill,
+            ]}
+          >
+            <Ionicons
+              name={
+                isVelocityTrending
+                  ? cleanVelocity.toLowerCase().includes('price')
+                    ? 'trending-down'
+                    : 'flame'
+                  : 'sparkles'
+              }
+              size={11}
+              color={isVelocityTrending ? '#ffffff' : '#34d399'}
+              style={styles.pillIcon}
+            />
+            <Text style={styles.glassMatchText} numberOfLines={1}>
+              {isVelocityTrending ? cleanVelocity : `${score}% Match`}
+            </Text>
+          </View>
+
           {onSaveToggle && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleSavePress}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              style={styles.heartTouchable}
-            >
-              <Animated.View
-                style={[
-                  styles.heartCircle,
-                  {
-                    transform: [{ scale: scaleAnim }],
-                    backgroundColor: isSaved ? 'rgba(225, 29, 72, 0.9)' : 'rgba(15, 23, 42, 0.55)',
-                    borderColor: isSaved ? '#f43f5e' : 'rgba(255, 255, 255, 0.25)',
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={isSaved ? 'heart' : 'heart-outline'}
-                  size={17}
-                  color="#ffffff"
-                />
-              </Animated.View>
-            </TouchableOpacity>
+            <SpringHeartButton
+              isSaved={isSaved}
+              onToggle={onSaveToggle}
+              variant="glass"
+              size={34}
+            />
           )}
+        </View>
+
+        {/* Bottom Photo Count Indicator */}
+        <View pointerEvents="none" style={styles.photoCountBadge}>
+          <Ionicons
+            name="images-outline"
+            size={11}
+            color="#ffffff"
+            style={{ marginRight: 4 }}
+          />
+          <Text style={styles.photoCountText}>{photos.length}</Text>
         </View>
       </View>
 
-      {/* Optional Velocity Badge for Trending Rails */}
-      {Boolean(velocityBadge || item?.velocityBadge) && (
-        <View style={styles.velocityRow}>
-          <View style={styles.velocityBadge}>
-            <Text style={styles.velocityBadgeText}>{velocityBadge || item?.velocityBadge}</Text>
+      {/* Clean White Body */}
+      <View style={styles.railBody}>
+        <View style={styles.lightPriceRow}>
+          <Text style={styles.railPriceText}>{formattedCompactPrice}</Text>
+          <View style={styles.listTag}>
+            <Text style={styles.listTagText}>{isRent ? 'LEASE' : 'SALE'}</Text>
           </View>
         </View>
-      )}
 
-      {/* Bottom Content Area */}
-      <View style={[styles.bottomContent, isTopPick && styles.heroBottomContent]}>
-        {/* Big Bold Apple Price Typography */}
-        <View style={styles.priceRow}>
-          <Text style={[styles.priceText, isTopPick ? styles.heroPriceText : styles.railPriceText]}>
-            {formattedPrice}
-          </Text>
-          {item?.list_type && (
-            <View style={styles.listTypeTag}>
-              <Text style={styles.listTypeText}>
-                {item.list_type === 'RENT' ? 'FOR LEASE' : 'EXCLUSIVE SALE'}
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {/* Title */}
-        <Text
-          style={[styles.titleText, isTopPick ? styles.heroTitleText : styles.railTitleText]}
-          numberOfLines={isTopPick ? 2 : 1}
-        >
-          {item?.title || 'Prime Architectural Residence'}
+        <Text style={styles.railTitleText} numberOfLines={1}>
+          {item?.title || 'Luxury Residence'}
         </Text>
 
-        {/* Address Row with Pin Icon */}
         {item?.address ? (
-          <View style={styles.addressRow}>
-            <Ionicons name="location" size={12} color="#94a3b8" style={{ marginRight: 4 }} />
-            <Text style={styles.addressText} numberOfLines={1}>
+          <View style={styles.lightAddressRow}>
+            <Ionicons
+              name="location-sharp"
+              size={12}
+              color={COLORS.inkMuted}
+              style={styles.addressIcon}
+            />
+            <Text style={styles.lightAddressText} numberOfLines={1}>
               {item.address}
             </Text>
           </View>
         ) : null}
 
-        {/* Beds, Baths, Sqft Pill Cluster */}
-        <View style={styles.specsCluster}>
-          {item?.bedrooms !== undefined && item?.bedrooms !== null ? (
-            <View style={styles.specChip}>
-              <Ionicons name="bed-outline" size={12} color="#e2e8f0" style={{ marginRight: 4 }} />
-              <Text style={styles.specChipText}>{item.bedrooms} bd</Text>
-            </View>
-          ) : null}
-
-          {item?.bathrooms !== undefined && item?.bathrooms !== null ? (
-            <View style={styles.specChip}>
-              <Ionicons name="water-outline" size={12} color="#e2e8f0" style={{ marginRight: 4 }} />
-              <Text style={styles.specChipText}>{item.bathrooms} ba</Text>
-            </View>
-          ) : null}
-
-          {item?.area_sqft ? (
-            <View style={styles.specChip}>
-              <Ionicons name="expand-outline" size={12} color="#e2e8f0" style={{ marginRight: 4 }} />
-              <Text style={styles.specChipText}>{item.area_sqft.toLocaleString()} sqft</Text>
-            </View>
-          ) : null}
-
-          {item?.prop_type ? (
-            <View style={[styles.specChip, styles.propTypeChip]}>
-              <Text style={styles.propTypeChipText}>{item.prop_type}</Text>
-            </View>
-          ) : null}
-        </View>
-
-        {/* AI Match Reason Callout Pill with Icon */}
-        <View style={[styles.matchReasonPill, isTopPick && styles.heroMatchReasonPill]}>
-          <Ionicons name="bulb" size={13} color="#fde047" style={styles.reasonIcon} />
-          <Text
-            style={[styles.matchReasonText, isTopPick && styles.heroMatchReasonText]}
-            numberOfLines={isTopPick ? 2 : 1}
-          >
-            <Text style={styles.matchReasonHighlight}>Why you'll love this: </Text>
-            {reason}
+        {specsLine ? (
+          <Text style={styles.lightSpecsText} numberOfLines={1}>
+            {specsLine}
           </Text>
-        </View>
+        ) : null}
+
+        {cleanReason ? (
+          <View style={styles.lightInsightRow}>
+            <Ionicons
+              name="sparkles-outline"
+              size={12}
+              color={COLORS.brandRose}
+              style={styles.insightIcon}
+            />
+            <Text style={styles.lightInsightText} numberOfLines={1}>
+              {cleanReason}
+            </Text>
+          </View>
+        ) : null}
       </View>
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 
-export const RecommendationEditorialCard = React.memo(RecommendationEditorialCardComponent);
+export const RecommendationEditorialCard = React.memo(
+  RecommendationEditorialCardComponent
+);
 RecommendationEditorialCard.displayName = 'RecommendationEditorialCard';
 
 const styles = StyleSheet.create({
-  container: {
-    backgroundColor: '#0f172a',
-    position: 'relative',
-    justifyContent: 'space-between',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.16,
-    shadowRadius: 16,
-    elevation: 8,
+  pillIcon: {
+    marginRight: 4,
   },
-  heroContainer: {
-    width: '100%',
-    height: 440,
-    borderRadius: 24,
-    overflow: 'hidden',
+  addressIcon: {
+    marginRight: 4,
   },
-  railContainer: {
-    width: 290,
-    height: 385,
-    borderRadius: 18,
-    overflow: 'hidden',
+  insightIcon: {
+    marginRight: 6,
   },
 
-  // Top Row
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingTop: 14,
-    zIndex: 10,
+  // Hero Variant
+  heroOuter: {
+    borderRadius: RADII.hero,
+    ...SHADOWS.hero,
   },
-  matchBadge: {
+  heroMatchPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingVertical: 6,
     paddingHorizontal: 11,
-    borderRadius: 20,
+    borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: 'rgba(110, 231, 183, 0.45)',
-    shadowColor: '#059669',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 4,
+    borderColor: 'rgba(52, 211, 153, 0.4)',
   },
-  matchBadgeText: {
+  heroMatchText: {
     color: '#ecfdf5',
     fontSize: 12,
     fontWeight: '700',
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   topRightRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  cityPill: {
+  heroCityPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 14,
+    backgroundColor: COLORS.glassDark,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-    maxWidth: 100,
+    borderColor: COLORS.glassDarkBorder,
+    maxWidth: 110,
   },
-  cityPillText: {
+  heroCityText: {
     color: '#f8fafc',
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
   },
-  verifiedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 14,
+  heroVerifiedPill: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: COLORS.glassDark,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.3)',
-  },
-  verifiedBadgeText: {
-    color: '#e0f2fe',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  heartTouchable: {
-    padding: 2,
-  },
-  heartCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    borderColor: 'rgba(56, 189, 248, 0.38)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
   },
-  velocityRow: {
-    paddingHorizontal: 14,
-    marginTop: 8,
-    flexDirection: 'row',
-  },
-  velocityBadge: {
-    backgroundColor: 'rgba(225, 29, 72, 0.88)',
-    paddingVertical: 3.5,
-    paddingHorizontal: 9,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(254, 202, 202, 0.35)',
-  },
-  velocityBadgeText: {
-    color: '#ffffff',
-    fontSize: 10.5,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-
-  // Bottom Content
-  bottomContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    zIndex: 10,
-  },
-  heroBottomContent: {
+  heroBottomInner: {
     paddingHorizontal: 18,
-    paddingBottom: 20,
+    paddingBottom: 18,
   },
-  priceRow: {
+  heroPriceRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
     marginBottom: 4,
-  },
-  priceText: {
-    color: '#ffffff',
-    fontWeight: '800',
-    letterSpacing: -0.4,
   },
   heroPriceText: {
-    fontSize: 28,
-  },
-  railPriceText: {
-    fontSize: 22,
-  },
-  listTypeTag: {
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    paddingVertical: 3,
-    paddingHorizontal: 7,
-    borderRadius: 8,
-    borderWidth: 0.5,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
-  },
-  listTypeText: {
-    color: '#f8fafc',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  titleText: {
     color: '#ffffff',
-    fontWeight: '700',
-    marginBottom: 4,
-    letterSpacing: -0.2,
+    fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: -0.6,
   },
-  heroTitleText: {
-    fontSize: 19,
-    lineHeight: 24,
-  },
-  railTitleText: {
-    fontSize: 15,
-    lineHeight: 20,
-  },
-  addressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  addressText: {
-    color: '#cbd5e1',
-    fontSize: 12,
-    fontWeight: '500',
-    flex: 1,
-  },
-
-  // Specs Cluster
-  specsCluster: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 10,
-  },
-  specChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+  heroSqftRatePill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 8,
     paddingVertical: 3,
-    paddingHorizontal: 7,
     borderRadius: 8,
     borderWidth: 0.5,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: 'rgba(255, 255, 255, 0.26)',
   },
-  specChipText: {
+  heroSqftRateText: {
     color: '#f1f5f9',
     fontSize: 11,
     fontWeight: '600',
   },
-  propTypeChip: {
-    backgroundColor: 'rgba(244, 63, 94, 0.22)',
-    borderColor: 'rgba(244, 63, 94, 0.4)',
-  },
-  propTypeChipText: {
-    color: '#fecdd3',
-    fontSize: 10,
+  heroTitleText: {
+    color: '#ffffff',
+    fontSize: 19,
     fontWeight: '700',
-    letterSpacing: 0.3,
+    lineHeight: 24,
+    letterSpacing: -0.25,
+    marginBottom: 4,
   },
-
-  // AI Match Reason Pill
-  matchReasonPill: {
+  heroAddressRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    borderRadius: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 9,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    marginBottom: 6,
   },
-  heroMatchReasonPill: {
-    paddingVertical: 7,
-    paddingHorizontal: 11,
-    borderRadius: 12,
-  },
-  reasonIcon: {
-    marginRight: 6,
-  },
-  matchReasonText: {
-    color: '#f8fafc',
-    fontSize: 11,
+  heroAddressText: {
+    color: '#cbd5e1',
+    fontSize: 12.5,
     fontWeight: '500',
     flex: 1,
-    lineHeight: 15,
   },
-  heroMatchReasonText: {
+  heroSpecsText: {
+    color: '#e2e8f0',
     fontSize: 12,
-    lineHeight: 16,
+    fontWeight: '600',
+    marginBottom: 10,
   },
-  matchReasonHighlight: {
-    color: '#fde047',
+  heroInsightBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  heroInsightText: {
+    color: '#f8fafc',
+    fontSize: 12,
+    fontWeight: '500',
+    flex: 1,
+  },
+
+  // Rail Variant (Airbnb-Elevated Light)
+  railCard: {
+    width: RAIL_CARD_WIDTH,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.card,
+    borderWidth: 1,
+    borderColor: COLORS.borderHairline,
+    overflow: 'hidden',
+    ...SHADOWS.card,
+  },
+  railMediaWrap: {
+    width: '100%',
+    height: RAIL_IMAGE_HEIGHT,
+    position: 'relative',
+    backgroundColor: COLORS.surfaceSubtle,
+  },
+  railImage: {
+    width: '100%',
+    height: '100%',
+  },
+  railTopOverlay: {
+    position: 'absolute',
+    top: 11,
+    left: 11,
+    right: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  glassMatchBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingVertical: 5,
+    paddingHorizontal: 9,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    maxWidth: 196,
+  },
+  velocityRosePill: {
+    backgroundColor: 'rgba(225, 29, 72, 0.92)',
+    borderColor: 'rgba(254, 205, 211, 0.45)',
+  },
+  glassMatchText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.15,
+  },
+  photoCountBadge: {
+    position: 'absolute',
+    bottom: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.66)',
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: RADII.pill,
+  },
+  photoCountText: {
+    color: '#ffffff',
+    fontSize: 11,
     fontWeight: '700',
   },
+  railBody: {
+    padding: 14,
+  },
+  lightPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  railPriceText: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.4,
+  },
+  listTag: {
+    backgroundColor: COLORS.surfaceSubtle,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+  },
+  listTagText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.inkSecondary,
+    letterSpacing: 0.4,
+  },
+  railTitleText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.15,
+    marginBottom: 3,
+  },
+  lightAddressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  lightAddressText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.inkMuted,
+  },
+  lightSpecsText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+    marginBottom: 10,
+  },
+  lightInsightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.canvas,
+    borderRadius: 10,
+    paddingVertical: 7,
+    paddingHorizontal: 9,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  lightInsightText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: COLORS.inkSecondary,
+  },
+
+  // Feed Variant (Full-Width Vertical Multi-Photo)
+  feedCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.feedCard,
+    borderWidth: 1,
+    borderColor: COLORS.borderHairline,
+    overflow: 'hidden',
+    ...SHADOWS.card,
+  },
+  feedBody: {
+    padding: 16,
+  },
+  feedPriceText: {
+    fontSize: 21,
+    fontWeight: '800',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.45,
+  },
+  rightTagCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  feedRateText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.inkMuted,
+  },
+  feedTitleText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.inkPrimary,
+    letterSpacing: -0.2,
+    marginBottom: 4,
+  },
+  feedSpecsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  propTypeChip: {
+    backgroundColor: COLORS.brandRoseSoft,
+    borderWidth: 1,
+    borderColor: COLORS.brandRoseBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+  },
+  propTypeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.brandRose,
+    letterSpacing: 0.3,
+  },
 });
+
+export default RecommendationEditorialCard;

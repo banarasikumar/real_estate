@@ -24,7 +24,6 @@ const TAB_TRIGGERS: TabTriggers = [
 ];
 
 const HEADER_TITLES: Record<string, string> = {
-  messages: 'Messages',
   profile: 'Profile',
   enquiries: 'My Enquiries',
 };

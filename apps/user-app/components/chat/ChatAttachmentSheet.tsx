@@ -1,6 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
-  Modal,
   View,
   Text,
   TouchableOpacity,
@@ -8,7 +7,17 @@ import {
   Pressable,
   Platform,
 } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
+import { COLORS, SPRINGS } from '../../theme/tokens';
+import { triggerSelectionHaptic } from '../../utils/haptics';
 
 export interface ChatAttachmentSheetProps {
   visible: boolean;
@@ -17,6 +26,7 @@ export interface ChatAttachmentSheetProps {
   onPickLibrary: () => void;
   onPickDocument: () => void;
   accentColor?: string;
+  isDark?: boolean;
 }
 
 export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
@@ -25,192 +35,230 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
   onPickCamera,
   onPickLibrary,
   onPickDocument,
-  accentColor = '#e11d48',
+  accentColor = COLORS.brandRose,
+  isDark = false,
 }) => {
+  const opacity = useSharedValue(0);
+  const translateY = useSharedValue(12);
+  const scale = useSharedValue(0.96);
+
+  useEffect(() => {
+    if (visible) {
+      opacity.value = withTiming(1, { duration: 140 });
+      translateY.value = withSpring(0, SPRINGS.snappy);
+      scale.value = withSpring(1, SPRINGS.snappy);
+    } else {
+      opacity.value = 0;
+      translateY.value = 12;
+      scale.value = 0.96;
+    }
+
+    return () => {
+      cancelAnimation(opacity);
+      cancelAnimation(translateY);
+      cancelAnimation(scale);
+    };
+  }, [visible, opacity, translateY, scale]);
+
+  const trayAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }, { scale: scale.value }],
+  }));
+
+  if (!visible) return null;
+
+  const handleSelect = (action: () => void) => {
+    triggerSelectionHaptic();
+    onClose();
+    action();
+  };
+
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheetContainer} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.card}>
-            <View style={styles.handle} />
-            <Text style={styles.sheetTitle}>Share Attachment</Text>
-            <Text style={styles.sheetSubtitle}>
-              Photos (max 10 MB) or PDF / Office docs (max 15 MB)
-            </Text>
+    <Animated.View style={[styles.anchorWrap, trayAnimatedStyle]}>
+      <Pressable
+        style={[styles.card, isDark ? styles.cardDark : styles.cardLight]}
+        onPress={(e) => e.stopPropagation()}
+      >
+        {Platform.OS === 'ios' && (
+          <BlurView
+            intensity={88}
+            tint={isDark ? 'dark' : 'systemChromeMaterialLight'}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+        )}
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: isDark
+                ? Platform.OS === 'ios'
+                  ? 'rgba(30, 41, 59, 0.86)'
+                  : '#1e293b'
+                : Platform.OS === 'ios'
+                  ? 'rgba(255, 255, 255, 0.86)'
+                  : '#ffffff',
+            },
+          ]}
+        />
 
-            <View style={styles.optionsList}>
-              <TouchableOpacity
-                style={styles.optionRow}
-                activeOpacity={0.7}
-                onPress={() => {
-                  onClose();
-                  onPickCamera();
-                }}
-              >
-                <View style={[styles.iconBadge, { backgroundColor: `${accentColor}15` }]}>
-                  <Ionicons name="camera-outline" size={20} color={accentColor} />
-                </View>
-                <View style={styles.optionTextWrap}>
-                  <Text style={styles.optionTitle}>Take Photo</Text>
-                  <Text style={styles.optionDesc}>Capture with camera</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
-              </TouchableOpacity>
-
-              <View style={styles.divider} />
-
-              <TouchableOpacity
-                style={styles.optionRow}
-                activeOpacity={0.7}
-                onPress={() => {
-                  onClose();
-                  onPickLibrary();
-                }}
-              >
-                <View style={[styles.iconBadge, { backgroundColor: '#ecfdf5' }]}>
-                  <Ionicons name="images-outline" size={20} color="#059669" />
-                </View>
-                <View style={styles.optionTextWrap}>
-                  <Text style={styles.optionTitle}>Photo Library</Text>
-                  <Text style={styles.optionDesc}>Choose up to 5 compressed photos</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
-              </TouchableOpacity>
-
-              <View style={styles.divider} />
-
-              <TouchableOpacity
-                style={styles.optionRow}
-                activeOpacity={0.7}
-                onPress={() => {
-                  onClose();
-                  onPickDocument();
-                }}
-              >
-                <View style={[styles.iconBadge, { backgroundColor: '#fff1f2' }]}>
-                  <Ionicons name="document-text-outline" size={20} color="#e11d48" />
-                </View>
-                <View style={styles.optionTextWrap}>
-                  <Text style={styles.optionTitle}>Document / Agreement</Text>
-                  <Text style={styles.optionDesc}>PDF, Word (.doc/.docx), Excel (.xls/.xlsx)</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
-              </TouchableOpacity>
+        <View style={styles.tilesRow}>
+          <TouchableOpacity
+            style={[
+              styles.editorialTile,
+              isDark ? styles.editorialTileDark : styles.editorialTileLight,
+            ]}
+            activeOpacity={0.74}
+            onPress={() => handleSelect(onPickCamera)}
+            accessibilityRole="button"
+            accessibilityLabel="Camera"
+          >
+            <View
+              style={[
+                styles.iconWell,
+                {
+                  backgroundColor: isDark ? 'rgba(225, 29, 72, 0.18)' : '#fff1f2',
+                },
+              ]}
+            >
+              <Ionicons name="camera" size={20} color={accentColor} />
             </View>
-          </View>
+            <Text
+              style={[
+                styles.tileLabel,
+                { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
+              ]}
+            >
+              Camera
+            </Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.cancelButton}
-            activeOpacity={0.8}
-            onPress={onClose}
+            style={[
+              styles.editorialTile,
+              isDark ? styles.editorialTileDark : styles.editorialTileLight,
+            ]}
+            activeOpacity={0.74}
+            onPress={() => handleSelect(onPickLibrary)}
+            accessibilityRole="button"
+            accessibilityLabel="Photos"
           >
-            <Text style={[styles.cancelText, { color: accentColor }]}>Cancel</Text>
+            <View
+              style={[
+                styles.iconWell,
+                {
+                  backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : '#ecfdf5',
+                },
+              ]}
+            >
+              <Ionicons name="images" size={20} color="#059669" />
+            </View>
+            <Text
+              style={[
+                styles.tileLabel,
+                { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
+              ]}
+            >
+              Photos
+            </Text>
           </TouchableOpacity>
-        </Pressable>
+
+          <TouchableOpacity
+            style={[
+              styles.editorialTile,
+              isDark ? styles.editorialTileDark : styles.editorialTileLight,
+            ]}
+            activeOpacity={0.74}
+            onPress={() => handleSelect(onPickDocument)}
+            accessibilityRole="button"
+            accessibilityLabel="Document"
+          >
+            <View
+              style={[
+                styles.iconWell,
+                {
+                  backgroundColor: isDark ? 'rgba(59, 130, 246, 0.18)' : '#eff6ff',
+                },
+              ]}
+            >
+              <Ionicons name="document-text" size={20} color="#2563eb" />
+            </View>
+            <Text
+              style={[
+                styles.tileLabel,
+                { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
+              ]}
+            >
+              Document
+            </Text>
+          </TouchableOpacity>
+        </View>
       </Pressable>
-    </Modal>
+    </Animated.View>
   );
 };
 
 export default ChatAttachmentSheet;
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.42)',
-    justifyContent: 'flex-end',
-    paddingHorizontal: 12,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
-  },
-  sheetContainer: {
-    gap: 10,
+  anchorWrap: {
+    paddingHorizontal: 14,
+    marginBottom: 10,
+    alignItems: 'center',
   },
   card: {
-    backgroundColor: 'rgba(255, 255, 255, 0.98)',
-    borderRadius: 20,
-    paddingTop: 10,
-    paddingHorizontal: 16,
-    paddingBottom: 8,
+    width: '100%',
+    maxWidth: 460,
+    borderRadius: 24,
+    overflow: 'hidden',
+    borderWidth: 1,
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 20,
-    elevation: 10,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.14,
+    shadowRadius: 22,
+    elevation: 12,
   },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#cbd5e1',
-    alignSelf: 'center',
-    marginBottom: 10,
+  cardLight: {
+    borderColor:
+      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.08)',
   },
-  sheetTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-    textAlign: 'center',
+  cardDark: {
+    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
-  sheetSubtitle: {
-    fontSize: 12,
-    color: '#64748b',
-    textAlign: 'center',
-    marginTop: 2,
-    marginBottom: 10,
-  },
-  optionsList: {
-    marginTop: 4,
-  },
-  optionRow: {
+  tilesRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
+    gap: 8,
+    padding: 10,
   },
-  iconBadge: {
-    width: 40,
-    height: 40,
+  editorialTile: {
+    flex: 1,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  editorialTileLight: {
+    backgroundColor: '#FAF9F7',
+    borderColor: 'rgba(15, 23, 42, 0.06)',
+  },
+  editorialTileDark: {
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: 'rgba(255, 255, 255, 0.10)',
+  },
+  iconWell: {
+    width: 38,
+    height: 38,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
   },
-  optionTextWrap: {
-    flex: 1,
-  },
-  optionTitle: {
-    fontSize: 15,
+  tileLabel: {
+    fontSize: 12.5,
     fontWeight: '600',
-    color: '#0f172a',
-  },
-  optionDesc: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 1,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#e2e8f0',
-    marginLeft: 52,
-  },
-  cancelButton: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    paddingVertical: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 6,
-  },
-  cancelText: {
-    fontSize: 16,
-    fontWeight: '700',
+    letterSpacing: -0.1,
   },
 });

@@ -1,4 +1,5 @@
 import 'react-native-gesture-handler';
+import '../utils/bootstrapAuthStorage';
 import { Stack } from 'expo-router';
 import { LogBox } from 'react-native';
 import { AuthProvider } from '@repo/api';
@@ -25,6 +26,15 @@ export default function RootLayout() {
                   contentStyle: { backgroundColor: '#ffffff' },
                 }}
               />
+              <Stack.Screen
+                name="chat/[id]"
+                options={{
+                  headerShown: false,
+                  presentation: 'transparentModal',
+                  animation: 'none',
+                  contentStyle: { backgroundColor: 'transparent' },
+                }}
+              />
               <Stack.Screen name="notifications" options={{ headerShown: false }} />
             </Stack>
             <InAppNotificationBanner />
@@ -34,4 +44,3 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
-

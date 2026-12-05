@@ -1,15 +1,24 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
-  Image,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
   Alert,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import { ChatAttachment, formatFileSize } from '@repo/api';
+import { ChatAttachment, formatDurationMs, formatFileSize } from '@repo/api';
 import { openChatDocument } from './chatMediaUtils';
 import VoiceNoteBubble from './VoiceNoteBubble';
 
@@ -25,10 +34,170 @@ interface ChatMediaBubbleProps {
   isOutgoing: boolean;
   caption?: string;
   accentColor?: string;
+  mediaReady?: boolean;
   activeAudioId: string | null;
   onActivateAudio: (id: string | null) => void;
   onOpenLightbox: (images: LightboxImage[], initialIndex: number) => void;
 }
+
+const STATIC_WAVE_BARS = [0.32, 0.6, 0.45, 0.85, 0.55, 0.72, 0.38, 0.9, 0.62, 0.44, 0.76, 0.5, 0.68, 0.36, 0.52, 0.4];
+
+interface LazyChatImageTileProps {
+  uri?: string | null;
+  mediaReady: boolean;
+  isOutgoing: boolean;
+  tileStyle: StyleProp<ViewStyle>;
+  overflowCount: number;
+  onPress: () => void;
+}
+
+const LazyChatImageTile = React.memo<LazyChatImageTileProps>(function LazyChatImageTile({
+  uri,
+  mediaReady,
+  isOutgoing,
+  tileStyle,
+  overflowCount,
+  onPress,
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const imageOpacity = useSharedValue(0);
+  const pulseOpacity = useSharedValue(0.65);
+
+  useEffect(() => {
+    setLoaded(false);
+    cancelAnimation(imageOpacity);
+    imageOpacity.value = 0;
+  }, [uri, imageOpacity]);
+
+  useEffect(() => {
+    if (loaded) {
+      cancelAnimation(pulseOpacity);
+      return;
+    }
+    pulseOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0.95, { duration: 680 }),
+        withTiming(0.55, { duration: 680 })
+      ),
+      -1,
+      false
+    );
+    return () => {
+      cancelAnimation(pulseOpacity);
+    };
+  }, [loaded, pulseOpacity]);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(imageOpacity);
+      cancelAnimation(pulseOpacity);
+    };
+  }, [imageOpacity, pulseOpacity]);
+
+  const handleLoadEnd = useCallback(() => {
+    setLoaded(true);
+    imageOpacity.value = withTiming(1, { duration: 180 });
+  }, [imageOpacity]);
+
+  const imageRevealStyle = useAnimatedStyle(() => ({
+    opacity: imageOpacity.value,
+  }));
+
+  const placeholderPulseStyle = useAnimatedStyle(() => ({
+    opacity: pulseOpacity.value,
+  }));
+
+  return (
+    <TouchableOpacity activeOpacity={0.9} onPress={onPress} style={tileStyle}>
+      {!loaded && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            styles.imagePlaceholder,
+            isOutgoing ? styles.imagePlaceholderOutgoing : styles.imagePlaceholderIncoming,
+            placeholderPulseStyle,
+          ]}
+        >
+          <Ionicons
+            name="image-outline"
+            size={22}
+            color={isOutgoing ? 'rgba(255,255,255,0.58)' : 'rgba(100,116,139,0.58)'}
+          />
+        </Animated.View>
+      )}
+
+      {mediaReady && uri ? (
+        <Animated.Image
+          source={{ uri }}
+          fadeDuration={0}
+          onLoadEnd={handleLoadEnd}
+          style={[styles.imageFill, imageRevealStyle]}
+          resizeMode="cover"
+        />
+      ) : null}
+
+      {overflowCount > 0 && (
+        <View style={styles.overflowOverlay}>
+          <Text style={styles.overflowText}>+{overflowCount}</Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+});
+
+const VoiceNotePlaceholder = React.memo<{
+  durationMs?: number | null;
+  isOutgoing: boolean;
+}>(function VoiceNotePlaceholder({ durationMs, isOutgoing }) {
+  return (
+    <View style={styles.voicePlaceholderRow}>
+      <View
+        style={[
+          styles.voicePlaceholderPlay,
+          {
+            backgroundColor: isOutgoing
+              ? 'rgba(255, 255, 255, 0.22)'
+              : 'rgba(225, 29, 72, 0.12)',
+          },
+        ]}
+      >
+        <Ionicons
+          name="play"
+          size={15}
+          color={isOutgoing ? 'rgba(255,255,255,0.85)' : '#e11d48'}
+          style={{ marginLeft: 1.5 }}
+        />
+      </View>
+
+      <View style={styles.voicePlaceholderBars}>
+        {STATIC_WAVE_BARS.map((ratio, idx) => (
+          <View
+            key={idx}
+            style={[
+              styles.voicePlaceholderBar,
+              {
+                height: Math.max(5, Math.round(ratio * 22)),
+                backgroundColor: isOutgoing
+                  ? 'rgba(255, 255, 255, 0.36)'
+                  : 'rgba(100, 116, 139, 0.30)',
+              },
+            ]}
+          />
+        ))}
+      </View>
+
+      <Text
+        style={[
+          styles.voicePlaceholderDuration,
+          { color: isOutgoing ? 'rgba(255,255,255,0.78)' : '#64748b' },
+        ]}
+      >
+        {formatDurationMs(durationMs || 0)}
+      </Text>
+    </View>
+  );
+});
 
 const getDocBadge = (fileName: string, mimeType: string) => {
   const lower = `${fileName} ${mimeType}`.toLowerCase();
@@ -47,6 +216,7 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
   isOutgoing,
   caption,
   accentColor = '#e11d48',
+  mediaReady = true,
   activeAudioId,
   onActivateAudio,
   onOpenLightbox,
@@ -103,53 +273,50 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
             const showOverflow = idx === 3 && overflowCount > 0;
 
             return (
-              <TouchableOpacity
+              <LazyChatImageTile
                 key={img.id || `img-${idx}`}
-                activeOpacity={0.9}
+                uri={thumbUrl}
+                mediaReady={mediaReady}
+                isOutgoing={isOutgoing}
+                tileStyle={
+                  images.length === 1
+                    ? styles.singleImageTile
+                    : isFullWidthThree
+                    ? styles.wideGridTile
+                    : styles.gridTile
+                }
+                overflowCount={showOverflow ? overflowCount : 0}
                 onPress={() => {
                   if (lightboxImages.length > 0) {
                     onOpenLightbox(lightboxImages, Math.min(idx, lightboxImages.length - 1));
                   }
                 }}
-                style={[
-                  images.length === 1
-                    ? styles.singleImageTile
-                    : isFullWidthThree
-                    ? styles.wideGridTile
-                    : styles.gridTile,
-                ]}
-              >
-                {thumbUrl ? (
-                  <Image source={{ uri: thumbUrl }} style={styles.imageFill} resizeMode="cover" />
-                ) : (
-                  <View style={styles.imagePlaceholder}>
-                    <ActivityIndicator size="small" color={isOutgoing ? '#ffffff' : accentColor} />
-                  </View>
-                )}
-
-                {showOverflow && (
-                  <View style={styles.overflowOverlay}>
-                    <Text style={styles.overflowText}>+{overflowCount}</Text>
-                  </View>
-                )}
-              </TouchableOpacity>
+              />
             );
           })}
         </View>
       )}
 
-      {/* Voice Notes */}
-      {audios.map((audio) => (
-        <VoiceNoteBubble
-          key={audio.id}
-          attachment={audio}
-          signedUrl={signedUrls[audio.storage_path]}
-          isOutgoing={isOutgoing}
-          accentColor={accentColor}
-          activeAudioId={activeAudioId}
-          onActivateAudio={onActivateAudio}
-        />
-      ))}
+      {/* Voice Notes (deferred native audio player mount until slide settles) */}
+      {audios.map((audio) =>
+        mediaReady ? (
+          <VoiceNoteBubble
+            key={audio.id}
+            attachment={audio}
+            signedUrl={signedUrls[audio.storage_path]}
+            isOutgoing={isOutgoing}
+            accentColor={accentColor}
+            activeAudioId={activeAudioId}
+            onActivateAudio={onActivateAudio}
+          />
+        ) : (
+          <VoiceNotePlaceholder
+            key={audio.id}
+            durationMs={audio.duration_ms}
+            isOutgoing={isOutgoing}
+          />
+        )
+      )}
 
       {/* Document Cards */}
       {docs.map((doc) => {
@@ -249,6 +416,44 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  imagePlaceholderOutgoing: {
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  imagePlaceholderIncoming: {
+    backgroundColor: 'rgba(148, 163, 184, 0.22)',
+  },
+  voicePlaceholderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minWidth: 210,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  voicePlaceholderPlay: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  voicePlaceholderBars: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: 24,
+  },
+  voicePlaceholderBar: {
+    width: 2.5,
+    borderRadius: 2,
+  },
+  voicePlaceholderDuration: {
+    fontSize: 11,
+    fontWeight: '600',
+    minWidth: 32,
+    textAlign: 'right',
   },
   overflowOverlay: {
     position: 'absolute',
