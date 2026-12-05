@@ -1,4 +1,5 @@
 import React, {
+  startTransition,
   useState,
   useEffect,
   useCallback,
@@ -198,15 +199,21 @@ const ResidenceCard = React.memo(function ResidenceCard({
   const isUnread = unreadCount > 0;
   const formattedTime = formatInboxTime12h(item.last_message_at);
   const mediaMeta = getMediaPreviewMeta(item.last_message);
+  const handlePress = useCallback(() => {
+    onOpenThread(item);
+  }, [onOpenThread, item]);
 
   return (
-    <TactilePressable
-      swipeSafe
-      scaleTo={0.985}
-      opacityTo={0.95}
-      onPress={() => onOpenThread(item)}
+    <Pressable
+      onPress={handlePress}
+      android_ripple={{ color: 'rgba(15, 23, 42, 0.05)' }}
+      accessibilityRole="button"
       accessibilityLabel={`Conversation about ${propTitle} with ${name}`}
-      style={[styles.residenceCard, isUnread && styles.residenceCardUnread]}
+      style={({ pressed }) => [
+        styles.residenceCard,
+        isUnread && styles.residenceCardUnread,
+        pressed && styles.residenceCardPressed,
+      ]}
     >
       <Image
         source={{ uri: propThumb }}
@@ -283,7 +290,7 @@ const ResidenceCard = React.memo(function ResidenceCard({
           )}
         </View>
       </View>
-    </TactilePressable>
+    </Pressable>
   );
 });
 
@@ -557,24 +564,38 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const handleOpenThread = useCallback(
     (item: Conversation) => {
       perfStart('open chat');
-      triggerSelectionHaptic();
-      setUnreadCounts((prev) =>
-        (prev[item.id] || 0) > 0 ? { ...prev, [item.id]: 0 } : prev
-      );
       openChatInstant(navigation, router, item);
       perfMark('push dispatched');
+      triggerSelectionHaptic();
+      requestAnimationFrame(() => {
+        startTransition(() => {
+          setUnreadCounts((prev) =>
+            (prev[item.id] || 0) > 0 ? { ...prev, [item.id]: 0 } : prev
+          );
+        });
+      });
     },
     [navigation, router]
   );
 
-  // Quiet Top-3 Background Prefetch after Inbox settles so tapping opens Frame-1 messages
+  // Pre-warm the chat/[id] route module once after Inbox settles so first tap has 0ms require() lag
+  useEffect(() => {
+    if (loadingThreads) return;
+    const timer = setTimeout(() => {
+      void import('../chat/[id]').catch(() => undefined);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [loadingThreads]);
+
+  // Quiet Top-6 Background Prefetch after Inbox settles so tapping opens Frame-1 text instantly
   useEffect(() => {
     if (!user?.id || loadingThreads || visibleThreads.length === 0) return;
 
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const targets = visibleThreads.slice(0, 3);
-      for (const conv of targets) {
+      const targets = visibleThreads.slice(0, 6);
+      for (let i = 0; i < targets.length; i += 1) {
+        const conv = targets[i];
         if (cancelled) return;
         if (!conv.id || prefetchedIdsRef.current.has(conv.id) || getChatMessages(conv.id)) {
           continue;
@@ -602,6 +623,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
           }
         } catch {
           // Best-effort quiet background prefetch
+        }
+        if (!cancelled && i < targets.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 120));
         }
       }
     }, 350);
@@ -1296,6 +1320,10 @@ const styles = StyleSheet.create({
   },
   residenceCardUnread: {
     borderColor: COLORS.brandRoseBorder,
+  },
+  residenceCardPressed: {
+    backgroundColor: '#f8fafc',
+    transform: [{ scale: 0.99 }],
   },
   residenceThumb: {
     width: 64,

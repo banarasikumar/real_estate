@@ -40,10 +40,12 @@ import Animated, {
   interpolate,
   runOnJS,
   useAnimatedKeyboard,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -201,18 +203,16 @@ interface AnimatedMessageRowProps {
   children: React.ReactNode;
 }
 
-const AnimatedMessageRow: React.FC<AnimatedMessageRowProps> = ({
-  shouldAnimate,
-  isOutgoing,
-  children,
-}) => {
-  const opacity = useSharedValue(shouldAnimate ? 0 : 1);
-  const translateX = useSharedValue(shouldAnimate ? (isOutgoing ? 12 : -12) : 0);
-  const translateY = useSharedValue(shouldAnimate ? 10 : 0);
-  const scale = useSharedValue(shouldAnimate ? 0.94 : 1);
+const AnimatedMessageRowInner: React.FC<{
+  isOutgoing: boolean;
+  children: React.ReactNode;
+}> = ({ isOutgoing, children }) => {
+  const opacity = useSharedValue(0);
+  const translateX = useSharedValue(isOutgoing ? 12 : -12);
+  const translateY = useSharedValue(10);
+  const scale = useSharedValue(0.94);
 
   useEffect(() => {
-    if (!shouldAnimate) return;
     opacity.value = withTiming(1, { duration: 150 });
     translateX.value = withSpring(0, SPRINGS.snappy);
     translateY.value = withSpring(0, SPRINGS.snappy);
@@ -223,7 +223,7 @@ const AnimatedMessageRow: React.FC<AnimatedMessageRowProps> = ({
       cancelAnimation(translateY);
       cancelAnimation(scale);
     };
-  }, [shouldAnimate, opacity, translateX, translateY, scale]);
+  }, [opacity, translateX, translateY, scale]);
 
   const animStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -234,12 +234,49 @@ const AnimatedMessageRow: React.FC<AnimatedMessageRowProps> = ({
     ],
   }));
 
+  return <Animated.View style={animStyle}>{children}</Animated.View>;
+};
+
+const AnimatedMessageRow: React.FC<AnimatedMessageRowProps> = ({
+  shouldAnimate,
+  isOutgoing,
+  children,
+}) => {
   if (!shouldAnimate) {
     return <>{children}</>;
   }
 
-  return <Animated.View style={animStyle}>{children}</Animated.View>;
+  return <AnimatedMessageRowInner isOutgoing={isOutgoing}>{children}</AnimatedMessageRowInner>;
 };
+
+/**
+ * Deferred Android/iOS keyboard height bridge — mounts after the 225ms slide-in completes
+ * so `useAnimatedKeyboard` never registers WindowInsetsAnimationCompat on Frame 1.
+ */
+const KeyboardSyncBridge = React.memo<{ keyboardHeightSV: SharedValue<number> }>(
+  function KeyboardSyncBridge({ keyboardHeightSV }) {
+    const keyboard = useAnimatedKeyboard({
+      isStatusBarTranslucentAndroid: true,
+      isNavigationBarTranslucentAndroid: true,
+    });
+
+    useAnimatedReaction(
+      () => keyboard.height.value,
+      (val) => {
+        keyboardHeightSV.value = val;
+      },
+      [keyboardHeightSV]
+    );
+
+    useEffect(() => {
+      return () => {
+        keyboardHeightSV.value = 0;
+      };
+    }, [keyboardHeightSV]);
+
+    return null;
+  }
+);
 
 interface MessageBubbleRowProps {
   msg: ChatMessage;
@@ -252,6 +289,7 @@ interface MessageBubbleRowProps {
   shouldAnimate: boolean;
   dateLabel: string;
   signedUrls: Record<string, string>;
+  mediaReady: boolean;
   activeAudioId: string | null;
   theme: ChatThemeConfig;
   onActivateAudio: (id: string | null) => void;
@@ -271,6 +309,7 @@ const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbl
   shouldAnimate,
   dateLabel,
   signedUrls,
+  mediaReady,
   activeAudioId,
   theme,
   onActivateAudio,
@@ -348,6 +387,7 @@ const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbl
                 isOutgoing={isUser}
                 caption={hasText ? msg.text : undefined}
                 accentColor={COLORS.brandRose}
+                mediaReady={mediaReady}
                 activeAudioId={activeAudioId}
                 onActivateAudio={onActivateAudio}
                 onOpenLightbox={onOpenLightbox}
@@ -431,8 +471,8 @@ export default function ChatThreadScreen() {
   const [loadingMessages, setLoadingMessages] = useState<boolean>(
     () => !initialCachedMessages
   );
+  const [showSlowSpinner, setShowSlowSpinner] = useState(false);
   const [transitionReady, setTransitionReady] = useState(false);
-  const [listReady, setListReady] = useState(false);
   const [windowStart, setWindowStart] = useState<number | null>(null);
   const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
@@ -472,7 +512,10 @@ export default function ChatThreadScreen() {
   const modalDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const modalDelaySubRef = useRef<{ remove: () => void } | null>(null);
   const firstRenderMarkedRef = useRef(false);
-  const messagesCommittedMarkedRef = useRef(false);
+  const didMountAttachRef = useRef(false);
+  const didMountComposerRef = useRef(false);
+  const coldFetchStartedRef = useRef<string | null>(null);
+  const transitionReadyRef = useRef(false);
   const pendingPrependRef = useRef<{ prevHeight: number; prevOffset: number } | null>(null);
   const contentHeightRef = useRef(0);
   const viewportHeightRef = useRef(0);
@@ -489,12 +532,7 @@ export default function ChatThreadScreen() {
   const isCardExpanded = useSharedValue(1);
   const forceHiddenSV = useSharedValue(0);
   const wallpaperOpacity = useSharedValue(0);
-  const listOpacity = useSharedValue(0);
-
-  const keyboard = useAnimatedKeyboard({
-    isStatusBarTranslucentAndroid: true,
-    isNavigationBarTranslucentAndroid: true,
-  });
+  const keyboardHeightSV = useSharedValue(0);
 
   const theme = CHAT_THEMES[themeId] || CHAT_THEMES.atelier;
   const isSelectedBuyer = thread?.buyer_id === user?.id;
@@ -530,10 +568,18 @@ export default function ChatThreadScreen() {
   const restingBottom = insets.bottom > 0 ? insets.bottom + 8 : 12;
 
   useEffect(() => {
+    if (!didMountAttachRef.current) {
+      didMountAttachRef.current = true;
+      return;
+    }
     attachRotate.value = withSpring(attachmentSheetVisible ? 45 : 0, SPRINGS.snappy);
   }, [attachmentSheetVisible, attachRotate]);
 
   useEffect(() => {
+    if (!didMountComposerRef.current) {
+      didMountComposerRef.current = true;
+      return;
+    }
     composerActionScale.value = 0.86;
     composerActionScale.value = withSpring(1, SPRINGS.snappy);
   }, [hasComposerContent, composerActionScale]);
@@ -600,22 +646,12 @@ export default function ChatThreadScreen() {
     modalDelayTimerRef.current = setTimeout(triggerOnce, 180);
   }, []);
 
+  // Launch 60/120fps Reanimated slide-in immediately on commit (zero extra paint frame wait)
   useLayoutEffect(() => {
     if (!firstRenderMarkedRef.current) {
       firstRenderMarkedRef.current = true;
       perfMark('chat first commit');
     }
-  }, []);
-
-  useLayoutEffect(() => {
-    if (listReady && !loadingMessages && !messagesCommittedMarkedRef.current) {
-      messagesCommittedMarkedRef.current = true;
-      perfMark('messages committed');
-    }
-  }, [listReady, loadingMessages]);
-
-  // Launch 60/120fps Reanimated slide-in immediately on Frame 0 (zero Fragment wait)
-  useEffect(() => {
     chatSlideX.value = withTiming(
       0,
       {
@@ -631,25 +667,31 @@ export default function ChatThreadScreen() {
     );
   }, [chatSlideX]);
 
-  // Defer SVG doodle pattern rasterization, message window & subscriptions until slide completes
+  // Only show a minimal spinner on uncached cold threads if network exceeds 150ms
+  useEffect(() => {
+    if (!loadingMessages || messages.length > 0) {
+      setShowSlowSpinner(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setShowSlowSpinner(true);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [loadingMessages, messages.length]);
+
+  // Defer SVG doodle wallpaper, media decoding/audio players, keyboard bridge & subscriptions until slide completes
   useEffect(() => {
     const timer = setTimeout(() => {
+      transitionReadyRef.current = true;
       perfMark('transition ready');
       wallpaperOpacity.value = withTiming(1, { duration: 180 });
       startTransition(() => {
         setTransitionReady(true);
-        setListReady(true);
       });
     }, 235);
 
     return () => clearTimeout(timer);
   }, [wallpaperOpacity]);
-
-  useEffect(() => {
-    if (listReady && !loadingMessages) {
-      listOpacity.value = withTiming(1, { duration: 150 });
-    }
-  }, [listReady, loadingMessages, listOpacity]);
 
   useEffect(() => {
     return () => {
@@ -660,7 +702,7 @@ export default function ChatThreadScreen() {
       cancelAnimation(isCardExpanded);
       cancelAnimation(forceHiddenSV);
       cancelAnimation(wallpaperOpacity);
-      cancelAnimation(listOpacity);
+      cancelAnimation(keyboardHeightSV);
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
       if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
       if (modalDelayTimerRef.current) clearTimeout(modalDelayTimerRef.current);
@@ -674,7 +716,7 @@ export default function ChatThreadScreen() {
     isCardExpanded,
     forceHiddenSV,
     wallpaperOpacity,
-    listOpacity,
+    keyboardHeightSV,
   ]);
 
   // Hydrate thread if navigated cold without cache
@@ -718,22 +760,93 @@ export default function ChatThreadScreen() {
     []
   );
 
-  // Load messages + subscribe to Realtime delivery & read receipts AFTER slide-in settles
+  const applyFetchedMessages = useCallback(
+    (
+      targetThreadId: string,
+      data: ChatMessage[] | null | undefined,
+      hadCached: boolean,
+      shouldHydrateMedia: boolean
+    ) => {
+      const unique = Array.from(new Map((data || []).map((m) => [m.id, m])).values());
+      const mapped: ChatMessage[] = unique.map((m) => ({
+        ...m,
+        status: m.status || (m.delivered_at ? ('delivered' as const) : ('sent' as const)),
+      }));
+      const prevCached = getChatMessages(targetThreadId);
+      const sameTail =
+        Boolean(prevCached) &&
+        prevCached!.length === mapped.length &&
+        prevCached![prevCached!.length - 1]?.id === mapped[mapped.length - 1]?.id;
+
+      primeChatMessages(targetThreadId, mapped);
+      if (!sameTail || !hadCached) {
+        setMessages(mapped);
+      }
+      setLoadingMessages(false);
+
+      if (mapped.length > 0) {
+        const latest = mapped[mapped.length - 1];
+        const previewText = formatMessagePreview(
+          latest.text || '',
+          getMessageAttachments(latest)
+        );
+        if (previewText) {
+          updateCachedThreadPreview(targetThreadId, previewText, latest.created_at);
+          if (!sameTail) {
+            notifyChatPrefsChange();
+          }
+        }
+      }
+
+      if (shouldHydrateMedia) {
+        hydrateSignedUrls(mapped, targetThreadId).catch(console.error);
+      }
+      if (!sameTail && hadCached) {
+        scheduleScrollToEnd(40);
+      }
+    },
+    [hydrateSignedUrls, scheduleScrollToEnd]
+  );
+
+  // Start text fetch immediately for uncached cold threads (no 235ms wait for text!)
+  useEffect(() => {
+    if (!thread?.id || !user?.id) {
+      setMessages([]);
+      setLoadingMessages(false);
+      return;
+    }
+
+    if (getChatMessages(thread.id) || coldFetchStartedRef.current === thread.id) {
+      return;
+    }
+
+    let isMounted = true;
+    coldFetchStartedRef.current = thread.id;
+    setLoadingMessages(true);
+
+    getConversationMessages(thread.id)
+      .then((data) => {
+        if (!isMounted) return;
+        applyFetchedMessages(thread.id, data, false, transitionReadyRef.current);
+      })
+      .catch((err) => {
+        console.error('[Chat] Error loading cold messages:', err);
+        if (isMounted) setLoadingMessages(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [thread?.id, user?.id, applyFetchedMessages]);
+
+  // Background refresh, media signed URLs, delivery/read receipts & Realtime AFTER slide-in settles
   useEffect(() => {
     if (!transitionReady || !thread?.id || !user?.id) {
-      if (!thread?.id || !user?.id) {
-        setMessages([]);
-        setLoadingMessages(false);
-      }
       return;
     }
 
     let isMounted = true;
     liveAnimatedMsgIdsRef.current.clear();
-    const hadCached = Boolean(getChatMessages(thread.id));
-    if (!hadCached) {
-      setLoadingMessages(true);
-    }
 
     markMessagesAsDelivered(thread.id, user.id).catch(console.error);
     markConversationMessagesAsRead(thread.id, user.id)
@@ -745,48 +858,23 @@ export default function ChatThreadScreen() {
       })
       .catch((err) => console.error('[Chat] Error marking read:', err));
 
-    getConversationMessages(thread.id)
-      .then((data) => {
-        if (isMounted) {
-          const unique = Array.from(new Map((data || []).map((m) => [m.id, m])).values());
-          const mapped = unique.map((m) => ({
-            ...m,
-            status: m.status || (m.delivered_at ? ('delivered' as const) : ('sent' as const)),
-          }));
-          const prevCached = getChatMessages(thread.id);
-          const sameTail =
-            prevCached &&
-            prevCached.length === mapped.length &&
-            prevCached[prevCached.length - 1]?.id === mapped[mapped.length - 1]?.id;
+    const cachedNow = getChatMessages(thread.id);
+    if (cachedNow && cachedNow.length > 0) {
+      hydrateSignedUrls(cachedNow, thread.id).catch(console.error);
+    }
 
-          primeChatMessages(thread.id, mapped);
-          setMessages(mapped);
-          setLoadingMessages(false);
-
-          if (mapped.length > 0) {
-            const latest = mapped[mapped.length - 1];
-            const previewText = formatMessagePreview(
-              latest.text || '',
-              getMessageAttachments(latest)
-            );
-            if (previewText) {
-              updateCachedThreadPreview(thread.id, previewText, latest.created_at);
-              if (!sameTail) {
-                notifyChatPrefsChange();
-              }
-            }
+    if (coldFetchStartedRef.current !== thread.id) {
+      getConversationMessages(thread.id)
+        .then((data) => {
+          if (isMounted) {
+            applyFetchedMessages(thread.id, data, Boolean(cachedNow), true);
           }
-
-          hydrateSignedUrls(mapped, thread.id).catch(console.error);
-          if (!sameTail) {
-            scheduleScrollToEnd(hadCached ? 40 : 90);
-          }
-        }
-      })
-      .catch((err) => {
-        console.error('[Chat] Error loading messages:', err);
-        if (isMounted) setLoadingMessages(false);
-      });
+        })
+        .catch((err) => {
+          console.error('[Chat] Error refreshing messages:', err);
+          if (isMounted) setLoadingMessages(false);
+        });
+    }
 
     const unsubscribe = subscribeToConversationMessages(
       thread.id,
@@ -889,7 +977,7 @@ export default function ChatThreadScreen() {
         }
       }, 0);
     };
-  }, [transitionReady, thread?.id, user?.id, refreshCounts, hydrateSignedUrls, scheduleScrollToEnd]);
+  }, [transitionReady, thread?.id, user?.id, refreshCounts, hydrateSignedUrls, applyFetchedMessages, scheduleScrollToEnd]);
 
   // Animated UI-Thread Styles
   const sheetSlideStyle = useAnimatedStyle(() => ({
@@ -913,14 +1001,14 @@ export default function ChatThreadScreen() {
   }));
 
   const dockKeyboardStyle = useAnimatedStyle(() => {
-    const effectiveKbH = keyboard.height.value * (1 - forceHiddenSV.value);
+    const effectiveKbH = keyboardHeightSV.value * (1 - forceHiddenSV.value);
     if (effectiveKbH <= 0.5) return { transform: [{ translateY: 0 }] };
     const lift = Math.max(0, effectiveKbH - restingBottom + 8);
     return { transform: [{ translateY: -lift }] };
   }, [restingBottom]);
 
   const scrollKeyboardSpacerStyle = useAnimatedStyle(() => {
-    const effectiveKbH = keyboard.height.value * (1 - forceHiddenSV.value);
+    const effectiveKbH = keyboardHeightSV.value * (1 - forceHiddenSV.value);
     if (effectiveKbH <= 0.5) return { height: 0 };
     return { height: Math.max(0, effectiveKbH - restingBottom + 8) };
   }, [restingBottom]);
@@ -980,10 +1068,6 @@ export default function ChatThreadScreen() {
 
   const headerCollapsedHandleStyle = useAnimatedStyle(() => ({
     opacity: interpolate(propertyCardProgress.value, [0, 0.35], [1, 0], Extrapolation.CLAMP),
-  }));
-
-  const listFadeStyle = useAnimatedStyle(() => ({
-    opacity: listOpacity.value,
   }));
 
   const nativeScrollGesture = useMemo(() => Gesture.Native(), []);
@@ -1898,65 +1982,35 @@ export default function ChatThreadScreen() {
           </Animated.View>
         )}
 
-        {/* Messages Stream Wrapped with Simultaneous Native-Scroll + Pan Gestures */}
-        {!listReady || loadingMessages ? (
-          <View
-            style={[
-              styles.messagesLoadingWrap,
-              { paddingTop: hasSelectedProperty ? PROPERTY_DRAWER_HEIGHT + 16 : 20 },
-            ]}
-          >
-            <View
-              style={[
-                styles.msgSkeletonBubble,
-                styles.msgSkeletonLeft,
-                {
-                  width: '66%',
-                  backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : '#e7e0d6',
-                },
-              ]}
-            />
-            <View
-              style={[
-                styles.msgSkeletonBubble,
-                styles.msgSkeletonRight,
-                {
-                  width: '52%',
-                  backgroundColor: theme.isDark ? 'rgba(225,29,72,0.28)' : '#f3d5dc',
-                },
-              ]}
-            />
-            <View
-              style={[
-                styles.msgSkeletonBubble,
-                styles.msgSkeletonLeft,
-                {
-                  width: '72%',
-                  backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : '#e7e0d6',
-                },
-              ]}
-            />
+        {/* Deferred Keyboard Insets Sync Bridge (mounts after slide completes) */}
+        {transitionReady && <KeyboardSyncBridge keyboardHeightSV={keyboardHeightSV} />}
+
+        {/* Messages Stream — Text renders immediately on Frame 1; only media lazy-loads */}
+        {loadingMessages && messages.length === 0 ? (
+          <View style={styles.coldLoadingCenter}>
+            {showSlowSpinner ? (
+              <ActivityIndicator size="small" color={COLORS.brandRose} />
+            ) : null}
           </View>
         ) : (
-          <Animated.View style={[styles.scrollView, listFadeStyle]}>
-            <GestureDetector gesture={swipeCardGesture}>
-              <GestureDetector gesture={nativeScrollGesture}>
-                <Animated.ScrollView
-                  ref={chatScrollViewRef}
-                  style={styles.scrollView}
-                  contentContainerStyle={[
-                    styles.chatMessagesContent,
-                    { paddingTop: chatScrollTopPad, paddingBottom: chatScrollBottomPad },
-                  ]}
-                  showsVerticalScrollIndicator={false}
-                  keyboardDismissMode="interactive"
-                  keyboardShouldPersistTaps="handled"
-                  onScroll={handleChatScroll}
-                  scrollEventThrottle={32}
-                  onLayout={handleChatLayout}
-                  onContentSizeChange={handleContentSizeChange}
-                >
-                  <Animated.View style={chatContentSlideStyle}>
+          <GestureDetector gesture={swipeCardGesture}>
+            <GestureDetector gesture={nativeScrollGesture}>
+              <Animated.ScrollView
+                ref={chatScrollViewRef}
+                style={styles.scrollView}
+                contentContainerStyle={[
+                  styles.chatMessagesContent,
+                  { paddingTop: chatScrollTopPad, paddingBottom: chatScrollBottomPad },
+                ]}
+                showsVerticalScrollIndicator={false}
+                keyboardDismissMode="interactive"
+                keyboardShouldPersistTaps="handled"
+                onScroll={handleChatScroll}
+                scrollEventThrottle={32}
+                onLayout={handleChatLayout}
+                onContentSizeChange={handleContentSizeChange}
+              >
+                <Animated.View style={chatContentSlideStyle}>
                 {/* Centered Compact Safety Pill */}
                 <TouchableOpacity
                   activeOpacity={0.82}
@@ -2093,6 +2147,7 @@ export default function ChatThreadScreen() {
                       shouldAnimate={row.shouldAnimate}
                       dateLabel={row.dateLabel}
                       signedUrls={signedUrls}
+                      mediaReady={transitionReady}
                       activeAudioId={activeAudioId}
                       theme={theme}
                       onActivateAudio={setActiveAudioId}
@@ -2109,7 +2164,6 @@ export default function ChatThreadScreen() {
               </Animated.ScrollView>
             </GestureDetector>
           </GestureDetector>
-          </Animated.View>
         )}
 
         {/* 3. Solid Opaque Sliding Editorial Property Card (Full-Tap + Minimal Chevron) */}
@@ -2223,23 +2277,27 @@ export default function ChatThreadScreen() {
           />
 
           <View style={[styles.floatingDockInner, { paddingBottom: restingBottom }]}>
-            <ChatAttachmentSheet
-              visible={attachmentSheetVisible}
-              onClose={() => setAttachmentSheetVisible(false)}
-              onPickCamera={handlePickCamera}
-              onPickLibrary={handlePickLibrary}
-              onPickDocument={handlePickDocument}
-              accentColor={COLORS.brandRose}
-              isDark={theme.isDark}
-            />
+            {attachmentSheetVisible && (
+              <ChatAttachmentSheet
+                visible={attachmentSheetVisible}
+                onClose={() => setAttachmentSheetVisible(false)}
+                onPickCamera={handlePickCamera}
+                onPickLibrary={handlePickLibrary}
+                onPickDocument={handlePickDocument}
+                accentColor={COLORS.brandRose}
+                isDark={theme.isDark}
+              />
+            )}
 
-            <ChatTemplatesSheet
-              visible={templatesSheetVisible}
-              templates={roleTemplates}
-              onClose={() => setTemplatesSheetVisible(false)}
-              onSelectTemplate={handleAutofillTemplate}
-              isDark={theme.isDark}
-            />
+            {templatesSheetVisible && (
+              <ChatTemplatesSheet
+                visible={templatesSheetVisible}
+                templates={roleTemplates}
+                onClose={() => setTemplatesSheetVisible(false)}
+                onSelectTemplate={handleAutofillTemplate}
+                isDark={theme.isDark}
+              />
+            )}
 
             {showPredictiveStrip && (
               <ScrollView
@@ -2547,13 +2605,15 @@ const styles = StyleSheet.create({
   slideScrim: {
     backgroundColor: '#0f172a',
   },
-  slidingSheetShadow: {
-    shadowColor: '#0f172a',
-    shadowOffset: { width: -4, height: 0 },
-    shadowOpacity: 0.14,
-    shadowRadius: 16,
-    elevation: 16,
-  },
+  slidingSheetShadow: Platform.select({
+    ios: {
+      shadowColor: '#0f172a',
+      shadowOffset: { width: -4, height: 0 },
+      shadowOpacity: 0.14,
+      shadowRadius: 16,
+    },
+    default: {},
+  }),
   root: {
     flex: 1,
   },
@@ -2784,20 +2844,10 @@ const styles = StyleSheet.create({
   },
 
   // Messages & Status
-  messagesLoadingWrap: {
+  coldLoadingCenter: {
     flex: 1,
-    paddingHorizontal: 16,
-    gap: 14,
-  },
-  msgSkeletonBubble: {
-    height: 46,
-    borderRadius: 18,
-  },
-  msgSkeletonLeft: {
-    alignSelf: 'flex-start',
-  },
-  msgSkeletonRight: {
-    alignSelf: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chatMessagesContent: {
     paddingHorizontal: 14,

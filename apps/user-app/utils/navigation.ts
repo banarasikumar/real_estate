@@ -80,6 +80,14 @@ export function pushChatRouteSync(
         params: { id },
       },
     });
+  } else if (typeof stackNav?.dispatch === 'function') {
+    stackNav.dispatch({
+      type: 'PUSH',
+      payload: {
+        name: 'chat/[id]',
+        params: { id },
+      },
+    });
   } else {
     router.push(`/chat/${id}` as any);
   }
@@ -121,6 +129,11 @@ export function popRouteSync(
   const stackIndex = stackNav?.getState?.()?.index ?? 0;
   if (typeof stackNav?.dispatchSync === 'function' && stackIndex > 0) {
     stackNav.dispatchSync({
+      type: 'POP',
+      payload: { count: 1 },
+    });
+  } else if (typeof stackNav?.dispatch === 'function' && stackIndex > 0) {
+    stackNav.dispatch({
       type: 'POP',
       payload: { count: 1 },
     });
