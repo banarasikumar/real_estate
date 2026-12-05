@@ -19,6 +19,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { ChatAttachment, formatDurationMs, formatFileSize } from '@repo/api';
+import { openChatDocument } from './chatMediaUtils';
 import VoiceNoteBubble from './VoiceNoteBubble';
 
 export interface LightboxImage {
@@ -249,7 +250,6 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
     }
     setOpeningDocId(doc.id);
     try {
-      const { openChatDocument } = await import('./chatMediaUtils');
       await openChatDocument(url, doc.file_name, doc.mime_type);
     } catch (err) {
       console.error('Error opening document:', err);

@@ -70,7 +70,6 @@ import { formatINRCompact } from '../../utils/currency';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
 import { formatTime12h, formatDayMonth } from '../../utils/fastDateFormat';
 import { perfMark, perfStart } from '../../utils/perfTrace';
-import { openWarmChatOverlay } from '../../services/chatOverlayController';
 import { jumpToTabSync, openChatInstant } from '../../utils/navigation';
 
 type FilterType = 'ALL' | 'UNREAD';
@@ -565,11 +564,8 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const handleOpenThread = useCallback(
     (item: Conversation) => {
       perfStart('open chat');
-      const handled = openWarmChatOverlay(item);
-      if (!handled) {
-        openChatInstant(navigation, router, item);
-      }
-      perfMark(handled ? 'overlay slide started' : 'push dispatched');
+      openChatInstant(navigation, router, item);
+      perfMark('push dispatched');
       triggerSelectionHaptic();
       requestAnimationFrame(() => {
         startTransition(() => {
@@ -582,14 +578,22 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     [navigation, router]
   );
 
-  // Quiet Top-6 Background Prefetch after Inbox settles; batch preview merge once at end
+  // Pre-warm the chat/[id] route module once after Inbox settles so first tap has 0ms require() lag
+  useEffect(() => {
+    if (loadingThreads) return;
+    const timer = setTimeout(() => {
+      void import('../chat/[id]').catch(() => undefined);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [loadingThreads]);
+
+  // Quiet Top-6 Background Prefetch after Inbox settles so tapping opens Frame-1 text instantly
   useEffect(() => {
     if (!user?.id || loadingThreads || visibleThreads.length === 0) return;
 
     let cancelled = false;
     const timer = setTimeout(async () => {
       const targets = visibleThreads.slice(0, 6);
-      let anyPreviewUpdated = false;
       for (let i = 0; i < targets.length; i += 1) {
         const conv = targets[i];
         if (cancelled) return;
@@ -614,7 +618,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
             );
             if (preview) {
               updateCachedThreadPreview(conv.id, preview, latest.created_at);
-              anyPreviewUpdated = true;
+              mergeCachedPreviews();
             }
           }
         } catch {
@@ -624,10 +628,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
           await new Promise((resolve) => setTimeout(resolve, 120));
         }
       }
-      if (!cancelled && anyPreviewUpdated) {
-        mergeCachedPreviews();
-      }
-    }, 550);
+    }, 350);
 
     return () => {
       cancelled = true;
