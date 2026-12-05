@@ -67,6 +67,8 @@ import {
 import { COLORS, RADII, SHADOWS } from '../../theme/tokens';
 import { formatINRCompact } from '../../utils/currency';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
+import { formatTime12h, formatDayMonth } from '../../utils/fastDateFormat';
+import { perfMark, perfStart } from '../../utils/perfTrace';
 import { jumpToTabSync, openChatInstant } from '../../utils/navigation';
 
 type FilterType = 'ALL' | 'UNREAD';
@@ -104,19 +106,16 @@ function stripEmojiGlyphs(input: string): string {
 function formatInboxTime12h(dateStr?: string | null): string {
   if (!dateStr) return '';
   const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return '';
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const startOfYesterday = new Date(startOfToday.getTime() - 86400000);
 
   if (date >= startOfToday) {
-    return date.toLocaleTimeString('en-IN', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    });
+    return formatTime12h(dateStr);
   }
   if (date >= startOfYesterday) return 'Yesterday';
-  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  return formatDayMonth(dateStr);
 }
 
 function getMediaPreviewMeta(lastMessage?: string | null): {
@@ -169,6 +168,124 @@ function unreadMapsEqual(
   }
   return true;
 }
+
+interface ResidenceCardProps {
+  item: Conversation;
+  currentUserId: string;
+  unreadCount: number;
+  onOpenThread: (item: Conversation) => void;
+}
+
+const ResidenceCard = React.memo(function ResidenceCard({
+  item,
+  currentUserId,
+  unreadCount,
+  onOpenThread,
+}: ResidenceCardProps) {
+  const isBuyer = item.buyer_id === currentUserId;
+  const other = isBuyer ? item.owner : item.buyer;
+  const name = other?.full_name || (isBuyer ? 'Property Advisor' : 'Home Seeker');
+  const roleLabel = isBuyer ? 'Owner' : 'Buyer';
+  const advisorAvatar = other?.avatar_url || DEFAULT_AVATAR;
+  const propTitle = item.properties?.title || name;
+  const propThumb = item.properties?.property_media?.[0]?.url || DEFAULT_PROP_THUMB;
+  const propPriceVal = (item.properties as any)?.price;
+  const propPriceText =
+    typeof propPriceVal === 'number' && propPriceVal > 0
+      ? formatINRCompact(propPriceVal)
+      : null;
+
+  const isUnread = unreadCount > 0;
+  const formattedTime = formatInboxTime12h(item.last_message_at);
+  const mediaMeta = getMediaPreviewMeta(item.last_message);
+
+  return (
+    <TactilePressable
+      swipeSafe
+      scaleTo={0.985}
+      opacityTo={0.95}
+      onPress={() => onOpenThread(item)}
+      accessibilityLabel={`Conversation about ${propTitle} with ${name}`}
+      style={[styles.residenceCard, isUnread && styles.residenceCardUnread]}
+    >
+      <Image
+        source={{ uri: propThumb }}
+        fadeDuration={0}
+        style={styles.residenceThumb}
+      />
+
+      <View style={styles.residenceBody}>
+        {/* Line 1: Property Title + 12h Time */}
+        <View style={styles.residenceTopRow}>
+          <Text
+            style={[styles.residenceTitle, isUnread && styles.residenceTitleUnread]}
+            numberOfLines={1}
+          >
+            {propTitle}
+          </Text>
+          <Text style={[styles.timeText, isUnread && styles.timeTextUnread]}>
+            {formattedTime}
+          </Text>
+        </View>
+
+        {/* Line 2: Inline Person Avatar + Person Name + Role Badge + Price Pill */}
+        <View style={styles.personMetaRow}>
+          <Image
+            source={{ uri: advisorAvatar }}
+            fadeDuration={0}
+            style={styles.inlinePersonAvatar}
+          />
+          <Text style={styles.personNameText} numberOfLines={1}>
+            {name}
+          </Text>
+          <View style={[styles.roleBadge, isBuyer ? styles.roleBadgeOwner : styles.roleBadgeBuyer]}>
+            <Text
+              style={[
+                styles.roleBadgeText,
+                isBuyer ? styles.roleBadgeOwnerText : styles.roleBadgeBuyerText,
+              ]}
+            >
+              {roleLabel}
+            </Text>
+          </View>
+          {propPriceText ? (
+            <View style={styles.priceBadge}>
+              <Text style={styles.priceBadgeText}>{propPriceText}</Text>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Line 3: Message Preview + Unread Pill */}
+        <View style={styles.previewRow}>
+          <View style={styles.previewTextCluster}>
+            {mediaMeta.icon ? (
+              <Ionicons
+                name={mediaMeta.icon}
+                size={13.5}
+                color={isUnread ? COLORS.inkPrimary : COLORS.inkMuted}
+                style={{ marginRight: 5 }}
+              />
+            ) : null}
+            <Text
+              style={[styles.previewText, isUnread && styles.previewTextUnread]}
+              numberOfLines={1}
+            >
+              {mediaMeta.text}
+            </Text>
+          </View>
+
+          {isUnread && (
+            <View style={styles.unreadPill}>
+              <Text style={styles.unreadPillText}>
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+    </TactilePressable>
+  );
+});
 
 const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const router = useRouter();
@@ -439,11 +556,13 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   const handleOpenThread = useCallback(
     (item: Conversation) => {
+      perfStart('open chat');
       triggerSelectionHaptic();
       setUnreadCounts((prev) =>
         (prev[item.id] || 0) > 0 ? { ...prev, [item.id]: 0 } : prev
       );
       openChatInstant(navigation, router, item);
+      perfMark('push dispatched');
     },
     [navigation, router]
   );
@@ -651,114 +770,6 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   const manageCount = hiddenIds.length + blockedIds.length;
 
-  const renderResidenceCard = (item: Conversation) => {
-    const isBuyer = item.buyer_id === user.id;
-    const other = isBuyer ? item.owner : item.buyer;
-    const name = other?.full_name || (isBuyer ? 'Property Advisor' : 'Home Seeker');
-    const roleLabel = isBuyer ? 'Owner' : 'Buyer';
-    const advisorAvatar = other?.avatar_url || DEFAULT_AVATAR;
-    const propTitle = item.properties?.title || name;
-    const propThumb = item.properties?.property_media?.[0]?.url || DEFAULT_PROP_THUMB;
-    const propPriceVal = (item.properties as any)?.price;
-    const propPriceText =
-      typeof propPriceVal === 'number' && propPriceVal > 0
-        ? formatINRCompact(propPriceVal)
-        : null;
-
-    const unreadCount = unreadCounts[item.id] || 0;
-    const isUnread = unreadCount > 0;
-    const formattedTime = formatInboxTime12h(item.last_message_at);
-    const mediaMeta = getMediaPreviewMeta(item.last_message);
-
-    return (
-      <TactilePressable
-        key={item.id}
-        swipeSafe
-        scaleTo={0.985}
-        opacityTo={0.95}
-        onPress={() => handleOpenThread(item)}
-        accessibilityLabel={`Conversation about ${propTitle} with ${name}`}
-        style={[styles.residenceCard, isUnread && styles.residenceCardUnread]}
-      >
-        <Image
-          source={{ uri: propThumb }}
-          fadeDuration={0}
-          style={styles.residenceThumb}
-        />
-
-        <View style={styles.residenceBody}>
-          {/* Line 1: Property Title + 12h Time */}
-          <View style={styles.residenceTopRow}>
-            <Text
-              style={[styles.residenceTitle, isUnread && styles.residenceTitleUnread]}
-              numberOfLines={1}
-            >
-              {propTitle}
-            </Text>
-            <Text style={[styles.timeText, isUnread && styles.timeTextUnread]}>
-              {formattedTime}
-            </Text>
-          </View>
-
-          {/* Line 2: Inline Person Avatar + Person Name + Role Badge + Price Pill */}
-          <View style={styles.personMetaRow}>
-            <Image
-              source={{ uri: advisorAvatar }}
-              fadeDuration={0}
-              style={styles.inlinePersonAvatar}
-            />
-            <Text style={styles.personNameText} numberOfLines={1}>
-              {name}
-            </Text>
-            <View style={[styles.roleBadge, isBuyer ? styles.roleBadgeOwner : styles.roleBadgeBuyer]}>
-              <Text
-                style={[
-                  styles.roleBadgeText,
-                  isBuyer ? styles.roleBadgeOwnerText : styles.roleBadgeBuyerText,
-                ]}
-              >
-                {roleLabel}
-              </Text>
-            </View>
-            {propPriceText ? (
-              <View style={styles.priceBadge}>
-                <Text style={styles.priceBadgeText}>{propPriceText}</Text>
-              </View>
-            ) : null}
-          </View>
-
-          {/* Line 3: Message Preview + Unread Pill */}
-          <View style={styles.previewRow}>
-            <View style={styles.previewTextCluster}>
-              {mediaMeta.icon ? (
-                <Ionicons
-                  name={mediaMeta.icon}
-                  size={13.5}
-                  color={isUnread ? COLORS.inkPrimary : COLORS.inkMuted}
-                  style={{ marginRight: 5 }}
-                />
-              ) : null}
-              <Text
-                style={[styles.previewText, isUnread && styles.previewTextUnread]}
-                numberOfLines={1}
-              >
-                {mediaMeta.text}
-              </Text>
-            </View>
-
-            {isUnread && (
-              <View style={styles.unreadPill}>
-                <Text style={styles.unreadPillText}>
-                  {unreadCount > 99 ? '99+' : unreadCount}
-                </Text>
-              </View>
-            )}
-          </View>
-        </View>
-      </TactilePressable>
-    );
-  };
-
   return (
     <View style={styles.root}>
       <StatusBar barStyle="dark-content" />
@@ -893,7 +904,15 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
           {/* Elevated Residence Cards List */}
           {filteredThreads.length > 0 ? (
             <View style={styles.threadsStack}>
-              {filteredThreads.map(renderResidenceCard)}
+              {filteredThreads.map((item) => (
+                <ResidenceCard
+                  key={item.id}
+                  item={item}
+                  currentUserId={user.id}
+                  unreadCount={unreadCounts[item.id] || 0}
+                  onOpenThread={handleOpenThread}
+                />
+              ))}
             </View>
           ) : (
             <View style={styles.emptyCard}>
