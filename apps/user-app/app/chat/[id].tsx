@@ -422,6 +422,7 @@ export default function ChatThreadScreen() {
     initialIndex: number;
   }>({ visible: false, images: [], initialIndex: 0 });
   const [cardExpandedState, setCardExpandedState] = useState(true);
+  const [reserveExpandedBottomPad, setReserveExpandedBottomPad] = useState(true);
 
   const retryPayloadMapRef = useRef<
     Map<string, { staged?: StagedChatAttachment[]; uploaded?: ChatAttachment[] }>
@@ -774,12 +775,30 @@ export default function ChatThreadScreen() {
         translateY: interpolate(
           propertyCardProgress.value,
           [0, 1],
-          [-PROPERTY_DRAWER_HEIGHT - 6, 0],
+          [-(PROPERTY_DRAWER_HEIGHT + 6), 0],
           Extrapolation.CLAMP
         ),
       },
     ],
   }));
+
+  const chatContentSlideStyle = useAnimatedStyle(() => {
+    if (!hasSelectedProperty) {
+      return { transform: [{ translateY: 0 }] };
+    }
+    return {
+      transform: [
+        {
+          translateY: interpolate(
+            propertyCardProgress.value,
+            [0, 1],
+            [0, PROPERTY_DRAWER_HEIGHT],
+            Extrapolation.CLAMP
+          ),
+        },
+      ],
+    };
+  }, [hasSelectedProperty]);
 
   const personExpandedSubStyle = useAnimatedStyle(() => ({
     opacity: propertyCardProgress.value,
@@ -789,25 +808,13 @@ export default function ChatThreadScreen() {
     opacity: interpolate(propertyCardProgress.value, [0, 1], [1, 0], Extrapolation.CLAMP),
   }));
 
-  const chatTopSpacerStyle = useAnimatedStyle(() => {
-    if (!hasSelectedProperty) return { height: 0 };
-    return {
-      height: interpolate(
-        propertyCardProgress.value,
-        [0, 1],
-        [0, PROPERTY_DRAWER_HEIGHT],
-        Extrapolation.CLAMP
-      ),
-    };
-  }, [hasSelectedProperty]);
-
   const headerCollapsedHandleStyle = useAnimatedStyle(() => ({
     opacity: interpolate(propertyCardProgress.value, [0, 0.35], [1, 0], Extrapolation.CLAMP),
   }));
 
   const nativeScrollGesture = useMemo(() => Gesture.Native(), []);
 
-  // Instant swipe-down expand & swipe-up collapse from any scroll position
+  // Instant swipe-down expand & swipe-up collapse from any scroll position (pure GPU 120fps)
   const swipeCardGesture = useMemo(
     () =>
       Gesture.Pan()
@@ -819,12 +826,18 @@ export default function ChatThreadScreen() {
           if (!hasSelectedProperty) return;
           if (e.translationY < -22 && isCardExpanded.value === 1) {
             isCardExpanded.value = 0;
-            propertyCardProgress.value = withSpring(0, SPRINGS.gentle);
             runOnJS(setCardExpandedState)(false);
+            propertyCardProgress.value = withSpring(0, SPRINGS.gentle, (finished) => {
+              'worklet';
+              if (finished) {
+                runOnJS(setReserveExpandedBottomPad)(false);
+              }
+            });
           } else if (e.translationY > 22 && isCardExpanded.value === 0) {
             isCardExpanded.value = 1;
-            propertyCardProgress.value = withSpring(1, SPRINGS.gentle);
             runOnJS(setCardExpandedState)(true);
+            runOnJS(setReserveExpandedBottomPad)(true);
+            propertyCardProgress.value = withSpring(1, SPRINGS.gentle);
           }
         }),
     [nativeScrollGesture, hasSelectedProperty, isCardExpanded, propertyCardProgress]
@@ -836,7 +849,17 @@ export default function ChatThreadScreen() {
     const expand = isCardExpanded.value === 0;
     isCardExpanded.value = expand ? 1 : 0;
     setCardExpandedState(expand);
-    propertyCardProgress.value = withSpring(expand ? 1 : 0, SPRINGS.gentle);
+    if (expand) {
+      setReserveExpandedBottomPad(true);
+      propertyCardProgress.value = withSpring(1, SPRINGS.gentle);
+    } else {
+      propertyCardProgress.value = withSpring(0, SPRINGS.gentle, (finished) => {
+        'worklet';
+        if (finished) {
+          runOnJS(setReserveExpandedBottomPad)(false);
+        }
+      });
+    }
   }, [hasSelectedProperty, isCardExpanded, propertyCardProgress]);
 
   const handleToggleSelectMsg = useCallback((msgId: string) => {
@@ -1284,7 +1307,8 @@ export default function ChatThreadScreen() {
     restingBottom +
     96 +
     (stagedAttachments.length > 0 ? 80 : 0) +
-    (showPredictiveStrip ? 48 : 0);
+    (showPredictiveStrip ? 48 : 0) +
+    (hasSelectedProperty && reserveExpandedBottomPad ? PROPERTY_DRAWER_HEIGHT : 0);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.headerSolid }]}>
@@ -1334,7 +1358,7 @@ export default function ChatThreadScreen() {
               hasSelectedProperty ? 'Toggle property details card' : undefined
             }
           >
-            {/* Rock-Steady Person Avatar + Name with Cross-Fading Role / Property Subtitle */}
+            {/* Rock-Steady Person-First Avatar & Name; Cross-Fading Role / Property · Price Subtitle */}
             <View style={styles.headerThumbWrap}>
               <Image
                 source={{ uri: selectedOtherAvatar }}
@@ -1371,31 +1395,31 @@ export default function ChatThreadScreen() {
                 </Animated.View>
 
                 {hasSelectedProperty && (
-                  <Animated.View style={[styles.headerSubLayer, personCollapsedSubStyle]}>
-                    <View style={styles.collapsedSubRow}>
+                  <Animated.View
+                    style={[styles.headerSubLayer, styles.collapsedSubRow, personCollapsedSubStyle]}
+                  >
+                    <Text
+                      style={[
+                        styles.modalHeaderSub,
+                        styles.collapsedPropTitleText,
+                        { color: theme.metaText },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {selectedPropTitle}
+                    </Text>
+                    {formattedSelectedPropPrice ? (
                       <Text
                         style={[
                           styles.modalHeaderSub,
-                          styles.collapsedPropTitle,
+                          styles.collapsedPropPriceText,
                           { color: theme.metaText },
                         ]}
                         numberOfLines={1}
                       >
-                        {selectedPropTitle}
+                        {` · ${formattedSelectedPropPrice}`}
                       </Text>
-                      {formattedSelectedPropPrice ? (
-                        <Text
-                          style={[
-                            styles.modalHeaderSub,
-                            styles.collapsedPropPrice,
-                            { color: theme.metaText },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {` · ${formattedSelectedPropPrice}`}
-                        </Text>
-                      ) : null}
-                    </View>
+                    ) : null}
                   </Animated.View>
                 )}
               </View>
@@ -1476,7 +1500,7 @@ export default function ChatThreadScreen() {
           <View
             style={[
               styles.messagesLoadingWrap,
-              { paddingTop: hasSelectedProperty ? PROPERTY_DRAWER_HEIGHT + 16 : 16 },
+              { paddingTop: hasSelectedProperty ? PROPERTY_DRAWER_HEIGHT + 16 : 20 },
             ]}
           >
             <View
@@ -1524,9 +1548,7 @@ export default function ChatThreadScreen() {
                 keyboardDismissMode="interactive"
                 keyboardShouldPersistTaps="handled"
               >
-                {/* Synchronized Collapsible Top Spacer above Stay Safe & messages */}
-                <Animated.View style={chatTopSpacerStyle} />
-
+                <Animated.View style={chatContentSlideStyle}>
                 {/* Centered Compact Safety Pill */}
                 <TouchableOpacity
                   activeOpacity={0.82}
@@ -1708,6 +1730,7 @@ export default function ChatThreadScreen() {
                     );
                   })
                 )}
+                </Animated.View>
 
                 {/* Smooth UI-Thread Keyboard Bottom Spacer */}
                 <Animated.View style={scrollKeyboardSpacerStyle} />
@@ -2241,11 +2264,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  collapsedPropTitle: {
+  collapsedPropTitleText: {
     flexShrink: 1,
   },
-  collapsedPropPrice: {
+  collapsedPropPriceText: {
     flexShrink: 0,
+    fontWeight: '600',
   },
   modalHeaderName: {
     fontSize: 15,
