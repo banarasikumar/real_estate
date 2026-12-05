@@ -2,6 +2,7 @@ import type { useRouter } from 'expo-router';
 import type { Conversation } from '@repo/api';
 import { primePropertyPreview } from '../services/propertyPreviewCache';
 import { primeChatThread } from '../services/chatThreadCache';
+import { openWarmChatOverlay } from '../services/chatOverlayController';
 
 export type UserTabRouteName =
   | 'index'
@@ -102,6 +103,9 @@ export function openChatInstant(
   thread: Conversation | null | undefined
 ): void {
   if (!thread?.id) return;
+  if (openWarmChatOverlay(thread)) {
+    return;
+  }
   primeChatThread(thread);
   pushChatRouteSync(navigation, router, String(thread.id));
 }

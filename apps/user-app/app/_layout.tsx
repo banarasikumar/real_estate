@@ -30,7 +30,8 @@ export default function RootLayout() {
                 name="chat/[id]"
                 options={{
                   headerShown: false,
-                  animation: 'none',
+                  animation: 'slide_from_right',
+                  gestureEnabled: true,
                   contentStyle: { backgroundColor: '#faf7f2' },
                 }}
               />

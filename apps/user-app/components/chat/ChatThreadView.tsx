@@ -2,6 +2,7 @@ import React, {
   startTransition,
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useMemo,
   useRef,
@@ -25,11 +26,11 @@ import {
   StatusBar,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
-  type LayoutChangeEvent,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
+  Easing,
   Extrapolation,
   cancelAnimation,
   interpolate,
@@ -73,7 +74,7 @@ import type { ChatAttachmentSheetProps } from './ChatAttachmentSheet';
 import type { ChatTemplatesSheetProps } from './ChatTemplatesSheet';
 import type { ChatOptionsModalProps } from './ChatOptionsModal';
 import ChatWallpaper from './ChatWallpaper';
-import { ChatMessageShimmer } from './ChatFluidShell';
+import ChatMessageShimmer from './ChatMessageShimmer';
 import { CHAT_THEMES, type ChatThemeConfig, type ChatThemeId } from './chatThemes';
 import StagedAttachmentsTray from './StagedAttachmentsTray';
 import ChatMediaBubble, { type LightboxImage } from './ChatMediaBubble';
@@ -97,6 +98,7 @@ import {
 } from '../../services/chatThreadCache';
 import {
   blockUserId,
+  getChatThemePreference,
   hideThreadId,
   recordChatReport,
   setChatThemePreference,
@@ -174,9 +176,12 @@ const DEFAULT_PROP_THUMB =
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 const PROPERTY_DRAWER_HEIGHT = 104;
-const INITIAL_MESSAGE_WINDOW = 25;
-const LOAD_EARLIER_STEP = 30;
+const INITIAL_VISIBLE_MESSAGES = 8;
+const COLD_INITIAL_FETCH_LIMIT = 10;
+const LOAD_EARLIER_STEP = 25;
 const LOAD_EARLIER_THRESHOLD_PX = 120;
+const SHIMMER_GRACE_MS = 220;
+const SLIDE_SETTLE_MS = 235;
 
 interface MessageRowMeta {
   msg: ChatMessage;
@@ -485,59 +490,61 @@ const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbl
   );
 });
 
-export interface ChatThreadBodyProps {
-  threadId: string;
-  initialThread: Conversation | null;
-  initialMessages: ChatMessage[];
-  initialHasFetched: boolean;
-  initialHasMore: boolean;
-  themeId: ChatThemeId;
-  onThemeChange: (nextThemeId: ChatThemeId) => void;
+export interface ChatThreadViewProps {
+  mode: 'overlay' | 'route';
+  threadId: string | null;
+  isOpen: boolean;
+  openSeq?: number;
   onRequestClose: () => void;
-  onBodyReady: () => void;
-  backInterceptRef: React.MutableRefObject<(() => boolean) | null>;
+  backInterceptRef?: React.MutableRefObject<(() => boolean) | null>;
 }
 
-const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
+/**
+ * Unified Warm Chat Canvas:
+ * Keeps Header frame, rasterized ChatWallpaper, ScrollView, and Composer permanently warm in RAM
+ * (0 messages when dormant). On tap, hydrates only the newest 8 text messages immediately,
+ * defers media/Realtime until the ~235ms slide lands, and shows bubble shimmer ONLY if a cold
+ * network fetch exceeds ~220ms.
+ */
+export const ChatThreadView: React.FC<ChatThreadViewProps> = React.memo(function ChatThreadView({
+  mode,
   threadId,
-  initialThread,
-  initialMessages,
-  initialHasFetched,
-  initialHasMore,
-  themeId,
-  onThemeChange,
+  isOpen,
+  openSeq = 0,
   onRequestClose,
-  onBodyReady,
   backInterceptRef,
-}) => {
+}) {
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { refreshCounts } = useNotification();
 
-  const [thread, setThread] = useState<Conversation | null>(
-    () => initialThread || getChatThread(threadId) || null
-  );
-  const [loadingThread, setLoadingThread] = useState<boolean>(
-    () => !(initialThread || getChatThread(threadId))
+  const [themeId, setThemeId] = useState<ChatThemeId>(() => getChatThemePreference());
+  const [thread, setThread] = useState<Conversation | null>(() =>
+    isOpen && threadId ? getChatThread(threadId) || null : null
   );
 
-  const cachedAtMount = useMemo(() => {
-    if (initialMessages && initialMessages.length > 0) return initialMessages;
-    return getChatMessages(threadId) || [];
-  }, [initialMessages, threadId]);
+  const initialCachedAtMount = useMemo(
+    () => (isOpen && threadId ? getChatMessages(threadId) : undefined),
+    [isOpen, threadId]
+  );
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() => cachedAtMount);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => initialCachedAtMount || []);
   const [loadingMessages, setLoadingMessages] = useState<boolean>(
-    () => !initialHasFetched && cachedAtMount.length === 0
+    () => Boolean(isOpen && threadId && initialCachedAtMount === undefined)
   );
-  const [hasMoreNetwork, setHasMoreNetwork] = useState<boolean>(() => {
-    const cachedMore = getChatThreadHasMore(threadId);
-    return typeof cachedMore === 'boolean' ? cachedMore : initialHasMore;
-  });
+  const [showDelayedShimmer, setShowDelayedShimmer] = useState(false);
+  const [mediaReady, setMediaReady] = useState<boolean>(() => mode === 'route');
+  const [hasMoreNetwork, setHasMoreNetwork] = useState<boolean>(() =>
+    threadId ? getChatThreadHasMore(threadId) ?? false : false
+  );
   const [loadingEarlierNetwork, setLoadingEarlierNetwork] = useState(false);
-  const [windowStart, setWindowStart] = useState<number | null>(null);
+  const [windowStart, setWindowStart] = useState<number | null>(() =>
+    initialCachedAtMount
+      ? Math.max(0, initialCachedAtMount.length - INITIAL_VISIBLE_MESSAGES)
+      : null
+  );
   const [metaVisibilityOverrides, setMetaVisibilityOverrides] = useState<Record<string, boolean>>({});
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
@@ -550,8 +557,8 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
   const [safetyModalVisible, setSafetyModalVisible] = useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [processingMedia, setProcessingMedia] = useState(false);
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>(
-    () => getChatSignedUrls(threadId) || {}
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>(() =>
+    isOpen && threadId ? getChatSignedUrls(threadId) || {} : {}
   );
   const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
   const [lightboxState, setLightboxState] = useState<{
@@ -561,7 +568,6 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
   }>({ visible: false, images: [], initialIndex: 0 });
   const [cardExpandedState, setCardExpandedState] = useState(true);
   const [reserveExpandedBottomPad, setReserveExpandedBottomPad] = useState(true);
-  const [mediaReady, setMediaReady] = useState(false);
 
   const retryPayloadMapRef = useRef<
     Map<string, { staged?: StagedChatAttachment[]; uploaded?: ChatAttachment[] }>
@@ -577,6 +583,8 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
   const modalDelaySubRef = useRef<{ remove: () => void } | null>(null);
   const didMountAttachRef = useRef(false);
   const didMountComposerRef = useRef(false);
+  const coldFetchDoneRef = useRef(false);
+  const shimmerDisplayedRef = useRef(false);
   const pendingPrependRef = useRef<{ prevHeight: number; prevOffset: number } | null>(null);
   const contentHeightRef = useRef(0);
   const scrollOffsetRef = useRef(0);
@@ -585,17 +593,144 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
   const hasMoreNetworkRef = useRef(hasMoreNetwork);
   hasMoreNetworkRef.current = hasMoreNetwork;
   const initialScrollDoneRef = useRef(false);
-  const readySignaledRef = useRef(false);
   const effectiveWindowStartRef = useRef(0);
   const messagesLengthRef = useRef(0);
+
+  const prevOpenRef = useRef<boolean>(isOpen);
+  const prevThreadIdRef = useRef<string | null>(threadId);
+  const prevOpenSeqRef = useRef<number>(openSeq);
 
   const attachRotate = useSharedValue(0);
   const composerActionScale = useSharedValue(1);
   const propertyCardProgress = useSharedValue(1);
   const isCardExpanded = useSharedValue(1);
   const forceHiddenSV = useSharedValue(0);
-  const wallpaperOpacity = useSharedValue(0);
   const keyboardHeightSV = useSharedValue(0);
+  const coldRevealOpacity = useSharedValue(1);
+
+  // Clean batched reset on open/close without tearing down the warm ChatWallpaper canvas
+  useLayoutEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    const prevTid = prevThreadIdRef.current;
+    const prevSeq = prevOpenSeqRef.current;
+    prevOpenRef.current = isOpen;
+    prevThreadIdRef.current = threadId;
+    prevOpenSeqRef.current = openSeq;
+
+    if (!isOpen) {
+      if (wasOpen) {
+        chatInputRef.current?.blur();
+        setThread(null);
+        setMessages([]);
+        setLoadingMessages(false);
+        setShowDelayedShimmer(false);
+        setMediaReady(false);
+        setHasMoreNetwork(false);
+        setLoadingEarlierNetwork(false);
+        setWindowStart(null);
+        setMetaVisibilityOverrides({});
+        setReplyText('');
+        setSending(false);
+        setStagedAttachments([]);
+        setAttachmentSheetVisible(false);
+        setTemplatesSheetVisible(false);
+        setOptionsModalVisible(false);
+        setSafetyModalVisible(false);
+        setIsRecordingVoice(false);
+        setProcessingMedia(false);
+        setSignedUrls({});
+        setActiveAudioId(null);
+        setLightboxState({ visible: false, images: [], initialIndex: 0 });
+        setCardExpandedState(true);
+        setReserveExpandedBottomPad(true);
+
+        propertyCardProgress.value = 1;
+        isCardExpanded.value = 1;
+        forceHiddenSV.value = 0;
+        attachRotate.value = 0;
+        composerActionScale.value = 1;
+        coldRevealOpacity.value = 1;
+
+        initialScrollDoneRef.current = false;
+        pendingPrependRef.current = null;
+        loadingEarlierRef.current = false;
+        loadingEarlierNetworkRef.current = false;
+        coldFetchDoneRef.current = false;
+        shimmerDisplayedRef.current = false;
+        scrollOffsetRef.current = 0;
+        contentHeightRef.current = 0;
+        liveAnimatedMsgIdsRef.current.clear();
+        retryPayloadMapRef.current.clear();
+      }
+      return;
+    }
+
+    const threadChanged = prevTid !== threadId || prevSeq !== openSeq || !wasOpen;
+    if (threadChanged && threadId) {
+      const nextThread = getChatThread(threadId) || null;
+      const nextCached = getChatMessages(threadId);
+      const nextSigned = getChatSignedUrls(threadId) || {};
+      const nextHasMore = getChatThreadHasMore(threadId) ?? false;
+
+      setThemeId(getChatThemePreference());
+      setThread(nextThread);
+      setMessages(nextCached || []);
+      setLoadingMessages(nextCached === undefined);
+      setShowDelayedShimmer(false);
+      setMediaReady(mode === 'route');
+      setHasMoreNetwork(nextHasMore);
+      setLoadingEarlierNetwork(false);
+      setWindowStart(
+        nextCached ? Math.max(0, nextCached.length - INITIAL_VISIBLE_MESSAGES) : null
+      );
+      setSignedUrls(nextSigned);
+      setMetaVisibilityOverrides({});
+      setReplyText('');
+      setSending(false);
+      setStagedAttachments([]);
+      setAttachmentSheetVisible(false);
+      setTemplatesSheetVisible(false);
+      setOptionsModalVisible(false);
+      setSafetyModalVisible(false);
+      setIsRecordingVoice(false);
+      setProcessingMedia(false);
+      setActiveAudioId(null);
+      setLightboxState({ visible: false, images: [], initialIndex: 0 });
+      setCardExpandedState(true);
+      setReserveExpandedBottomPad(true);
+
+      propertyCardProgress.value = 1;
+      isCardExpanded.value = 1;
+      forceHiddenSV.value = 0;
+      attachRotate.value = 0;
+      composerActionScale.value = 1;
+      coldRevealOpacity.value = 1;
+
+      initialScrollDoneRef.current = false;
+      pendingPrependRef.current = null;
+      loadingEarlierRef.current = false;
+      loadingEarlierNetworkRef.current = false;
+      coldFetchDoneRef.current = nextCached !== undefined;
+      shimmerDisplayedRef.current = false;
+      scrollOffsetRef.current = 0;
+      contentHeightRef.current = 0;
+      liveAnimatedMsgIdsRef.current.clear();
+      retryPayloadMapRef.current.clear();
+
+      perfMark('chat first commit');
+    }
+  }, [
+    isOpen,
+    threadId,
+    openSeq,
+    mode,
+    propertyCardProgress,
+    isCardExpanded,
+    forceHiddenSV,
+    attachRotate,
+    composerActionScale,
+    coldRevealOpacity,
+  ]);
 
   const theme = CHAT_THEMES[themeId] || CHAT_THEMES.atelier;
   const isSelectedBuyer = thread?.buyer_id === user?.id;
@@ -603,7 +738,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
   const rawOtherName = selectedOther?.full_name?.trim();
   const selectedOtherName =
     rawOtherName ||
-    (thread ? (isSelectedBuyer ? 'Property Owner' : 'Home Seeker') : 'Loading chat...');
+    (thread ? (isSelectedBuyer ? 'Property Owner' : 'Home Seeker') : 'Direct Concierge');
   const rawRoleSubtitle = isSelectedBuyer ? 'Verified Owner' : 'Prospective Buyer';
   const selectedOtherSubtitle = thread
     ? rawRoleSubtitle.toLowerCase() === selectedOtherName.toLowerCase()
@@ -632,35 +767,20 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
   );
   const restingBottom = insets.bottom > 0 ? insets.bottom + 8 : 12;
 
-  const signalBodyReadyOnce = useCallback(() => {
-    if (readySignaledRef.current) return;
-    readySignaledRef.current = true;
-    perfMark('body ready');
-    onBodyReady();
-  }, [onBodyReady]);
-
-  // Keep synced if parent resolved cold thread/messages concurrently
+  // Register hardware-back intercept for in-tree popovers, modals & lightbox
   useEffect(() => {
-    if (!thread && initialThread) {
-      setThread(initialThread);
-      setLoadingThread(false);
-    }
-  }, [thread, initialThread]);
-
-  useEffect(() => {
-    if (messages.length === 0 && initialMessages.length > 0) {
-      setMessages(initialMessages);
-      setLoadingMessages(false);
-    } else if (initialHasFetched) {
-      setLoadingMessages(false);
-    }
-  }, [messages.length, initialMessages, initialHasFetched]);
-
-  // Register hardware-back intercept for in-tree popovers & lightbox
-  useEffect(() => {
+    if (!backInterceptRef) return;
     backInterceptRef.current = () => {
       if (lightboxState.visible) {
         setLightboxState((prev) => ({ ...prev, visible: false }));
+        return true;
+      }
+      if (optionsModalVisible) {
+        setOptionsModalVisible(false);
+        return true;
+      }
+      if (safetyModalVisible) {
+        setSafetyModalVisible(false);
         return true;
       }
       if (attachmentSheetVisible || templatesSheetVisible) {
@@ -668,32 +788,57 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
         setTemplatesSheetVisible(false);
         return true;
       }
+      if (isRecordingVoice) {
+        setIsRecordingVoice(false);
+        return true;
+      }
       return false;
     };
     return () => {
-      backInterceptRef.current = null;
+      if (backInterceptRef) {
+        backInterceptRef.current = null;
+      }
     };
-  }, [backInterceptRef, lightboxState.visible, attachmentSheetVisible, templatesSheetVisible]);
+  }, [
+    backInterceptRef,
+    lightboxState.visible,
+    optionsModalVisible,
+    safetyModalVisible,
+    attachmentSheetVisible,
+    templatesSheetVisible,
+    isRecordingVoice,
+  ]);
 
-  // Mount wallpaper fade, media readiness, and fallback ready signal after body commits
+  // Post-slide activation: enable media/Realtime after slide settles + show shimmer ONLY if cold fetch >220ms
   useEffect(() => {
-    perfMark('body mounted');
-    wallpaperOpacity.value = withTiming(1, { duration: 180 });
-    const rafId = requestAnimationFrame(() => {
+    if (!isOpen || !threadId) return;
+
+    let cancelled = false;
+    const settleDelay = mode === 'route' ? 16 : SLIDE_SETTLE_MS;
+    const settleTimer = setTimeout(() => {
+      if (cancelled) return;
+      perfMark('slide settled');
       startTransition(() => {
         setMediaReady(true);
       });
-      if (messagesLengthRef.current === 0) {
-        signalBodyReadyOnce();
-      }
-    });
-    const fallbackTimer = setTimeout(signalBodyReadyOnce, 120);
+    }, settleDelay);
+
+    let shimmerTimer: ReturnType<typeof setTimeout> | null = null;
+    if (!coldFetchDoneRef.current) {
+      shimmerTimer = setTimeout(() => {
+        if (!cancelled && !coldFetchDoneRef.current) {
+          shimmerDisplayedRef.current = true;
+          setShowDelayedShimmer(true);
+        }
+      }, SHIMMER_GRACE_MS);
+    }
 
     return () => {
-      cancelAnimationFrame(rafId);
-      clearTimeout(fallbackTimer);
+      cancelled = true;
+      clearTimeout(settleTimer);
+      if (shimmerTimer) clearTimeout(shimmerTimer);
     };
-  }, [wallpaperOpacity, signalBodyReadyOnce]);
+  }, [isOpen, threadId, openSeq, mode]);
 
   useEffect(() => {
     if (!didMountAttachRef.current) {
@@ -721,6 +866,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!isOpen) return;
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(showEvent, () => {
@@ -736,7 +882,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
       showSub.remove();
       hideSub.remove();
     };
-  }, [scheduleScrollToEnd, forceHiddenSV]);
+  }, [isOpen, scheduleScrollToEnd, forceHiddenSV]);
 
   const openModalAfterKeyboardDismiss = useCallback((openFn: () => void) => {
     if (modalDelayTimerRef.current) {
@@ -781,8 +927,8 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
       cancelAnimation(propertyCardProgress);
       cancelAnimation(isCardExpanded);
       cancelAnimation(forceHiddenSV);
-      cancelAnimation(wallpaperOpacity);
       cancelAnimation(keyboardHeightSV);
+      cancelAnimation(coldRevealOpacity);
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
       if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
       if (modalDelayTimerRef.current) clearTimeout(modalDelayTimerRef.current);
@@ -794,34 +940,27 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
     propertyCardProgress,
     isCardExpanded,
     forceHiddenSV,
-    wallpaperOpacity,
     keyboardHeightSV,
+    coldRevealOpacity,
   ]);
 
-  // Hydrate single thread if opened cold without cache
+  // Hydrate single thread if opened cold without cache (e.g., deep link)
   useEffect(() => {
-    if (thread || !threadId || !user?.id) {
-      setLoadingThread(false);
+    if (!isOpen || thread || !threadId || !user?.id) {
       return;
     }
     let mounted = true;
-    setLoadingThread(true);
     getConversationById(threadId)
       .then((found) => {
-        if (!mounted) return;
-        if (found) {
-          primeChatThread(found);
-          setThread(found);
-        }
-        setLoadingThread(false);
+        if (!mounted || !found) return;
+        primeChatThread(found);
+        setThread(found);
       })
-      .catch(() => {
-        if (mounted) setLoadingThread(false);
-      });
+      .catch(() => undefined);
     return () => {
       mounted = false;
     };
-  }, [thread, threadId, user?.id]);
+  }, [isOpen, thread, threadId, user?.id]);
 
   const hydrateSignedUrls = useCallback(
     async (msgs: ChatMessage[], targetThreadId?: string) => {
@@ -847,7 +986,8 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
       targetThreadId: string,
       data: ChatMessage[] | null | undefined,
       serverHasMore: boolean | undefined,
-      hadCached: boolean
+      hadCached: boolean,
+      hydrateMediaNow: boolean
     ) => {
       const unique = Array.from(new Map((data || []).map((m) => [m.id, m])).values());
       const mapped: ChatMessage[] = unique.map((m) => ({
@@ -867,14 +1007,33 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
         prevCached.length === merged.length &&
         prevCached[prevCached.length - 1]?.id === merged[merged.length - 1]?.id;
 
+      coldFetchDoneRef.current = true;
       primeChatMessages(targetThreadId, merged, resolvedHasMore);
       if (typeof resolvedHasMore === 'boolean') {
         setHasMoreNetwork(resolvedHasMore);
       }
+
+      if (!hadCached && shimmerDisplayedRef.current) {
+        coldRevealOpacity.value = 0;
+      }
+
       if (!sameTail || !hadCached) {
         setMessages(merged);
+        if (!hadCached) {
+          setWindowStart(Math.max(0, merged.length - INITIAL_VISIBLE_MESSAGES));
+        }
       }
       setLoadingMessages(false);
+      setShowDelayedShimmer(false);
+
+      if (!hadCached && shimmerDisplayedRef.current) {
+        requestAnimationFrame(() => {
+          coldRevealOpacity.value = withTiming(1, {
+            duration: 150,
+            easing: Easing.out(Easing.cubic),
+          });
+        });
+      }
 
       if (merged.length > 0) {
         const latest = merged[merged.length - 1];
@@ -890,17 +1049,53 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
         }
       }
 
-      hydrateSignedUrls(merged, targetThreadId).catch(console.error);
+      if (hydrateMediaNow) {
+        hydrateSignedUrls(merged.slice(-INITIAL_VISIBLE_MESSAGES), targetThreadId).catch(
+          console.error
+        );
+      }
       if (!sameTail && hadCached) {
         scheduleScrollToEnd(40);
       }
     },
-    [hydrateSignedUrls, scheduleScrollToEnd]
+    [hydrateSignedUrls, scheduleScrollToEnd, coldRevealOpacity]
   );
 
-  // Refresh latest 25 messages, signed URLs, delivery/read receipts & Realtime
+  // Fast limit:10 fetch immediately on cold uncached open
   useEffect(() => {
-    if (!threadId || !user?.id) {
+    if (!isOpen || !threadId || !user?.id || coldFetchDoneRef.current) {
+      return;
+    }
+
+    let active = true;
+    getConversationMessagesPage(threadId, { limit: COLD_INITIAL_FETCH_LIMIT })
+      .then((page) => {
+        if (!active) return;
+        applyFetchedTailMessages(
+          threadId,
+          page.messages,
+          page.hasMore,
+          false,
+          mediaReady
+        );
+      })
+      .catch((err) => {
+        console.error('[Chat] Error loading cold messages:', err);
+        if (active) {
+          coldFetchDoneRef.current = true;
+          setLoadingMessages(false);
+          setShowDelayedShimmer(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, threadId, openSeq, user?.id, mediaReady, applyFetchedTailMessages]);
+
+  // Background tail refresh, media signed URLs, delivery/read receipts & Realtime AFTER slide lands
+  useEffect(() => {
+    if (!isOpen || !mediaReady || !threadId || !user?.id) {
       return;
     }
 
@@ -919,17 +1114,20 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
 
     const cachedNow = getChatMessages(threadId);
     if (cachedNow && cachedNow.length > 0) {
-      hydrateSignedUrls(cachedNow, threadId).catch(console.error);
+      hydrateSignedUrls(cachedNow.slice(-INITIAL_VISIBLE_MESSAGES), threadId).catch(
+        console.error
+      );
     }
 
-    getConversationMessagesPage(threadId, { limit: INITIAL_MESSAGE_WINDOW })
+    getConversationMessagesPage(threadId, { limit: COLD_INITIAL_FETCH_LIMIT })
       .then((page) => {
         if (isMounted) {
           applyFetchedTailMessages(
             threadId,
             page.messages,
             page.hasMore,
-            Boolean(cachedNow && cachedNow.length > 0)
+            Boolean(cachedNow && cachedNow.length > 0),
+            true
           );
         }
       })
@@ -1039,11 +1237,21 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
         }
       }, 0);
     };
-  }, [threadId, user?.id, refreshCounts, hydrateSignedUrls, applyFetchedTailMessages, scheduleScrollToEnd]);
+  }, [
+    isOpen,
+    mediaReady,
+    threadId,
+    openSeq,
+    user?.id,
+    refreshCounts,
+    hydrateSignedUrls,
+    applyFetchedTailMessages,
+    scheduleScrollToEnd,
+  ]);
 
   // Animated UI-Thread Styles
-  const wallpaperFadeStyle = useAnimatedStyle(() => ({
-    opacity: wallpaperOpacity.value,
+  const coldRevealStyle = useAnimatedStyle(() => ({
+    opacity: coldRevealOpacity.value,
   }));
 
   const dockKeyboardStyle = useAnimatedStyle(() => {
@@ -1191,6 +1399,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
   );
 
   const showPredictiveStrip =
+    isOpen &&
     !isRecordingVoice &&
     !attachmentSheetVisible &&
     !templatesSheetVisible &&
@@ -1211,6 +1420,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
   );
 
   const handleGoBack = useCallback(() => {
+    triggerSelectionHaptic();
     if (isKeyboardOpenRef.current) {
       Keyboard.dismiss();
     }
@@ -1554,7 +1764,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
 
   const handleSelectTheme = (nextThemeId: ChatThemeId) => {
     setChatThemePreference(nextThemeId);
-    onThemeChange(nextThemeId);
+    setThemeId(nextThemeId);
     notifyChatPrefsChange();
   };
 
@@ -1620,7 +1830,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
   const effectiveWindowStart =
     windowStart !== null
       ? Math.max(0, Math.min(windowStart, messages.length))
-      : Math.max(0, messages.length - INITIAL_MESSAGE_WINDOW);
+      : Math.max(0, messages.length - INITIAL_VISIBLE_MESSAGES);
 
   effectiveWindowStartRef.current = effectiveWindowStart;
   messagesLengthRef.current = messages.length;
@@ -1628,7 +1838,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
   const messageRowMeta = useMemo<MessageRowMeta[]>(() => {
     const senderId = user?.id;
     const totalLen = messages.length;
-    if (totalLen === 0 || !senderId) return [];
+    if (!isOpen || totalLen === 0 || !senderId) return [];
 
     let lastUserMsgIdx = -1;
     let lastOtherMsgIdx = -1;
@@ -1644,7 +1854,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
     const startIdx =
       windowStart !== null
         ? Math.max(0, Math.min(windowStart, totalLen))
-        : Math.max(0, totalLen - INITIAL_MESSAGE_WINDOW);
+        : Math.max(0, totalLen - INITIAL_VISIBLE_MESSAGES);
 
     const rows: MessageRowMeta[] = [];
     for (let idx = startIdx; idx < totalLen; idx += 1) {
@@ -1692,10 +1902,10 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
       });
     }
     return rows;
-  }, [messages, windowStart, user?.id]);
+  }, [isOpen, messages, windowStart, user?.id]);
 
   const requestEarlier = useCallback(() => {
-    if (loadingEarlierRef.current || loadingEarlierNetworkRef.current) return;
+    if (!threadId || loadingEarlierRef.current || loadingEarlierNetworkRef.current) return;
     const currentStart = effectiveWindowStartRef.current;
 
     if (currentStart > 0) {
@@ -1706,6 +1916,11 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
       };
       const nextStart = Math.max(0, currentStart - LOAD_EARLIER_STEP);
       setWindowStart(nextStart);
+      if (mediaReady) {
+        hydrateSignedUrls(messages.slice(nextStart, currentStart), threadId).catch(
+          console.error
+        );
+      }
       return;
     }
 
@@ -1753,13 +1968,14 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
           setLoadingEarlierNetwork(false);
         });
     }
-  }, [messages, threadId, hydrateSignedUrls]);
+  }, [messages, threadId, mediaReady, hydrateSignedUrls]);
 
   const handleChatScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const offsetY = e.nativeEvent.contentOffset.y;
       scrollOffsetRef.current = offsetY;
       if (
+        isOpen &&
         offsetY <= LOAD_EARLIER_THRESHOLD_PX &&
         (effectiveWindowStartRef.current > 0 || hasMoreNetworkRef.current) &&
         !loadingEarlierRef.current &&
@@ -1768,12 +1984,8 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
         requestEarlier();
       }
     },
-    [requestEarlier]
+    [isOpen, requestEarlier]
   );
-
-  const handleChatLayout = useCallback((_e: LayoutChangeEvent) => {
-    // Keep layout callback lightweight for scroll positioning
-  }, []);
 
   const handleContentSizeChange = useCallback(
     (_w: number, h: number) => {
@@ -1795,34 +2007,15 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
         return;
       }
 
-      if (!initialScrollDoneRef.current && h > 0 && messagesLengthRef.current > 0) {
+      if (isOpen && !initialScrollDoneRef.current && h > 0 && messagesLengthRef.current > 0) {
         initialScrollDoneRef.current = true;
         requestAnimationFrame(() => {
           (chatScrollViewRef.current as any)?.scrollToEnd?.({ animated: false });
-          requestAnimationFrame(signalBodyReadyOnce);
         });
       }
     },
-    [signalBodyReadyOnce]
+    [isOpen]
   );
-
-  if (!loadingThread && (!thread || !user)) {
-    return (
-      <View style={[styles.fallbackRoot, { backgroundColor: theme.canvasBg }]}>
-        <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
-        <Text style={[styles.fallbackTitle, { color: theme.incomingText }]}>
-          Conversation Unavailable
-        </Text>
-        <TouchableOpacity
-          style={styles.fallbackBackBtn}
-          activeOpacity={0.8}
-          onPress={handleGoBack}
-        >
-          <Text style={styles.fallbackBackText}>Back to Messages</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
 
   const chatScrollTopPad = 12;
   const chatScrollBottomPad =
@@ -1832,17 +2025,22 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
     (showPredictiveStrip ? 48 : 0) +
     (hasSelectedProperty && reserveExpandedBottomPad ? PROPERTY_DRAWER_HEIGHT : 0);
 
-  const AttachmentSheetComponent = attachmentSheetVisible ? getAttachmentSheetComponent() : null;
-  const TemplatesSheetComponent = templatesSheetVisible ? getTemplatesSheetComponent() : null;
-  const OptionsModalComponent = optionsModalVisible ? getOptionsModalComponent() : null;
-  const VoiceRecorderComponent = isRecordingVoice ? getVoiceRecorderBarComponent() : null;
-  const LightboxModalComponent = lightboxState.visible ? getLightboxModalComponent() : null;
+  const AttachmentSheetComponent =
+    isOpen && attachmentSheetVisible ? getAttachmentSheetComponent() : null;
+  const TemplatesSheetComponent =
+    isOpen && templatesSheetVisible ? getTemplatesSheetComponent() : null;
+  const OptionsModalComponent =
+    isOpen && optionsModalVisible ? getOptionsModalComponent() : null;
+  const VoiceRecorderComponent =
+    isOpen && isRecordingVoice ? getVoiceRecorderBarComponent() : null;
+  const LightboxModalComponent =
+    isOpen && lightboxState.visible ? getLightboxModalComponent() : null;
 
   return (
     <View style={[styles.root, { backgroundColor: theme.headerSolid }]}>
-      <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
+      {isOpen && <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />}
 
-      {/* 1. Crisp Solid Opaque Top Header */}
+      {/* 1. Always-Warm Solid Opaque Top Header */}
       <View
         style={[
           styles.slimHeaderWrap,
@@ -2012,18 +2210,16 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
         )}
       </View>
 
-      {/* 2. Clipped Chat Viewport Below Solid Header */}
+      {/* 2. Always-Warm Clipped Chat Canvas & ScrollView */}
       <View style={[styles.chatBodyClip, { backgroundColor: theme.canvasBg }]}>
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, wallpaperFadeStyle]}
-        >
-          <ChatWallpaper themeId={themeId} />
-        </Animated.View>
+        {/* Permanently Mounted & Rasterized SVG Doodle Wallpaper (never fades in late!) */}
+        <ChatWallpaper themeId={themeId} />
 
-        <KeyboardSyncBridge keyboardHeightSV={keyboardHeightSV} />
+        {/* Keyboard Insets Sync Bridge (active ONLY while open & settled) */}
+        {isOpen && mediaReady && <KeyboardSyncBridge keyboardHeightSV={keyboardHeightSV} />}
 
-        {loadingMessages && messages.length === 0 ? (
+        {/* Conditional Delayed Bubble Shimmer (shown ONLY if cold fetch >220ms) */}
+        {isOpen && loadingMessages && messages.length === 0 ? (
           <View
             style={[
               styles.coldShimmerWrap,
@@ -2033,7 +2229,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
               },
             ]}
           >
-            <ChatMessageShimmer theme={theme} />
+            {showDelayedShimmer ? <ChatMessageShimmer theme={theme} /> : null}
           </View>
         ) : (
           <GestureDetector gesture={swipeCardGesture}>
@@ -2050,167 +2246,168 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
                 keyboardShouldPersistTaps="handled"
                 onScroll={handleChatScroll}
                 scrollEventThrottle={32}
-                onLayout={handleChatLayout}
                 onContentSizeChange={handleContentSizeChange}
               >
-                <Animated.View style={chatContentSlideStyle}>
-                  {loadingEarlierNetwork && (
-                    <View style={styles.earlierSpinnerWrap}>
-                      <ActivityIndicator size="small" color={COLORS.brandRose} />
-                    </View>
-                  )}
+                {isOpen && (
+                  <Animated.View style={[chatContentSlideStyle, coldRevealStyle]}>
+                    {loadingEarlierNetwork && (
+                      <View style={styles.earlierSpinnerWrap}>
+                        <ActivityIndicator size="small" color={COLORS.brandRose} />
+                      </View>
+                    )}
 
-                  {/* Centered Compact Safety Pill */}
-                  <TouchableOpacity
-                    activeOpacity={0.82}
-                    style={[
-                      styles.safetyNoticePill,
-                      theme.isDark && styles.safetyNoticePillDark,
-                    ]}
-                    onPress={() => {
-                      triggerSelectionHaptic();
-                      openModalAfterKeyboardDismiss(() => setSafetyModalVisible(true));
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel="View chat safety tips"
-                  >
-                    <Ionicons
-                      name="shield-checkmark-outline"
-                      size={14}
-                      color={theme.isDark ? '#fbbf24' : '#b45309'}
-                      style={styles.safetyNoticeIcon}
-                    />
-                    <Text
+                    {/* Centered Compact Safety Pill */}
+                    <TouchableOpacity
+                      activeOpacity={0.82}
                       style={[
-                        styles.safetyNoticeText,
-                        theme.isDark && styles.safetyNoticeTextDark,
+                        styles.safetyNoticePill,
+                        theme.isDark && styles.safetyNoticePillDark,
                       ]}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        openModalAfterKeyboardDismiss(() => setSafetyModalVisible(true));
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="View chat safety tips"
                     >
-                      Stay safe: Avoid sharing personal details or making advance payments without verification.{' '}
+                      <Ionicons
+                        name="shield-checkmark-outline"
+                        size={14}
+                        color={theme.isDark ? '#fbbf24' : '#b45309'}
+                        style={styles.safetyNoticeIcon}
+                      />
                       <Text
                         style={[
-                          styles.safetyLearnMore,
-                          theme.isDark && styles.safetyLearnMoreDark,
+                          styles.safetyNoticeText,
+                          theme.isDark && styles.safetyNoticeTextDark,
                         ]}
                       >
-                        Learn more
-                      </Text>
-                    </Text>
-                  </TouchableOpacity>
-
-                  {messages.length === 0 ? (
-                    <View
-                      style={[
-                        styles.firstContactCard,
-                        theme.isDark && styles.firstContactCardDark,
-                      ]}
-                    >
-                      {Platform.OS === 'ios' && (
-                        <BlurView
-                          intensity={80}
-                          tint={theme.isDark ? 'dark' : 'systemChromeMaterialLight'}
-                          style={StyleSheet.absoluteFill}
-                          pointerEvents="none"
-                        />
-                      )}
-                      <View
-                        pointerEvents="none"
-                        style={[
-                          StyleSheet.absoluteFill,
-                          {
-                            backgroundColor: theme.isDark
-                              ? 'rgba(30, 41, 59, 0.88)'
-                              : 'rgba(255, 255, 255, 0.94)',
-                          },
-                        ]}
-                      />
-                      <View style={styles.firstContactInner}>
-                        <View style={styles.firstContactIcon}>
-                          <Ionicons name="sparkles" size={20} color={COLORS.brandRose} />
-                        </View>
+                        Stay safe: Avoid sharing personal details or making advance payments without verification.{' '}
                         <Text
                           style={[
-                            styles.firstContactTitle,
-                            { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
+                            styles.safetyLearnMore,
+                            theme.isDark && styles.safetyLearnMoreDark,
                           ]}
                         >
-                          Start Your Inquiry
+                          Learn more
                         </Text>
-                        <Text style={[styles.firstContactSub, { color: theme.metaText }]}>
-                          Tap a suggestion below to autofill and customize
-                        </Text>
+                      </Text>
+                    </TouchableOpacity>
 
-                        <View style={styles.firstContactCardsStack}>
-                          {roleTemplates.slice(0, 4).map((tpl) => (
-                            <TouchableOpacity
-                              key={tpl.id}
-                              activeOpacity={0.74}
-                              style={[
-                                styles.firstContactItemCard,
-                                theme.isDark
-                                  ? styles.firstContactItemCardDark
-                                  : styles.firstContactItemCardLight,
-                              ]}
-                              onPress={() => handleAutofillTemplate(tpl)}
-                            >
-                              <View style={styles.firstContactItemTop}>
+                    {messages.length === 0 ? (
+                      <View
+                        style={[
+                          styles.firstContactCard,
+                          theme.isDark && styles.firstContactCardDark,
+                        ]}
+                      >
+                        {Platform.OS === 'ios' && (
+                          <BlurView
+                            intensity={80}
+                            tint={theme.isDark ? 'dark' : 'systemChromeMaterialLight'}
+                            style={StyleSheet.absoluteFill}
+                            pointerEvents="none"
+                          />
+                        )}
+                        <View
+                          pointerEvents="none"
+                          style={[
+                            StyleSheet.absoluteFill,
+                            {
+                              backgroundColor: theme.isDark
+                                ? 'rgba(30, 41, 59, 0.88)'
+                                : 'rgba(255, 255, 255, 0.94)',
+                            },
+                          ]}
+                        />
+                        <View style={styles.firstContactInner}>
+                          <View style={styles.firstContactIcon}>
+                            <Ionicons name="sparkles" size={20} color={COLORS.brandRose} />
+                          </View>
+                          <Text
+                            style={[
+                              styles.firstContactTitle,
+                              { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
+                            ]}
+                          >
+                            Start Your Inquiry
+                          </Text>
+                          <Text style={[styles.firstContactSub, { color: theme.metaText }]}>
+                            Tap a suggestion below to autofill and customize
+                          </Text>
+
+                          <View style={styles.firstContactCardsStack}>
+                            {roleTemplates.slice(0, 4).map((tpl) => (
+                              <TouchableOpacity
+                                key={tpl.id}
+                                activeOpacity={0.74}
+                                style={[
+                                  styles.firstContactItemCard,
+                                  theme.isDark
+                                    ? styles.firstContactItemCardDark
+                                    : styles.firstContactItemCardLight,
+                                ]}
+                                onPress={() => handleAutofillTemplate(tpl)}
+                              >
+                                <View style={styles.firstContactItemTop}>
+                                  <Text
+                                    style={[
+                                      styles.firstContactItemCategory,
+                                      { color: theme.isDark ? '#fb7185' : COLORS.brandRose },
+                                    ]}
+                                  >
+                                    {tpl.category}
+                                  </Text>
+                                  <Ionicons
+                                    name="add-circle-outline"
+                                    size={14}
+                                    color={theme.metaText}
+                                  />
+                                </View>
                                 <Text
                                   style={[
-                                    styles.firstContactItemCategory,
-                                    { color: theme.isDark ? '#fb7185' : COLORS.brandRose },
+                                    styles.firstContactItemMessage,
+                                    { color: theme.isDark ? '#f1f5f9' : COLORS.inkPrimary },
                                   ]}
                                 >
-                                  {tpl.category}
+                                  {tpl.message}
                                 </Text>
-                                <Ionicons
-                                  name="add-circle-outline"
-                                  size={14}
-                                  color={theme.metaText}
-                                />
-                              </View>
-                              <Text
-                                style={[
-                                  styles.firstContactItemMessage,
-                                  { color: theme.isDark ? '#f1f5f9' : COLORS.inkPrimary },
-                                ]}
-                              >
-                                {tpl.message}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
+                              </TouchableOpacity>
+                            ))}
+                          </View>
                         </View>
                       </View>
-                    </View>
-                  ) : (
-                    messageRowMeta.map((row) => {
-                      const override = metaVisibilityOverrides[row.msg.id];
-                      const showMetaLine =
-                        row.msg.status === 'failed' ||
-                        (override !== undefined ? override : row.isLastFromSender);
-                      return (
-                        <MessageBubbleRow
-                          key={row.animKey}
-                          msg={row.msg}
-                          isUser={row.isUser}
-                          isFirstInGroup={row.isFirstInGroup}
-                          isLastInGroup={row.isLastInGroup}
-                          showMetaLine={showMetaLine}
-                          showDatePill={row.showDatePill}
-                          shouldAnimate={row.shouldAnimate}
-                          dateLabel={row.dateLabel}
-                          signedUrls={signedUrls}
-                          mediaReady={mediaReady}
-                          activeAudioId={activeAudioId}
-                          theme={theme}
-                          onActivateAudio={setActiveAudioId}
-                          onToggleSelect={handleToggleSelectMsg}
-                          onOpenLightbox={handleOpenLightbox}
-                          onRetry={resendMessage}
-                        />
-                      );
-                    })
-                  )}
-                </Animated.View>
+                    ) : (
+                      messageRowMeta.map((row) => {
+                        const override = metaVisibilityOverrides[row.msg.id];
+                        const showMetaLine =
+                          row.msg.status === 'failed' ||
+                          (override !== undefined ? override : row.isLastFromSender);
+                        return (
+                          <MessageBubbleRow
+                            key={row.animKey}
+                            msg={row.msg}
+                            isUser={row.isUser}
+                            isFirstInGroup={row.isFirstInGroup}
+                            isLastInGroup={row.isLastInGroup}
+                            showMetaLine={showMetaLine}
+                            showDatePill={row.showDatePill}
+                            shouldAnimate={row.shouldAnimate}
+                            dateLabel={row.dateLabel}
+                            signedUrls={signedUrls}
+                            mediaReady={mediaReady}
+                            activeAudioId={activeAudioId}
+                            theme={theme}
+                            onActivateAudio={setActiveAudioId}
+                            onToggleSelect={handleToggleSelectMsg}
+                            onOpenLightbox={handleOpenLightbox}
+                            onRetry={resendMessage}
+                          />
+                        );
+                      })
+                    )}
+                  </Animated.View>
+                )}
 
                 <Animated.View style={scrollKeyboardSpacerStyle} />
               </Animated.ScrollView>
@@ -2218,8 +2415,8 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
           </GestureDetector>
         )}
 
-        {/* 3. Solid Opaque Sliding Editorial Property Card */}
-        {thread?.properties && (
+        {/* 3. Editorial Collapsible Property Card */}
+        {isOpen && thread?.properties && (
           <Animated.View
             pointerEvents={cardExpandedState ? 'auto' : 'none'}
             style={[
@@ -2305,7 +2502,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
           </Animated.View>
         )}
 
-        {(attachmentSheetVisible || templatesSheetVisible) && (
+        {isOpen && (attachmentSheetVisible || templatesSheetVisible) && (
           <Pressable
             style={[StyleSheet.absoluteFill, styles.inTreeTrayBackdrop]}
             onPress={() => {
@@ -2315,7 +2512,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
           />
         )}
 
-        {/* 4. Floating Liquid-Glass Bottom Dock */}
+        {/* 4. Always-Warm Floating Liquid-Glass Bottom Dock */}
         <Animated.View
           style={[styles.floatingDockWrap, dockKeyboardStyle]}
           pointerEvents="box-none"
@@ -2385,15 +2582,17 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
               </ScrollView>
             )}
 
-            <StagedAttachmentsTray
-              items={stagedAttachments}
-              onRemove={(localId) =>
-                setStagedAttachments((prev) =>
-                  prev.filter((item) => item.localId !== localId)
-                )
-              }
-              accentColor={COLORS.brandRose}
-            />
+            {isOpen && stagedAttachments.length > 0 && (
+              <StagedAttachmentsTray
+                items={stagedAttachments}
+                onRemove={(localId) =>
+                  setStagedAttachments((prev) =>
+                    prev.filter((item) => item.localId !== localId)
+                  )
+                }
+                accentColor={COLORS.brandRose}
+              />
+            )}
 
             {VoiceRecorderComponent ? (
               <VoiceRecorderComponent
@@ -2445,7 +2644,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
                       setTemplatesSheetVisible(false);
                       setAttachmentSheetVisible((v) => !v);
                     }}
-                    disabled={processingMedia || sending}
+                    disabled={!isOpen || processingMedia || sending}
                     activeOpacity={0.75}
                     accessibilityRole="button"
                     accessibilityLabel="Attach photo or document"
@@ -2481,7 +2680,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
                         setAttachmentSheetVisible(false);
                         setTemplatesSheetVisible((v) => !v);
                       }}
-                      disabled={sending}
+                      disabled={!isOpen || sending}
                       activeOpacity={0.75}
                       accessibilityRole="button"
                       accessibilityLabel="Message templates"
@@ -2496,6 +2695,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
 
                   <TextInput
                     ref={chatInputRef}
+                    editable={isOpen}
                     style={[
                       styles.chatInput,
                       { color: theme.isDark ? '#f8fafc' : COLORS.inkPrimary },
@@ -2523,7 +2723,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
                           setTemplatesSheetVisible(false);
                           setIsRecordingVoice(true);
                         }}
-                        disabled={sending || processingMedia}
+                        disabled={!isOpen || sending || processingMedia}
                         activeOpacity={0.8}
                         accessibilityRole="button"
                         accessibilityLabel="Record voice note"
@@ -2534,7 +2734,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
                       <TouchableOpacity
                         style={[styles.sendButton, sending && styles.sendButtonDisabled]}
                         onPress={() => handleSendMessage()}
-                        disabled={sending}
+                        disabled={!isOpen || sending}
                         activeOpacity={0.85}
                         accessibilityRole="button"
                         accessibilityLabel="Send message"
@@ -2569,7 +2769,7 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
         />
       )}
 
-      {safetyModalVisible && (
+      {isOpen && safetyModalVisible && (
         <Modal
           visible={safetyModalVisible}
           transparent
@@ -2642,35 +2842,13 @@ const ChatThreadBody: React.FC<ChatThreadBodyProps> = ({
       )}
     </View>
   );
-};
+});
 
-export default React.memo(ChatThreadBody);
+export default ChatThreadView;
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-  },
-  fallbackRoot: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    gap: 16,
-  },
-  fallbackTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  fallbackBackBtn: {
-    backgroundColor: COLORS.brandRose,
-    paddingHorizontal: 20,
-    paddingVertical: 11,
-    borderRadius: RADII.pill,
-  },
-  fallbackBackText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '700',
   },
   scrollView: {
     flex: 1,

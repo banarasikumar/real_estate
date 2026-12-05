@@ -5,12 +5,13 @@ import {
   type TabsDescriptor,
   type TabsSlotRenderOptions,
 } from 'expo-router/ui';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotification } from '../../context/NotificationContext';
 import { PremiumTabBar } from '../../components/navigation/PremiumTabBar';
+import { PersistentChatOverlay } from '../../components/chat/PersistentChatOverlay';
 
 type TabTriggers = Parameters<typeof useTabsWithTriggers>[0]['triggers'];
 
@@ -82,6 +83,16 @@ export default function TabsLayout() {
 
   const stateRef = useRef(state);
   stateRef.current = state;
+  const isTabsFocusedRef = useRef(true);
+
+  useFocusEffect(
+    useCallback(() => {
+      isTabsFocusedRef.current = true;
+      return () => {
+        isTabsFocusedRef.current = false;
+      };
+    }, [])
+  );
 
   const focusedRouteName = state.routes[state.index]?.name ?? 'index';
 
@@ -165,6 +176,10 @@ export default function TabsLayout() {
           activeRouteName={focusedRouteName}
           onSelectTab={handleSelectTab}
         />
+        <PersistentChatOverlay
+          activeRouteName={focusedRouteName}
+          isParentFocusedRef={isTabsFocusedRef}
+        />
       </NavigationContent>
     </View>
   );
@@ -173,6 +188,7 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   tabsRoot: {
     flex: 1,
+    overflow: 'hidden',
     backgroundColor: '#f8fafc',
   },
   tabSlot: {
