@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotification } from '../../context/NotificationContext';
 import { PremiumTabBar } from '../../components/navigation/PremiumTabBar';
+import { PersistentChatOverlay } from '../../components/chat/PersistentChatOverlay';
 
 type TabTriggers = Parameters<typeof useTabsWithTriggers>[0]['triggers'];
 
@@ -165,6 +166,7 @@ export default function TabsLayout() {
           activeRouteName={focusedRouteName}
           onSelectTab={handleSelectTab}
         />
+        <PersistentChatOverlay />
       </NavigationContent>
     </View>
   );

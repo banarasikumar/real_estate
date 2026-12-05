@@ -37,6 +37,14 @@ export function pushPropertyRouteSync(
         params: { id },
       },
     });
+  } else if (typeof stackNav?.dispatch === 'function') {
+    stackNav.dispatch({
+      type: 'PUSH',
+      payload: {
+        name: 'property/[id]',
+        params: { id },
+      },
+    });
   } else {
     router.push(`/property/${id}` as any);
   }
