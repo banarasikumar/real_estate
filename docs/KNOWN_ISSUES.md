@@ -1,6 +1,6 @@
 # Known Issues & Technical Debt
 
-> **Last Verified**: December 2, 2026 (Post-Phase 6 Chat & User-App Mobile UX Polish)  
+> **Last Verified**: December 5, 2026 (Post-Wave 0–3 `user-app` Polish & Dedicated Chat Merge on `main` `7389c23`)  
 > **Related Docs**: [PROJECT_STATUS.md](../PROJECT_STATUS.md) · [ROADMAP.md](../ROADMAP.md)
 
 This tracker records active operational action items, resolved stabilization issues, and known environment gotchas.
@@ -12,8 +12,14 @@ This tracker records active operational action items, resolved stabilization iss
 ### Credential Rotation Reminder (Post-Cleanup)
 - **Severity**: High (Operational Security)
 - **Context**: Prior to Phase 5.5, source files (`apps/user-app/app.json`, `apps/admin-panel/src/app/login/page.tsx`, and 5 `scripts/*.mjs` files) contained hardcoded Google Maps, Supabase (`service_role` / `anon`), and Super Admin credentials that remain in earlier git history.
-- **Status**: All hardcoded secrets have been removed from the working codebase (`SECRET_HITS: 0` across 170 source & doc files).
+- **Status**: All hardcoded secrets have been removed from the working codebase (`SECRET_HITS: 0` across source & doc files).
 - **Action Required**: Rotate those keys and the Super Admin password in your Supabase / Google Cloud dashboards before production launch.
+
+### Android Expo Go Chat Open-Transition Latency (Under Investigation)
+- **Severity**: Medium (Mobile UX Performance)
+- **Context**: In `apps/user-app`, tapping a conversation card in [`app/(tabs)/messages.tsx`](../apps/user-app/app/(tabs)/messages.tsx) to open [`app/chat/[id].tsx`](../apps/user-app/app/chat/%5Bid%5D.tsx) can still exhibit a noticeable pause in Android Expo Go dev mode before the slide animation starts, because `chat/[id]` is a large `transparentModal` stack screen mounted synchronously off-screen (`chatSlideX = +screenWidth`) above keep-alive tabs (`detachInactiveScreens={false}` with Tab 0's live `WebView` map) and statically imports heavy media modules (`expo-audio`, `expo-image-picker`, `expo-document-picker`, `react-native-svg`).
+- **Mitigations Already Landed**: Replaced `toLocale*` (`Intl`) with [`utils/fastDateFormat.ts`](../apps/user-app/utils/fastDateFormat.ts), windowed rendering (`15` + `30`), eliminated static-row Reanimated hooks (`AnimatedMessageRowInner`), deferred `useAnimatedKeyboard` (`KeyboardSyncBridge`), lazy-mounted attachment/template sheets, switched `ResidenceCard` to native `<Pressable>`, and added dev-only `[perf]` instrumentation ([`utils/perfTrace.ts`](../apps/user-app/utils/perfTrace.ts)).
+- **Next Step**: Capture `[perf]` timings in dev mode and test with `npm run dev --workspace=user-app -- --no-dev --minify`; if the Fragment mount cost remains noticeable, follow up with either a persistent warm chat sheet or an opaque native `slide_from_right` stack screen with lazy media imports.
 
 ---
 
@@ -39,3 +45,6 @@ This tracker records active operational action items, resolved stabilization iss
 - **Expo Router SDK 58 Async Queue (`router.push`) vs `dispatchSync`**: `router.push()` enqueues intents through `RoutingQueueProvider` + `RoutingQueueDrainer` across two React render/effect cycles. For latency-critical screen pushes (e.g., property card taps), walk up to the root stack navigator and call `dispatchSync` with `{ type: 'PUSH', payload: { name, params } }` (falling back to `router.push`).
 - **Android `Gesture.Tap()` & `TapGestureHandler` Limits**: `maxDurationMs` defaults to `500ms` and parses via Android `config.getInt(...)` (32-bit signed `Int` — pass e.g. `60000`, never `Number.MAX_SAFE_INTEGER`). Delay press-down visuals (`~80ms`) inside scrollable cards so horizontal photo swipes and vertical drags show zero false press flash.
 - **Android `Image` `fadeDuration` & Metro Windows Scoping**: Android `<Image>` defaults to `fadeDuration={300}` even for RAM-cached Fresco images — pass `fadeDuration={0}` when Reanimated controls opacity cross-fades; [`apps/user-app/metro.config.js`](../apps/user-app/metro.config.js) scopes `watchFolders`/`blockList` for Windows Expo Go.
+- **Hermes Android `Intl` (`toLocaleTimeString` / `toLocaleDateString`) Overhead**: Calling `Date.prototype.toLocale*` inside chat message lists or inbox cards allocates `Intl.DateTimeFormat` instances per call and stalls renders on Hermes Android. Always use [`apps/user-app/utils/fastDateFormat.ts`](../apps/user-app/utils/fastDateFormat.ts) in hot list/bubble paths.
+- **Android Stuck Keyboard with Native `<Modal>` Over Active `TextInput`**: Opening a native RN `<Modal>` over a focused Android `TextInput` can freeze `useAnimatedKeyboard` / `WindowInsetsAnimationCompat` height. Render quick-action trays (attachments, templates) in-tree above the composer and dismiss the keyboard before presenting full modals (`forceHiddenSV` guard in [`apps/user-app/app/chat/[id].tsx`](../apps/user-app/app/chat/%5Bid%5D.tsx)).
+- **Avoid Per-Item Reanimated Hook Allocation in Static Lists**: Never call `useSharedValue` / `useAnimatedStyle` unconditionally inside every chat bubble row when only newly inserted messages animate — short-circuit in a lightweight outer wrapper before mounting the animated inner component (`AnimatedMessageRow` → `AnimatedMessageRowInner`).

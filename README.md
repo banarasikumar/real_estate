@@ -11,7 +11,7 @@ Read these files in order — they are structured so you do not need to scan the
 | Document | Purpose | When to Read |
 |---|---|---|
 | [**PROJECT_STATUS.md**](./PROJECT_STATUS.md) | Live system health, `tsc` results, recent commits, active ports, and session rules | Start of every session |
-| [**ROADMAP.md**](./ROADMAP.md) | Completed phases (1–5.5 + Phase 6 Chat & Mobile UX), remaining features, and launch prep | Planning next work |
+| [**ROADMAP.md**](./ROADMAP.md) | Completed phases (1–5.5 + Phase 6 Chat & Mobile UX Waves 0–3), remaining Wave 4/Phase 6 items, and launch prep | Planning next work |
 | [**docs/KNOWN_ISSUES.md**](./docs/KNOWN_ISSUES.md) | Operational credential reminders, resolved stabilization log, and Expo 58 / RN 0.88 environment gotchas | Before fixing builds or deploying |
 | [**docs/system_architecture.md**](./docs/system_architecture.md) | Monorepo layout, architecture diagram, all app routes, `@repo/api` modules, and scripts | Navigating or adding features |
 | [**docs/database_schema.md**](./docs/database_schema.md) | All 15 SQL migrations, tables, RLS roles, Postgres RPCs, Realtime tables, and Edge Function | Touching backend, SQL, or types |
@@ -23,7 +23,7 @@ Read these files in order — they are structured so you do not need to scan the
 
 | Workspace | Package Name | Purpose | Key Stack & Versions | Default Port |
 |---|---|---|---|---|
-| `apps/user-app` | `user-app` | Property Seeker mobile app (discovery map, AI feed, saved alerts, property details, chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router, Reanimated `4.7.1`, RNGH `~3.3.0`, `app.config.ts` | `8081` |
+| `apps/user-app` | `user-app` | Property Seeker mobile app (discovery map, AI feed, saved portal, property details, concierge inbox & dedicated full-screen chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router, Reanimated `4.7.1`, RNGH `~3.3.0`, `app.config.ts` | `8081` |
 | `apps/owner-app` | `owner-app` | Property Owner mobile app (listing wizard, Mapbox pin/footprint, multi-unit towers, analytics, chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router | `8082` |
 | `apps/customer-web` | `customer-web` | Public SEO-friendly discovery web portal | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3000` |
 | `apps/admin-panel` | `admin-panel` | Admin & Super Admin moderation, deed verification, boundary polygon manager, user roles | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3001` |
@@ -42,7 +42,7 @@ Read these files in order — they are structured so you do not need to scan the
 npm run dev
 
 # Or start individual apps
-npm run dev --workspace=user-app       # Expo Metro on port 8081
+npm run dev --workspace=user-app       # Expo Metro on port 8081 (add `-- --no-dev --minify` for JS perf checks)
 npm run dev --workspace=owner-app      # Expo Metro on port 8082
 npm run dev --workspace=customer-web   # Next.js on port 3000
 npm run dev --workspace=admin-panel    # Next.js on port 3001

@@ -1,6 +1,6 @@
 # System Architecture
 
-> **Last Updated**: December 2, 2026  
+> **Last Updated**: December 5, 2026  
 > **Related Docs**: [README](../README.md) · [PROJECT_STATUS](../PROJECT_STATUS.md) · [Database Schema](./database_schema.md) · [Known Issues](./KNOWN_ISSUES.md)
 
 This document maps the real monorepo architecture, client applications, route structure, shared `@repo/api` modules, utility scripts, and deployment pipelines.
@@ -102,13 +102,14 @@ real_estate/
   - `index.tsx` — Entry / auth redirect
   - `notifications.tsx` — Real-time notifications feed
   - `(tabs)/index.tsx` — Map Discovery + Mapbox GL JS v3 + Zillow tri-state bottom sheet + Lasso Draw
-  - `(tabs)/foryou.tsx` — "Curated for You" AI Recommendations feed
-  - `(tabs)/saved.tsx` — Segmented `Saved Homes | Saved Searches` portal
+  - `(tabs)/foryou.tsx` — Redesigned "Curated for You" AI Recommendations feed (collapsible mist-feathered header, multi-photo editorial cards, `ForYouSkeleton`)
+  - `(tabs)/saved.tsx` — Redesigned `Saved Homes | Saved Searches` portal (`AnimatedSegmentedControl`, multi-photo cards, Indian search seeds, `SavedSkeleton`)
   - `(tabs)/enquiries.tsx` — Sent enquiries & scheduled tours
-  - `(tabs)/messages.tsx` — Real-time seeker ↔ owner chat inbox
+  - `(tabs)/messages.tsx` — Concierge seeker ↔ owner inbox (memoised `ResidenceCard`, `AuthSheetModal`, `MessagesSkeleton`, quiet top-6 prefetch, live preview sync)
   - `(tabs)/profile.tsx` — User profile & settings
+  - `chat/[id].tsx` — Dedicated full-screen chat screen (`transparentModal` + 120fps Reanimated slide, Person-First steady header + zero-gap collapsible Property Drawer, 4-theme SVG doodle wallpaper, in-tree attachment/template popovers, instant Frame-1 windowed text + media-only lazy loading, dual-sender default timestamps & independent per-bubble toggles)
   - `property/[id].tsx` — Luxury Property Details (edge-to-edge hero, `PropertyFluidLoader` 5G cross-fade + bento arc, `GestureHandlerRootView` lightbox, `Gesture.Pan` INR mortgage calc, floor plan/3D tour, scores, `ContactAgentModal`, tour modal, view telemetry)
-- **Key Modules**: `components/navigation/PremiumTabBar.tsx`, `components/navigation/LazyTabScreen.tsx`, `components/navigation/TabLoadingSkeleton.tsx`, `components/MobileMapboxView.tsx`, `components/MobileTriStateBottomSheet.tsx`, `components/MobileTouchDrawOverlay.tsx`, `components/MobileBuildingDrawer.tsx`, `components/MobileSaveSearchModal.tsx`, `components/MobileSearchModal.tsx`, `components/MobileFilterModal.tsx`, `components/RecommendationEditorialCard.tsx`, `components/chat/*`, `components/property/*` (`PropertyFluidLoader.tsx`, `PropertyOptimisticSnapshot.tsx`, `PropertyDetailsSkeleton.tsx`, `ContactAgentModal.tsx`), `services/savedSearchesStore.ts`, `services/propertyPreviewCache.ts`, `utils/markerClustering.ts`, `utils/currency.ts`, `utils/haptics.ts`, `data/searchRegions.ts`, `data/mockProperties.ts`.
+- **Key Modules**: `theme/tokens.ts`, `components/navigation/PremiumTabBar.tsx`, `components/navigation/LazyTabScreen.tsx`, `components/navigation/TabLoadingSkeleton.tsx`, `components/navigation/TabSkeletons.tsx`, `components/ui/*` (`FloatingCollapsibleHeader.tsx`, `AnimatedSegmentedControl.tsx`, `SwipeableCardPhotoCarousel.tsx`, `SpringHeartButton.tsx`, `ShimmerCanvas.tsx`, `TactilePressable.tsx`), `components/auth/AuthSheetModal.tsx`, `components/MobileMapboxView.tsx`, `components/MobileTriStateBottomSheet.tsx`, `components/MobileTouchDrawOverlay.tsx`, `components/MobileBuildingDrawer.tsx`, `components/MobileSaveSearchModal.tsx`, `components/MobileSearchModal.tsx`, `components/MobileFilterModal.tsx`, `components/RecommendationEditorialCard.tsx`, `components/chat/*` (`ChatWallpaper.tsx`, `ChatOptionsModal.tsx`, `ChatTemplatesSheet.tsx`, `chatTemplates.ts`, `ChatAttachmentSheet.tsx`, `ChatMediaBubble.tsx`, `VoiceNoteRecorderBar.tsx`, `VoiceNoteBubble.tsx`, `ChatImageLightboxModal.tsx`, `StagedAttachmentsTray.tsx`), `components/property/*` (`PropertyFluidLoader.tsx`, `PropertyOptimisticSnapshot.tsx`, `PropertyDetailsSkeleton.tsx`, `ContactAgentModal.tsx`), `services/savedSearchesStore.ts`, `services/propertyPreviewCache.ts`, `services/chatThreadCache.ts`, `utils/navigation.ts`, `utils/bootstrapAuthStorage.ts`, `utils/localPersistence.ts`, `utils/fastDateFormat.ts`, `utils/perfTrace.ts`, `utils/markerClustering.ts`, `utils/currency.ts`, `utils/haptics.ts`, `data/searchRegions.ts`, `data/mockProperties.ts`.
 
 ### `apps/owner-app` (Owner Mobile — Expo Router)
 - **Routes (`apps/owner-app/app/`)**:
@@ -147,13 +148,13 @@ real_estate/
 
 | Module | Responsibility |
 |---|---|
-| `client.ts` | Singleton `createClient` reading `NEXT_PUBLIC_SUPABASE_*` / `EXPO_PUBLIC_SUPABASE_*` (including `PUBLISHABLE_KEY` fallback) |
+| `client.ts` | Singleton `createClient` reading `NEXT_PUBLIC_SUPABASE_*` / `EXPO_PUBLIC_SUPABASE_*` (including `PUBLISHABLE_KEY` fallback) with pluggable persistent storage adapter (`registerAuthStorage` / `AuthStorageAdapter`) |
 | `auth.ts` / `AuthProvider.tsx` | Auth helpers, role resolution, and React `AuthProvider` context |
 | `database.types.ts` | TypeScript interfaces matching Supabase tables, enums, `SearchRegion`, etc. |
 | `properties.ts` | Listing queries (including spatial bounds, complex units), creation, edits, soft delete, admin moderation & deed verification |
 | `storage.ts` | Image & attachment upload/management against Supabase `property_images` and private `chat_attachments` (signed URL cache) buckets |
 | `enquiries.ts` | Tour bookings & lead enquiries queries/status updates |
-| `chat.ts` | Conversations & real-time messages CRUD (text + rich media attachments) + delivery/read status updates |
+| `chat.ts` | Conversations & real-time messages CRUD (text + rich media attachments), `hydrateLatestConversationPreviews` live snippet sync, and delivery/read status updates |
 | `notifications.ts` | User notifications & push token registration |
 | `saved_searches.ts` | Saved search filters + polygon boundaries CRUD |
 | `regions.ts` | `search_regions` CRUD & active-region queries |
