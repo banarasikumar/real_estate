@@ -30,6 +30,7 @@ import { MobileMapboxView, MobileMapboxViewRef } from '../../components/MobileMa
 import {
   clusterPropertiesByBuilding,
   calculateThumbnailCollision,
+  ClusteredMarker,
   MultiUnitBuildingMarker,
 } from '../../utils/markerClustering';
 import { MobileBuildingDrawer } from '../../components/MobileBuildingDrawer';
@@ -73,9 +74,21 @@ import { ContactAgentModal } from '../../components/property';
 import { getEnrichedPropertyDetails } from '../../types/propertyDetails';
 import { formatINRFull } from '../../utils/currency';
 import { primePropertyPreview } from '../../services/propertyPreviewCache';
+import { setTabBarHidden } from '../../services/tabBarVisibilityStore';
 import { pushPropertyRouteSync } from '../../utils/navigation';
+import {
+  isPointInPolygon,
+  isPointInBounds,
+  getPolygonBounds,
+  doBoundsIntersect,
+  ScreenPoint,
+} from '../../utils/mapGeometry';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+// Zillow-style minimum search zoom thresholds (below this, prompt "Zoom in to see results")
+const MIN_SEARCH_ZOOM_OPEN = 8.5;
+const MIN_SEARCH_ZOOM_CUSTOM = 5.5;
 
 export interface PropertyItem extends CarouselProperty {
   [key: string]: any;
@@ -90,13 +103,15 @@ function getFallbackProperties(
   queryText: string,
   bounds: MapBounds | null,
   listType: string = 'RENT',
-  activeRegion?: SearchRegion | null
+  activeRegion?: SearchRegion | null,
+  filters?: MobileFilterState & { prop_type?: string; minBeds?: number },
+  useViewportBounds: boolean = false
 ): PropertyItem[] {
   let list = SEED_PROPERTIES;
   const trimmed = (queryText || '').trim().toLowerCase();
   const matchedRegion = activeRegion || null;
 
-  if (trimmed) {
+  if (!useViewportBounds && trimmed) {
     const hasLA =
       trimmed.includes('los angeles') ||
       trimmed.includes('ca home') ||
@@ -114,6 +129,23 @@ function getFallbackProperties(
       trimmed.includes('bandra') ||
       trimmed.includes('worli') ||
       trimmed.includes('juhu');
+    const hasBangalore =
+      trimmed.includes('bangalore') ||
+      trimmed.includes('bengaluru') ||
+      trimmed.includes('indiranagar') ||
+      trimmed.includes('koramangala') ||
+      trimmed.includes('whitefield');
+    const hasDelhi =
+      trimmed.includes('delhi') ||
+      trimmed.includes('ncr') ||
+      trimmed.includes('gurgaon') ||
+      trimmed.includes('gurugram') ||
+      trimmed.includes('chanakyapuri');
+    const hasGoa =
+      trimmed.includes('goa') ||
+      trimmed.includes('assagao') ||
+      trimmed.includes('anjuna') ||
+      trimmed.includes('panaji');
     const hasRanchi =
       trimmed.includes('ranchi') ||
       trimmed.includes('kanke') ||
@@ -123,14 +155,15 @@ function getFallbackProperties(
 
     const matched = SEED_PROPERTIES.filter((p) => {
       const city = (p.city || '').toLowerCase();
-      if (hasLA) return city.includes('los angeles');
-      if (hasNY) return city.includes('new york');
+      if (hasLA || hasBangalore) return city.includes('bangalore') || city.includes('los angeles');
+      if (hasNY || hasDelhi) return city.includes('delhi') || city.includes('new york');
       if (hasMumbai) return city.includes('mumbai');
+      if (hasGoa) return city.includes('goa');
       if (hasRanchi) return city.includes('ranchi');
 
       const stopWords = new Set([
         'luxury', 'homes', 'home', 'house', 'for', 'rent', 'sale',
-        'apartment', 'flat', 'residence', 'residences'
+        'apartment', 'flat', 'residence', 'residences',
       ]);
       const words = trimmed
         .split(/[\s,]+/)
@@ -147,44 +180,52 @@ function getFallbackProperties(
     if (matched.length > 0) {
       list = matched;
     }
-  } else if (matchedRegion && matchedRegion.sampleProperties && matchedRegion.sampleProperties.length > 0) {
+  } else if (!useViewportBounds && matchedRegion && matchedRegion.sampleProperties && matchedRegion.sampleProperties.length > 0) {
     list = matchedRegion.sampleProperties as PropertyItem[];
   }
 
-  // If a city/region query matched or activeRegion is set, do NOT truncate by camera viewport bounds!
-  // The user searched for that city/region, so all 20+ properties in that region must remain visible.
-  const isCitySearch = Boolean(
-    matchedRegion ||
-    (trimmed && (
-      trimmed.includes('los angeles') ||
-      trimmed.includes('ca home') ||
-      trimmed.includes('new york') ||
-      trimmed.includes('ny home') ||
-      trimmed.includes('mumbai') ||
-      trimmed.includes('bangalore') ||
-      trimmed.includes('delhi') ||
-      trimmed.includes('goa') ||
-      trimmed.includes('ranchi')
-    ))
-  );
+  // Adapt pricing for the current viewing mode (RENT vs SALE) BEFORE applying price filters
+  let adapted = list.map((p) => adaptPropertyForListType(p, listType) as PropertyItem);
 
-  // Only apply camera viewport bounds during open map exploration (no active region / city query)
-  if (!isCitySearch && bounds) {
-    const { north, south, east, west } = bounds;
-    const inBounds = list.filter(
+  // Apply viewport bounds strictly during open map panning / custom boundary exploration
+  if (useViewportBounds && bounds) {
+    adapted = adapted.filter(
       (p) =>
-        p.latitude! >= south &&
-        p.latitude! <= north &&
-        p.longitude! >= west &&
-        p.longitude! <= east
+        typeof p.latitude === 'number' &&
+        typeof p.longitude === 'number' &&
+        isPointInBounds(p.latitude, p.longitude, bounds, 0.06)
     );
-    if (inBounds.length > 0) {
-      list = inBounds;
+  }
+
+  // Apply quick & advanced filters consistently on fallback results
+  if (filters) {
+    if (filters.prop_type && filters.prop_type !== 'ALL') {
+      adapted = adapted.filter(
+        (p) => String(p.prop_type || '').toUpperCase() === String(filters.prop_type).toUpperCase()
+      );
+    }
+    const minBeds = filters.bedrooms ?? filters.minBeds;
+    if (minBeds && minBeds > 0) {
+      adapted = adapted.filter((p) => (p.bedrooms ?? 0) >= minBeds);
+    }
+    if (filters.bathrooms && filters.bathrooms > 0) {
+      adapted = adapted.filter((p) => (p.bathrooms ?? 0) >= filters.bathrooms!);
+    }
+    if (filters.isVerified) {
+      adapted = adapted.filter((p) => Boolean(p.isVerified));
+    }
+    if (filters.priceRange === 'under_50l') {
+      adapted = adapted.filter((p) => (p.price || 0) <= 5000000);
+    } else if (filters.priceRange === '50l_1cr') {
+      adapted = adapted.filter((p) => (p.price || 0) >= 5000000 && (p.price || 0) <= 10000000);
+    } else if (filters.priceRange === '1cr_3cr') {
+      adapted = adapted.filter((p) => (p.price || 0) >= 10000000 && (p.price || 0) <= 30000000);
+    } else if (filters.priceRange === 'above_3cr') {
+      adapted = adapted.filter((p) => (p.price || 0) >= 30000000);
     }
   }
 
-  // Ensure all properties reflect the current viewing mode (RENT vs SALE) with calibrated pricing
-  return list.map((p) => adaptPropertyForListType(p, listType) as PropertyItem);
+  return adapted;
 }
 
 interface QuickFilter {
@@ -205,23 +246,6 @@ const QUICK_FILTERS: QuickFilter[] = [
   { id: 'apt', label: 'Apartment', prop_type: 'APARTMENT' },
 ];
 
-// Point-in-Polygon Ray-Casting Algorithm
-function isPointInPolygon(
-  point: [number, number], // [lng, lat]
-  polygon: [number, number][] // array of [lng, lat]
-): boolean {
-  const [x, y] = point;
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const xi = polygon[i][0], yi = polygon[i][1];
-    const xj = polygon[j][0], yj = polygon[j][1];
-    const intersect =
-      yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
 function UserAppHomeScreen() {
   const router = useRouter();
   const navigation = useNavigation();
@@ -236,8 +260,8 @@ function UserAppHomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   // Selection & Viewed State
-  const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
-  const [selectedBuilding, setSelectedBuilding] = useState<MultiUnitBuildingMarker | null>(null);
+  const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+  const [buildingDrawerTarget, setBuildingDrawerTarget] = useState<MultiUnitBuildingMarker | null>(null);
   const [contactProperty, setContactProperty] = useState<PropertyItem | null>(null);
   const contactEnriched = useMemo(
     () => (contactProperty ? getEnrichedPropertyDetails(contactProperty) : null),
@@ -266,6 +290,25 @@ function UserAppHomeScreen() {
   // Freehand Touch Drawing State
   const [isDrawingMode, setIsDrawingMode] = useState(false);
   const [drawnPolygon, setDrawnPolygon] = useState<Array<{ latitude: number; longitude: number }> | null>(null);
+
+  // Live Map Viewport & Zillow Spinner / Zoom Threshold State
+  const [viewportBounds, setViewportBounds] = useState<MapBounds | null>(null);
+  const [hasUserMovedMap, setHasUserMovedMap] = useState<boolean>(false);
+  const [currentZoom, setCurrentZoom] = useState<number>(11);
+  const [isMapLoading, setIsMapLoading] = useState<boolean>(false);
+
+  // Hide bottom tab bar cleanly whenever Zillow full-screen Draw mode is active
+  useEffect(() => {
+    setTabBarHidden(isDrawingMode);
+    return () => {
+      setTabBarHidden(false);
+    };
+  }, [isDrawingMode]);
+
+  const hasCustomBoundary = Boolean(drawnPolygon && drawnPolygon.length >= 3);
+  const isZoomedOutTooFar = hasCustomBoundary
+    ? currentZoom < MIN_SEARCH_ZOOM_CUSTOM
+    : currentZoom < MIN_SEARCH_ZOOM_OPEN;
 
   // Tri-State Bottom Sheet State (Zillow first-launch flow: start collapsed in PEEK showing "Loading...", then spring to DUAL once properties + first image load)
   const [sheetSnapState, setSheetSnapState] = useState<SheetSnapState>('PEEK');
@@ -315,6 +358,7 @@ function UserAppHomeScreen() {
   const hasCompletedInitialRevealRef = useRef(false);
   const userInteractedWithSheetRef = useRef(false);
   const latestFetchSeqRef = useRef(0);
+  const fetchHomesRef = useRef<any>(null);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -322,6 +366,7 @@ function UserAppHomeScreen() {
       isMountedRef.current = false;
       if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
       if (viewedDeferredTimerRef.current) clearTimeout(viewedDeferredTimerRef.current);
+      if (debounceRegionTimerRef.current) clearTimeout(debounceRegionTimerRef.current);
     };
   }, []);
 
@@ -340,16 +385,21 @@ function UserAppHomeScreen() {
         }
         if (search.polygon && search.polygon.length > 0) {
           setDrawnPolygon(search.polygon);
+          setActiveRegion(null);
+          setViewportBounds(null);
           setIsDrawingMode(false);
-          const centerLat =
-            search.polygon.reduce((acc: number, p: { latitude: number; longitude: number }) => acc + p.latitude, 0) /
-            search.polygon.length;
-          const centerLng =
-            search.polygon.reduce((acc: number, p: { latitude: number; longitude: number }) => acc + p.longitude, 0) /
-            search.polygon.length;
-          mapboxRef.current?.flyToRegion([centerLng, centerLat], 13);
+          const polyBounds = getPolygonBounds(search.polygon);
+          mapboxRef.current?.fitPolygon(search.polygon, 150);
+          fetchHomesRef.current?.(
+            '',
+            search.filters?.list_type?.toLowerCase() === 'sale' ? 'sale' : 'rent',
+            (search.filters as MobileFilterState) || {},
+            polyBounds,
+            { isMapViewport: true, regionOverride: null, customBoundaryActive: true }
+          );
         } else {
           setDrawnPolygon(null);
+          setViewportBounds(null);
           const matched = SEARCH_REGIONS.find((r) =>
             search.query &&
             (r.name.toLowerCase().includes(search.query.toLowerCase()) ||
@@ -357,8 +407,15 @@ function UserAppHomeScreen() {
           );
           if (matched?.center) {
             setActiveRegion(matched);
-            mapboxRef.current?.flyToRegion(matched.center, matched.zoom || 12);
+            mapboxRef.current?.flyToRegion(matched.center, matched.zoom || 11.5);
           }
+          fetchHomesRef.current?.(
+            search.query || '',
+            search.filters?.list_type?.toLowerCase() === 'sale' ? 'sale' : 'rent',
+            (search.filters as MobileFilterState) || {},
+            null,
+            { regionOverride: matched || null, customBoundaryActive: false }
+          );
         }
         setIsSearchSaved(true);
         const freqLabel =
@@ -398,16 +455,31 @@ function UserAppHomeScreen() {
     }
   }, [user?.id]);
 
-  // Data Fetching with Query & Bounds
+  // Data Fetching with Query, Viewport Bounds & Zillow Map Loading Spinner
   const fetchHomes = useCallback(
     async (
       queryText = searchQuery,
       quickFilterId = activeQuickFilter,
       advancedFilters = modalFilters,
-      bounds: MapBounds | null = mapBoundsRef.current
+      bounds: MapBounds | null = mapBoundsRef.current,
+      options?: {
+        isMapViewport?: boolean;
+        regionOverride?: SearchRegion | null;
+        customBoundaryActive?: boolean;
+      }
     ) => {
       const requestSeq = ++latestFetchSeqRef.current;
-      setLoading(true);
+      const isViewportRefresh = Boolean(options?.isMapViewport);
+      const effectiveRegion =
+        options && 'regionOverride' in options ? options.regionOverride : activeRegion;
+      const isCustomArea = options?.customBoundaryActive ?? hasCustomBoundary;
+      const fetchStartMs = Date.now();
+
+      if (isViewportRefresh) {
+        setIsMapLoading(true);
+      } else {
+        setLoading(true);
+      }
       let finalList: PropertyItem[] = [];
 
       try {
@@ -415,7 +487,10 @@ function UserAppHomeScreen() {
         const params: SearchPropertiesParams = {};
 
         // Merge quick filters and advanced modal filters
-        const listType = advancedFilters.list_type || quick?.list_type || (activeQuickFilter === 'rent' ? 'RENT' : 'SALE');
+        const listType =
+          advancedFilters.list_type ||
+          quick?.list_type ||
+          (quickFilterId === 'rent' ? 'RENT' : 'SALE');
         if (listType) params.list_type = listType;
 
         const propType = advancedFilters.prop_type || quick?.prop_type;
@@ -441,70 +516,139 @@ function UserAppHomeScreen() {
           params.minPrice = 30000000;
         }
 
-        if (queryText.trim()) {
+        const shouldUseBounds = Boolean(
+          bounds && (isCustomArea || isViewportRefresh || (!effectiveRegion && !queryText.trim()))
+        );
+
+        if (!isCustomArea && !isViewportRefresh && queryText.trim()) {
           params.query = queryText.trim();
         }
 
-        // If searching a known city/region, do NOT pass camera viewport bounds to API
-        const isCityOrRegion = Boolean(
-          activeRegion ||
-          (queryText.trim() && (
-            queryText.toLowerCase().includes('angeles') ||
-            queryText.toLowerCase().includes('ca home') ||
-            queryText.toLowerCase().includes('york') ||
-            queryText.toLowerCase().includes('ny home') ||
-            queryText.toLowerCase().includes('mumbai') ||
-            queryText.toLowerCase().includes('bangalore') ||
-            queryText.toLowerCase().includes('delhi') ||
-            queryText.toLowerCase().includes('goa') ||
-            queryText.toLowerCase().includes('ranchi')
-          ))
-        );
-
-        if (bounds && !isCityOrRegion) {
+        if (shouldUseBounds && bounds) {
           params.bounds = bounds;
         }
 
-        let data = await searchProperties(params);
+        const searchWithTimeout = <T,>(promise: Promise<T>, ms = 1800): Promise<T | null> =>
+          new Promise((resolve) => {
+            let done = false;
+            const timer = setTimeout(() => {
+              if (!done) {
+                done = true;
+                resolve(null);
+              }
+            }, ms);
+            promise
+              .then((res) => {
+                if (!done) {
+                  done = true;
+                  clearTimeout(timer);
+                  resolve(res);
+                }
+              })
+              .catch(() => {
+                if (!done) {
+                  done = true;
+                  clearTimeout(timer);
+                  resolve(null);
+                }
+              });
+          });
+
+        let data = await searchWithTimeout(searchProperties(params));
 
         if (!data || data.length === 0) {
-          if (!bounds && !queryText.trim() && quickFilterId === 'all') {
-            data = await getPublishedProperties();
+          if (!bounds && !queryText.trim() && quickFilterId === 'all' && !isCustomArea) {
+            data = await searchWithTimeout(getPublishedProperties());
           }
         }
 
         if (data && data.length > 0) {
-          // Ensure every property has valid coordinates
-          const withCoords = data.map((item: any, idx: number) => {
-            let lat = item.latitude;
-            let lng = item.longitude;
-            if (!lat || !lng) {
-              const seed = SEED_PROPERTIES[idx % SEED_PROPERTIES.length];
-              lat = seed.latitude;
-              lng = seed.longitude;
-            }
-            return {
-              ...item,
-              latitude: lat,
-              longitude: lng,
-            };
-          });
-          finalList = withCoords as PropertyItem[];
+          // Normalize coordinates strictly to finite numbers; drop rows lacking real coords during bounded viewport queries
+          const normalized = data
+            .map((item: any, idx: number) => {
+              let lat = Number(item.latitude);
+              let lng = Number(item.longitude);
+              const hasRealCoords = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
+              if (!hasRealCoords) {
+                if (shouldUseBounds) return null;
+                const seed = SEED_PROPERTIES[idx % SEED_PROPERTIES.length];
+                lat = Number(seed.latitude ?? 19.076);
+                lng = Number(seed.longitude ?? 72.8777);
+              }
+              return {
+                ...item,
+                latitude: lat,
+                longitude: lng,
+              };
+            })
+            .filter(Boolean) as PropertyItem[];
+
+          const validMatches =
+            shouldUseBounds && bounds
+              ? normalized.filter((p) => isPointInBounds(p.latitude!, p.longitude!, bounds, 0.06))
+              : normalized;
+
+          if (validMatches.length > 0) {
+            finalList = validMatches;
+          } else {
+            finalList = getFallbackProperties(
+              isCustomArea || isViewportRefresh ? '' : queryText,
+              bounds,
+              listType,
+              isCustomArea || isViewportRefresh ? null : effectiveRegion,
+              { ...advancedFilters, prop_type: propType, minBeds: beds },
+              shouldUseBounds
+            );
+          }
         } else {
-          // Client-side fallback filtered by search query & calibrated to listType
-          finalList = getFallbackProperties(queryText, bounds, listType, activeRegion);
+          // Client-side fallback filtered by viewport bounds / region & calibrated to listType + filters
+          finalList = getFallbackProperties(
+            isCustomArea || isViewportRefresh ? '' : queryText,
+            bounds,
+            listType,
+            isCustomArea || isViewportRefresh ? null : effectiveRegion,
+            { ...advancedFilters, prop_type: propType, minBeds: beds },
+            shouldUseBounds
+          );
         }
       } catch (err) {
         console.warn('[UserApp] searchProperties fallback:', err);
-        const fallbackListType = advancedFilters.list_type || (activeQuickFilter === 'rent' ? 'RENT' : 'SALE');
-        finalList = getFallbackProperties(queryText, bounds, fallbackListType, activeRegion);
+        const fallbackListType =
+          advancedFilters.list_type || (quickFilterId === 'rent' ? 'RENT' : 'SALE');
+        finalList = getFallbackProperties(
+          isCustomArea || isViewportRefresh ? '' : queryText,
+          bounds,
+          fallbackListType,
+          isCustomArea || isViewportRefresh ? null : effectiveRegion,
+          advancedFilters,
+          Boolean(bounds && (isCustomArea || isViewportRefresh || !effectiveRegion))
+        );
       }
 
       if (!isMountedRef.current || requestSeq !== latestFetchSeqRef.current) {
         return;
       }
 
-      // First launch Zillow reveal: wait for the first card's cover image (capped at 2s) before springing PEEK -> DUAL
+      // Smooth Zillow spinner pulse on viewport pan/swipe so the spinner feels intentional, never a 10ms flash
+      if (isViewportRefresh) {
+        const elapsed = Date.now() - fetchStartMs;
+        const minPulseMs = 240;
+        if (elapsed < minPulseMs) {
+          await new Promise((resolve) => setTimeout(resolve, minPulseMs - elapsed));
+        }
+        if (!isMountedRef.current || requestSeq !== latestFetchSeqRef.current) {
+          return;
+        }
+        hasCompletedInitialRevealRef.current = true;
+        setProperties(finalList);
+        setIsInitialLaunchLoading(false);
+        setLoading(false);
+        setIsMapLoading(false);
+        setRefreshing(false);
+        return;
+      }
+
+      // First launch Zillow reveal: wait for the first card's cover image (capped at 1.2s) before springing PEEK -> DUAL
       if (!hasCompletedInitialRevealRef.current) {
         if (finalList.length > 0) {
           const firstPhotoUrl = getPrimaryPropertyPhotoUrl(finalList[0]);
@@ -525,7 +669,7 @@ function UserAppHomeScreen() {
               clearTimeout(timer);
               resolve(ok);
             };
-            const timer = setTimeout(() => finish(false), 2000);
+            const timer = setTimeout(() => finish(false), 1200);
             Image.prefetch(firstPhotoUrl)
               .then((ok) => finish(Boolean(ok)))
               .catch(() => finish(false));
@@ -544,6 +688,7 @@ function UserAppHomeScreen() {
         setProperties(finalList);
         setIsInitialLaunchLoading(false);
         setLoading(false);
+        setIsMapLoading(false);
         setRefreshing(false);
 
         if (!userInteractedWithSheetRef.current) {
@@ -553,27 +698,57 @@ function UserAppHomeScreen() {
       }
 
       setProperties(finalList);
+      setIsInitialLaunchLoading(false);
       setLoading(false);
+      setIsMapLoading(false);
       setRefreshing(false);
     },
-    [searchQuery, activeQuickFilter, modalFilters, activeRegion]
+    [searchQuery, activeQuickFilter, modalFilters, activeRegion, hasCustomBoundary]
   );
+
+  fetchHomesRef.current = fetchHomes;
 
   useEffect(() => {
     fetchHomes();
-  }, [fetchHomes]);
+    // Initial mount load only; subsequent region/filter/pan updates invoke fetchHomes explicitly
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Filter properties by drawn boundary polygon (if active)
+  // Filter properties strictly to: (1) valid search zoom, (2) custom boundary polygon if active, AND (3) current map viewport bounds once user moves map or applies boundary
   const displayedProperties = useMemo(() => {
-    if (!drawnPolygon || drawnPolygon.length < 3) {
-      return properties;
+    if (isZoomedOutTooFar) {
+      return [];
     }
-    const polygonLngLats: [number, number][] = drawnPolygon.map((p) => [p.longitude, p.latitude]);
-    return properties.filter((prop) => {
-      if (!prop.latitude || !prop.longitude) return false;
-      return isPointInPolygon([prop.longitude, prop.latitude], polygonLngLats);
-    });
-  }, [properties, drawnPolygon]);
+
+    let list = properties;
+
+    if (drawnPolygon && drawnPolygon.length >= 3) {
+      const polygonLngLats: [number, number][] = drawnPolygon.map((p) => [p.longitude, p.latitude]);
+      list = list.filter((prop) => {
+        const lat = Number(prop.latitude);
+        const lng = Number(prop.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+        return isPointInPolygon([lng, lat], polygonLngLats);
+      });
+    }
+
+    // Scope results to the visible map screen area whenever viewport bounds are valid and the user has panned/zoomed or drawn a custom boundary
+    const hasValidViewport =
+      viewportBounds &&
+      Math.abs(viewportBounds.north - viewportBounds.south) >= 0.001 &&
+      Math.abs(viewportBounds.east - viewportBounds.west) >= 0.001;
+
+    if (hasValidViewport && (hasUserMovedMap || (drawnPolygon && drawnPolygon.length >= 3))) {
+      list = list.filter((prop) => {
+        const lat = Number(prop.latitude);
+        const lng = Number(prop.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+        return isPointInBounds(lat, lng, viewportBounds, 0.04);
+      });
+    }
+
+    return list;
+  }, [properties, drawnPolygon, viewportBounds, hasUserMovedMap, isZoomedOutTooFar]);
 
   // Clustered Markers with Screen-Space Thumbnail Collision Detection (split so marker/carousel selection never re-runs DSU clustering)
   const rawClusteredMarkers = useMemo(
@@ -582,52 +757,45 @@ function UserAppHomeScreen() {
   );
 
   const clusteredMarkers = useMemo(() => {
-    const activeId = selectedBuilding ? selectedBuilding.id : selectedPropertyId;
-    return calculateThumbnailCollision(rawClusteredMarkers, activeId);
-  }, [rawClusteredMarkers, selectedPropertyId, selectedBuilding]);
+    return calculateThumbnailCollision(rawClusteredMarkers, selectedMarkerId);
+  }, [rawClusteredMarkers, selectedMarkerId]);
 
-  // Currently selected index in the carousel
-  const selectedIndex = useMemo(() => {
-    if (!selectedPropertyId) return -1;
-    return displayedProperties.findIndex((p) => p.id === selectedPropertyId);
-  }, [selectedPropertyId, displayedProperties]);
-
-  // Handle Marker / Property Selection
+  // Handle Marker / Property Selection (both Single & Multi-Unit open the Zillow mini preview carousel above clean PEEK)
   const handleMarkerPress = useCallback((marker: any) => {
     userInteractedWithSheetRef.current = true;
     if (!marker) {
-      setSelectedPropertyId(null);
-      setSelectedBuilding(null);
+      setSelectedMarkerId(null);
+      setBuildingDrawerTarget(null);
       return;
     }
 
-    if (marker.type === 'multi') {
-      setSelectedBuilding(marker as MultiUnitBuildingMarker);
-      setSelectedPropertyId(null);
-      setViewedPropertyIds((prev) => new Set(prev).add(marker.id));
-    } else {
-      setSelectedBuilding(null);
-      const singleId = marker.rawProperty?.id || marker.id;
-      setSelectedPropertyId(singleId);
-      setViewedPropertyIds((prev) => new Set(prev).add(singleId));
-      setSheetSnapState('MINI_PEEK');
-    }
+    const markerId = String(marker.id);
+    setBuildingDrawerTarget(null);
+    setSelectedMarkerId(markerId);
+    setViewedPropertyIds((prev) => {
+      if (prev.has(markerId)) return prev;
+      const next = new Set(prev);
+      next.add(markerId);
+      return next;
+    });
+    setSheetSnapState('PEEK');
   }, []);
 
-  // Handle Carousel Card Swipe
-  const handleCarouselSnap = useCallback(
-    (index: number) => {
-      const prop = displayedProperties[index];
-      if (prop) {
-        setSelectedPropertyId(prop.id);
-        setViewedPropertyIds((prev) => new Set(prev).add(prop.id));
-        if (prop.latitude && prop.longitude) {
-          mapboxRef.current?.flyToRegion([prop.longitude, prop.latitude], 15.5);
-        }
-      }
-    },
-    [displayedProperties]
-  );
+  // Handle Horizontal Mini-Card Carousel Swipe (syncs map pin + upper-viewport framing)
+  const handleCarouselSnap = useCallback((marker: ClusteredMarker) => {
+    if (!marker) return;
+    const markerId = String(marker.id);
+    setSelectedMarkerId(markerId);
+    setViewedPropertyIds((prev) => {
+      if (prev.has(markerId)) return prev;
+      const next = new Set(prev);
+      next.add(markerId);
+      return next;
+    });
+    if (typeof marker.latitude === 'number' && typeof marker.longitude === 'number') {
+      mapboxRef.current?.easeToPin(marker.longitude, marker.latitude);
+    }
+  }, []);
 
   const savedPropertyIdsRef = useRef(savedPropertyIds);
   savedPropertyIdsRef.current = savedPropertyIds;
@@ -651,27 +819,100 @@ function UserAppHomeScreen() {
     }
   }, [user?.id]);
 
-  // Region change debounce for "Search as I move the map"
+  const handleCameraMoveStart = useCallback(() => {
+    if (debounceRegionTimerRef.current) {
+      clearTimeout(debounceRegionTimerRef.current);
+      debounceRegionTimerRef.current = null;
+      setIsMapLoading(false);
+    }
+  }, []);
+
+  const handleZoomChange = useCallback((zoom: number) => {
+    setCurrentZoom((prev) => (Math.abs(prev - zoom) >= 0.25 ? zoom : prev));
+  }, []);
+
+  const handleZoomInPress = useCallback(() => {
+    mapboxRef.current?.zoomInStep(2.5);
+  }, []);
+
+  // Zillow-style map pan/swipe/zoom listener: shows loading spinner & fetches results for visible viewport
   const handleRegionChangeComplete = useCallback(
-    (bounds: { north: number; south: number; east: number; west: number }) => {
-      if (!searchAsMove) return;
-
+    (
+      bounds: { north: number; south: number; east: number; west: number },
+      zoom?: number,
+      isUserGesture?: boolean
+    ) => {
       mapBoundsRef.current = bounds;
+      setViewportBounds(bounds);
 
-      // When viewing an active city/region or focusing on a selected property,
-      // camera movement within the city must NOT truncate or wipe out the listings.
-      if (activeRegion || selectedPropertyId) {
+      const effectiveZoom = typeof zoom === 'number' ? zoom : currentZoom;
+      if (typeof zoom === 'number') {
+        setCurrentZoom(zoom);
+      }
+
+      if (isDrawingMode) return;
+
+      const tooFar = hasCustomBoundary
+        ? effectiveZoom < MIN_SEARCH_ZOOM_CUSTOM
+        : effectiveZoom < MIN_SEARCH_ZOOM_OPEN;
+
+      if (tooFar) {
+        if (debounceRegionTimerRef.current) {
+          clearTimeout(debounceRegionTimerRef.current);
+          debounceRegionTimerRef.current = null;
+        }
+        setIsMapLoading(false);
         return;
       }
+
+      if (!searchAsMove || !isUserGesture) {
+        return;
+      }
+
+      setHasUserMovedMap(true);
+
+      // If user panned completely outside an active city boundary, unlock city lock for open exploration
+      let regionStillActive = activeRegion;
+      if (activeRegion?.boundaryPolygon && activeRegion.boundaryPolygon.length >= 3) {
+        const regionBox = getPolygonBounds(activeRegion.boundaryPolygon);
+        if (regionBox && !doBoundsIntersect(bounds, regionBox)) {
+          regionStillActive = null;
+          setActiveRegion(null);
+          setSearchQuery('');
+        }
+      }
+
+      // Immediately show Zillow map spinner while loading the new viewport area
+      setIsMapLoading(true);
 
       if (debounceRegionTimerRef.current) {
         clearTimeout(debounceRegionTimerRef.current);
       }
       debounceRegionTimerRef.current = setTimeout(() => {
-        fetchHomes(searchQuery, activeQuickFilter, modalFilters, bounds);
-      }, 400);
+        fetchHomes(
+          regionStillActive ? searchQuery : '',
+          activeQuickFilter,
+          modalFilters,
+          bounds,
+          {
+            isMapViewport: true,
+            regionOverride: regionStillActive,
+            customBoundaryActive: hasCustomBoundary,
+          }
+        );
+      }, 180);
     },
-    [searchAsMove, activeRegion, selectedPropertyId, fetchHomes, searchQuery, activeQuickFilter, modalFilters]
+    [
+      currentZoom,
+      isDrawingMode,
+      hasCustomBoundary,
+      searchAsMove,
+      activeRegion,
+      fetchHomes,
+      searchQuery,
+      activeQuickFilter,
+      modalFilters,
+    ]
   );
 
   // Toggle 3D Perspective Tilt
@@ -684,36 +925,76 @@ function UserAppHomeScreen() {
     mapboxRef.current?.recenter();
   }, []);
 
-  // Freehand Touch Drawing Completion
-  const handleFinishDraw = (screenPoints: Array<{ x: number; y: number }>) => {
+  // Zillow Draw Mode: Apply simplified polygon -> convert to geo coords -> frame & search
+  const handleApplyDraw = useCallback((screenPoints: ScreenPoint[]) => {
     mapboxRef.current?.convertPointsToCoords(screenPoints);
-    setIsDrawingMode(false);
-  };
-
-  const handlePolygonCreated = useCallback((coords: Array<{ latitude: number; longitude: number }>) => {
-    if (coords && coords.length >= 3) {
-      const closed = [...coords, coords[0]];
-      setDrawnPolygon(closed);
-      setSelectedPropertyId(null);
-      setSelectedBuilding(null);
-    }
   }, []);
 
+  const handleCancelDraw = useCallback(() => {
+    setIsDrawingMode(false);
+  }, []);
+
+  const handlePolygonCreated = useCallback(
+    (coords: Array<{ latitude: number; longitude: number }>) => {
+      setIsDrawingMode(false);
+      if (coords && coords.length >= 3) {
+        const closed = [...coords, coords[0]];
+        setDrawnPolygon(closed);
+        setActiveRegion(null);
+        setSearchQuery('');
+        setSelectedMarkerId(null);
+        setBuildingDrawerTarget(null);
+        userInteractedWithSheetRef.current = true;
+        setSheetSnapState('PEEK');
+
+        const polyBounds = getPolygonBounds(closed);
+        if (polyBounds) {
+          mapBoundsRef.current = polyBounds;
+          setViewportBounds(polyBounds);
+        }
+        setHasUserMovedMap(true);
+
+        // Wait briefly for tab bar & bottom sheet layout to restore and WebView ResizeObserver to settle,
+        // then smoothly frame the polygon and load boundary-scoped results with the Zillow spinner
+        setTimeout(() => {
+          if (!isMountedRef.current) return;
+          mapboxRef.current?.fitPolygon(closed, 150);
+          fetchHomes('', activeQuickFilter, modalFilters, polyBounds || mapBoundsRef.current, {
+            isMapViewport: true,
+            regionOverride: null,
+            customBoundaryActive: true,
+          });
+        }, 80);
+      }
+    },
+    [fetchHomes, activeQuickFilter, modalFilters]
+  );
+
   const handleStartDraw = useCallback(() => {
-    // Level camera to 2D for accurate drawing
+    // Level camera to 2D for accurate drawing, keeping any prior boundary intact in case user taps Back
     if (is3D) {
       setIs3D(false);
     }
-    setDrawnPolygon(null);
-    setSelectedPropertyId(null);
-    setSelectedBuilding(null);
+    setSelectedMarkerId(null);
+    setBuildingDrawerTarget(null);
     setIsDrawingMode(true);
   }, [is3D]);
 
+  const handleClearCustomBoundary = useCallback(() => {
+    setDrawnPolygon(null);
+    setSearchQuery('');
+    setActiveRegion(null);
+    fetchHomes('', activeQuickFilter, modalFilters, mapBoundsRef.current, {
+      isMapViewport: true,
+      regionOverride: null,
+      customBoundaryActive: false,
+    });
+  }, [fetchHomes, activeQuickFilter, modalFilters]);
+
   const handleMapTouch = useCallback(() => {
     userInteractedWithSheetRef.current = true;
-    setSelectedPropertyId(null);
-    setSelectedBuilding(null);
+    setSelectedMarkerId(null);
+    setBuildingDrawerTarget(null);
     setSheetSnapState((prev) => (prev !== 'PEEK' ? 'PEEK' : prev));
   }, []);
 
@@ -722,10 +1003,12 @@ function UserAppHomeScreen() {
     setSheetSnapState(newState);
     if (newState === 'DUAL' || newState === 'FULL') {
       setPreferredMode('DUAL');
-      setSelectedPropertyId(null);
+      setSelectedMarkerId(null);
+      setBuildingDrawerTarget(null);
     } else if (newState === 'PEEK') {
       setPreferredMode('PEEK');
-      setSelectedPropertyId(null);
+      setSelectedMarkerId(null);
+      setBuildingDrawerTarget(null);
     }
   }, []);
 
@@ -753,8 +1036,8 @@ function UserAppHomeScreen() {
             next.add(prop.id);
             return next;
           });
-          setSelectedPropertyId((prev) => (prev === null ? prev : null));
-          setSelectedBuilding((prev) => (prev === null ? prev : null));
+          setSelectedMarkerId((prev) => (prev === null ? prev : null));
+          setBuildingDrawerTarget((prev) => (prev === null ? prev : null));
         }, 850);
       }
     },
@@ -771,8 +1054,8 @@ function UserAppHomeScreen() {
   const handleCheckAvailability = useCallback((prop: any) => {
     if (!prop?.id) return;
     setViewedPropertyIds((prev) => new Set(prev).add(prop.id));
-    setSelectedPropertyId(null);
-    setSelectedBuilding(null);
+    setSelectedMarkerId(null);
+    setBuildingDrawerTarget(null);
     setContactProperty(prop as PropertyItem);
   }, []);
 
@@ -784,10 +1067,18 @@ function UserAppHomeScreen() {
   const handleToggleSaveSearch = useCallback(() => setIsSaveSearchModalVisible(true), []);
   const handleOpenSearchModal = useCallback(() => setIsSearchModalVisible(true), []);
   const handleClearSearch = useCallback(() => {
+    if (hasCustomBoundary) {
+      handleClearCustomBoundary();
+      return;
+    }
     setSearchQuery('');
     setActiveRegion(null);
-    fetchHomes('');
-  }, [fetchHomes]);
+    fetchHomes('', activeQuickFilter, modalFilters, mapBoundsRef.current, {
+      isMapViewport: true,
+      regionOverride: null,
+      customBoundaryActive: false,
+    });
+  }, [hasCustomBoundary, handleClearCustomBoundary, fetchHomes, activeQuickFilter, modalFilters]);
 
   // Dynamic Theme Color (Solid Brand Rose for SALE, Zillow Signature Deep Violet for RENT)
   const isRent = activeQuickFilter === 'rent' || modalFilters.list_type === 'RENT';
@@ -843,6 +1134,15 @@ function UserAppHomeScreen() {
     };
   });
 
+  // Dynamically centers the bare Brand Rose loading spinner inside the visible map area (between top search bar & bottom sheet)
+  const mapCenterSpinnerStyle = useAnimatedStyle(() => {
+    const visibleBottom = Math.min(fullHeight, Math.max(searchRowTotalHeight + 80, animatedPosition.value));
+    const centerY = (searchRowTotalHeight + visibleBottom) / 2;
+    return {
+      transform: [{ translateY: centerY - 18 }],
+    };
+  });
+
   // UI-thread interactive swipe-down dismiss for the floating property carousel card
   const carouselDismissY = useSharedValue(0);
   const carouselDragStartY = useSharedValue(0);
@@ -850,7 +1150,7 @@ function UserAppHomeScreen() {
   useEffect(() => {
     cancelAnimation(carouselDismissY);
     carouselDismissY.value = 0;
-  }, [selectedPropertyId, carouselDismissY]);
+  }, [selectedMarkerId, carouselDismissY]);
 
   useEffect(() => {
     return () => {
@@ -869,8 +1169,8 @@ function UserAppHomeScreen() {
   }));
 
   const handleDismissCarousel = useCallback(() => {
-    setSelectedPropertyId(null);
-    setSelectedBuilding(null);
+    setSelectedMarkerId(null);
+    setBuildingDrawerTarget(null);
     if (sheetSnapState === 'MINI_PEEK') {
       setSheetSnapState(preferredMode);
     }
@@ -943,84 +1243,94 @@ function UserAppHomeScreen() {
     >
       <StatusBar barStyle="dark-content" />
 
-      {/* 1. Mapbox Standard 3D View (Full Screen) */}
+      {/* 1. Mapbox Standard 3D WebGL View (Full Screen — 100% GPU Symbol Markers) */}
       <MobileMapboxView
         ref={mapboxRef}
         markers={clusteredMarkers}
-        selectedId={selectedBuilding ? selectedBuilding.id : selectedPropertyId}
+        selectedId={selectedMarkerId}
         viewedIds={viewedPropertyIds}
         mapType={mapType}
         is3D={is3D}
         listType={isRent ? 'RENT' : 'SALE'}
         drawnPolygon={drawnPolygon}
-        regionBoundary={activeRegion?.boundaryPolygon || null}
+        regionBoundary={hasCustomBoundary ? null : (activeRegion?.boundaryPolygon || null)}
+        hideMarkers={isDrawingMode || isZoomedOutTooFar}
+        hideBoundaries={isDrawingMode}
+        interactive={!isDrawingMode}
         onSelectMarker={handleMarkerPress}
         onRegionChange={handleRegionChangeComplete}
+        onCameraMoveStart={handleCameraMoveStart}
+        onZoomChange={handleZoomChange}
         onPolygonCreated={handlePolygonCreated}
         onMapTouch={handleMapTouch}
         isOccluded={sheetSnapState === 'FULL'}
       />
 
-      {/* 2. Touchscreen Freehand Lasso Drawing Overlay */}
+      {/* 2. Zillow Full-Screen Custom Boundary Draw Overlay (Only clean white top bar: <- Draw | Clear | Apply) */}
       <MobileTouchDrawOverlay
         isDrawing={isDrawingMode}
-        onFinishDraw={handleFinishDraw}
-        onCancelDraw={() => setIsDrawingMode(false)}
+        onApplyDraw={handleApplyDraw}
+        onCancelDraw={handleCancelDraw}
       />
 
-      {/* 5. Map View Bottom Controls & Sheets (When in Map Mode) */}
-      {viewMode === 'map' && (
+      {/* 5. Map View Bottom Controls & Sheets (Hidden completely during Draw mode to match Zillow SS 1) */}
+      {viewMode === 'map' && !isDrawingMode && (
         <>
-          {/* Zillow Tri-State Bottom Sheet with Anchored HUD (PEEK, DUAL, FULL, MINI_PEEK) */}
-          {!selectedBuilding && (
-            <MobileTriStateBottomSheet
-              availableHeight={containerHeight}
-              searchRowTotalHeight={searchRowTotalHeight}
-              snapState={sheetSnapState}
-              translateYAnim={animatedPosition}
-              onSnapChange={handleSnapChange}
-              properties={displayedProperties}
-              isLoading={loading || isInitialLaunchLoading}
-              selectedPropertyId={selectedPropertyId}
-              onSelectProperty={handleSelectSheetProperty}
-              onCheckAvailability={handleCheckAvailability}
-              onToggleFavorite={handleToggleFavorite}
-              isSaved={isSaved}
-              savedIds={savedPropertyIds}
-              listType={isRent ? 'RENT' : 'SALE'}
-              onOpenFilters={handleOpenFilters}
-              activeFilterCount={activeFilterCount}
-              mapType={mapType}
-              onToggleMapType={handleToggleMapType}
-              isDrawingMode={isDrawingMode}
-              onStartDraw={handleStartDraw}
-              onRecenter={handleRecenter}
-              isSearchSaved={isSearchSaved}
-              onToggleSaveSearch={handleToggleSaveSearch}
-              searchQuery={searchQuery}
-              onOpenSearchModal={handleOpenSearchModal}
-              onClearSearch={handleClearSearch}
-              regionName={activeRegion?.name}
-            />
-          )}
+          {/* Zillow Tri-State Bottom Sheet with Anchored HUD (PEEK, DUAL, FULL) */}
+          <MobileTriStateBottomSheet
+            availableHeight={containerHeight}
+            searchRowTotalHeight={searchRowTotalHeight}
+            snapState={sheetSnapState}
+            translateYAnim={animatedPosition}
+            onSnapChange={handleSnapChange}
+            properties={displayedProperties}
+            isLoading={loading || isInitialLaunchLoading}
+            isMapUpdating={isMapLoading}
+            isZoomedOutTooFar={isZoomedOutTooFar}
+            onZoomInPress={handleZoomInPress}
+            selectedPropertyId={selectedMarkerId}
+            onSelectProperty={handleSelectSheetProperty}
+            onCheckAvailability={handleCheckAvailability}
+            onToggleFavorite={handleToggleFavorite}
+            isSaved={isSaved}
+            savedIds={savedPropertyIds}
+            listType={isRent ? 'RENT' : 'SALE'}
+            onOpenFilters={handleOpenFilters}
+            activeFilterCount={activeFilterCount}
+            mapType={mapType}
+            onToggleMapType={handleToggleMapType}
+            isDrawingMode={isDrawingMode}
+            onStartDraw={handleStartDraw}
+            onRecenter={handleRecenter}
+            isSearchSaved={isSearchSaved}
+            onToggleSaveSearch={handleToggleSaveSearch}
+            searchQuery={hasCustomBoundary ? 'Custom boundary' : searchQuery}
+            onOpenSearchModal={handleOpenSearchModal}
+            onClearSearch={handleClearSearch}
+            regionName={hasCustomBoundary ? 'Custom boundary' : activeRegion?.name}
+            hideHud={Boolean(selectedMarkerId)}
+          />
 
-          {/* Single Property Floating Card Carousel */}
-          {!selectedBuilding && selectedPropertyId && (
+          {/* Zillow Unified Single & Multi-Unit Mini Preview Carousel directly above clean PEEK sheet */}
+          {selectedMarkerId && clusteredMarkers.length > 0 && (
             <GestureDetector gesture={cardDismissGesture}>
               <Animated.View
                 style={[
                   styles.carouselAbsoluteWrap,
-                  { bottom: MINI_PEEK_HEIGHT + 10 },
+                  { bottom: PEEK_HEIGHT + 6 },
                   carouselDismissStyle,
                 ]}
               >
                 <MobilePropertyCardCarousel
-                  properties={displayedProperties}
-                  selectedIndex={selectedIndex}
-                  onSnapToIndex={handleCarouselSnap}
+                  markers={clusteredMarkers}
+                  selectedMarkerId={selectedMarkerId}
+                  listType={isRent ? 'RENT' : 'SALE'}
+                  onSnapToMarker={handleCarouselSnap}
+                  onOpenProperty={(prop) => navigateToProperty(prop, { markViewed: true })}
+                  onOpenBuilding={(bldg) => setBuildingDrawerTarget(bldg)}
+                  onCheckAvailability={handleCheckAvailability}
                   onToggleSaved={handleToggleFavorite}
                   isPropertySaved={isSaved}
-                  onClosePreview={handleDismissCarousel}
                 />
               </Animated.View>
             </GestureDetector>
@@ -1028,101 +1338,139 @@ function UserAppHomeScreen() {
         </>
       )}
 
-      {/* 3. Stationary Top Search & Filter Bar - ALWAYS ON TOP OF SHEET */}
-      <View style={styles.stationaryTopHeaderWrapper} pointerEvents="box-none">
-        {/* Fixed Search Row - NEVER moves */}
-        <View style={[styles.topFloatingBarContainer, { paddingTop: statusBarHeight + 8 }]}>
-          {/* Search Pill */}
-          <TouchableOpacity
-            style={styles.searchPill}
-            activeOpacity={0.88}
-            onPress={() => setIsSearchModalVisible(true)}
-          >
-            <Ionicons name="search" size={19} color="#0f172a" style={{ marginRight: 8 }} />
-            <Text
-              style={[styles.searchInputText, !searchQuery && styles.searchPlaceholderText]}
-              numberOfLines={1}
+      {/* 3. Stationary Top Search & Filter Bar (Hidden during Draw mode; shows "Custom boundary" with X when applied) */}
+      {!isDrawingMode && (
+        <View style={styles.stationaryTopHeaderWrapper} pointerEvents="box-none">
+          {/* Fixed Search Row - NEVER moves */}
+          <View style={[styles.topFloatingBarContainer, { paddingTop: statusBarHeight + 8 }]}>
+            {/* Search Pill */}
+            <TouchableOpacity
+              style={styles.searchPill}
+              activeOpacity={0.88}
+              onPress={() => setIsSearchModalVisible(true)}
             >
-              {searchQuery || activeRegion?.name || (isRent ? 'Los Angeles CA rentals' : 'Home features, school, location')}
-            </Text>
-            {searchQuery.length > 0 ? (
-              <TouchableOpacity
-                onPress={(e) => {
-                  e.stopPropagation();
-                  setSearchQuery('');
-                  setActiveRegion(null);
-                  fetchHomes('');
-                }}
-                style={styles.clearSearchBtn}
+              <Ionicons name="search" size={19} color="#0f172a" style={{ marginRight: 8 }} />
+              <Text
+                style={[
+                  styles.searchInputText,
+                  !hasCustomBoundary && !searchQuery && styles.searchPlaceholderText,
+                ]}
+                numberOfLines={1}
               >
-                <Ionicons name="close-circle" size={18} color="#94a3b8" />
-              </TouchableOpacity>
-            ) : (
-              <Ionicons name="mic-outline" size={19} color="#94a3b8" />
-            )}
-          </TouchableOpacity>
+                {hasCustomBoundary
+                  ? 'Custom boundary'
+                  : searchQuery ||
+                    activeRegion?.name ||
+                    (isRent ? 'Search city, area, or neighborhood' : 'Home features, school, location')}
+              </Text>
+              {hasCustomBoundary || searchQuery.length > 0 ? (
+                <TouchableOpacity
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    handleClearSearch();
+                  }}
+                  style={styles.clearSearchBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={hasCustomBoundary ? 'Clear custom boundary' : 'Clear search'}
+                >
+                  <Ionicons name="close-circle" size={20} color="#64748b" />
+                </TouchableOpacity>
+              ) : (
+                <Ionicons name="mic-outline" size={19} color="#94a3b8" />
+              )}
+            </TouchableOpacity>
 
-          {/* Circular Filter Button */}
-          <TouchableOpacity
-            style={[
-              styles.filterCircleButton,
-              activeFilterCount > 0 && styles.filterCircleButtonActive,
-            ]}
-            onPress={() => setIsFilterModalVisible(true)}
-            activeOpacity={0.85}
-          >
-            <ZillowFilterIcon
-              size={20}
-              color={activeFilterCount > 0 ? '#ffffff' : '#0f172a'}
-            />
-            {activeFilterCount > 0 && (
-              <View style={styles.filterBadge}>
-                <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
+            {/* Circular Filter Button */}
+            <TouchableOpacity
+              style={[
+                styles.filterCircleButton,
+                activeFilterCount > 0 && styles.filterCircleButtonActive,
+              ]}
+              onPress={() => setIsFilterModalVisible(true)}
+              activeOpacity={0.85}
+            >
+              <ZillowFilterIcon
+                size={20}
+                color={activeFilterCount > 0 ? '#ffffff' : '#0f172a'}
+              />
+              {activeFilterCount > 0 && (
+                <View style={styles.filterBadge}>
+                  <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      )}
 
-      {/* Drawn Shape Clear Banner */}
-      {sheetSnapState !== 'FULL' && drawnPolygon && drawnPolygon.length >= 3 && (
-        <View style={[styles.drawnShapeBannerContainer, { top: searchRowTotalHeight + 8 }]} pointerEvents="box-none">
+      {/* Zillow "Zoom in to see results" Floating Pill (below search bar when zoomed out past threshold) */}
+      {!isDrawingMode && viewMode === 'map' && sheetSnapState !== 'FULL' && isZoomedOutTooFar && (
+        <View
+          style={[styles.mapStatusOverlayContainer, { top: searchRowTotalHeight + 10 }]}
+          pointerEvents="box-none"
+        >
           <TouchableOpacity
-            style={styles.clearBoundaryPill}
-            onPress={() => setDrawnPolygon(null)}
-            activeOpacity={0.85}
+            style={styles.zoomInPill}
+            onPress={handleZoomInPress}
+            activeOpacity={0.86}
+            accessibilityRole="button"
+            accessibilityLabel="Zoom in to see results"
           >
-            <Ionicons name="close-circle" size={14} color="#e11d48" style={{ marginRight: 4 }} />
-            <Text style={styles.clearBoundaryText}>Clear Drawn Area ✕</Text>
+            <Ionicons name="search-outline" size={15} color="#006aff" style={{ marginRight: 6 }} />
+            <Text style={styles.zoomInPillText}>Zoom in to see results</Text>
           </TouchableOpacity>
         </View>
       )}
 
-      {/* 4. Floating 3D Perspective Tilt Button (Visible in PEEK & DUAL modes over the map, smoothly fades out in FULL mode) */}
-      <Animated.View
-        pointerEvents={sheetSnapState === 'FULL' ? 'none' : 'auto'}
-        style={[
-          styles.floating3DWrap,
-          { top: searchRowTotalHeight + 8 },
-          floating3DStyle,
-        ]}
-      >
-        <TouchableOpacity
-          style={[styles.floating3DCircle, is3D && styles.floating3DCircleActive]}
-          onPress={handleToggle3D}
-          activeOpacity={0.85}
-        >
-          <Text style={[styles.floating3DText, is3D && styles.floating3DTextActive]}>3D</Text>
-        </TouchableOpacity>
-      </Animated.View>
+      {/* Centered Bare Brand Rose Map Loading Spinner (no background box; 36px balanced size + drop shadow) */}
+      {!isDrawingMode &&
+        viewMode === 'map' &&
+        sheetSnapState !== 'FULL' &&
+        !isZoomedOutTooFar &&
+        (isMapLoading || loading || isInitialLaunchLoading) && (
+          <Animated.View
+            style={[styles.mapCenterSpinnerWrap, mapCenterSpinnerStyle]}
+            pointerEvents="none"
+          >
+            <ActivityIndicator
+              size={Platform.OS === 'android' ? 36 : 'large'}
+              color="#e11d48"
+              style={styles.mapSpinnerShadow}
+            />
+          </Animated.View>
+        )}
 
-      {/* 6. Multi-Unit Building Drawer (Zillow Style Bottom Sheet — mounted only when a building is selected) */}
-      {selectedBuilding && (
+      {/* 4. Floating 3D Perspective Tilt Button (Hidden during Draw mode; fades out in FULL mode) */}
+      {!isDrawingMode && (
+        <Animated.View
+          pointerEvents={sheetSnapState === 'FULL' ? 'none' : 'auto'}
+          style={[
+            styles.floating3DWrap,
+            { top: searchRowTotalHeight + 8 },
+            floating3DStyle,
+          ]}
+        >
+          <TouchableOpacity
+            style={[styles.floating3DCircle, is3D && styles.floating3DCircleActive]}
+            onPress={handleToggle3D}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.floating3DText, is3D && styles.floating3DTextActive]}>3D</Text>
+          </TouchableOpacity>
+        </Animated.View>
+      )}
+
+      {/* 6. Multi-Unit Building Drawer (opened when user taps the multi-unit mini preview card body) */}
+      {!isDrawingMode && buildingDrawerTarget && (
         <MobileBuildingDrawer
           visible={true}
-          building={selectedBuilding}
-          onClose={() => setSelectedBuilding(null)}
-          onSelectUnit={(unit) => navigateToProperty(unit)}
+          building={buildingDrawerTarget}
+          onClose={() => setBuildingDrawerTarget(null)}
+          onSelectUnit={(unit) => {
+            setBuildingDrawerTarget(null);
+            navigateToProperty(unit, { markViewed: true });
+          }}
           onToggleSaved={handleToggleFavorite}
           isSaved={isSaved}
         />
@@ -1136,6 +1484,9 @@ function UserAppHomeScreen() {
           initialListType={isRent ? 'RENT' : 'SALE'}
           onClose={() => setIsSearchModalVisible(false)}
           onSelectRegion={(region, listType) => {
+            setDrawnPolygon(null);
+            setViewportBounds(null);
+            setHasUserMovedMap(false);
             setActiveRegion(region);
             setSearchQuery(region.name);
             const effectiveMode = listType === 'RENT' ? 'RENT' : 'SALE';
@@ -1148,15 +1499,27 @@ function UserAppHomeScreen() {
               mapboxRef.current?.flyToRegion(region.center, region.zoom || 11);
             }
             if (region.sampleProperties && region.sampleProperties.length > 0) {
+              latestFetchSeqRef.current += 1;
+              hasCompletedInitialRevealRef.current = true;
               const adapted = getPropertiesForMode(region.sampleProperties, effectiveMode) as PropertyItem[];
               setProperties(adapted);
+              setIsInitialLaunchLoading(false);
+              setLoading(false);
+              setIsMapLoading(false);
+              setRefreshing(false);
             } else {
-              fetchHomes(region.name, effectiveMode === 'RENT' ? 'rent' : 'sale');
+              fetchHomes(region.name, effectiveMode === 'RENT' ? 'rent' : 'sale', modalFilters, null, {
+                regionOverride: region,
+                customBoundaryActive: false,
+              });
             }
             // Apply remembered mode (DUAL or PEEK)
             setSheetSnapState(preferredMode);
           }}
           onSelectQuery={(queryText, listType) => {
+            setDrawnPolygon(null);
+            setViewportBounds(null);
+            setHasUserMovedMap(false);
             const matched = SEARCH_REGIONS.find(
               (r) => r.name.toLowerCase() === queryText.toLowerCase() || r.city.toLowerCase() === queryText.toLowerCase()
             ) || null;
@@ -1168,7 +1531,13 @@ function UserAppHomeScreen() {
             } else if (listType === 'SALE') {
               setActiveQuickFilter('sale');
             }
-            fetchHomes(queryText, filterId);
+            if (matched?.center) {
+              mapboxRef.current?.flyToRegion(matched.center, matched.zoom || 11);
+            }
+            fetchHomes(queryText, filterId, modalFilters, null, {
+              regionOverride: matched,
+              customBoundaryActive: false,
+            });
             setSheetSnapState(preferredMode);
           }}
           onListTypeChange={(listType) => {
@@ -1177,6 +1546,7 @@ function UserAppHomeScreen() {
             } else {
               setActiveQuickFilter('sale');
             }
+            setProperties((prev) => getPropertiesForMode(prev, listType) as PropertyItem[]);
           }}
         />
       )}
@@ -1274,11 +1644,19 @@ function UserAppHomeScreen() {
           totalMatches={displayedProperties.length}
           onApply={(newFilters) => {
             setModalFilters(newFilters);
-            fetchHomes(searchQuery, activeQuickFilter, newFilters);
+            if (newFilters.list_type === 'RENT') setActiveQuickFilter('rent');
+            else if (newFilters.list_type === 'SALE') setActiveQuickFilter('sale');
+            fetchHomes(searchQuery, newFilters.list_type === 'SALE' ? 'sale' : newFilters.list_type === 'RENT' ? 'rent' : activeQuickFilter, newFilters, mapBoundsRef.current, {
+              isMapViewport: hasCustomBoundary || !activeRegion,
+              customBoundaryActive: hasCustomBoundary,
+            });
           }}
           onReset={() => {
             setModalFilters({});
-            fetchHomes(searchQuery, activeQuickFilter, {});
+            fetchHomes(searchQuery, activeQuickFilter, {}, mapBoundsRef.current, {
+              isMapViewport: hasCustomBoundary || !activeRegion,
+              customBoundaryActive: hasCustomBoundary,
+            });
           }}
         />
       )}
@@ -1886,5 +2264,49 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#ffffff',
+  },
+  // Zillow Floating Map Status Indicator ("Zoom in to see results" Pill & Pan/Swipe Spinner)
+  mapStatusOverlayContainer: {
+    position: 'absolute',
+    left: 68,
+    right: 68,
+    alignItems: 'center',
+    zIndex: 36,
+  },
+  zoomInPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  zoomInPillText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0f172a',
+    letterSpacing: -0.2,
+  },
+  mapCenterSpinnerWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 38,
+  },
+  mapSpinnerShadow: {
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
   },
 });

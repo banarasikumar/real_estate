@@ -25,6 +25,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNotification } from '../../context/NotificationContext';
 import { PremiumTabBar } from '../../components/navigation/PremiumTabBar';
 import { PersistentChatOverlay } from '../../components/chat/PersistentChatOverlay';
+import { useIsTabBarHidden } from '../../services/tabBarVisibilityStore';
 
 const INITIAL_SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -92,6 +93,7 @@ const TabScreenHeader = React.memo<TabScreenHeaderProps>(function TabScreenHeade
 });
 
 export default function TabsLayout() {
+  const isTabBarHidden = useIsTabBarHidden();
   const { state, navigation, NavigationContent } = useTabsWithTriggers({
     triggers: TAB_TRIGGERS,
   });
@@ -207,10 +209,12 @@ export default function TabsLayout() {
             style={styles.tabSlot}
             renderFn={renderKeepAliveTab}
           />
-          <PremiumTabBar
-            activeRouteName={focusedRouteName}
-            onSelectTab={handleSelectTab}
-          />
+          {!isTabBarHidden && (
+            <PremiumTabBar
+              activeRouteName={focusedRouteName}
+              onSelectTab={handleSelectTab}
+            />
+          )}
         </NavigationContent>
       </Animated.View>
       <PersistentChatOverlay

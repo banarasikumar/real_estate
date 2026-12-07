@@ -1,17 +1,25 @@
-import React, { useRef, useEffect, useMemo, useCallback, useImperativeHandle, forwardRef } from 'react';
-import { StyleSheet, View, Dimensions } from 'react-native';
+import React, {
+  useRef,
+  useEffect,
+  useMemo,
+  useCallback,
+  useImperativeHandle,
+  forwardRef,
+} from 'react';
+import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { formatCompactPinPrice } from '../utils/mapGeometry';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const WEBVIEW_ORIGIN_WHITELIST = ['*'];
 
 interface MemoizedMapWebViewProps {
   html: string;
   onMessage: (event: any) => void;
+  onLoadStart?: () => void;
 }
 
 const MemoizedMapWebView = React.memo(
-  forwardRef<WebView<{}>, MemoizedMapWebViewProps>(({ html, onMessage }, ref) => {
+  forwardRef<WebView<{}>, MemoizedMapWebViewProps>(({ html, onMessage, onLoadStart }, ref) => {
     const source = useMemo(() => ({ html }), [html]);
     return (
       <WebView<{}>
@@ -21,9 +29,11 @@ const MemoizedMapWebView = React.memo(
         javaScriptEnabled={true}
         domStorageEnabled={true}
         onMessage={onMessage}
+        onLoadStart={onLoadStart}
         scrollEnabled={false}
         bounces={false}
         overScrollMode="never"
+        androidLayerType="hardware"
         style={styles.webView}
       />
     );
@@ -51,10 +61,19 @@ export interface MobileMapProperty {
   [key: string]: any;
 }
 
+export interface MapCameraPayload {
+  bounds: { north: number; south: number; east: number; west: number };
+  zoom: number;
+  isUserGesture: boolean;
+}
+
 export interface MobileMapboxViewRef {
   recenter: () => void;
   convertPointsToCoords: (points: Array<{ x: number; y: number }>) => void;
   flyToRegion: (center: [number, number], zoom: number) => void;
+  fitPolygon: (coords: Array<{ latitude: number; longitude: number }>, bottomPadding?: number) => void;
+  zoomInStep: (delta?: number) => void;
+  easeToPin: (lng: number, lat: number) => void;
 }
 
 export interface MobileMapboxViewProps {
@@ -66,8 +85,16 @@ export interface MobileMapboxViewProps {
   listType?: 'SALE' | 'RENT' | string;
   drawnPolygon?: Array<{ latitude: number; longitude: number }> | null;
   regionBoundary?: Array<[number, number]> | null;
+  /** Hide all pins & boundaries cleanly (e.g. during Draw mode or when zoomed out past search threshold). */
+  hideMarkers?: boolean;
+  /** Hide existing boundaries while drawing a fresh custom area. */
+  hideBoundaries?: boolean;
+  /** Disable map drag/zoom interactions (e.g. while drawing). */
+  interactive?: boolean;
   onSelectMarker?: (marker: any | null) => void;
-  onRegionChange?: (bounds: { north: number; south: number; east: number; west: number }) => void;
+  onRegionChange?: (bounds: { north: number; south: number; east: number; west: number }, zoom?: number, isUserGesture?: boolean) => void;
+  onCameraMoveStart?: () => void;
+  onZoomChange?: (zoom: number) => void;
   onPolygonCreated?: (coords: Array<{ latitude: number; longitude: number }>) => void;
   onMapTouch?: () => void;
   /** When true (e.g. bottom sheet covers 100% of screen in FULL mode), pauses camera motion & defers marker JS injections until visible again. */
@@ -79,30 +106,16 @@ export interface MobileMapboxViewProps {
   onSelectProperty?: (property: any | null) => void;
 }
 
+/**
+ * Formats compact price for map pins using crisp uppercase K / L / Cr notation
+ * (e.g. ₹1.4K, ₹2.4K, ₹85K, ₹1.4L, ₹2.4Cr).
+ */
 export function formatRawPrice(price: number): string {
-  if (!price && price !== 0) return '₹--';
-  // INR Crores
-  if (price >= 10000000) {
-    const cr = price / 10000000;
-    return `₹${cr % 1 === 0 ? cr.toFixed(0) : cr.toFixed(2)} Cr`;
-  }
-  // INR Lakhs
-  if (price >= 100000) {
-    const l = price / 100000;
-    return `₹${l % 1 === 0 ? l.toFixed(0) : l.toFixed(1)} L`;
-  }
-  // Thousands
-  if (price >= 1000) {
-    return `₹${(price / 1000).toFixed(price % 1000 === 0 ? 0 : 1)}k`;
-  }
-  return `₹${price.toLocaleString('en-IN')}`;
+  return formatCompactPinPrice(price);
 }
 
 export function formatPricePill(price: number): string {
-  if (!price && price !== 0) return '₹--';
-  const raw = formatRawPrice(price);
-  if (raw.startsWith('₹')) return raw;
-  return `₹${raw}`;
+  return formatCompactPinPrice(price);
 }
 
 const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxViewProps>(
@@ -116,8 +129,13 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       listType = 'SALE',
       drawnPolygon,
       regionBoundary,
+      hideMarkers = false,
+      hideBoundaries = false,
+      interactive = true,
       onSelectMarker,
       onRegionChange,
+      onCameraMoveStart,
+      onZoomChange,
       onPolygonCreated,
       onMapTouch,
       isOccluded = false,
@@ -130,103 +148,164 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
     ref
   ) => {
     const webViewRef = useRef<WebView<{}>>(null);
+    const isMapReadyRef = useRef(false);
 
     const effectiveMarkers = markers || properties || [];
     const effectiveSelectedId = selectedId !== undefined ? selectedId : (selectedPropertyId || null);
     const effectiveViewedIds = viewedIds || viewedPropertyIds || new Set<string>();
     const effectiveListType = listType || 'SALE';
 
+    const effectiveMarkersRef = useRef(effectiveMarkers);
+    effectiveMarkersRef.current = effectiveMarkers;
+
+    const inject = useCallback((script: string) => {
+      if (webViewRef.current) {
+        webViewRef.current.injectJavaScript(`${script}\ntrue;`);
+      }
+    }, []);
+
     useImperativeHandle(ref, () => ({
       recenter: () => {
-        if (webViewRef.current) {
-          webViewRef.current.injectJavaScript(`if (window.recenter) { window.recenter(); }`);
-        }
+        inject(`if (window.recenter) { window.recenter(); }`);
       },
       convertPointsToCoords: (points: Array<{ x: number; y: number }>) => {
-        if (webViewRef.current) {
-          webViewRef.current.injectJavaScript(
-            `if (window.convertPointsToCoords) { window.convertPointsToCoords(${JSON.stringify(points)}); }`
-          );
-        }
+        inject(
+          `if (window.convertPointsToCoords) { window.convertPointsToCoords(${JSON.stringify(points)}); }`
+        );
       },
       flyToRegion: (center: [number, number], zoom: number) => {
-        if (webViewRef.current) {
-          webViewRef.current.injectJavaScript(
-            `if (window.flyToRegion) { window.flyToRegion(${JSON.stringify(center)}, ${zoom}); }`
-          );
-        }
+        inject(
+          `if (window.flyToRegion) { window.flyToRegion(${JSON.stringify(center)}, ${zoom}); }`
+        );
+      },
+      fitPolygon: (coords: Array<{ latitude: number; longitude: number }>, bottomPadding = 120) => {
+        inject(
+          `if (window.fitPolygon) { window.fitPolygon(${JSON.stringify(coords)}, ${bottomPadding}); }`
+        );
+      },
+      zoomInStep: (delta = 2.4) => {
+        inject(`if (window.zoomInStep) { window.zoomInStep(${delta}); }`);
+      },
+      easeToPin: (lng: number, lat: number) => {
+        inject(`if (window.easeToPin) { window.easeToPin(${lng}, ${lat}); }`);
       },
     }));
 
     const token = process.env.EXPO_PUBLIC_MAPBOX_TOKEN || '';
-    const initialCenterRef = useRef<[number, number] | null>(null);
-    if (!initialCenterRef.current) {
-      const firstMarker = effectiveMarkers.find((m: any) => typeof m.latitude === 'number' && typeof m.longitude === 'number');
-      if (firstMarker) {
-        initialCenterRef.current = [firstMarker.longitude, firstMarker.latitude];
-      }
-    }
-    const [initialLng, initialLat] = initialCenterRef.current || [-118.2437, 34.0522];
 
-    // Markers payload formatted for Mapbox injection
+    // Capture initial center & listType once so htmlContent NEVER reloads the WebView
+    const initialConfigRef = useRef<{ lng: number; lat: number; listType: string } | null>(null);
+    if (!initialConfigRef.current) {
+      const firstMarker = effectiveMarkers.find(
+        (m: any) => typeof m.latitude === 'number' && typeof m.longitude === 'number'
+      );
+      initialConfigRef.current = {
+        lng: firstMarker ? firstMarker.longitude : 72.8777,
+        lat: firstMarker ? firstMarker.latitude : 19.076,
+        listType: effectiveListType,
+      };
+    }
+
+    // Compact markers payload serialized for WebGL GeoJSON source injection
     const markersPayload = useMemo(() => {
+      if (hideMarkers) return [];
       return effectiveMarkers
-        .filter((m: any) => typeof m.latitude === 'number' && typeof m.longitude === 'number')
-        .map((m: any) => {
+        .map((m: any) => ({
+          m,
+          lat: Number(m?.latitude),
+          lng: Number(m?.longitude),
+        }))
+        .filter(({ lat, lng }) => Number.isFinite(lat) && Number.isFinite(lng))
+        .map(({ m, lat, lng }) => {
           const isMulti = Boolean(
             (typeof m.unitsCount === 'number' && m.unitsCount > 1) ||
-            (typeof m.units_count === 'number' && m.units_count > 1) ||
-            m.isMultiUnit === true ||
-            m.type === 'multi_unit' ||
-            m.type === 'building' ||
-            (Array.isArray(m.units) && m.units.length > 1)
+              (typeof m.units_count === 'number' && m.units_count > 1) ||
+              (typeof m.total_units === 'number' && m.total_units > 1) ||
+              m.isMultiUnit === true ||
+              m.is_complex === true ||
+              m.type === 'multi' ||
+              m.type === 'multi_unit' ||
+              m.type === 'building' ||
+              (Array.isArray(m.units) && m.units.length > 1)
           );
           const unitsCount =
             m.unitsCount ||
             m.units_count ||
-            (Array.isArray(m.units) ? m.units.length : 1);
+            m.total_units ||
+            (Array.isArray(m.units) && m.units.length > 1 ? m.units.length : isMulti ? 2 : 1);
           const rawPrice = m.startingPrice ?? m.minPrice ?? m.price ?? 0;
-          const startingPriceFormatted = m.startingPriceFormatted
-            ? String(m.startingPriceFormatted).replace(/^₹/, '')
-            : formatRawPrice(rawPrice);
-          const priceFormatted = m.priceFormatted || formatPricePill(rawPrice);
+          const compactPrice = formatCompactPinPrice(rawPrice);
           const isNew = Boolean(m.isNew || m.is_new || m.isNewListing);
-          const photoUrl =
-            m.thumbnailUrl ||
-            m.thumbnail ||
-            m.imageUrl ||
-            m.photo ||
-            m.image ||
-            (Array.isArray(m.photos) ? m.photos[0] : null) ||
-            (Array.isArray(m.images) ? m.images[0] : null) ||
-            null;
+          const isVerified = Boolean(m.isVerified || m.is_verified);
 
           return {
-            id: m.id,
-            latitude: m.latitude,
-            longitude: m.longitude,
+            id: String(m.id),
+            latitude: lat,
+            longitude: lng,
             isMultiUnit: isMulti,
             unitsCount,
-            startingPriceFormatted,
-            priceFormatted,
+            priceFormatted: compactPrice,
             isNew,
-            showThumbnail: Boolean(m.showThumbnail && photoUrl),
-            thumbnailUrl: photoUrl,
-            isViewed: effectiveViewedIds.has(m.id),
-            isSelected: m.id === effectiveSelectedId,
+            isVerified,
+            isViewed: effectiveViewedIds.has(String(m.id)),
+            isSelected: String(m.id) === effectiveSelectedId,
           };
         });
-    }, [effectiveMarkers, effectiveSelectedId, effectiveViewedIds]);
+    }, [effectiveMarkers, effectiveSelectedId, effectiveViewedIds, hideMarkers]);
+
+    const latestStateRef = useRef({
+      markersPayload,
+      effectiveListType,
+      mapType,
+      is3D,
+      drawnPolygon,
+      regionBoundary,
+      hideBoundaries,
+      interactive,
+    });
+    latestStateRef.current = {
+      markersPayload,
+      effectiveListType,
+      mapType,
+      is3D,
+      drawnPolygon,
+      regionBoundary,
+      hideBoundaries,
+      interactive,
+    };
+
+    const lastSentMarkersPayloadRef = useRef<typeof markersPayload | null>(null);
+    const prevOccludedRef = useRef(isOccluded);
+    const prevSelectedIdRef = useRef<string | null>(effectiveSelectedId);
+
+    const flushAllStateToWebView = useCallback(() => {
+      const s = latestStateRef.current;
+      lastSentMarkersPayloadRef.current = s.markersPayload;
+      inject(`
+        if (window.setListType) window.setListType(${JSON.stringify(s.effectiveListType)});
+        if (window.setInteractive) window.setInteractive(${Boolean(s.interactive)});
+        if (window.updateMarkers) window.updateMarkers(${JSON.stringify(s.markersPayload)});
+        if (window.updatePolygon) window.updatePolygon(${JSON.stringify(s.hideBoundaries ? null : (s.drawnPolygon || null))});
+        if (window.updateRegionBoundary) window.updateRegionBoundary(${JSON.stringify(s.hideBoundaries ? null : (s.regionBoundary || null))});
+        if (window.toggle3D) window.toggle3D(${Boolean(s.is3D)});
+      `);
+    }, [inject]);
 
     // Handle messages sent from WebGL Mapbox to React Native
     const handleMessage = useCallback(
       (event: any) => {
         try {
           const data = JSON.parse(event.nativeEvent.data);
-          if (data.type === 'SELECT_MARKER' || data.type === 'SELECT_PROPERTY') {
+          if (data.type === 'MAP_READY') {
+            isMapReadyRef.current = true;
+            flushAllStateToWebView();
+            if (data.bounds) {
+              onRegionChange?.(data.bounds, data.zoom, false);
+            }
+          } else if (data.type === 'SELECT_MARKER' || data.type === 'SELECT_PROPERTY') {
             const markerId = data.markerId !== undefined ? data.markerId : data.propertyId;
-            const list = markers || properties || [];
-            const found = markerId ? (list.find((m: any) => m.id === markerId) || null) : null;
+            const list = effectiveMarkersRef.current || [];
+            const found = markerId ? list.find((m: any) => String(m.id) === String(markerId)) || null : null;
             if (onSelectMarker) {
               onSelectMarker(found);
             }
@@ -234,17 +313,34 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
               onSelectProperty(found);
             }
           } else if (data.type === 'REGION_CHANGE') {
-            onRegionChange?.(data.bounds);
+            onRegionChange?.(data.bounds, data.zoom, Boolean(data.isUserGesture));
+          } else if (data.type === 'CAMERA_MOVE_START') {
+            onCameraMoveStart?.();
+          } else if (data.type === 'ZOOM_CHANGE') {
+            if (typeof data.zoom === 'number') {
+              onZoomChange?.(data.zoom);
+            }
           } else if (data.type === 'POLYGON_CREATED') {
             onPolygonCreated?.(data.coordinates);
           } else if (data.type === 'MAP_TOUCH') {
             onMapTouch?.();
+          } else if (data.type === 'MAP_ERROR' && __DEV__) {
+            console.warn('[MobileMapboxView]', data.message);
           }
-        } catch (err) {
+        } catch {
           // ignore JSON parse errors
         }
       },
-      [markers, properties, onSelectMarker, onSelectProperty, onRegionChange, onPolygonCreated, onMapTouch]
+      [
+        flushAllStateToWebView,
+        onSelectMarker,
+        onSelectProperty,
+        onRegionChange,
+        onCameraMoveStart,
+        onZoomChange,
+        onPolygonCreated,
+        onMapTouch,
+      ]
     );
 
     const handleMessageRef = useRef(handleMessage);
@@ -252,33 +348,32 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
     const stableOnMessage = useCallback((event: any) => {
       handleMessageRef.current(event);
     }, []);
+    const handleWebViewLoadStart = useCallback(() => {
+      isMapReadyRef.current = false;
+      lastSentMarkersPayloadRef.current = null;
+    }, []);
 
-    // Send adaptive listType (Rent/Sale) update to WebView
+    // Adaptive listType (RENT vs SALE) update without reloading the WebView
     useEffect(() => {
-      if (webViewRef.current) {
-        const script = `
-          if (window.setListType) {
-            window.setListType('${effectiveListType}');
-          }
-        `;
-        webViewRef.current.injectJavaScript(script);
-      }
-    }, [effectiveListType]);
+      if (!isMapReadyRef.current) return;
+      inject(`if (window.setListType) { window.setListType(${JSON.stringify(effectiveListType)}); }`);
+    }, [effectiveListType, inject]);
 
-    const lastSentMarkersPayloadRef = useRef<typeof markersPayload | null>(null);
-    const prevOccludedRef = useRef(isOccluded);
-
-    // Pause active map animations when fully covered by FULL sheet, and send marker updates once when visible
+    // Interactive map lock toggle (disabled while drawing custom boundary)
     useEffect(() => {
-      if (!webViewRef.current) return;
+      if (!isMapReadyRef.current) return;
+      inject(`if (window.setInteractive) { window.setInteractive(${Boolean(interactive)}); }`);
+    }, [interactive, inject]);
+
+    // Pause active camera animations when occluded by FULL sheet, and sync WebGL GeoJSON source
+    useEffect(() => {
+      if (!isMapReadyRef.current) return;
       const wasOccluded = prevOccludedRef.current;
       prevOccludedRef.current = isOccluded;
 
       if (isOccluded) {
         if (!wasOccluded) {
-          webViewRef.current.injectJavaScript(
-            `if (window.pauseMapMotion) { window.pauseMapMotion(); } true;`
-          );
+          inject(`if (window.pauseMapMotion) { window.pauseMapMotion(); }`);
         }
         return;
       }
@@ -287,88 +382,53 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         return;
       }
       lastSentMarkersPayloadRef.current = markersPayload;
-      const script = `
-        if (window.updateMarkers) {
-          window.updateMarkers(${JSON.stringify(markersPayload)});
-        }
-        true;
-      `;
-      webViewRef.current.injectJavaScript(script);
-    }, [markersPayload, isOccluded]);
+      inject(`if (window.updateMarkers) { window.updateMarkers(${JSON.stringify(markersPayload)}); }`);
+    }, [markersPayload, isOccluded, inject]);
 
-    // Send 3D tilt update to WebView
+    // 3D tilt toggle
     useEffect(() => {
-      if (webViewRef.current) {
-        const script = `
-          if (window.toggle3D) {
-            window.toggle3D(${is3D});
-          }
-        `;
-        webViewRef.current.injectJavaScript(script);
-      }
-    }, [is3D]);
+      if (!isMapReadyRef.current) return;
+      inject(`if (window.toggle3D) { window.toggle3D(${Boolean(is3D)}); }`);
+    }, [is3D, inject]);
 
-    // Send Map Type (Streets / Satellite) update to WebView
+    // Map Style (Standard / Satellite)
+    const prevMapTypeRef = useRef(mapType);
     useEffect(() => {
-      if (webViewRef.current) {
-        const script = `
-          if (window.setMapStyle) {
-            window.setMapStyle('${mapType}');
-          }
-        `;
-        webViewRef.current.injectJavaScript(script);
-      }
-    }, [mapType]);
+      if (!isMapReadyRef.current || prevMapTypeRef.current === mapType) return;
+      prevMapTypeRef.current = mapType;
+      inject(`if (window.setMapStyle) { window.setMapStyle(${JSON.stringify(mapType)}); }`);
+    }, [mapType, inject]);
 
-    // Send Selected Marker Fly-to
+    // Gently center on a newly tapped pin ONLY when selectedId changes (never re-fires on pan/marker refresh)
     useEffect(() => {
-      if (effectiveSelectedId && webViewRef.current) {
-        const target = effectiveMarkers.find((m: any) => m.id === effectiveSelectedId);
-        if (target && target.latitude && target.longitude) {
-          const script = `
-            if (window.flyToCoords) {
-              window.flyToCoords(${target.longitude}, ${target.latitude});
-            }
-          `;
-          webViewRef.current.injectJavaScript(script);
-        }
+      const prev = prevSelectedIdRef.current;
+      prevSelectedIdRef.current = effectiveSelectedId;
+      if (!isMapReadyRef.current || !effectiveSelectedId || effectiveSelectedId === prev) return;
+      const target = effectiveMarkersRef.current.find(
+        (m: any) => String(m.id) === String(effectiveSelectedId)
+      );
+      if (target && typeof target.latitude === 'number' && typeof target.longitude === 'number') {
+        inject(`if (window.easeToPin) { window.easeToPin(${target.longitude}, ${target.latitude}); }`);
       }
-    }, [effectiveSelectedId, effectiveMarkers]);
+    }, [effectiveSelectedId, inject]);
 
-    // Send Drawn Polygon update to WebView
+    // Drawn Custom Boundary Polygon
     useEffect(() => {
-      if (webViewRef.current) {
-        const script = `
-          if (window.updatePolygon) {
-            window.updatePolygon(${JSON.stringify(drawnPolygon || null)});
-          }
-        `;
-        webViewRef.current.injectJavaScript(script);
-      }
-    }, [drawnPolygon]);
+      if (!isMapReadyRef.current) return;
+      const poly = hideBoundaries ? null : drawnPolygon || null;
+      inject(`if (window.updatePolygon) { window.updatePolygon(${JSON.stringify(poly)}); }`);
+    }, [drawnPolygon, hideBoundaries, inject]);
 
-    // Send Region Boundary update to WebView
+    // Region Boundary Focus Mask
     useEffect(() => {
-      if (webViewRef.current) {
-        const script = `
-          if (window.updateRegionBoundary) {
-            window.updateRegionBoundary(${JSON.stringify(regionBoundary || null)});
-          }
-        `;
-        webViewRef.current.injectJavaScript(script);
-      }
-    }, [regionBoundary]);
+      if (!isMapReadyRef.current) return;
+      const boundary = hideBoundaries ? null : regionBoundary || null;
+      inject(`if (window.updateRegionBoundary) { window.updateRegionBoundary(${JSON.stringify(boundary)}); }`);
+    }, [regionBoundary, hideBoundaries, inject]);
 
-    // Adaptive Dynamic Color Palette
-    const isRent = effectiveListType === 'RENT';
-    const primaryColor = isRent ? '#7B1FA2' : '#e11d48';
-    const selectedColor = isRent ? '#511270' : '#be123c';
-    const softTint = isRent ? '#f3e5f5' : '#fff1f2';
-    const viewedTextColor = isRent ? '#4a148c' : '#9f1239';
-    const viewedBorderColor = isRent ? '#ce93d8' : '#fecdd3';
-
-    // HTML content rendering Mapbox GL JS v3 with LOD, two-tier badges, and thumbnail cards
+    // Static HTML document memoized ONLY on [token] so WebView NEVER reloads on filter/mode changes
     const htmlContent = useMemo(() => {
+      const { lng: initLng, lat: initLat, listType: initListType } = initialConfigRef.current!;
       return `<!DOCTYPE html>
 <html>
 <head>
@@ -377,24 +437,16 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
   <script src="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js"></script>
   <link href="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css" rel="stylesheet" />
   <style>
-    :root {
-      --primary: ${primaryColor};
-      --selected: ${selectedColor};
-      --soft-tint: ${softTint};
-      --viewed-text: ${viewedTextColor};
-      --viewed-border: ${viewedBorderColor};
-    }
-
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body, #map {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #f8fafc;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #eef2f6;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
     }
-    
-    /* 6. Ensure the Mapbox watermark logo is completely hidden */
     .mapboxgl-ctrl-logo,
     .mapboxgl-ctrl-bottom-left,
     .mapboxgl-ctrl-attrib {
@@ -402,741 +454,1018 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       visibility: hidden !important;
       pointer-events: none !important;
     }
-
-    /* Base Marker Container */
-    .marker-container {
-      cursor: pointer;
-      user-select: none;
-      -webkit-user-select: none;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: flex-end;
-      -webkit-tap-highlight-color: transparent;
-      transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    }
-    .marker-container:active {
-      transform: scale(0.92);
-    }
-    .marker-container.selected {
-      z-index: 999 !important;
-    }
-
-    /* Zoom LOD Display Rules */
-    .lod-far {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-    }
-    .lod-close {
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      justify-content: flex-end;
-    }
-
-    #map.zoom-far .lod-far,
-    .marker-container.zoom-far .lod-far {
-      display: flex !important;
-    }
-    #map.zoom-far .lod-close,
-    .marker-container.zoom-far .lod-close {
-      display: none !important;
-    }
-
-    #map.zoom-close .lod-far,
-    .marker-container.zoom-close .lod-far {
-      display: none !important;
-    }
-    #map.zoom-close .lod-close,
-    .marker-container.zoom-close .lod-close {
-      display: flex !important;
-    }
-
-    /* --- FAR ZOOM STYLES (zoom < 12.5) --- */
-
-    /* Single unit marker: dot */
-    .single-far-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 5px;
-      background-color: var(--primary);
-      border: 1.5px solid #ffffff;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
-      transition: transform 0.15s ease, background-color 0.15s ease;
-    }
-    .marker-container.selected .single-far-dot {
-      background-color: var(--selected);
-      transform: scale(1.3);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-    }
-    .marker-container.viewed .single-far-dot {
-      background-color: var(--soft-tint);
-      border-color: var(--viewed-border);
-    }
-
-    /* Single unit marker: 'New' pill */
-    .single-far-new {
-      background-color: var(--primary);
-      color: #ffffff;
-      font-size: 10px;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 10px;
-      border: 1.5px solid #ffffff;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
-      white-space: nowrap;
-      letter-spacing: 0.2px;
-      transition: transform 0.15s ease, background-color 0.15s ease;
-    }
-    .marker-container.selected .single-far-new {
-      background-color: var(--selected);
-      transform: scale(1.15);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-    }
-    .marker-container.viewed .single-far-new {
-      background-color: var(--soft-tint);
-      color: var(--viewed-text);
-      border-color: var(--viewed-border);
-    }
-
-    /* Multi-unit Far Badge (26x26 circular) */
-    .multi-far-badge {
-      width: 26px;
-      height: 26px;
-      border-radius: 13px;
-      background-color: var(--primary);
-      border: 1.5px solid #ffffff;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: transform 0.15s ease, background-color 0.15s ease;
-    }
-    .multi-far-badge svg {
-      display: block;
-    }
-    .marker-container.selected .multi-far-badge {
-      background-color: var(--selected);
-      transform: scale(1.18);
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
-    }
-    .marker-container.viewed .multi-far-badge {
-      background-color: var(--soft-tint);
-      border-color: var(--viewed-border);
-    }
-    .marker-container.viewed .multi-far-badge svg path {
-      stroke: var(--viewed-text);
-    }
-
-    /* --- CLOSE ZOOM STYLES (zoom >= 12.5) --- */
-
-    /* Single unit horizontal price pill */
-    .single-close-pill {
-      background-color: var(--primary);
-      color: #ffffff;
-      font-weight: 800;
-      font-size: 11px;
-      padding: 4px 9px;
-      border-radius: 20px;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
-      border: 1.5px solid #ffffff;
-      white-space: nowrap;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: transform 0.15s ease, background-color 0.15s ease;
-    }
-    .marker-container.selected .single-close-pill {
-      background-color: var(--selected);
-      transform: scale(1.15);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-    }
-    .marker-container.viewed .single-close-pill {
-      background-color: var(--soft-tint);
-      color: var(--viewed-text);
-      border-color: var(--viewed-border);
-    }
-
-    /* Multi-unit Two-Tier Capsule */
-    .multi-two-tier-capsule {
-      background-color: var(--primary);
-      color: #ffffff;
-      padding: 4px 10px;
-      border-radius: 14px;
-      border: 1.5px solid #ffffff;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      white-space: nowrap;
-      transition: transform 0.15s ease, background-color 0.15s ease;
-    }
-    .multi-top-row {
-      font-size: 10px;
-      font-weight: 700;
-      opacity: 0.95;
-      line-height: 1.2;
-      letter-spacing: 0.2px;
-    }
-    .multi-bottom-row {
-      font-size: 11.5px;
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      gap: 3.5px;
-      line-height: 1.3;
-      margin-top: 1px;
-    }
-    .multi-bottom-row svg {
-      stroke: currentColor;
-      flex-shrink: 0;
-    }
-    .marker-container.selected .multi-two-tier-capsule {
-      background-color: var(--selected);
-      transform: scale(1.15);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-    }
-    .marker-container.viewed .multi-two-tier-capsule {
-      background-color: var(--soft-tint);
-      color: var(--viewed-text);
-      border-color: var(--viewed-border);
-    }
-
-    /* Downward Caret */
-    .price-caret {
-      width: 0;
-      height: 0;
-      border-left: 4px solid transparent;
-      border-right: 4px solid transparent;
-      border-top: 5px solid var(--primary);
-      margin-top: -1px;
-      transition: border-top-color 0.15s ease;
-    }
-    .marker-container.selected .price-caret {
-      border-top-color: var(--selected);
-    }
-    .marker-container.viewed .price-caret {
-      border-top-color: var(--soft-tint);
-    }
-
-    /* Photo Thumbnail Card */
-    .thumbnail-wrapper {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      margin-bottom: 5px;
-      position: relative;
-      pointer-events: none;
-    }
-    .thumbnail-container {
-      width: 72px;
-      height: 48px;
-      border-radius: 8px;
-      overflow: hidden;
-      border: 2px solid #ffffff;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-      background-color: #0f172a;
-    }
-    .thumbnail-container img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-    .thumbnail-pointer {
-      width: 0;
-      height: 0;
-      border-left: 5px solid transparent;
-      border-right: 5px solid transparent;
-      border-top: 5px solid #ffffff;
-      margin-top: -1px;
-    }
   </style>
 </head>
 <body>
   <div id="map"></div>
   <script>
-    mapboxgl.accessToken = '${token}';
+    (function() {
+      mapboxgl.accessToken = ${JSON.stringify(token)};
 
-    const map = new mapboxgl.Map({
-      container: 'map',
-      style: 'mapbox://styles/mapbox/standard',
-      center: [${initialLng}, ${initialLat}],
-      zoom: 11,
-      pitch: 0,
-      attributionControl: false
-    });
+      var CLOSE_ZOOM = 12.2;
+      var DPR = Math.min(window.devicePixelRatio || 2, 3);
+      var FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
-    window.__listType = '${effectiveListType}';
-    let currentMarkers = {};
-    let currentMarkersData = {};
-
-    map.on('style.load', function() {
-      if (map.setConfigProperty) {
-        map.setConfigProperty('basemap', 'lightPreset', 'day');
-        map.setConfigProperty('basemap', 'show3dObjects', true);
-      }
-      if (window.__pendingPolygon) {
-        window.updatePolygon(window.__pendingPolygon);
-      }
-      if (window.__pendingRegionBoundary) {
-        window.updateRegionBoundary(window.__pendingRegionBoundary);
-      }
-    });
-
-    // 4. Zoom Event Handling (O(1) LOD toggle on #map only when crossing zoom 12.5)
-    let lastLodIsFar = null;
-    function updateLOD(force) {
-      const isFar = map.getZoom() < 12.5;
-      if (!force && lastLodIsFar === isFar) return;
-      lastLodIsFar = isFar;
-      const mapEl = document.getElementById('map');
-      if (mapEl) {
-        mapEl.classList.toggle('zoom-far', isFar);
-        mapEl.classList.toggle('zoom-close', !isFar);
-      }
-    }
-
-    map.on('zoom', function() {
-      updateLOD(false);
-    });
-
-    window.pauseMapMotion = function() {
-      if (map && map.stop) {
-        map.stop();
-      }
-    };
-
-    // 2. Adaptive Dynamic Colors handler
-    window.setListType = function(type) {
-      window.__listType = type;
-      const isRent = type === 'RENT';
-      const root = document.documentElement;
-      root.style.setProperty('--primary', isRent ? '#7B1FA2' : '#e11d48');
-      root.style.setProperty('--selected', isRent ? '#511270' : '#be123c');
-      root.style.setProperty('--soft-tint', isRent ? '#f3e5f5' : '#fff1f2');
-      root.style.setProperty('--viewed-text', isRent ? '#4a148c' : '#9f1239');
-      root.style.setProperty('--viewed-border', isRent ? '#ce93d8' : '#fecdd3');
-
-      if (map.getLayer('drawn-polygon-fill')) {
-        map.setPaintProperty('drawn-polygon-fill', 'fill-color', isRent ? '#7B1FA2' : '#e11d48');
-      }
-      if (map.getLayer('drawn-polygon-stroke')) {
-        map.setPaintProperty('drawn-polygon-stroke', 'line-color', isRent ? '#7B1FA2' : '#e11d48');
-      }
-    };
-
-    // Helper: Create HTML structure for marker
-    function createMarkerElement(m) {
-      const el = document.createElement('div');
-      el.className = 'marker-container ' + (m.isMultiUnit ? 'marker-multi' : 'marker-single') +
-        (m.isSelected ? ' selected' : '') + (m.isViewed ? ' viewed' : '');
-
-      if (m.isSelected) {
-        el.style.zIndex = '999';
-      }
-
-      // --- FAR ZOOM CONTENT (.lod-far) ---
-      const lodFar = document.createElement('div');
-      lodFar.className = 'lod-far';
-
-      if (m.isMultiUnit) {
-        // Multi-unit Far: Circular purple/rose badge (26x26) with crisp white building icon
-        const badge = document.createElement('div');
-        badge.className = 'multi-far-badge';
-        badge.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>';
-        lodFar.appendChild(badge);
-      } else {
-        // Single unit Far:
-        // If isNew: Small pill with text "New" (font-size: 10px, padding: 2px 6px)
-        // Otherwise: Small circular dot (10x10)
-        if (m.isNew) {
-          const newPill = document.createElement('div');
-          newPill.className = 'single-far-new';
-          newPill.textContent = 'New';
-          lodFar.appendChild(newPill);
-        } else {
-          const dot = document.createElement('div');
-          dot.className = 'single-far-dot';
-          lodFar.appendChild(dot);
-        }
-      }
-      el.appendChild(lodFar);
-
-      // --- CLOSE ZOOM CONTENT (.lod-close) ---
-      const lodClose = document.createElement('div');
-      lodClose.className = 'lod-close';
-
-      // Photo Thumbnail Card (for markers with showThumbnail === true)
-      if (m.showThumbnail && m.thumbnailUrl) {
-        const thumbWrapper = document.createElement('div');
-        thumbWrapper.className = 'thumbnail-wrapper';
-
-        const thumbContainer = document.createElement('div');
-        thumbContainer.className = 'thumbnail-container';
-
-        const img = document.createElement('img');
-        img.src = m.thumbnailUrl;
-        img.alt = 'Property photo';
-        img.loading = 'lazy';
-        img.onerror = function() {
-          thumbWrapper.style.display = 'none';
-        };
-
-        const pointer = document.createElement('div');
-        pointer.className = 'thumbnail-pointer';
-
-        thumbContainer.appendChild(img);
-        thumbWrapper.appendChild(thumbContainer);
-        thumbWrapper.appendChild(pointer);
-        lodClose.appendChild(thumbWrapper);
-      }
-
-      if (m.isMultiUnit) {
-        // Multi-unit Close: Two-tier rounded capsule
-        const capsule = document.createElement('div');
-        capsule.className = 'multi-two-tier-capsule';
-
-        // Top row: {unitsCount} units (font-size: 10px, font-weight: 700, opacity: 0.95)
-        const topRow = document.createElement('div');
-        topRow.className = 'multi-top-row';
-        topRow.textContent = (m.unitsCount || 2) + ' units';
-        capsule.appendChild(topRow);
-
-        // Bottom row: SVG building icon + ₹{startingPriceFormatted}+ (font-size: 11.5px, font-weight: 800)
-        const bottomRow = document.createElement('div');
-        bottomRow.className = 'multi-bottom-row';
-        bottomRow.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg><span>₹' + (m.startingPriceFormatted || '--') + '+</span>';
-        capsule.appendChild(bottomRow);
-
-        lodClose.appendChild(capsule);
-
-        // Downward caret
-        const caret = document.createElement('div');
-        caret.className = 'price-caret';
-        lodClose.appendChild(caret);
-      } else {
-        // Single unit Close: Classic horizontal price pill with caret
-        const pill = document.createElement('div');
-        pill.className = 'single-close-pill';
-        pill.textContent = m.priceFormatted || '₹--';
-        lodClose.appendChild(pill);
-
-        const caret = document.createElement('div');
-        caret.className = 'price-caret';
-        lodClose.appendChild(caret);
-      }
-
-      el.appendChild(lodClose);
-
-      // 5. Click Events: Clicking a marker posts message: { type: 'SELECT_MARKER', markerId: m.id }
-      el.addEventListener('click', function(e) {
-        e.stopPropagation();
-        if (window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({
-            type: 'SELECT_MARKER',
-            markerId: m.id
-          }));
-        }
-      });
-
-      return el;
-    }
-
-    // Update Markers
-    window.updateMarkers = function(props) {
-      const newIds = new Set(props.map(function(p) { return p.id; }));
-      Object.keys(currentMarkers).forEach(function(id) {
-        if (!newIds.has(id)) {
-          currentMarkers[id].remove();
-          delete currentMarkers[id];
-          delete currentMarkersData[id];
-        }
-      });
-
-      if (props.length === 0) return;
-
-      const bounds = new mapboxgl.LngLatBounds();
-
-      props.forEach(function(p) {
-        bounds.extend([p.longitude, p.latitude]);
-
-        const prev = currentMarkersData[p.id];
-        if (currentMarkers[p.id]) {
-          // If structure didn't change, smoothly toggle classes
-          if (
-            prev &&
-            prev.isMultiUnit === p.isMultiUnit &&
-            prev.showThumbnail === p.showThumbnail &&
-            prev.thumbnailUrl === p.thumbnailUrl &&
-            prev.priceFormatted === p.priceFormatted &&
-            prev.startingPriceFormatted === p.startingPriceFormatted &&
-            prev.unitsCount === p.unitsCount &&
-            prev.isNew === p.isNew
-          ) {
-            const el = currentMarkers[p.id].getElement();
-            if (el) {
-              el.classList.toggle('selected', !!p.isSelected);
-              el.classList.toggle('viewed', !!p.isViewed);
-              el.style.zIndex = p.isSelected ? '999' : '';
-            }
-            currentMarkersData[p.id] = p;
-            return;
-          } else {
-            currentMarkers[p.id].remove();
-            delete currentMarkers[p.id];
-          }
-        }
-
-        const el = createMarkerElement(p);
-        const marker = new mapboxgl.Marker({ element: el, anchor: 'bottom' })
-          .setLngLat([p.longitude, p.latitude])
-          .addTo(map);
-
-        currentMarkers[p.id] = marker;
-        currentMarkersData[p.id] = p;
-      });
-
-      window.__lastBounds = bounds;
-
-      if (!window.__hasFitted && props.length > 0) {
-        window.__hasFitted = true;
-        map.fitBounds(bounds, { padding: 60, maxZoom: 14, duration: 800 });
-      }
-
-      updateLOD(true);
-    };
-
-    // Legacy alias
-    window.updateProperties = window.updateMarkers;
-
-    // 7. Ref Methods & Map Actions
-    window.toggle3D = function(is3d) {
-      map.easeTo({ pitch: is3d ? 50 : 0, duration: 600 });
-    };
-
-    window.setMapStyle = function(type) {
-      const styleUrl = type === 'satellite' 
-        ? 'mapbox://styles/mapbox/standard-satellite' 
-        : 'mapbox://styles/mapbox/standard';
-      map.setStyle(styleUrl);
-    };
-
-    window.flyToCoords = function(lng, lat) {
-      map.flyTo({
-        center: [lng, lat],
-        zoom: 15.5,
-        duration: 700,
-        essential: true
-      });
-    };
-
-    window.flyToRegion = function(center, zoom) {
-      if (!center || center.length < 2) return;
-      map.flyTo({
-        center: center,
-        zoom: typeof zoom === 'number' ? zoom : 12,
-        duration: 800,
-        essential: true
-      });
-    };
-
-    window.recenter = function() {
-      if (window.__lastBounds && !window.__lastBounds.isEmpty()) {
-        map.fitBounds(window.__lastBounds, { padding: 60, maxZoom: 14, duration: 700 });
-      }
-    };
-
-    window.convertPointsToCoords = function(points) {
-      try {
-        var coords = points.map(function(pt) {
-          var ll = map.unproject([pt.x, pt.y]);
-          return { latitude: ll.lat, longitude: ll.lng };
-        });
-        if (window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({
-            type: 'POLYGON_CREATED',
-            coordinates: coords
-          }));
-        }
-      } catch (err) {
-        console.error('convertPoints error', err);
-      }
-    };
-
-    window.updatePolygon = function(coords) {
-      window.__pendingPolygon = coords;
-      if (!map.isStyleLoaded()) return;
-
-      const isRent = window.__listType === 'RENT';
-      const polyColor = isRent ? '#7B1FA2' : '#e11d48';
-
-      const sourceData = {
-        type: 'Feature',
-        geometry: {
-          type: 'Polygon',
-          coordinates: coords && coords.length >= 3 ? [coords.map(function(c) { return [c.longitude, c.latitude]; })] : []
+      var PALETTES = {
+        RENT: {
+          primary: '#7B1FA2',
+          selected: '#4A148C',
+          viewedBg: '#F3E5F5',
+          viewedText: '#4A148C',
+          viewedBorder: '#BA68C8'
+        },
+        SALE: {
+          primary: '#E11D48',
+          selected: '#9F1239',
+          viewedBg: '#FFF1F2',
+          viewedText: '#9F1239',
+          viewedBorder: '#FDA4AF'
         }
       };
 
-      if (map.getSource('drawn-polygon')) {
-        map.getSource('drawn-polygon').setData(sourceData);
-      } else if (coords && coords.length >= 3) {
-        map.addSource('drawn-polygon', {
-          type: 'geojson',
-          data: sourceData
-        });
-        map.addLayer({
-          id: 'drawn-polygon-fill',
-          type: 'fill',
-          source: 'drawn-polygon',
-          paint: {
-            'fill-color': polyColor,
-            'fill-opacity': 0.16
-          }
-        });
-        map.addLayer({
-          id: 'drawn-polygon-stroke',
-          type: 'line',
-          source: 'drawn-polygon',
-          paint: {
-            'line-color': polyColor,
-            'line-width': 2.5
-          }
-        });
+      window.__listType = ${JSON.stringify(initListType)};
+      window.__markersData = [];
+      window.__pendingPolygon = null;
+      window.__pendingRegionBoundary = null;
+      window.__lastBounds = null;
+      window.__hasFitted = false;
+      window.__isUserGesture = false;
+      window.__isReady = false;
+      window.__styleReady = false;
+      window.__hasEmittedReady = false;
+
+      var registeredSprites = new Set();
+      var offscreenCanvas = document.createElement('canvas');
+      var offscreenCtx = offscreenCanvas.getContext('2d', { willReadFrequently: true });
+
+      function getPalette() {
+        return window.__listType === 'RENT' ? PALETTES.RENT : PALETTES.SALE;
       }
-    };
 
-    window.updateRegionBoundary = function(coords) {
-      window.__pendingRegionBoundary = coords;
-      if (!map.isStyleLoaded()) return;
-
-      // Build the inner ring (the search area boundary)
-      var innerRing = [];
-      if (coords && coords.length >= 3) {
-        innerRing = coords.slice();
-        var first = innerRing[0];
-        var last = innerRing[innerRing.length - 1];
-        if (first[0] !== last[0] || first[1] !== last[1]) {
-          innerRing.push([first[0], first[1]]);
+      function postRN(obj) {
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage(JSON.stringify(obj));
         }
       }
 
-      // Zillow-style inverted polygon: world-covering outer ring with
-      // the region boundary cut out as a hole. The fill paints the
-      // OUTSIDE area with a semi-transparent shadow, leaving the
-      // searched region completely clear.
-      var worldRing = [
-        [-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]
+      function drawRoundRect(ctx, x, y, w, h, r) {
+        var radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+      }
+
+      function drawPillWithCaret(ctx, x, y, w, h, r, caretW, caretH) {
+        var radius = Math.min(r, w / 2, h / 2);
+        var cx = x + w / 2;
+        var halfCaret = caretW / 2;
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(cx + halfCaret, y + h);
+        ctx.lineTo(cx, y + h + caretH);
+        ctx.lineTo(cx - halfCaret, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+      }
+
+      // Crisp apartment/multi-unit building vector glyph (matches Zillow multi-unit badge)
+      function drawBuildingGlyph(ctx, cx, cy, size, color) {
+        ctx.save();
+        ctx.translate(cx - size / 2, cy - size / 2);
+        var s = size / 14;
+
+        // Main tower body
+        ctx.fillStyle = color;
+        drawRoundRect(ctx, 2.2 * s, 1.2 * s, 9.6 * s, 11.6 * s, 1.2 * s);
+        ctx.fill();
+
+        // Cut-out windows (2 columns x 3 rows) + center door
+        ctx.globalCompositeOperation = 'destination-out';
+        var winW = 2.0 * s;
+        var winH = 1.7 * s;
+        for (var row = 0; row < 3; row++) {
+          var wy = (2.6 + row * 2.7) * s;
+          ctx.fillRect(4.0 * s, wy, winW, winH);
+          ctx.fillRect(8.0 * s, wy, winW, winH);
+        }
+        // Entrance door
+        ctx.fillRect(5.9 * s, 10.6 * s, 2.2 * s, 2.3 * s);
+        ctx.restore();
+      }
+
+      // Building outline glyph drawn directly on colored pill backgrounds without punching hole through pill
+      function drawBuildingOnFill(ctx, x, y, size, fgColor, bgColor) {
+        ctx.save();
+        ctx.translate(x, y);
+        var s = size / 14;
+        ctx.fillStyle = fgColor;
+        drawRoundRect(ctx, 2.2 * s, 1.2 * s, 9.6 * s, 11.6 * s, 1.2 * s);
+        ctx.fill();
+
+        ctx.fillStyle = bgColor;
+        var winW = 2.0 * s;
+        var winH = 1.7 * s;
+        for (var row = 0; row < 3; row++) {
+          var wy = (2.6 + row * 2.7) * s;
+          ctx.fillRect(4.0 * s, wy, winW, winH);
+          ctx.fillRect(8.0 * s, wy, winW, winH);
+        }
+        ctx.fillRect(5.9 * s, 10.6 * s, 2.2 * s, 2.3 * s);
+        ctx.restore();
+      }
+
+      function registerCanvasImage(key, logicalW, logicalH, drawFn) {
+        if (registeredSprites.has(key) && map.hasImage(key)) return key;
+        var pw = Math.max(1, Math.ceil(logicalW * DPR));
+        var ph = Math.max(1, Math.ceil(logicalH * DPR));
+        offscreenCanvas.width = pw;
+        offscreenCanvas.height = ph;
+        var ctx = offscreenCtx;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, pw, ph);
+        ctx.scale(DPR, DPR);
+        drawFn(ctx, logicalW, logicalH);
+
+        var imgData = ctx.getImageData(0, 0, pw, ph);
+        try {
+          if (map.hasImage(key)) {
+            map.removeImage(key);
+          }
+          map.addImage(key, imgData, { pixelRatio: DPR });
+          registeredSprites.add(key);
+        } catch (err) {
+          try {
+            map.addImage(
+              key,
+              { width: pw, height: ph, data: new Uint8Array(imgData.data.buffer) },
+              { pixelRatio: DPR }
+            );
+            registeredSprites.add(key);
+          } catch (err2) {
+            postRN({ type: 'MAP_ERROR', message: 'addImage(' + key + '): ' + (err2 && err2.message ? err2.message : String(err2)) });
+          }
+        }
+        return key;
+      }
+
+      function resolveStateColors(state) {
+        var pal = getPalette();
+        if (state === 'selected') {
+          return { bg: pal.selected, text: '#FFFFFF', border: '#FFFFFF', isSelected: true, isViewed: false };
+        }
+        if (state === 'viewed') {
+          return { bg: pal.viewedBg, text: pal.viewedText, border: pal.viewedBorder, isSelected: false, isViewed: true };
+        }
+        return { bg: pal.primary, text: '#FFFFFF', border: '#FFFFFF', isSelected: false, isViewed: false };
+      }
+
+      // 1. Single-unit circular dot (Far zoom + Close zoom fallback)
+      function ensureDotSprite(state) {
+        var theme = window.__listType;
+        var key = 'dot:' + theme + ':' + state;
+        var c = resolveStateColors(state);
+        var diameter = c.isSelected ? 17 : 12;
+        var pad = 5;
+        var size = diameter + pad * 2;
+        return registerCanvasImage(key, size, size, function(ctx) {
+          var cx = size / 2;
+          var cy = size / 2;
+          var r = diameter / 2;
+          ctx.save();
+          ctx.shadowColor = c.isSelected ? 'rgba(15, 23, 42, 0.42)' : 'rgba(15, 23, 42, 0.28)';
+          ctx.shadowBlur = c.isSelected ? 5 : 3;
+          ctx.shadowOffsetY = 1;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fillStyle = c.bg;
+          ctx.fill();
+          ctx.restore();
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.lineWidth = c.isSelected ? 2.4 : 1.8;
+          ctx.strokeStyle = c.isViewed ? '#FFFFFF' : c.border;
+          ctx.stroke();
+
+          if (c.isViewed) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, r - 1.3, 0, Math.PI * 2);
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = c.border;
+            ctx.stroke();
+          }
+        });
+      }
+
+      // 2. Multi-unit circular building badge (Far zoom — matches Zillow Screenshot 2)
+      function ensureMultiFarSprite(state) {
+        var theme = window.__listType;
+        var key = 'bldg-far:' + theme + ':' + state;
+        var c = resolveStateColors(state);
+        var diameter = c.isSelected ? 30 : 25;
+        var pad = 5;
+        var size = diameter + pad * 2;
+        return registerCanvasImage(key, size, size, function(ctx) {
+          var cx = size / 2;
+          var cy = size / 2;
+          var r = diameter / 2;
+
+          ctx.save();
+          ctx.shadowColor = c.isSelected ? 'rgba(15, 23, 42, 0.42)' : 'rgba(15, 23, 42, 0.30)';
+          ctx.shadowBlur = c.isSelected ? 6 : 4;
+          ctx.shadowOffsetY = 1.5;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fillStyle = c.bg;
+          ctx.fill();
+          ctx.restore();
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.lineWidth = c.isSelected ? 2.4 : 2.0;
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.stroke();
+
+          if (c.isViewed) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, r - 1.5, 0, Math.PI * 2);
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = c.border;
+            ctx.stroke();
+          }
+
+          var glyphSize = c.isSelected ? 14.5 : 12.5;
+          drawBuildingOnFill(
+            ctx,
+            cx - glyphSize / 2,
+            cy - glyphSize / 2,
+            glyphSize,
+            c.text,
+            c.bg
+          );
+        });
+      }
+
+      // 3. Single-unit Close Price Pill (e.g. ₹1.4K, ₹28K, ₹1.4L, ₹2.4Cr)
+      function ensureSinglePillSprite(label, state) {
+        var theme = window.__listType;
+        var safeLabel = String(label || '₹--');
+        var key = 'pill:' + theme + ':' + state + ':' + safeLabel;
+        if (registeredSprites.has(key) && map.hasImage(key)) return key;
+
+        var c = resolveStateColors(state);
+        var fontSize = c.isSelected ? 12.5 : 11.5;
+        var fontStr = '800 ' + fontSize + 'px ' + FONT_FAMILY;
+        offscreenCtx.font = fontStr;
+        var textW = Math.ceil(offscreenCtx.measureText(safeLabel).width);
+
+        var padX = c.isSelected ? 10 : 8.5;
+        var pillW = Math.max(38, textW + padX * 2);
+        var pillH = c.isSelected ? 26 : 23;
+        var caretW = 8;
+        var caretH = 4.5;
+        var margin = 5;
+        var totalW = pillW + margin * 2;
+        var totalH = pillH + caretH + margin * 2;
+
+        return registerCanvasImage(key, totalW, totalH, function(ctx) {
+          var x = margin;
+          var y = margin;
+
+          ctx.save();
+          ctx.shadowColor = c.isSelected ? 'rgba(15, 23, 42, 0.38)' : 'rgba(15, 23, 42, 0.26)';
+          ctx.shadowBlur = c.isSelected ? 6 : 4;
+          ctx.shadowOffsetY = 1.5;
+          drawPillWithCaret(ctx, x, y, pillW, pillH, pillH / 2, caretW, caretH);
+          ctx.fillStyle = c.bg;
+          ctx.fill();
+          ctx.restore();
+
+          drawPillWithCaret(ctx, x, y, pillW, pillH, pillH / 2, caretW, caretH);
+          ctx.lineWidth = c.isSelected ? 2.2 : 1.7;
+          ctx.strokeStyle = c.isViewed ? c.border : '#FFFFFF';
+          ctx.stroke();
+
+          ctx.font = fontStr;
+          ctx.fillStyle = c.text;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(safeLabel, x + pillW / 2, y + pillH / 2 + 0.5);
+        });
+      }
+
+      // 4. Multi-unit Close Two-Tier Capsule ("3 units" + [building] ₹85K+)
+      function ensureMultiCloseSprite(unitsCount, priceLabel, state) {
+        var theme = window.__listType;
+        var u = Math.max(2, Number(unitsCount) || 2);
+        var p = String(priceLabel || '₹--');
+        var topText = u + ' units';
+        var bottomText = p + '+';
+        var key = 'bldg-close:' + theme + ':' + state + ':' + u + ':' + p;
+        if (registeredSprites.has(key) && map.hasImage(key)) return key;
+
+        var c = resolveStateColors(state);
+        var topFont = '700 ' + (c.isSelected ? '10px ' : '9.5px ') + FONT_FAMILY;
+        var botFont = '800 ' + (c.isSelected ? '12px ' : '11px ') + FONT_FAMILY;
+        var iconSize = c.isSelected ? 12 : 11;
+        var iconGap = 3.5;
+
+        offscreenCtx.font = topFont;
+        var topW = Math.ceil(offscreenCtx.measureText(topText).width);
+        offscreenCtx.font = botFont;
+        var botTextW = Math.ceil(offscreenCtx.measureText(bottomText).width);
+        var botRowW = iconSize + iconGap + botTextW;
+
+        var padX = c.isSelected ? 10 : 8.5;
+        var pillW = Math.max(60, Math.max(topW, botRowW) + padX * 2);
+        var pillH = c.isSelected ? 36 : 33;
+        var caretW = 9;
+        var caretH = 5;
+        var margin = 5;
+        var totalW = pillW + margin * 2;
+        var totalH = pillH + caretH + margin * 2;
+
+        return registerCanvasImage(key, totalW, totalH, function(ctx) {
+          var x = margin;
+          var y = margin;
+
+          ctx.save();
+          ctx.shadowColor = c.isSelected ? 'rgba(15, 23, 42, 0.40)' : 'rgba(15, 23, 42, 0.28)';
+          ctx.shadowBlur = c.isSelected ? 7 : 4.5;
+          ctx.shadowOffsetY = 1.5;
+          drawPillWithCaret(ctx, x, y, pillW, pillH, 11, caretW, caretH);
+          ctx.fillStyle = c.bg;
+          ctx.fill();
+          ctx.restore();
+
+          drawPillWithCaret(ctx, x, y, pillW, pillH, 11, caretW, caretH);
+          ctx.lineWidth = c.isSelected ? 2.2 : 1.7;
+          ctx.strokeStyle = c.isViewed ? c.border : '#FFFFFF';
+          ctx.stroke();
+
+          // Top row: "{N} units"
+          ctx.font = topFont;
+          ctx.fillStyle = c.isViewed ? c.text : 'rgba(255, 255, 255, 0.92)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(topText, x + pillW / 2, y + 10.5);
+
+          // Bottom row: [building icon] ₹85K+
+          var rowStartX = x + (pillW - botRowW) / 2;
+          var rowMidY = y + pillH - 10.5;
+          drawBuildingOnFill(ctx, rowStartX, rowMidY - iconSize / 2, iconSize, c.text, c.bg);
+
+          ctx.font = botFont;
+          ctx.fillStyle = c.text;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(bottomText, rowStartX + iconSize + iconGap, rowMidY + 0.5);
+        });
+      }
+
+      var map = new mapboxgl.Map({
+        container: 'map',
+        style: 'mapbox://styles/mapbox/standard',
+        center: [${initLng}, ${initLat}],
+        zoom: 11,
+        pitch: 0,
+        attributionControl: false,
+        dragRotate: false,
+        touchPitch: false
+      });
+
+      // Ensure 1:1 touch projection accuracy whenever the container resizes (e.g. tab bar hiding in Draw mode)
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function() {
+          if (map && map.resize) {
+            map.resize();
+          }
+        });
+        ro.observe(document.getElementById('map'));
+      }
+
+      function safeAddLayer(layerDef) {
+        if (map.getLayer(layerDef.id)) return;
+        try {
+          map.addLayer(layerDef);
+        } catch (err) {
+          if (layerDef.slot) {
+            var fallbackDef = Object.assign({}, layerDef);
+            delete fallbackDef.slot;
+            try {
+              map.addLayer(fallbackDef);
+            } catch (err2) {
+              postRN({ type: 'MAP_ERROR', message: 'addLayer(' + layerDef.id + '): ' + (err2 && err2.message ? err2.message : String(err2)) });
+            }
+          } else {
+            postRN({ type: 'MAP_ERROR', message: 'addLayer(' + layerDef.id + '): ' + (err && err.message ? err.message : String(err)) });
+          }
+        }
+      }
+
+      function buildGeoJSON(items) {
+        var features = [];
+        for (var i = 0; i < items.length; i++) {
+          var m = items[i];
+          var state = m.isSelected ? 'selected' : (m.isViewed ? 'viewed' : 'default');
+          var farIcon = m.isMultiUnit
+            ? ensureMultiFarSprite(state)
+            : ensureDotSprite(state);
+          var fallbackIcon = m.isMultiUnit
+            ? ensureMultiFarSprite(state)
+            : ensureDotSprite(state);
+          var closeIcon = m.isMultiUnit
+            ? ensureMultiCloseSprite(m.unitsCount, m.priceFormatted, state)
+            : ensureSinglePillSprite(m.priceFormatted, state);
+
+          // Lower sortKey = higher priority in Mapbox symbol collision layout
+          var sortKey = m.isSelected
+            ? 0
+            : m.isMultiUnit
+              ? (m.isVerified ? 10 : 20)
+              : (m.isVerified ? 30 : (m.isNew ? 35 : 40));
+
+          features.push({
+            type: 'Feature',
+            geometry: {
+              type: 'Point',
+              coordinates: [m.longitude, m.latitude]
+            },
+            properties: {
+              id: m.id,
+              isMultiUnit: m.isMultiUnit ? 1 : 0,
+              isSelected: m.isSelected ? 1 : 0,
+              farIcon: farIcon,
+              fallbackIcon: fallbackIcon,
+              closeIcon: closeIcon,
+              sortKey: sortKey
+            }
+          });
+        }
+        return {
+          type: 'FeatureCollection',
+          features: features
+        };
+      }
+
+      var INTERACTIVE_LAYERS = [
+        'props-selected-close',
+        'props-selected-far',
+        'props-close-pills',
+        'props-far-multi',
+        'props-close-fallback-dots',
+        'props-far-single'
       ];
 
-      // For the mask: outer ring is the world (counter-clockwise keeps
-      // it as the polygon exterior), inner ring is the boundary hole.
-      // GeoJSON Polygon with a hole: [outerRing, holeRing]
-      var maskData = {
-        type: 'Feature',
-        geometry: {
-          type: 'Polygon',
-          coordinates: innerRing.length >= 4
-            ? [worldRing, innerRing]
-            : []
-        }
-      };
+      function ensurePropertyLayers() {
+        if (!window.__styleReady) return;
 
-      // For the stroke: just the boundary ring itself
-      var strokeData = {
-        type: 'Feature',
-        geometry: {
-          type: 'Polygon',
-          coordinates: innerRing.length >= 4 ? [innerRing] : []
+        if (!map.getSource('properties-source')) {
+          map.addSource('properties-source', {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] }
+          });
         }
-      };
 
-      // --- Update or create the mask source/layer ---
-      if (map.getSource('region-boundary-mask')) {
-        map.getSource('region-boundary-mask').setData(maskData);
-      } else if (innerRing.length >= 4) {
-        map.addSource('region-boundary-mask', {
-          type: 'geojson',
-          data: maskData
+        // 1. Far zoom single-unit dots (< CLOSE_ZOOM)
+        safeAddLayer({
+          id: 'props-far-single',
+          type: 'symbol',
+          source: 'properties-source',
+          slot: 'top',
+          maxzoom: CLOSE_ZOOM,
+          filter: ['all', ['==', ['get', 'isMultiUnit'], 0], ['==', ['get', 'isSelected'], 0]],
+          layout: {
+            'icon-image': ['get', 'farIcon'],
+            'icon-anchor': 'center',
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true
+          }
         });
-        map.addLayer({
-          id: 'region-boundary-mask-fill',
-          type: 'fill',
-          source: 'region-boundary-mask',
-          paint: {
-            'fill-color': '#1e293b',
-            'fill-opacity': 0.25
+
+        // 2. Far zoom multi-unit circular building icons (< CLOSE_ZOOM) — exact match to Zillow SS 2
+        safeAddLayer({
+          id: 'props-far-multi',
+          type: 'symbol',
+          source: 'properties-source',
+          slot: 'top',
+          maxzoom: CLOSE_ZOOM,
+          filter: ['all', ['==', ['get', 'isMultiUnit'], 1], ['==', ['get', 'isSelected'], 0]],
+          layout: {
+            'icon-image': ['get', 'farIcon'],
+            'icon-anchor': 'center',
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+            'symbol-sort-key': ['get', 'sortKey']
+          }
+        });
+
+        // 3. Close zoom fallback dots/circles underneath pills (>= CLOSE_ZOOM)
+        safeAddLayer({
+          id: 'props-close-fallback-dots',
+          type: 'symbol',
+          source: 'properties-source',
+          slot: 'top',
+          minzoom: CLOSE_ZOOM,
+          filter: ['==', ['get', 'isSelected'], 0],
+          layout: {
+            'icon-image': ['get', 'fallbackIcon'],
+            'icon-anchor': 'center',
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true
+          }
+        });
+
+        // 4. Close zoom price pills & multi-unit capsules with WebGL collision decluttering (>= CLOSE_ZOOM)
+        safeAddLayer({
+          id: 'props-close-pills',
+          type: 'symbol',
+          source: 'properties-source',
+          slot: 'top',
+          minzoom: CLOSE_ZOOM,
+          filter: ['==', ['get', 'isSelected'], 0],
+          layout: {
+            'icon-image': ['get', 'closeIcon'],
+            'icon-anchor': 'bottom',
+            'icon-allow-overlap': false,
+            'icon-padding': 2,
+            'symbol-sort-key': ['get', 'sortKey']
+          }
+        });
+
+        // 5a. Selected marker (Far zoom) — always rendered on top
+        safeAddLayer({
+          id: 'props-selected-far',
+          type: 'symbol',
+          source: 'properties-source',
+          slot: 'top',
+          maxzoom: CLOSE_ZOOM,
+          filter: ['==', ['get', 'isSelected'], 1],
+          layout: {
+            'icon-image': ['get', 'farIcon'],
+            'icon-anchor': 'center',
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true
+          }
+        });
+
+        // 5b. Selected marker (Close zoom) — always rendered on top
+        safeAddLayer({
+          id: 'props-selected-close',
+          type: 'symbol',
+          source: 'properties-source',
+          slot: 'top',
+          minzoom: CLOSE_ZOOM,
+          filter: ['==', ['get', 'isSelected'], 1],
+          layout: {
+            'icon-image': ['get', 'closeIcon'],
+            'icon-anchor': 'bottom',
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true
           }
         });
       }
 
-      // --- Update or create the stroke source/layer ---
-      if (map.getSource('region-boundary')) {
-        map.getSource('region-boundary').setData(strokeData);
-      } else if (innerRing.length >= 4) {
-        map.addSource('region-boundary', {
-          type: 'geojson',
-          data: strokeData
-        });
-        map.addLayer({
-          id: 'region-boundary-stroke',
-          type: 'line',
-          source: 'region-boundary',
-          paint: {
-            'line-color': '#2563eb',
-            'line-width': 2.5
-          }
+      function syncMarkersToSource() {
+        if (!window.__styleReady) return;
+        try {
+          ensurePropertyLayers();
+          var src = map.getSource('properties-source');
+          if (!src) return;
+          var fc = buildGeoJSON(window.__markersData || []);
+          src.setData(fc);
+        } catch (err) {
+          postRN({ type: 'MAP_ERROR', message: 'syncMarkersToSource: ' + (err && err.message ? err.message : String(err)) });
+        }
+      }
+
+      function emitReadyIfNeeded() {
+        if (window.__hasEmittedReady) return;
+        window.__hasEmittedReady = true;
+        window.__isReady = true;
+        var b = map.getBounds();
+        var validBounds = b && Math.abs(b.getNorth() - b.getSouth()) > 0.0005 && Math.abs(b.getEast() - b.getWest()) > 0.0005;
+        postRN({
+          type: 'MAP_READY',
+          zoom: map.getZoom(),
+          bounds: validBounds ? {
+            north: b.getNorth(),
+            south: b.getSouth(),
+            east: b.getEast(),
+            west: b.getWest()
+          } : null
         });
       }
-    };
 
-    map.on('moveend', function() {
-      if (window.ReactNativeWebView) {
-        const b = map.getBounds();
-        window.ReactNativeWebView.postMessage(JSON.stringify({
+      map.on('style.load', function() {
+        window.__styleReady = true;
+        registeredSprites.clear();
+        if (map.setConfigProperty) {
+          try {
+            map.setConfigProperty('basemap', 'lightPreset', 'day');
+            map.setConfigProperty('basemap', 'show3dObjects', true);
+          } catch (e) {}
+        }
+        ensurePropertyLayers();
+        if (window.__pendingRegionBoundary !== null) {
+          window.updateRegionBoundary(window.__pendingRegionBoundary);
+        }
+        if (window.__pendingPolygon !== null) {
+          window.updatePolygon(window.__pendingPolygon);
+        }
+        syncMarkersToSource();
+        emitReadyIfNeeded();
+      });
+
+      window.pauseMapMotion = function() {
+        if (map && map.stop) {
+          map.stop();
+        }
+      };
+
+      window.setInteractive = function(enabled) {
+        var on = Boolean(enabled);
+        var handlers = ['dragPan', 'scrollZoom', 'boxZoom', 'doubleClickZoom', 'touchZoomRotate', 'keyboard'];
+        for (var i = 0; i < handlers.length; i++) {
+          var h = map[handlers[i]];
+          if (h) {
+            if (on) h.enable();
+            else h.disable();
+          }
+        }
+      };
+
+      window.setListType = function(type) {
+        if (window.__listType === type) return;
+        window.__listType = type;
+        syncMarkersToSource();
+      };
+
+      window.updateMarkers = function(items) {
+        window.__markersData = Array.isArray(items) ? items : [];
+
+        if (window.__markersData.length > 0) {
+          var bounds = new mapboxgl.LngLatBounds();
+          for (var i = 0; i < window.__markersData.length; i++) {
+            bounds.extend([window.__markersData[i].longitude, window.__markersData[i].latitude]);
+          }
+          window.__lastBounds = bounds;
+
+          if (!window.__hasFitted) {
+            window.__hasFitted = true;
+            map.fitBounds(bounds, { padding: { top: 90, bottom: 260, left: 48, right: 48 }, maxZoom: 13.5, duration: 0 });
+          }
+        }
+
+        syncMarkersToSource();
+      };
+
+      window.updateProperties = window.updateMarkers;
+
+      window.toggle3D = function(is3d) {
+        map.easeTo({ pitch: is3d ? 50 : 0, duration: 500 });
+      };
+
+      window.setMapStyle = function(type) {
+        var styleUrl = type === 'satellite'
+          ? 'mapbox://styles/mapbox/standard-satellite'
+          : 'mapbox://styles/mapbox/standard';
+        window.__styleReady = false;
+        map.setStyle(styleUrl);
+      };
+
+      window.easeToPin = function(lng, lat) {
+        var targetZoom = Math.max(map.getZoom(), 13.5);
+        map.easeTo({
+          center: [lng, lat],
+          zoom: targetZoom,
+          offset: [0, -140],
+          duration: 420,
+          essential: true
+        });
+      };
+
+      window.flyToCoords = window.easeToPin;
+
+      window.flyToRegion = function(center, zoom) {
+        if (!center || center.length < 2) return;
+        window.__isUserGesture = false;
+        map.flyTo({
+          center: center,
+          zoom: typeof zoom === 'number' ? zoom : 11.5,
+          duration: 750,
+          essential: true
+        });
+      };
+
+      window.fitPolygon = function(coords, bottomPadding) {
+        if (!coords || coords.length < 3) return;
+        var b = new mapboxgl.LngLatBounds();
+        for (var i = 0; i < coords.length; i++) {
+          b.extend([coords[i].longitude, coords[i].latitude]);
+        }
+        window.__isUserGesture = false;
+        map.fitBounds(b, {
+          padding: { top: 100, bottom: typeof bottomPadding === 'number' ? bottomPadding : 140, left: 32, right: 32 },
+          maxZoom: 15,
+          duration: 500
+        });
+      };
+
+      window.zoomInStep = function(delta) {
+        var nextZoom = Math.min(16, map.getZoom() + (typeof delta === 'number' ? delta : 2.4));
+        window.__isUserGesture = true;
+        map.easeTo({ zoom: nextZoom, duration: 450, essential: true });
+      };
+
+      window.recenter = function() {
+        if (window.__pendingPolygon && window.__pendingPolygon.length >= 3) {
+          window.fitPolygon(window.__pendingPolygon, 150);
+          return;
+        }
+        if (window.__lastBounds && !window.__lastBounds.isEmpty()) {
+          window.__isUserGesture = false;
+          map.fitBounds(window.__lastBounds, {
+            padding: { top: 90, bottom: 220, left: 48, right: 48 },
+            maxZoom: 13.8,
+            duration: 650
+          });
+        }
+      };
+
+      window.convertPointsToCoords = function(points) {
+        try {
+          var coords = points.map(function(pt) {
+            var ll = map.unproject([pt.x, pt.y]);
+            return { latitude: ll.lat, longitude: ll.lng };
+          });
+          postRN({
+            type: 'POLYGON_CREATED',
+            coordinates: coords
+          });
+        } catch (err) {
+          // ignore unproject errors
+        }
+      };
+
+      // Zillow-style Custom Drawn Boundary (crisp blue outline + translucent blue fill — matches SS 2)
+      window.updatePolygon = function(coords) {
+        window.__pendingPolygon = coords;
+        if (!window.__styleReady) return;
+
+        var ring = [];
+        if (coords && coords.length >= 3) {
+          ring = coords.map(function(c) { return [c.longitude, c.latitude]; });
+          var first = ring[0];
+          var last = ring[ring.length - 1];
+          if (first[0] !== last[0] || first[1] !== last[1]) {
+            ring.push([first[0], first[1]]);
+          }
+        }
+
+        var sourceData = ring.length >= 4
+          ? {
+              type: 'Feature',
+              geometry: {
+                type: 'Polygon',
+                coordinates: [ring]
+              }
+            }
+          : { type: 'FeatureCollection', features: [] };
+
+        if (map.getSource('drawn-polygon')) {
+          map.getSource('drawn-polygon').setData(sourceData);
+        } else if (ring.length >= 4) {
+          map.addSource('drawn-polygon', {
+            type: 'geojson',
+            data: sourceData
+          });
+          safeAddLayer({
+            id: 'drawn-polygon-fill',
+            type: 'fill',
+            source: 'drawn-polygon',
+            slot: 'middle',
+            paint: {
+              'fill-color': '#2563EB',
+              'fill-opacity': 0.20
+            }
+          });
+          safeAddLayer({
+            id: 'drawn-polygon-stroke',
+            type: 'line',
+            source: 'drawn-polygon',
+            slot: 'middle',
+            layout: {
+              'line-join': 'round',
+              'line-cap': 'round'
+            },
+            paint: {
+              'line-color': '#1D4ED8',
+              'line-width': 2.2
+            }
+          });
+        }
+      };
+
+      window.updateRegionBoundary = function(coords) {
+        window.__pendingRegionBoundary = coords;
+        if (!window.__styleReady) return;
+
+        var innerRing = [];
+        if (coords && coords.length >= 3) {
+          innerRing = coords.slice();
+          var first = innerRing[0];
+          var last = innerRing[innerRing.length - 1];
+          if (first[0] !== last[0] || first[1] !== last[1]) {
+            innerRing.push([first[0], first[1]]);
+          }
+        }
+
+        var worldRing = [
+          [-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]
+        ];
+
+        var maskData = innerRing.length >= 4
+          ? {
+              type: 'Feature',
+              geometry: {
+                type: 'Polygon',
+                coordinates: [worldRing, innerRing]
+              }
+            }
+          : { type: 'FeatureCollection', features: [] };
+
+        var strokeData = innerRing.length >= 4
+          ? {
+              type: 'Feature',
+              geometry: {
+                type: 'Polygon',
+                coordinates: [innerRing]
+              }
+            }
+          : { type: 'FeatureCollection', features: [] };
+
+        if (map.getSource('region-boundary-mask')) {
+          map.getSource('region-boundary-mask').setData(maskData);
+        } else if (innerRing.length >= 4) {
+          map.addSource('region-boundary-mask', {
+            type: 'geojson',
+            data: maskData
+          });
+          safeAddLayer({
+            id: 'region-boundary-mask-fill',
+            type: 'fill',
+            source: 'region-boundary-mask',
+            slot: 'middle',
+            paint: {
+              'fill-color': '#1e293b',
+              'fill-opacity': 0.20
+            }
+          });
+        }
+
+        if (map.getSource('region-boundary')) {
+          map.getSource('region-boundary').setData(strokeData);
+        } else if (innerRing.length >= 4) {
+          map.addSource('region-boundary', {
+            type: 'geojson',
+            data: strokeData
+          });
+          safeAddLayer({
+            id: 'region-boundary-stroke',
+            type: 'line',
+            source: 'region-boundary',
+            slot: 'middle',
+            layout: {
+              'line-join': 'round',
+              'line-cap': 'round'
+            },
+            paint: {
+              'line-color': '#2563EB',
+              'line-width': 2.2
+            }
+          });
+        }
+      };
+
+      // Camera gesture tracking for Zillow spinner & viewport search
+      map.on('movestart', function(e) {
+        if (e && e.originalEvent) {
+          window.__isUserGesture = true;
+          postRN({ type: 'CAMERA_MOVE_START' });
+        }
+      });
+
+      var lastNotifiedZoomBucket = null;
+      map.on('zoom', function() {
+        var z = map.getZoom();
+        var bucket = Math.round(z * 2) / 2;
+        if (bucket !== lastNotifiedZoomBucket) {
+          lastNotifiedZoomBucket = bucket;
+          postRN({ type: 'ZOOM_CHANGE', zoom: z });
+        }
+      });
+
+      map.on('moveend', function() {
+        var b = map.getBounds();
+        var wasUser = window.__isUserGesture;
+        window.__isUserGesture = false;
+        if (!b || Math.abs(b.getNorth() - b.getSouth()) < 0.0005 || Math.abs(b.getEast() - b.getWest()) < 0.0005) {
+          return;
+        }
+        postRN({
           type: 'REGION_CHANGE',
+          isUserGesture: wasUser,
+          zoom: map.getZoom(),
           bounds: {
             north: b.getNorth(),
             south: b.getSouth(),
             east: b.getEast(),
             west: b.getWest()
           }
-        }));
-      }
-    });
+        });
+      });
 
-    function notifyMapTouch() {
-      if (window.ReactNativeWebView) {
-        window.ReactNativeWebView.postMessage(JSON.stringify({
-          type: 'MAP_TOUCH'
-        }));
+      function notifyMapTouch() {
+        postRN({ type: 'MAP_TOUCH' });
       }
-    }
-    map.on('touchstart', notifyMapTouch);
-    map.on('dragstart', notifyMapTouch);
-    map.on('mousedown', notifyMapTouch);
+      map.on('dragstart', notifyMapTouch);
 
-    // 5. Clicking empty map posts: { type: 'SELECT_MARKER', markerId: null }
-    map.on('click', function() {
-      if (window.ReactNativeWebView) {
-        window.ReactNativeWebView.postMessage(JSON.stringify({
+      // Crisp hit-testing over WebGL symbol layers with comfortable 12px touch tolerance
+      map.on('click', function(e) {
+        var activeLayers = INTERACTIVE_LAYERS.filter(function(id) { return Boolean(map.getLayer(id)); });
+        if (activeLayers.length > 0) {
+          var bbox = [
+            [e.point.x - 12, e.point.y - 12],
+            [e.point.x + 12, e.point.y + 12]
+          ];
+          var hits = map.queryRenderedFeatures(bbox, { layers: activeLayers });
+          if (hits && hits.length > 0) {
+            // Prefer exact layer precedence & closest projected point to finger tap
+            var best = hits[0];
+            var bestScore = Infinity;
+            for (var i = 0; i < hits.length; i++) {
+              var h = hits[i];
+              var layerRank = activeLayers.indexOf(h.layer.id);
+              var coords = h.geometry && h.geometry.coordinates;
+              var dist = 0;
+              if (coords && coords.length >= 2) {
+                var projected = map.project(coords);
+                dist = Math.hypot(projected.x - e.point.x, projected.y - e.point.y);
+              }
+              var score = layerRank * 18 + dist;
+              if (score < bestScore) {
+                bestScore = score;
+                best = h;
+              }
+            }
+            if (best && best.properties && best.properties.id) {
+              postRN({
+                type: 'SELECT_MARKER',
+                markerId: best.properties.id
+              });
+              return;
+            }
+          }
+        }
+        postRN({
           type: 'SELECT_MARKER',
           markerId: null
-        }));
-      }
-    });
+        });
+      });
 
-    map.on('load', function() {
-      updateLOD(true);
-    });
+      map.on('load', function() {
+        window.__styleReady = true;
+        ensurePropertyLayers();
+        syncMarkersToSource();
+        emitReadyIfNeeded();
+      });
+
+      map.on('error', function(e) {
+        if (e && e.error && e.error.message) {
+          postRN({ type: 'MAP_ERROR', message: e.error.message });
+        }
+      });
+    })();
   </script>
 </body>
 </html>`;
-    }, [token, primaryColor, selectedColor, softTint, viewedTextColor, viewedBorderColor, effectiveListType]);
+    }, [token]);
 
     return (
       <View style={styles.container}>
@@ -1144,6 +1473,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           ref={webViewRef}
           html={htmlContent}
           onMessage={stableOnMessage}
+          onLoadStart={handleWebViewLoadStart}
         />
       </View>
     );
@@ -1163,11 +1493,12 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#eef2f6',
   },
   webView: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT,
+    flex: 1,
+    width: '100%',
+    height: '100%',
     backgroundColor: 'transparent',
   },
 });

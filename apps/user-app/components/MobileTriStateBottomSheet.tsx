@@ -59,7 +59,7 @@ const SHEET_SPRING_CONFIG = {
   stiffness: 320,
   mass: 0.45,
   overshootClamping: true,
-  energyThreshold: 1e-4,
+  energyThreshold: 1e-2,
 } as const;
 
 export type SheetSnapState = 'MINI_PEEK' | 'PEEK' | 'DUAL' | 'FULL';
@@ -70,6 +70,9 @@ export interface MobileTriStateBottomSheetProps {
   onSnapChange: (state: SheetSnapState) => void;
   properties: any[];
   isLoading?: boolean;
+  isMapUpdating?: boolean;
+  isZoomedOutTooFar?: boolean;
+  onZoomInPress?: () => void;
   selectedPropertyId: string | null;
   onSelectProperty: (property: any) => void;
   onCheckAvailability?: (property: any) => void;
@@ -93,6 +96,7 @@ export interface MobileTriStateBottomSheetProps {
   regionName?: string;
   translateYAnim?: SharedValue<number>;
   searchRowTotalHeight?: number;
+  hideHud?: boolean;
 }
 
 // Fallback high-res luxury architectural photos for carousel preview
@@ -602,6 +606,9 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   onSnapChange,
   properties,
   isLoading = false,
+  isMapUpdating = false,
+  isZoomedOutTooFar = false,
+  onZoomInPress,
   selectedPropertyId,
   onSelectProperty,
   onCheckAvailability,
@@ -625,6 +632,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   regionName: _regionName,
   translateYAnim: externalTranslateYAnim,
   searchRowTotalHeight,
+  hideHud = false,
 }) => {
   const insets = useSafeAreaInsets();
   const [sortOption, setSortOption] = useState<'Recommended' | 'Price: Low' | 'Price: High'>('Recommended');
@@ -689,6 +697,11 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   // Strict Feed Scroll Lock: Listing cards scroll natively ONLY when settled in FULL mode
   const isSettledInFullShared = useSharedValue(snapState === 'FULL');
   const isFullSettled = snapState === 'FULL';
+  const syncedReactSnapState = useSharedValue<SheetSnapState>(snapState);
+
+  useEffect(() => {
+    syncedReactSnapState.value = snapState;
+  }, [snapState, syncedReactSnapState]);
 
   const flatListRef = useAnimatedRef<any>();
   const scrollYRef = useRef(0);
@@ -831,6 +844,11 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
             if (onComplete) {
               runOnJS(onComplete)();
             }
+          } else if (state === 'FULL' && translateYAnim.value <= fullY + 8) {
+            isSettledInFullShared.value = true;
+            if (onComplete) {
+              runOnJS(onComplete)();
+            }
           }
         }
       );
@@ -851,16 +869,37 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       return;
     }
 
-    // 2. If a more recent gesture is pending, ignore this stale intermediate prop update from React's queue
-    if (pendingGestureStateRef.current !== null) {
+    // 2. Always clear stale pending gesture state when an external prop change arrives
+    pendingGestureStateRef.current = null;
+
+    if (isDraggingSheetFromList.value || isDraggingFromMapFab.value) {
       return;
     }
 
-    // 3. This is an external/programmatic prop change:
+    // 3. Sync UI-thread snap & scroll state cleanly for external/programmatic prop changes
+    isFabDecaying.value = false;
+    cancelAnimation(fabDecayScrollY);
     currentSnapState.value = snapState;
     isSettledInFullShared.value = snapState === 'FULL';
+    if (snapState === 'PEEK' || snapState === 'MINI_PEEK') {
+      scrollYShared.value = 0;
+      lockedScrollY.value = 0;
+      isAtTopShared.value = true;
+    }
     animateToState(snapState);
-  }, [snapState, animateToState, isSettledInFullShared, currentSnapState]);
+  }, [
+    snapState,
+    animateToState,
+    isSettledInFullShared,
+    currentSnapState,
+    isDraggingSheetFromList,
+    isDraggingFromMapFab,
+    isFabDecaying,
+    fabDecayScrollY,
+    scrollYShared,
+    lockedScrollY,
+    isAtTopShared,
+  ]);
 
   // Auto-reset scroll to top ONLY when the property data changes (e.g. map moved)
   const prevDataKey = useRef(`${properties?.length}-${properties?.[0]?.id}`);
@@ -1080,6 +1119,35 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     [snapState, onSnapChange, isSettledInFullShared]
   );
 
+  // Self-heal if sheet visually settled at FULL while React's scrollEnabled prop lagged behind
+  useAnimatedReaction(
+    () => ({
+      y: translateYAnim.value,
+      snap: currentSnapState.value,
+      reactSnap: syncedReactSnapState.value,
+      dragging: isDraggingSheetFromList.value || isDraggingFromMapFab.value,
+    }),
+    (val, prev) => {
+      'worklet';
+      const needsSync =
+        !val.dragging &&
+        val.snap === 'FULL' &&
+        val.y <= fullY + 1 &&
+        val.reactSnap !== 'FULL';
+      const prevNeededSync =
+        prev !== null &&
+        !prev.dragging &&
+        prev.snap === 'FULL' &&
+        prev.y <= fullY + 1 &&
+        prev.reactSnap !== 'FULL';
+      if (needsSync && !prevNeededSync) {
+        isSettledInFullShared.value = true;
+        runOnJS(onSnapFinishedJS)('FULL');
+      }
+    },
+    [fullY, onSnapFinishedJS]
+  );
+
   const handleHeaderPress = useCallback(() => {
     const nextState: SheetSnapState | null =
       snapState === 'PEEK' ? 'DUAL' : snapState === 'DUAL' ? 'FULL' : null;
@@ -1181,6 +1249,10 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
               isSettledInFullShared.value = true;
             }
             runOnJS(onSnapFinishedJS)(nextState);
+          } else if (nextState === 'FULL' && translateYAnim.value <= fullY + 8) {
+            // Spring was interrupted right as the sheet reached FULL: still sync React snapState so scrollEnabled unlocks
+            isSettledInFullShared.value = true;
+            runOnJS(onSnapFinishedJS)('FULL');
           }
         }
       );
@@ -1283,8 +1355,16 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         listStartTranslationY.value = e.translationY;
         offsetForHandoff.value = e.translationY;
         sheetMovedDuringDrag.value = false;
-        dragStartedInFull.value =
-          currentSnapState.value === 'FULL' && translateYAnim.value <= fullY + 2;
+        const visuallyAtFull =
+          currentSnapState.value === 'FULL' && translateYAnim.value <= fullY + 4;
+        const reactSettledInFull = syncedReactSnapState.value === 'FULL';
+        if (visuallyAtFull && !reactSettledInFull) {
+          // Immediately sync React snapState so native FlatList scrollEnabled unlocks without waiting
+          isSettledInFullShared.value = true;
+          runOnJS(onSnapFinishedJS)('FULL');
+        }
+        // Only treat as native-scroll FULL drag when React has actually enabled native FlatList scrolling
+        dragStartedInFull.value = visuallyAtFull && reactSettledInFull;
         isDraggingSheetFromList.value = true;
       })
       .onUpdate((e) => {
@@ -1346,7 +1426,11 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
             : e.translationY - listStartTranslationY.value;
           snapToRelease(translateYAnim.value, effectiveDelta, e.velocityY);
         } else if (dragStartedInFull.value && !sheetMovedDuringDrag.value) {
-          // Pure native scroll in FULL mode: sheet never moved -> zero withSpring / zero runOnJS!
+          // Pure native scroll in FULL mode: ensure React snapState is synced, then skip spring
+          if (syncedReactSnapState.value !== 'FULL') {
+            isSettledInFullShared.value = true;
+            runOnJS(onSnapFinishedJS)('FULL');
+          }
           return;
         } else {
           snapToRelease(fullY, 0, 0);
@@ -1376,6 +1460,14 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       .onFinalize((_e, success) => {
         'worklet';
         isDraggingSheetFromList.value = false;
+        if (
+          translateYAnim.value <= fullY + 2 &&
+          currentSnapState.value === 'FULL' &&
+          syncedReactSnapState.value !== 'FULL'
+        ) {
+          isSettledInFullShared.value = true;
+          runOnJS(onSnapFinishedJS)('FULL');
+        }
         if (!success) {
           const isAtRest =
             Math.abs(translateYAnim.value - fullY) < 2 ||
@@ -1406,11 +1498,13 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     isDraggingSheetFromList,
     isSettledInFullShared,
     currentSnapState,
+    syncedReactSnapState,
     offsetForHandoff,
     isFabDecaying,
     fabDecayScrollY,
     flatListRef,
     snapToRelease,
+    onSnapFinishedJS,
   ]);
 
   const nativeListGesture = useMemo(() => {
@@ -1438,9 +1532,11 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     return copy;
   }, [properties, sortOption]);
 
-  const countText = `${(properties || []).length.toLocaleString()} ${
-    listType === 'RENT' ? 'rentals' : 'homes'
-  } available`;
+  const countText = isZoomedOutTooFar
+    ? 'Zoom in to see results'
+    : `${(properties || []).length.toLocaleString()} ${
+        listType === 'RENT' ? 'rentals' : 'homes'
+      } available`;
 
   const renderItem = useCallback(
     ({ item }: { item: any }) => (
@@ -1726,6 +1822,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       >
 
       {/* 0. Anchored Floating Action HUD Row: Layer | Draw | Recenter | Save Search */}
+      {!hideHud && (
       <Animated.View
         style={[
           styles.anchoredHudContainer,
@@ -1793,6 +1890,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
           </Text>
         </TouchableOpacity>
       </Animated.View>
+      )}
 
       {/* 1C. Subheader Row & Feed Container */}
       <Animated.View
@@ -1834,18 +1932,23 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
               >
                 <TouchableOpacity
                   activeOpacity={0.9}
-                  onPress={handleHeaderPress}
+                  onPress={isZoomedOutTooFar && onZoomInPress ? onZoomInPress : handleHeaderPress}
                   style={styles.headerRow}
                 >
-                  {isLoading ? (
+                  {isZoomedOutTooFar ? (
                     <>
-                      <ActivityIndicator
-                        size="small"
-                        color="#64748b"
-                        style={styles.headerLoadingSpinner}
+                      <Ionicons
+                        name="search-outline"
+                        size={16}
+                        color="#006aff"
+                        style={{ marginRight: 6 }}
                       />
-                      <Text style={styles.headerTitle}>Loading...</Text>
+                      <Text style={[styles.headerTitle, styles.zoomInHeaderTitle]}>
+                        Zoom in to see results
+                      </Text>
                     </>
+                  ) : isLoading || isMapUpdating ? (
+                    <Text style={styles.headerTitle}>Loading...</Text>
                   ) : (
                     <Text style={styles.headerTitle}>{countText}</Text>
                   )}
@@ -1941,6 +2044,23 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
                       style={styles.loadingSpinner}
                     />
                     <Text style={styles.loadingTitle}>Loading properties...</Text>
+                  </View>
+                ) : isZoomedOutTooFar ? (
+                  <View style={styles.emptyContainer}>
+                    <Ionicons name="search-circle-outline" size={44} color="#006aff" style={{ marginBottom: 8 }} />
+                    <Text style={styles.emptyTitle}>Zoom in to see results</Text>
+                    <Text style={styles.emptySubtitle}>
+                      Zoom closer into a city or neighborhood to view available listings on the map.
+                    </Text>
+                    {onZoomInPress ? (
+                      <TouchableOpacity
+                        style={styles.zoomInEmptyButton}
+                        onPress={onZoomInPress}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={styles.zoomInEmptyButtonText}>Zoom in</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                 ) : (
                   <View style={styles.emptyContainer}>
@@ -2550,6 +2670,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: -0.2,
+  },
+  zoomInHeaderTitle: {
+    color: '#006aff',
+  },
+  zoomInEmptyButton: {
+    marginTop: 14,
+    backgroundColor: '#006aff',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  zoomInEmptyButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });
 

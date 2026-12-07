@@ -136,7 +136,21 @@ export function clusterPropertiesByBuilding(properties: any[]): ClusteredMarker[
   const usedIds = new Set<string>();
 
   for (const group of groupsMap.values()) {
-    if (group.length === 1) {
+    const first = group[0];
+    const declaredMultiCount =
+      typeof first.unitsCount === 'number' && first.unitsCount > 1
+        ? first.unitsCount
+        : typeof first.units_count === 'number' && first.units_count > 1
+          ? first.units_count
+          : typeof first.total_units === 'number' && first.total_units > 1
+            ? first.total_units
+            : Array.isArray(first.units) && first.units.length > 1
+              ? first.units.length
+              : first.is_complex === true
+                ? 2
+                : 0;
+
+    if (group.length === 1 && declaredMultiCount <= 1) {
       const p = group[0];
       const singleMarker: SingleUnitMarker = {
         type: 'single',
@@ -158,14 +172,24 @@ export function clusterPropertiesByBuilding(properties: any[]): ClusteredMarker[
       };
       result.push(singleMarker);
     } else {
-      const first = group[0];
       const lat = Number(first.latitude);
       const lng = Number(first.longitude);
+      const effectiveUnits =
+        group.length > 1
+          ? group
+          : Array.isArray(first.units) && first.units.length > 0
+            ? first.units
+            : group;
+      const unitsCount = Math.max(group.length, declaredMultiCount, effectiveUnits.length, 2);
 
-      const prices = group.map((p) => (typeof p.price === 'number' ? p.price : Number(p.price) || 0));
-      const startingPrice = Math.min(...prices);
-      const maxPrice = Math.max(...prices);
-      const buildingName = first.address || first.title || 'Multi-Unit Building';
+      const prices = effectiveUnits
+        .map((p: any) => (typeof p.price === 'number' ? p.price : Number(p.price) || 0))
+        .filter((v: number) => v > 0);
+      const fallbackPrice = typeof first.price === 'number' ? first.price : Number(first.price) || 0;
+      const startingPrice = prices.length > 0 ? Math.min(...prices) : fallbackPrice;
+      const maxPrice = prices.length > 0 ? Math.max(...prices) : fallbackPrice;
+      const buildingName =
+        first.complex_name || first.buildingName || first.address || first.title || 'Multi-Unit Building';
       const featuredPhoto =
         first.property_media?.[0]?.url || DEFAULT_BUILDING_PHOTO;
       const isVerified = group.some((p) => Boolean(p.isVerified));
@@ -185,12 +209,12 @@ export function clusterPropertiesByBuilding(properties: any[]): ClusteredMarker[
         address: first.address || '',
         latitude: lat,
         longitude: lng,
-        unitsCount: group.length,
+        unitsCount,
         startingPrice,
         maxPrice,
         featuredPhoto,
         isVerified,
-        units: group,
+        units: effectiveUnits,
         showThumbnail: false,
         list_type: first.list_type,
       };
