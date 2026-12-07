@@ -4,13 +4,27 @@ import type { ChatThemeId } from '../components/chat/chatThemes';
 
 const AUTH_SESSION_FILE = 'supabase-auth-session.json';
 const CHAT_PREFS_FILE = 'concierge-chat-prefs.json';
-const CHAT_CACHE_FILE = 'concierge-chat-cache.json';
-const MAX_PERSISTED_CONVERSATIONS = 30;
-const MAX_PERSISTED_THREADS = 25;
-const MAX_PERSISTED_MESSAGES_PER_THREAD = 25;
+const CHAT_CACHE_DIR = 'chat-cache';
+const CHAT_LRU_FILE = 'chat-cache/lru-order.json';
+const MAX_PERSISTED_INBOX_CONVS = 40;
+const MAX_PERSISTED_THREADS = 30;
+const MAX_PERSISTED_MESSAGES_PER_THREAD = 30;
 
 const memoryCache = new Map<string, Record<string, unknown>>();
+const threadMessagesMemCache = new Map<
+  string,
+  { messages: ChatMessage[]; hasMore: boolean }
+>();
 const flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function safeKey(raw: string): string {
+  return String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+function getDocFile(relativePath: string): File {
+  const parts = relativePath.split('/').filter(Boolean);
+  return new File(Paths.document, ...parts);
+}
 
 function readJsonStore(fileName: string): Record<string, unknown> {
   const cached = memoryCache.get(fileName);
@@ -19,7 +33,7 @@ function readJsonStore(fileName: string): Record<string, unknown> {
   }
 
   try {
-    const file = new File(Paths.document, fileName);
+    const file = getDocFile(fileName);
     if (!file.exists) {
       const empty: Record<string, unknown> = {};
       memoryCache.set(fileName, empty);
@@ -48,7 +62,7 @@ function readJsonStore(fileName: string): Record<string, unknown> {
 function writeJsonStore(fileName: string, data: Record<string, unknown>): void {
   memoryCache.set(fileName, data);
   try {
-    const file = new File(Paths.document, fileName);
+    const file = getDocFile(fileName);
     if (!file.exists) {
       file.create({ intermediates: true, overwrite: true });
     }
@@ -58,28 +72,28 @@ function writeJsonStore(fileName: string, data: Record<string, unknown>): void {
   }
 }
 
-function scheduleWriteJsonStore(
+function scheduleAsyncJsonWrite(
   fileName: string,
-  data: Record<string, unknown>,
-  delayMs = 80
+  payload: unknown,
+  delayMs = 280
 ): void {
-  memoryCache.set(fileName, data);
-  const existing = flushTimers.get(fileName);
-  if (existing) {
-    clearTimeout(existing);
+  const existingTimer = flushTimers.get(fileName);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
   }
   const timer = setTimeout(() => {
     flushTimers.delete(fileName);
-    const latest = memoryCache.get(fileName) || data;
-    try {
-      const file = new File(Paths.document, fileName);
-      if (!file.exists) {
-        file.create({ intermediates: true, overwrite: true });
+    void (async () => {
+      try {
+        const file = getDocFile(fileName);
+        if (!file.exists) {
+          file.create({ intermediates: true, overwrite: true });
+        }
+        await file.write(JSON.stringify(payload));
+      } catch {
+        // Non-fatal background persistence error
       }
-      file.writeSync(JSON.stringify(latest));
-    } catch {
-      // Graceful fallback to in-memory cache if filesystem write fails
-    }
+    })();
   }, delayMs);
   flushTimers.set(fileName, timer);
 }
@@ -191,76 +205,133 @@ export function recordChatReport(report: ChatReportRecord): void {
   });
 }
 
-interface PersistedChatCacheStore {
-  conversationsByUser?: Record<string, Conversation[]>;
-  messagesByThread?: Record<string, ChatMessage[]>;
-  threadOrder?: string[];
-  [key: string]: unknown;
+// ---------------------------------------------------------------------------
+// Split, Non-Blocking Per-Thread Chat Persistence (zero monolithic JSON stall)
+// ---------------------------------------------------------------------------
+
+export interface PersistedInboxPayload {
+  conversations: Conversation[];
+  unreadCounts: Record<string, number>;
 }
 
-function readChatCacheStore(): PersistedChatCacheStore {
-  return readJsonStore(CHAT_CACHE_FILE) as PersistedChatCacheStore;
+function inboxFileName(userId: string): string {
+  return `${CHAT_CACHE_DIR}/inbox-${safeKey(userId)}.json`;
 }
 
-export function getPersistedConversations(userId?: string | null): Conversation[] {
-  if (!userId) return [];
-  const store = readChatCacheStore();
-  const list = store.conversationsByUser?.[userId];
-  return Array.isArray(list) ? list : [];
+function threadFileName(threadId: string): string {
+  return `${CHAT_CACHE_DIR}/thread-${safeKey(threadId)}.json`;
 }
 
-export function savePersistedConversations(
-  userId?: string | null,
-  conversations?: Conversation[] | null
+export function getPersistedInboxSnapshot(userId?: string | null): PersistedInboxPayload | null {
+  if (!userId) return null;
+  const store = readJsonStore(inboxFileName(userId));
+  const convs = Array.isArray(store.conversations)
+    ? (store.conversations as Conversation[])
+    : [];
+  const unreadCounts =
+    store.unreadCounts && typeof store.unreadCounts === 'object'
+      ? (store.unreadCounts as Record<string, number>)
+      : {};
+  if (convs.length === 0) return null;
+  return { conversations: convs, unreadCounts };
+}
+
+export function savePersistedInboxSnapshot(
+  userId: string,
+  conversations: Conversation[],
+  unreadCounts: Record<string, number>
 ): void {
-  if (!userId || !Array.isArray(conversations)) return;
-  const store = readChatCacheStore();
-  const trimmed = conversations.slice(0, MAX_PERSISTED_CONVERSATIONS);
-  scheduleWriteJsonStore(CHAT_CACHE_FILE, {
-    ...store,
-    conversationsByUser: {
-      ...(store.conversationsByUser || {}),
-      [userId]: trimmed,
-    },
-  });
+  if (!userId) return;
+  const payload: PersistedInboxPayload = {
+    conversations: conversations.slice(0, MAX_PERSISTED_INBOX_CONVS),
+    unreadCounts,
+  };
+  memoryCache.set(inboxFileName(userId), payload as unknown as Record<string, unknown>);
+  scheduleAsyncJsonWrite(inboxFileName(userId), payload, 300);
 }
 
-export function getPersistedThreadMessages(threadId?: string | null): ChatMessage[] | undefined {
-  if (!threadId) return undefined;
+export function getPersistedThreadMessagesSync(
+  threadId?: string | null
+): { messages: ChatMessage[]; hasMore: boolean } | null {
+  if (!threadId) return null;
   const key = String(threadId);
-  const store = readChatCacheStore();
-  const list = store.messagesByThread?.[key];
-  return Array.isArray(list) && list.length > 0 ? list : undefined;
+  const cached = threadMessagesMemCache.get(key);
+  if (cached) return cached;
+
+  try {
+    const file = getDocFile(threadFileName(key));
+    if (!file.exists) return null;
+    const raw = file.textSync();
+    if (!raw || !raw.trim()) return null;
+    const parsed = JSON.parse(raw) as { messages?: ChatMessage[]; hasMore?: boolean };
+    if (!Array.isArray(parsed?.messages)) return null;
+    const result = { messages: parsed.messages, hasMore: Boolean(parsed.hasMore) };
+    threadMessagesMemCache.set(key, result);
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+export async function readPersistedThreadMessagesAsync(
+  threadId: string
+): Promise<{ messages: ChatMessage[]; hasMore: boolean } | null> {
+  if (!threadId) return null;
+  const key = String(threadId);
+  const cached = threadMessagesMemCache.get(key);
+  if (cached) return cached;
+
+  try {
+    const file = getDocFile(threadFileName(key));
+    if (!file.exists) return null;
+    const raw = await file.text();
+    if (!raw || !raw.trim()) return null;
+    const parsed = JSON.parse(raw) as { messages?: ChatMessage[]; hasMore?: boolean };
+    if (!Array.isArray(parsed?.messages)) return null;
+    const result = { messages: parsed.messages, hasMore: Boolean(parsed.hasMore) };
+    threadMessagesMemCache.set(key, result);
+    return result;
+  } catch {
+    return null;
+  }
 }
 
 export function savePersistedThreadMessages(
-  threadId?: string | null,
-  messages?: ChatMessage[] | null
+  threadId: string,
+  messages: ChatMessage[],
+  hasMore = false
 ): void {
   if (!threadId || !Array.isArray(messages)) return;
   const key = String(threadId);
-  const store = readChatCacheStore();
-  const nextByThread: Record<string, ChatMessage[]> = {
-    ...(store.messagesByThread || {}),
-    [key]: messages
-      .filter((m) => !m.id.startsWith('temp_') && !m.id.startsWith('temp-'))
-      .slice(-MAX_PERSISTED_MESSAGES_PER_THREAD),
-  };
+  const tail = messages
+    .filter((m) => !m.id.startsWith('temp_') && !m.id.startsWith('temp-'))
+    .slice(-MAX_PERSISTED_MESSAGES_PER_THREAD);
 
-  const order = (Array.isArray(store.threadOrder) ? store.threadOrder : []).filter(
+  const payload = { messages: tail, hasMore };
+  threadMessagesMemCache.set(key, payload);
+  scheduleAsyncJsonWrite(threadFileName(key), payload, 320);
+
+  // Track LRU disk eviction cleanly
+  const lruStore = readJsonStore(CHAT_LRU_FILE);
+  const order = (Array.isArray(lruStore.order) ? (lruStore.order as string[]) : []).filter(
     (id) => id !== key
   );
   order.push(key);
   while (order.length > MAX_PERSISTED_THREADS) {
-    const oldest = order.shift();
-    if (oldest) {
-      delete nextByThread[oldest];
+    const evicted = order.shift();
+    if (evicted) {
+      threadMessagesMemCache.delete(evicted);
+      try {
+        const evictedFile = getDocFile(threadFileName(evicted));
+        if (evictedFile.exists) {
+          evictedFile.delete();
+        }
+      } catch {
+        // ignore delete failure
+      }
     }
   }
-
-  scheduleWriteJsonStore(CHAT_CACHE_FILE, {
-    ...store,
-    messagesByThread: nextByThread,
-    threadOrder: order,
-  });
+  const nextLru = { order };
+  memoryCache.set(CHAT_LRU_FILE, nextLru);
+  scheduleAsyncJsonWrite(CHAT_LRU_FILE, nextLru, 500);
 }

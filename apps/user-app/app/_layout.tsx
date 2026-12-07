@@ -31,7 +31,6 @@ export default function RootLayout() {
                 options={{
                   headerShown: false,
                   animation: 'slide_from_right',
-                  gestureEnabled: true,
                   contentStyle: { backgroundColor: '#faf7f2' },
                 }}
               />

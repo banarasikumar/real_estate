@@ -290,7 +290,7 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
         </View>
       )}
 
-      {/* Voice Notes (deferred native audio player mount until slide settles) */}
+      {/* Voice Notes (lazy-required native audio player) */}
       {audios.map((audio) => {
         if (!mediaReady) {
           return (
@@ -301,9 +301,9 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
             />
           );
         }
-        const VoiceBubbleComponent = getVoiceNoteBubbleComponent();
+        const VoiceNoteComponent = getVoiceNoteBubbleComponent();
         return (
-          <VoiceBubbleComponent
+          <VoiceNoteComponent
             key={audio.id}
             attachment={audio}
             signedUrl={signedUrls[audio.storage_path]}

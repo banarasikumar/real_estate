@@ -74,7 +74,7 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
   };
 
   return (
-    <Animated.View style={[styles.anchorWrap, trayAnimatedStyle]}>
+    <Animated.View pointerEvents="box-none" style={[styles.anchorWrap, trayAnimatedStyle]}>
       <Pressable
         style={[styles.card, isDark ? styles.cardDark : styles.cardLight]}
         onPress={(e) => e.stopPropagation()}

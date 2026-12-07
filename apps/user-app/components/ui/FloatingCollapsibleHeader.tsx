@@ -312,6 +312,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
       {/* Single Morphing Title */}
       <Animated.View
         pointerEvents="none"
+        renderToHardwareTextureAndroid={true}
         onLayout={handleTitleLayout}
         style={[
           styles.titleAnchor,

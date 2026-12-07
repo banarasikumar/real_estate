@@ -9,7 +9,6 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Rect } from 'react-native-svg';
 import {
   useAudioRecorder,
   useAudioRecorderState,
@@ -226,26 +225,22 @@ export const VoiceNoteRecorderBar: React.FC<VoiceNoteRecorderBarProps> = ({
         <Text style={styles.limitText}>/ 3:00</Text>
       </View>
 
-      <View style={styles.waveformWrap}>
-        <Svg width={120} height={28}>
-          {bars.map((val, idx) => {
-            const barHeight = Math.max(4, Math.round(val * 24));
-            const y = Math.round((28 - barHeight) / 2);
-            const x = idx * 5;
-            if (x > 116) return null;
-            return (
-              <Rect
-                key={idx}
-                x={x}
-                y={y}
-                width={3}
-                height={barHeight}
-                rx={1.5}
-                fill="#e11d48"
-              />
-            );
-          })}
-        </Svg>
+      <View style={[styles.waveformWrap, styles.waveformBarsRow]}>
+        {bars.slice(-24).map((val, idx, arr) => {
+          const barHeight = Math.max(4, Math.round(val * 24));
+          return (
+            <View
+              key={idx}
+              style={{
+                width: 3,
+                height: barHeight,
+                borderRadius: 1.5,
+                backgroundColor: '#e11d48',
+                marginRight: idx < arr.length - 1 ? 2 : 0,
+              }}
+            />
+          );
+        })}
       </View>
 
       <TouchableOpacity
@@ -314,6 +309,12 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'center',
     overflow: 'hidden',
+  },
+  waveformBarsRow: {
+    height: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
   },
   sendButton: {
     width: 38,

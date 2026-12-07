@@ -1,8 +1,7 @@
 import type { useRouter } from 'expo-router';
 import type { Conversation } from '@repo/api';
 import { primePropertyPreview } from '../services/propertyPreviewCache';
-import { primeChatThread } from '../services/chatThreadCache';
-import { openWarmChatOverlay } from '../services/chatOverlayController';
+import { openWarmChat } from '../services/chatOverlayController';
 
 export type UserTabRouteName =
   | 'index'
@@ -95,19 +94,16 @@ export function pushChatRouteSync(
 }
 
 /**
- * Primes Frame-1 thread data and pushes `app/chat/[id]` synchronously.
+ * Primes Frame-1 thread data and opens the pre-warmed chat canvas immediately.
  */
 export function openChatInstant(
-  navigation: any,
-  router: ReturnType<typeof useRouter>,
-  thread: Conversation | null | undefined
+  _navigation: any,
+  _router: ReturnType<typeof useRouter>,
+  thread: Conversation | null | undefined,
+  currentUserId?: string | null
 ): void {
   if (!thread?.id) return;
-  if (openWarmChatOverlay(thread)) {
-    return;
-  }
-  primeChatThread(thread);
-  pushChatRouteSync(navigation, router, String(thread.id));
+  openWarmChat(thread, currentUserId);
 }
 
 /**

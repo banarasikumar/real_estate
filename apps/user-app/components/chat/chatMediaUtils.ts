@@ -1,5 +1,9 @@
 import { Alert, Image } from 'react-native';
 import { File, Paths } from 'expo-file-system';
+import * as ImagePicker from 'expo-image-picker';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import * as DocumentPicker from 'expo-document-picker';
+import * as Sharing from 'expo-sharing';
 import {
   ChatAttachmentType,
   CHAT_ATTACHMENT_LIMITS,
@@ -82,8 +86,6 @@ export const compressChatImage = async (
         ]
       : [];
 
-  const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
-
   const mainResult = await manipulateAsync(uri, mainActions, {
     compress: 0.8,
     format: SaveFormat.JPEG,
@@ -132,8 +134,6 @@ export const pickChatImages = async (
     );
     return [];
   }
-
-  const ImagePicker = await import('expo-image-picker');
 
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -208,8 +208,6 @@ export const pickChatDocuments = async (
     return [];
   }
 
-  const DocumentPicker = await import('expo-document-picker');
-
   const res = await DocumentPicker.getDocumentAsync({
     type: DOC_MIME_TYPES,
     multiple: remainingSlots > 1,
@@ -271,8 +269,6 @@ export const openChatDocument = async (
     console.warn('Native File.preview unavailable, falling back to Sharing:', err);
   }
 
-  const Sharing = await import('expo-sharing');
-
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(downloaded.uri, {
       mimeType,
@@ -290,7 +286,6 @@ export const saveOrShareChatImage = async (
   const safeName = sanitizeCacheFileName(fileName || 'photo.jpg');
   const destination = new File(Paths.cache, `${Date.now()}_${safeName}`);
   const downloaded = await File.downloadFileAsync(signedUrl, destination, { idempotent: true });
-  const Sharing = await import('expo-sharing');
 
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(downloaded.uri, {

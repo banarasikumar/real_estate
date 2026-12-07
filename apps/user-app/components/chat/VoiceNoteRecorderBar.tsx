@@ -20,7 +20,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Rect } from 'react-native-svg';
 import {
   useAudioRecorder,
   useAudioRecorderState,
@@ -353,25 +352,22 @@ export const VoiceNoteRecorderBar: React.FC<VoiceNoteRecorderBarProps> = ({
           )}
         </View>
 
-        <View style={styles.waveformWrap} onLayout={handleWaveLayout}>
-          <Svg width={waveWidth} height={26}>
-            {visibleBars.map((val, idx) => {
-              const barHeight = Math.max(4, Math.round(val * 22));
-              const y = Math.round((26 - barHeight) / 2);
-              const x = idx * barStep;
-              return (
-                <Rect
-                  key={idx}
-                  x={x}
-                  y={y}
-                  width={3}
-                  height={barHeight}
-                  rx={1.5}
-                  fill={isPaused ? '#94a3b8' : accentColor}
-                />
-              );
-            })}
-          </Svg>
+        <View style={[styles.waveformWrap, styles.waveformBarsRow]} onLayout={handleWaveLayout}>
+          {visibleBars.map((val, idx) => {
+            const barHeight = Math.max(4, Math.round(val * 22));
+            return (
+              <View
+                key={idx}
+                style={{
+                  width: 3,
+                  height: barHeight,
+                  borderRadius: 1.5,
+                  backgroundColor: isPaused ? '#94a3b8' : accentColor,
+                  marginRight: idx < visibleBars.length - 1 ? 2 : 0,
+                }}
+              />
+            );
+          })}
         </View>
 
         <Animated.View style={pauseBtnAnimatedStyle}>
@@ -479,6 +475,10 @@ const styles = StyleSheet.create({
     height: 26,
     justifyContent: 'center',
     overflow: 'hidden',
+  },
+  waveformBarsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   pauseButton: {
     width: 38,

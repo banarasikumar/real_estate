@@ -20,10 +20,12 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import type { Conversation } from '@repo/api';
-import ChatThreadView from './ChatThreadView';
+import ChatThreadCanvas from './ChatThreadCanvas';
+import {
+  finishCloseWarmChat,
+  useChatOverlayState,
+} from '../../services/chatOverlayController';
 import { notifyChatPrefsChange } from '../../services/chatThreadCache';
-import { registerChatOverlayHandlers } from '../../services/chatOverlayController';
 import { SPRINGS } from '../../theme/tokens';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 import { perfMark } from '../../utils/perfTrace';
@@ -31,136 +33,158 @@ import { perfMark } from '../../utils/perfTrace';
 const INITIAL_SCREEN_WIDTH = Dimensions.get('window').width;
 
 export interface PersistentChatOverlayProps {
-  activeRouteName: string;
   isParentFocusedRef: React.MutableRefObject<boolean>;
 }
 
 /**
- * Hosts a single pre-warmed ChatThreadView canvas permanently inside TabsLayout
- * (with 0 messages when dormant) so tapping any conversation in Messages slides
- * the already-rasterized canvas smoothly over the live inbox on Frame 1.
+ * Hosts the single pre-warmed `ChatThreadCanvas` inside `TabsLayout`.
+ * - Remains dormant (`null`) until user first enters Messages or opens a thread.
+ * - On `onPressIn`, target thread data is pre-bound off-screen before finger lift.
+ * - On `onPress`, slides in at 60/120Hz via GPU `translateX` (`175ms`) with zero navigation mount.
  */
 export const PersistentChatOverlay: React.FC<PersistentChatOverlayProps> = React.memo(
-  function PersistentChatOverlay({ activeRouteName, isParentFocusedRef }) {
+  function PersistentChatOverlay({ isParentFocusedRef }) {
+    const { isWarm, isOpen, threadId, openSeq } = useChatOverlayState();
     const { width: screenWidth } = useWindowDimensions();
-    const screenWidthRef = useRef(screenWidth);
+    const screenWidthRef = useRef(Math.max(screenWidth, INITIAL_SCREEN_WIDTH));
     screenWidthRef.current = Math.max(screenWidth, INITIAL_SCREEN_WIDTH);
 
-    const [isWarm, setIsWarm] = useState(() => activeRouteName === 'messages');
-    const [isOpen, setIsOpen] = useState(false);
-    const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-    const [openSeq, setOpenSeq] = useState(0);
-
-    const openSeqRef = useRef(0);
-    const isOpenRef = useRef(false);
+    const isOpenRef = useRef(isOpen);
     isOpenRef.current = isOpen;
     const isClosingRef = useRef(false);
+    const prevOpenSeqRef = useRef(0);
+    const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const backInterceptRef = useRef<(() => boolean) | null>(null);
+
+    const [settledSeq, setSettledSeq] = useState(0);
+    const [isTransitioning, setIsTransitioning] = useState(false);
+    const [isExiting, setIsExiting] = useState(false);
+    const slideSettled = isOpen && settledSeq === openSeq;
 
     const chatSlideX = useSharedValue(INITIAL_SCREEN_WIDTH + 4);
     const isClosingSV = useSharedValue(0);
 
-    // Warm immediately when entering Messages, or quietly 450ms after tabs settle
-    useEffect(() => {
-      if (isWarm) return;
-      if (activeRouteName === 'messages') {
-        setIsWarm(true);
-        return;
+    const markOpenSettled = useCallback((seq: number) => {
+      if (settleTimerRef.current) {
+        clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = null;
       }
-      const timer = setTimeout(() => {
-        setIsWarm(true);
-      }, 450);
-      return () => clearTimeout(timer);
-    }, [isWarm, activeRouteName]);
+      if (prevOpenSeqRef.current !== seq) return;
+      setSettledSeq(seq);
+      setIsTransitioning(false);
+      perfMark('slide-in done');
+    }, []);
 
-    // Keep parked off-screen alignment matched to viewport width while closed
+    // Park off-screen cleanly when closed
     useEffect(() => {
       if (!isOpen) {
-        chatSlideX.value = Math.max(screenWidth, INITIAL_SCREEN_WIDTH) + 4;
+        if (settleTimerRef.current) {
+          clearTimeout(settleTimerRef.current);
+          settleTimerRef.current = null;
+        }
+        setIsExiting(false);
+        setIsTransitioning(false);
+        chatSlideX.value = screenWidthRef.current + 4;
       }
     }, [isOpen, screenWidth, chatSlideX]);
 
+    // Trigger 60/120Hz GPU slide-in whenever openSeq increments
+    useEffect(() => {
+      if (!isOpen) return;
+      if (prevOpenSeqRef.current === openSeq) return;
+      prevOpenSeqRef.current = openSeq;
+
+      if (settleTimerRef.current) {
+        clearTimeout(settleTimerRef.current);
+      }
+      isClosingRef.current = false;
+      isClosingSV.value = 0;
+      setIsExiting(false);
+      setIsTransitioning(true);
+
+      const activeSeq = openSeq;
+      settleTimerRef.current = setTimeout(() => {
+        markOpenSettled(activeSeq);
+      }, 280);
+
+      cancelAnimation(chatSlideX);
+      chatSlideX.value = screenWidthRef.current;
+
+      // Yield 1 animation frame so the lightweight off-screen 10-row layout & scrollTo
+      // commit before starting the UI-thread slide (zero Frame-1 drop).
+      const rafId = requestAnimationFrame(() => {
+        if (prevOpenSeqRef.current !== activeSeq || isClosingRef.current) return;
+        chatSlideX.value = withTiming(
+          0,
+          { duration: 220, easing: Easing.out(Easing.cubic) },
+          (finished) => {
+            'worklet';
+            if (finished) {
+              runOnJS(markOpenSettled)(activeSeq);
+            }
+          }
+        );
+      });
+
+      return () => {
+        cancelAnimationFrame(rafId);
+      };
+    }, [isOpen, openSeq, chatSlideX, isClosingSV, markOpenSettled]);
+
     useEffect(() => {
       return () => {
+        if (settleTimerRef.current) {
+          clearTimeout(settleTimerRef.current);
+        }
         cancelAnimation(chatSlideX);
       };
     }, [chatSlideX]);
 
-    const finishClose = useCallback((seq: number) => {
-      if (openSeqRef.current !== seq) return;
+    const completeClose = useCallback(() => {
       isClosingRef.current = false;
       isClosingSV.value = 0;
-      setIsOpen(false);
-      notifyChatPrefsChange();
+      setIsExiting(false);
+      setIsTransitioning(false);
+      Keyboard.dismiss();
+      finishCloseWarmChat();
+      requestAnimationFrame(() => {
+        notifyChatPrefsChange();
+      });
     }, [isClosingSV]);
 
-    const dismissKeyboard = useCallback(() => {
-      Keyboard.dismiss();
+    const beginExitSlideJS = useCallback(() => {
+      if (settleTimerRef.current) {
+        clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = null;
+      }
+      isClosingRef.current = true;
+      setIsExiting(true);
+      setIsTransitioning(true);
     }, []);
 
     const handleClose = useCallback(() => {
       if (!isOpenRef.current || isClosingRef.current) return;
-      isClosingRef.current = true;
+      beginExitSlideJS();
       isClosingSV.value = 1;
-      Keyboard.dismiss();
 
-      const seq = openSeqRef.current;
       const targetX = screenWidthRef.current + 4;
       cancelAnimation(chatSlideX);
       chatSlideX.value = withTiming(
         targetX,
-        { duration: 195, easing: Easing.inOut(Easing.cubic) },
+        { duration: 175, easing: Easing.out(Easing.cubic) },
         (finished) => {
           'worklet';
           if (finished) {
-            runOnJS(finishClose)(seq);
+            runOnJS(completeClose)();
           }
         }
       );
-    }, [chatSlideX, finishClose, isClosingSV]);
+    }, [beginExitSlideJS, chatSlideX, isClosingSV, completeClose]);
 
-    const handleOpen = useCallback(
-      (thread: Conversation) => {
-        if (!thread?.id) return;
-        const nextSeq = openSeqRef.current + 1;
-        openSeqRef.current = nextSeq;
-        isClosingRef.current = false;
-        isClosingSV.value = 0;
-
-        cancelAnimation(chatSlideX);
-        if (!isOpenRef.current) {
-          chatSlideX.value = screenWidthRef.current;
-        }
-        // Start UI-thread slide immediately alongside the batched React update
-        chatSlideX.value = withTiming(
-          0,
-          { duration: 235, easing: Easing.out(Easing.cubic) },
-          (finished) => {
-            'worklet';
-            if (finished) {
-              runOnJS(perfMark)('slide-in done');
-            }
-          }
-        );
-
-        setIsWarm(true);
-        setActiveThreadId(String(thread.id));
-        setOpenSeq(nextSeq);
-        setIsOpen(true);
-      },
-      [chatSlideX, isClosingSV]
-    );
-
-    useEffect(() => {
-      return registerChatOverlayHandlers({
-        open: handleOpen,
-        close: handleClose,
-      });
-    }, [handleOpen, handleClose]);
-
+    // Android hardware Back handler while Tabs + Chat Overlay are active
     useEffect(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        if (!isOpenRef.current || !(isParentFocusedRef.current ?? true)) {
+        if (!isParentFocusedRef.current || !isOpenRef.current) {
           return false;
         }
         if (backInterceptRef.current?.()) {
@@ -173,15 +197,14 @@ export const PersistentChatOverlay: React.FC<PersistentChatOverlayProps> = React
       return () => sub.remove();
     }, [handleClose, isParentFocusedRef]);
 
-    // Left-edge swipe-back gesture revealing the live Messages list underneath
     const edgeSwipeGesture = useMemo(
       () =>
         Gesture.Pan()
           .enabled(isOpen)
-          .hitSlop({ left: 0, width: 26 })
-          .activeOffsetX([12, 999])
+          .hitSlop({ left: 0, width: 15 })
+          .activeOffsetX([16, 999])
           .failOffsetX(-10)
-          .failOffsetY([-14, 14])
+          .failOffsetY([-10, 10])
           .onUpdate((e) => {
             'worklet';
             if (isClosingSV.value === 1) return;
@@ -193,17 +216,16 @@ export const PersistentChatOverlay: React.FC<PersistentChatOverlayProps> = React
             const threshold = Math.max(84, screenWidth * 0.28);
             if (e.translationX > threshold || e.velocityX > 650) {
               isClosingSV.value = 1;
-              const seq = openSeqRef.current;
               const targetX = Math.max(screenWidth, INITIAL_SCREEN_WIDTH) + 4;
               runOnJS(triggerSelectionHaptic)();
-              runOnJS(dismissKeyboard)();
+              runOnJS(beginExitSlideJS)();
               chatSlideX.value = withTiming(
                 targetX,
-                { duration: 180, easing: Easing.out(Easing.cubic) },
+                { duration: 165, easing: Easing.out(Easing.cubic) },
                 (finished) => {
                   'worklet';
                   if (finished) {
-                    runOnJS(finishClose)(seq);
+                    runOnJS(completeClose)();
                   }
                 }
               );
@@ -211,7 +233,7 @@ export const PersistentChatOverlay: React.FC<PersistentChatOverlayProps> = React
               chatSlideX.value = withSpring(0, SPRINGS.snappy);
             }
           }),
-      [isOpen, screenWidth, chatSlideX, isClosingSV, finishClose, dismissKeyboard]
+      [isOpen, screenWidth, chatSlideX, isClosingSV, completeClose, beginExitSlideJS]
     );
 
     const sheetSlideStyle = useAnimatedStyle(() => ({
@@ -223,7 +245,7 @@ export const PersistentChatOverlay: React.FC<PersistentChatOverlayProps> = React
         opacity: interpolate(
           chatSlideX.value,
           [0, Math.max(screenWidth, 1)],
-          [0.18, 0],
+          [0.1, 0],
           Extrapolation.CLAMP
         ),
       }),
@@ -242,13 +264,14 @@ export const PersistentChatOverlay: React.FC<PersistentChatOverlayProps> = React
         style={[
           StyleSheet.absoluteFill,
           styles.overlayHost,
-          isOpen && styles.overlayHostActive,
         ]}
       >
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.slideScrim, backdropScrimStyle]}
-        />
+        {isTransitioning && (
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, styles.slideScrim, backdropScrimStyle]}
+          />
+        )}
 
         <GestureDetector gesture={edgeSwipeGesture}>
           <Animated.View
@@ -258,11 +281,12 @@ export const PersistentChatOverlay: React.FC<PersistentChatOverlayProps> = React
               sheetSlideStyle,
             ]}
           >
-            <ChatThreadView
-              mode="overlay"
-              threadId={activeThreadId}
+            <ChatThreadCanvas
+              threadId={threadId}
               isOpen={isOpen}
               openSeq={openSeq}
+              slideSettled={slideSettled}
+              isExiting={isExiting}
               onRequestClose={handleClose}
               backInterceptRef={backInterceptRef}
             />
@@ -279,12 +303,6 @@ const styles = StyleSheet.create({
   overlayHost: {
     zIndex: 50,
   },
-  overlayHostActive: Platform.select({
-    android: {
-      elevation: 24,
-    },
-    default: {},
-  }),
   slideScrim: {
     backgroundColor: '#0f172a',
   },
@@ -295,11 +313,12 @@ const styles = StyleSheet.create({
     ios: {
       shadowColor: '#0f172a',
       shadowOffset: { width: -5, height: 0 },
-      shadowOpacity: 0.16,
-      shadowRadius: 16,
+      shadowOpacity: 0.14,
+      shadowRadius: 14,
     },
     default: {
-      elevation: 16,
+      borderLeftWidth: StyleSheet.hairlineWidth,
+      borderLeftColor: 'rgba(15, 23, 42, 0.14)',
     },
   }),
 });

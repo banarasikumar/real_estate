@@ -176,11 +176,8 @@ export default function TabsLayout() {
           activeRouteName={focusedRouteName}
           onSelectTab={handleSelectTab}
         />
-        <PersistentChatOverlay
-          activeRouteName={focusedRouteName}
-          isParentFocusedRef={isTabsFocusedRef}
-        />
       </NavigationContent>
+      <PersistentChatOverlay isParentFocusedRef={isTabsFocusedRef} />
     </View>
   );
 }
@@ -188,7 +185,6 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   tabsRoot: {
     flex: 1,
-    overflow: 'hidden',
     backgroundColor: '#f8fafc',
   },
   tabSlot: {

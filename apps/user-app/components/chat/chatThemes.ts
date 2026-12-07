@@ -9,8 +9,6 @@ export interface ChatThemeConfig {
   isDark: boolean;
   canvasBg: string;
   gradientColors: readonly [string, string, string];
-  doodleStroke: string;
-  doodleOpacity: number;
   outgoingBubbleBg: string;
   outgoingBorder: string;
   incomingBubbleBg: string;
@@ -35,9 +33,7 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
     isDefault: true,
     isDark: false,
     canvasBg: '#faf7f2',
-    gradientColors: ['#faf7f2', '#f5efe6', '#faf6ef'],
-    doodleStroke: '#8b7a68',
-    doodleOpacity: 0.11,
+    gradientColors: ['#faf7f2', '#f4ede3', '#faf6ef'],
     outgoingBubbleBg: '#e11d48',
     outgoingBorder: 'rgba(255, 255, 255, 0.22)',
     incomingBubbleBg: '#ffffff',
@@ -62,8 +58,6 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
     isDark: true,
     canvasBg: '#0f172a',
     gradientColors: ['#0f172a', '#131d31', '#0d1526'],
-    doodleStroke: '#e5c185',
-    doodleOpacity: 0.12,
     outgoingBubbleBg: '#e11d48',
     outgoingBorder: 'rgba(255, 255, 255, 0.22)',
     incomingBubbleBg: '#1e293b',
@@ -87,8 +81,6 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
     isDark: false,
     canvasBg: '#faf3ec',
     gradientColors: ['#faf3ec', '#f3e7dc', '#f9f1e9'],
-    doodleStroke: '#a66e54',
-    doodleOpacity: 0.11,
     outgoingBubbleBg: '#be123c',
     outgoingBorder: 'rgba(255, 255, 255, 0.22)',
     incomingBubbleBg: '#ffffff',
@@ -113,8 +105,6 @@ export const CHAT_THEMES: Record<ChatThemeId, ChatThemeConfig> = {
     isDark: false,
     canvasBg: '#f2f6f3',
     gradientColors: ['#f2f6f3', '#e9f0eb', '#f1f6f2'],
-    doodleStroke: '#5b7a69',
-    doodleOpacity: 0.12,
     outgoingBubbleBg: '#0f172a',
     outgoingBorder: 'rgba(255, 255, 255, 0.18)',
     incomingBubbleBg: '#ffffff',

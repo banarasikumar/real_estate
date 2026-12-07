@@ -66,7 +66,7 @@ export const ChatTemplatesSheet: React.FC<ChatTemplatesSheetProps> = ({
   if (!visible) return null;
 
   return (
-    <Animated.View style={[styles.anchorWrap, cardAnimatedStyle]}>
+    <Animated.View pointerEvents="box-none" style={[styles.anchorWrap, cardAnimatedStyle]}>
       <Pressable
         style={[
           styles.sheetCard,

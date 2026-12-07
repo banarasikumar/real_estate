@@ -243,6 +243,22 @@ const hydrateLatestConversationPreviews = async (
   }
 };
 
+export interface GetConversationMessagesOptions {
+  limit?: number;
+  before?: string;
+}
+
+export interface ConversationMessagesPage {
+  messages: ChatMessage[];
+  hasMore: boolean;
+}
+
+export interface InboxBootstrapResult {
+  conversations: Conversation[];
+  messagesByConversation: Record<string, ConversationMessagesPage>;
+  unreadCounts: Record<string, number>;
+}
+
 const CONVERSATION_DETAIL_SELECT = `
   *,
   properties (
@@ -265,6 +281,47 @@ const CONVERSATION_DETAIL_SELECT = `
     phone_number
   )
 `;
+
+const normalizeMessageStatus = (m: ChatMessage): ChatMessage => ({
+  ...m,
+  status: m.status || (m.delivered_at ? 'delivered' : 'sent'),
+});
+
+const applyNewestMessagePreviews = (
+  conversations: Conversation[],
+  messagesByConversation: Record<string, ConversationMessagesPage>
+): Conversation[] => {
+  const merged = (conversations || []).map((conv) => {
+    const page = messagesByConversation[conv.id];
+    const list = page?.messages;
+    if (!list || list.length === 0) return conv;
+
+    const latest = list[list.length - 1];
+    const preview = formatMessagePreview(latest.text || '', getMessageAttachments(latest));
+    const dbPreview = (conv.last_message || '').trim();
+    const dbTime = conv.last_message_at ? new Date(conv.last_message_at).getTime() : 0;
+    const msgTime = latest.created_at ? new Date(latest.created_at).getTime() : 0;
+
+    if (
+      !dbPreview ||
+      dbPreview === 'Inquiry initiated' ||
+      (Number.isFinite(msgTime) && msgTime >= dbTime)
+    ) {
+      return {
+        ...conv,
+        last_message: preview || dbPreview,
+        last_message_at: latest.created_at || conv.last_message_at,
+      };
+    }
+    return conv;
+  });
+
+  return merged.sort((a, b) => {
+    const ta = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
+    const tb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
+    return tb - ta;
+  });
+};
 
 /**
  * Fetches all active conversation threads for a given user (as buyer or owner).
@@ -315,10 +372,6 @@ export const getConversationById = async (
       .maybeSingle();
 
     if (error) {
-      console.warn(
-        `Error fetching detailed conversation (${conversationId}), attempting basic fetch:`,
-        error.message
-      );
       const fallback = await supabase
         .from('conversations')
         .select('*, properties(*)')
@@ -326,8 +379,8 @@ export const getConversationById = async (
         .maybeSingle();
 
       if (!fallback.data) return null;
-      const hydratedFallback = await hydrateLatestConversationPreviews([fallback.data as any]);
-      return hydratedFallback[0] || (fallback.data as any);
+      const hydrated = await hydrateLatestConversationPreviews([fallback.data as any]);
+      return hydrated[0] || (fallback.data as any);
     }
 
     if (!data) return null;
@@ -336,6 +389,97 @@ export const getConversationById = async (
   } catch (err) {
     console.error(`Unexpected error in getConversationById (${conversationId}):`, err);
     return null;
+  }
+};
+
+/**
+ * Loads all user conversations, unread counts, and the latest `msgLimit` chronological
+ * messages per conversation in a single Postgres RPC round trip (with batched JS fallback).
+ */
+export const getInboxBootstrap = async (
+  userId: string,
+  msgLimit = 30
+): Promise<InboxBootstrapResult> => {
+  if (!userId) {
+    return { conversations: [], messagesByConversation: {}, unreadCounts: {} };
+  }
+
+  const boundedLimit = Math.max(1, Math.min(100, msgLimit));
+
+  try {
+    const { data, error } = await supabase.rpc('get_inbox_bootstrap', {
+      p_msg_limit: boundedLimit,
+    });
+
+    if (!error && data && typeof data === 'object') {
+      const raw = data as {
+        conversations?: Conversation[];
+        messages_by_conversation?: Record<
+          string,
+          { messages?: ChatMessage[]; has_more?: boolean }
+        >;
+        unread_counts?: Record<string, number>;
+      };
+
+      const rawMap = raw.messages_by_conversation || {};
+      const messagesByConversation: Record<string, ConversationMessagesPage> = {};
+
+      for (const [convId, entry] of Object.entries(rawMap)) {
+        const list = Array.isArray(entry?.messages) ? entry.messages : [];
+        const deduped = Array.from(
+          new Map(list.map((m) => [m.id, normalizeMessageStatus(m)])).values()
+        );
+        messagesByConversation[convId] = {
+          messages: deduped,
+          hasMore: Boolean(entry?.has_more),
+        };
+      }
+
+      const conversations = applyNewestMessagePreviews(
+        Array.isArray(raw.conversations) ? raw.conversations : [],
+        messagesByConversation
+      );
+
+      return {
+        conversations,
+        messagesByConversation,
+        unreadCounts: raw.unread_counts || {},
+      };
+    }
+  } catch (err) {
+    console.warn('get_inbox_bootstrap RPC unavailable, falling back to parallel queries:', err);
+  }
+
+  // Parallel client fallback if migration has not been pushed yet
+  try {
+    const [conversationsRaw, unreadCounts] = await Promise.all([
+      getUserConversations(userId),
+      getConversationUnreadCounts(userId),
+    ]);
+
+    const messagesByConversation: Record<string, ConversationMessagesPage> = {};
+    const BATCH_SIZE = 6;
+    for (let i = 0; i < conversationsRaw.length; i += BATCH_SIZE) {
+      const batch = conversationsRaw.slice(i, i + BATCH_SIZE);
+      await Promise.all(
+        batch.map(async (conv) => {
+          const page = await getConversationMessagesPage(conv.id, { limit: boundedLimit });
+          messagesByConversation[conv.id] = {
+            messages: page.messages.map(normalizeMessageStatus),
+            hasMore: page.hasMore,
+          };
+        })
+      );
+    }
+
+    return {
+      conversations: applyNewestMessagePreviews(conversationsRaw, messagesByConversation),
+      messagesByConversation,
+      unreadCounts,
+    };
+  } catch (fallbackErr) {
+    console.error('Unexpected error in getInboxBootstrap fallback:', fallbackErr);
+    return { conversations: [], messagesByConversation: {}, unreadCounts: {} };
   }
 };
 
@@ -407,26 +551,16 @@ export const getOrCreateConversation = async (
   }
 };
 
-export interface GetConversationMessagesOptions {
-  limit?: number;
-  before?: string;
-}
-
-export interface ConversationMessagesPage {
-  messages: ChatMessage[];
-  hasMore: boolean;
-}
-
 /**
- * Fetches a bounded page of chat messages (newest first in DB, returned oldest-to-newest)
- * so initial thread loads and upward pagination remain fast on long conversations.
+ * Fetches a bounded page of chat messages (newest-first on DB, returned oldest-to-newest)
+ * so upward history pagination stays fast on long conversations.
  */
 export const getConversationMessagesPage = async (
   conversationId: string,
   options?: GetConversationMessagesOptions
 ): Promise<ConversationMessagesPage> => {
   if (!conversationId) return { messages: [], hasMore: false };
-  const limit = Math.max(1, options?.limit ?? 25);
+  const limit = Math.max(1, options?.limit ?? 30);
 
   try {
     let query = supabase
@@ -451,7 +585,7 @@ export const getConversationMessagesPage = async (
     const hasMore = rows.length > limit;
     const pageRows = hasMore ? rows.slice(0, limit) : rows;
     return {
-      messages: pageRows.reverse(),
+      messages: pageRows.reverse().map(normalizeMessageStatus),
       hasMore,
     };
   } catch (err) {
@@ -462,15 +596,14 @@ export const getConversationMessagesPage = async (
 
 /**
  * Fetches chat messages belonging to a conversation ordered chronologically.
- * Pass `options.limit` (and optional `options.before` cursor) for fast bounded loads.
+ * Pass `options.limit` / `options.before` for bounded loads.
  */
 export const getConversationMessages = async (
   conversationId: string,
   options?: GetConversationMessagesOptions
 ): Promise<ChatMessage[]> => {
   if (!conversationId) return [];
-
-  if (options?.limit !== undefined || options?.before !== undefined) {
+  if (options?.limit || options?.before) {
     const page = await getConversationMessagesPage(conversationId, options);
     return page.messages;
   }
@@ -487,7 +620,7 @@ export const getConversationMessages = async (
       return [];
     }
 
-    return (data as ChatMessage[]) || [];
+    return ((data as ChatMessage[]) || []).map(normalizeMessageStatus);
   } catch (err) {
     console.error('Unexpected error in getConversationMessages:', err);
     return [];

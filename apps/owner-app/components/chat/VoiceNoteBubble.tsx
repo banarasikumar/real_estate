@@ -8,7 +8,6 @@ import {
   LayoutChangeEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Rect } from 'react-native-svg';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { ChatAttachment, formatDurationMs, normalizeWaveform } from '@repo/api';
 
@@ -107,6 +106,7 @@ export const VoiceNoteBubble: React.FC<VoiceNoteBubbleProps> = ({
   const barCount = bars.length;
   const step = waveWidth / Math.max(1, barCount);
   const barWidth = Math.max(2, Math.min(3.5, step * 0.62));
+  const barGap = Math.max(1, step - barWidth);
 
   return (
     <View style={styles.container}>
@@ -136,11 +136,9 @@ export const VoiceNoteBubble: React.FC<VoiceNoteBubbleProps> = ({
           onLayout={handleLayout}
           onPress={(e) => handleSeekPress(e.nativeEvent.locationX)}
         >
-          <Svg width={waveWidth} height={28}>
+          <View style={styles.waveBarsRow}>
             {bars.map((val, idx) => {
               const barHeight = Math.max(4, Math.round(val * 24));
-              const y = Math.round((28 - barHeight) / 2);
-              const x = Math.round(idx * step);
               const barRatio = (idx + 1) / barCount;
               const isFilled = barRatio <= progress;
               const fill = isOutgoing
@@ -152,18 +150,19 @@ export const VoiceNoteBubble: React.FC<VoiceNoteBubbleProps> = ({
                 : '#cbd5e1';
 
               return (
-                <Rect
+                <View
                   key={idx}
-                  x={x}
-                  y={y}
-                  width={barWidth}
-                  height={barHeight}
-                  rx={barWidth / 2}
-                  fill={fill}
+                  style={{
+                    width: barWidth,
+                    height: barHeight,
+                    borderRadius: barWidth / 2,
+                    backgroundColor: fill,
+                    marginRight: idx < barCount - 1 ? barGap : 0,
+                  }}
                 />
               );
             })}
-          </Svg>
+          </View>
         </Pressable>
 
         <View style={styles.metaRow}>
@@ -236,6 +235,11 @@ const styles = StyleSheet.create({
   waveTouchArea: {
     height: 28,
     justifyContent: 'center',
+  },
+  waveBarsRow: {
+    height: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   metaRow: {
     flexDirection: 'row',

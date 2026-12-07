@@ -18,16 +18,22 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   useAuth,
-  getUserConversations,
-  getConversationUnreadCounts,
+  useInboxStore,
+  getInboxBootstrap,
+  applyInboxBootstrap,
+  acquireUserChatRealtime,
   getOwnerEnquiries,
   updateEnquiryStatus,
-  subscribeToUserConversations,
   subscribeToOwnerEnquiries,
-  subscribeToUserUnreadMessages,
   getOrCreateConversation,
+  markThreadReadInStore,
+  formatDayMonth,
   Conversation,
 } from '@repo/api';
+import {
+  hydrateOwnerChatFromDisk,
+  prebindOwnerThreadSync,
+} from '../../utils/chatLocalCache';
 import { useNotification } from '../../context/NotificationContext';
 import MessageStatusTicks from '../../components/MessageStatusTicks';
 import OwnerChatSheetModal from '../../components/OwnerChatSheetModal';
@@ -204,7 +210,7 @@ function formatRelativeTime(dateStr?: string | null): string {
   if (diffHours < 24) return `${diffHours}h ago`;
   if (diffDays === 1) return 'Yesterday';
   if (diffDays < 7) return `${diffDays}d ago`;
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return formatDayMonth(dateStr);
 }
 
 export default function EnquiriesScreen() {
@@ -217,16 +223,31 @@ export default function EnquiriesScreen() {
   const [activeTab, setActiveTab] = useState<'chats' | 'tours'>('chats');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Data lists
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({
-    'demo-conv-1': 2,
-  });
+  const {
+    conversations: storeConversations,
+    unreadCounts: storeUnreadCounts,
+    bootstrapped,
+  } = useInboxStore(session?.user?.id);
   const [tours, setTours] = useState<TourRequestItem[]>(DEMO_TOURS);
 
   // Loading & In-flight states
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  const conversations = session?.user?.id
+    ? storeConversations.length > 0
+      ? storeConversations
+      : bootstrapped
+        ? DEMO_CONVERSATIONS
+        : []
+    : DEMO_CONVERSATIONS;
+
+  const unreadCounts = session?.user?.id
+    ? storeUnreadCounts
+    : { 'demo-conv-1': 2 };
+
+  const loading = Boolean(
+    session?.user?.id && !bootstrapped && storeConversations.length === 0
+  );
 
   // Selected chat modal
   const [selectedConv, setSelectedConv] = useState<Conversation | null>(null);
@@ -246,25 +267,15 @@ export default function EnquiriesScreen() {
     }).start();
   };
 
-  // Load live Supabase conversations & enquiries
+  // Load live Supabase inbox bootstrap (1 round trip) & enquiries
   const loadData = useCallback(async () => {
     if (session?.user?.id) {
       try {
-        const [convs, counts, enqs] = await Promise.all([
-          getUserConversations(session.user.id),
-          getConversationUnreadCounts(session.user.id),
+        const [bootstrap, enqs] = await Promise.all([
+          getInboxBootstrap(session.user.id, 30),
           getOwnerEnquiries(session.user.id),
         ]);
-
-        if (convs && convs.length > 0) {
-          setConversations(convs);
-        } else {
-          setConversations(DEMO_CONVERSATIONS);
-        }
-
-        if (counts) {
-          setUnreadCounts(counts);
-        }
+        applyInboxBootstrap(session.user.id, bootstrap);
 
         if (enqs && enqs.length > 0) {
           // Parse live enquiries
@@ -316,35 +327,29 @@ export default function EnquiriesScreen() {
         }
       } catch (err) {
         console.error('Error loading conversations/enquiries for owner:', err);
-        setConversations(DEMO_CONVERSATIONS);
         setTours(DEMO_TOURS);
       }
     } else {
-      setConversations(DEMO_CONVERSATIONS);
       setTours(DEMO_TOURS);
     }
-    setLoading(false);
     setRefreshing(false);
   }, [session?.user?.id]);
 
   useEffect(() => {
+    if (session?.user?.id) {
+      hydrateOwnerChatFromDisk(session.user.id);
+    }
     loadData();
 
     if (session?.user?.id) {
-      const unsubConvs = subscribeToUserConversations(session.user.id, () => {
-        loadData();
-      });
+      const unsubChatRealtime = acquireUserChatRealtime(session.user.id);
       const unsubEnqs = subscribeToOwnerEnquiries(session.user.id, () => {
-        loadData();
-      });
-      const unsubUnread = subscribeToUserUnreadMessages(session.user.id, () => {
         loadData();
       });
 
       return () => {
-        unsubConvs();
+        unsubChatRealtime();
         unsubEnqs();
-        unsubUnread();
       };
     }
   }, [loadData, session?.user?.id]);
@@ -356,10 +361,12 @@ export default function EnquiriesScreen() {
   };
 
   const handleOpenChat = (conv: Conversation) => {
+    prebindOwnerThreadSync(conv);
     setSelectedConv(conv);
     setChatModalVisible(true);
-    // Optimistically mark unread count as 0 for this conversation
-    setUnreadCounts((prev) => ({ ...prev, [conv.id]: 0 }));
+    if (session?.user?.id) {
+      markThreadReadInStore(session.user.id, conv.id);
+    }
   };
 
   // Tour Card Action Handlers
@@ -597,6 +604,8 @@ export default function EnquiriesScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          removeClippedSubviews={false}
+          windowSize={11}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />
           }
@@ -890,7 +899,6 @@ export default function EnquiriesScreen() {
           router.push(`/edit-property/${propId}` as any);
         }}
         onMessageSentSuccess={() => {
-          loadData();
           refreshCounts();
         }}
       />

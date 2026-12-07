@@ -13,11 +13,13 @@ import {
 } from "lucide-react";
 import {
   useAuth,
-  getUserConversations,
-  getConversationMessages,
+  useInboxStore,
+  useChatThreadStore,
+  getInboxBootstrap,
+  applyInboxBootstrap,
+  acquireUserChatRealtime,
+  getConversationMessagesPage,
   sendChatMessage,
-  subscribeToConversationMessages,
-  subscribeToUserConversations,
   markMessagesAsDelivered,
   markConversationMessagesAsRead,
   uploadChatAttachment,
@@ -27,6 +29,17 @@ import {
   deriveMessageType,
   formatMessagePreview,
   collectChatAttachmentPaths,
+  setActiveOpenThreadId,
+  setThreadMessages,
+  prependThreadMessages,
+  setThreadSignedUrls,
+  updateThreadPreviewInStore,
+  markThreadReadInStore,
+  hydrateInboxFromCache,
+  hydrateThreadFromCache,
+  registerChatPersistenceBridge,
+  formatTime12h,
+  formatInboxRelativeTime,
   CHAT_ATTACHMENT_LIMITS,
   formatFileSize,
   Conversation,
@@ -53,20 +66,98 @@ const QUICK_REPLIES = [
   "Is the price negotiable?",
 ];
 
+const WEB_INBOX_KEY_PREFIX = "agy_web_inbox_v1_";
+const WEB_THREAD_KEY_PREFIX = "agy_web_thread_v1_";
+let webBridgeRegistered = false;
+
+function ensureWebPersistenceBridge() {
+  if (webBridgeRegistered || typeof window === "undefined") return;
+  webBridgeRegistered = true;
+  registerChatPersistenceBridge({
+    onInboxChanged: (userId, conversations, unreadCounts) => {
+      try {
+        window.sessionStorage.setItem(
+          `${WEB_INBOX_KEY_PREFIX}${userId}`,
+          JSON.stringify({ conversations: conversations.slice(0, 40), unreadCounts })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+    },
+    onThreadChanged: (threadId, messages, hasMore) => {
+      try {
+        const tail = messages
+          .filter((m) => !m.id.startsWith("temp-") && !m.id.startsWith("temp_"))
+          .slice(-30);
+        window.sessionStorage.setItem(
+          `${WEB_THREAD_KEY_PREFIX}${threadId}`,
+          JSON.stringify({ messages: tail, hasMore })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+    },
+  });
+}
+
+function hydrateWebChatFromSession(userId?: string | null) {
+  if (!userId || typeof window === "undefined") return;
+  ensureWebPersistenceBridge();
+  try {
+    const rawInbox = window.sessionStorage.getItem(`${WEB_INBOX_KEY_PREFIX}${userId}`);
+    if (!rawInbox) return;
+    const parsedInbox = JSON.parse(rawInbox) as {
+      conversations?: Conversation[];
+      unreadCounts?: Record<string, number>;
+    };
+    if (!Array.isArray(parsedInbox?.conversations) || parsedInbox.conversations.length === 0) {
+      return;
+    }
+    hydrateInboxFromCache(userId, parsedInbox.conversations, parsedInbox.unreadCounts);
+    for (const conv of parsedInbox.conversations.slice(0, 20)) {
+      const rawThread = window.sessionStorage.getItem(`${WEB_THREAD_KEY_PREFIX}${conv.id}`);
+      if (!rawThread) continue;
+      const parsedThread = JSON.parse(rawThread) as {
+        messages?: ChatMessage[];
+        hasMore?: boolean;
+      };
+      if (Array.isArray(parsedThread?.messages)) {
+        hydrateThreadFromCache(conv.id, parsedThread.messages, Boolean(parsedThread.hasMore));
+      }
+    }
+  } catch {
+    // ignore corrupted cache
+  }
+}
+
 function MessagesContent() {
-  const { session, user } = useAuth();
+  const { session } = useAuth();
+  const userId = session?.user?.id ?? null;
   const searchParams = useSearchParams();
   const targetConvId = searchParams.get("conversationId");
 
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const {
+    conversations,
+    unreadCounts,
+    bootstrapped,
+  } = useInboxStore(userId);
+
   const [activeConvId, setActiveConvId] = useState<string | null>(targetConvId);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const {
+    messages,
+    hasMore,
+    signedUrls,
+    hydrated: activeThreadHydrated,
+  } = useChatThreadStore(activeConvId);
+
   const [inputMessage, setInputMessage] = useState("");
-  const [loadingConvs, setLoadingConvs] = useState(true);
-  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [loadingColdMessages, setLoadingColdMessages] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [sending, setSending] = useState(false);
-  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [mobileChatOpen, setMobileChatOpen] = useState(Boolean(targetConvId));
   const [searchQuery, setSearchQuery] = useState("");
+
+  const loadingConvs = Boolean(userId && !bootstrapped && conversations.length === 0);
 
   // Rich media chat state
   const [stagedAttachments, setStagedAttachments] = useState<StagedWebAttachment[]>([]);
@@ -74,7 +165,6 @@ function MessagesContent() {
   const [processingMedia, setProcessingMedia] = useState(false);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [recordingDurationMs, setRecordingDurationMs] = useState(0);
@@ -90,23 +180,31 @@ function MessagesContent() {
     fileName: string;
   }>({ isOpen: false, url: null, fileName: "" });
 
+  const messagesFeedRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
   const voiceRecorderRef = useRef<WebVoiceRecorder | null>(null);
   const dragDepthRef = useRef(0);
+  const loadingEarlierRef = useRef(false);
+  const pendingScrollRestoreRef = useRef<{ prevHeight: number; prevTop: number } | null>(null);
   const retryPayloadMapRef = useRef<
     Map<string, { staged?: StagedWebAttachment[]; uploaded?: ChatAttachment[] }>
   >(new Map());
 
-  const hydrateSignedUrls = useCallback(async (msgs: ChatMessage[]) => {
-    const paths = collectChatAttachmentPaths(msgs);
-    if (paths.length === 0) return;
-    const map = await getSignedChatAttachmentUrls(paths);
-    if (Object.keys(map).length > 0) {
-      setSignedUrls((prev) => ({ ...prev, ...map }));
-    }
-  }, []);
+  const hydrateSignedUrls = useCallback(
+    async (msgs: ChatMessage[], convId: string, existing: Record<string, string>) => {
+      const paths = collectChatAttachmentPaths(msgs);
+      if (paths.length === 0) return;
+      const missing = paths.filter((p) => !existing[p]);
+      if (missing.length === 0) return;
+      const map = await getSignedChatAttachmentUrls(missing);
+      if (Object.keys(map).length > 0) {
+        setThreadSignedUrls(convId, map);
+      }
+    },
+    []
+  );
 
   const showMediaNotice = useCallback((msg: string) => {
     setMediaNotice(msg);
@@ -115,45 +213,50 @@ function MessagesContent() {
     }, 4000);
   }, []);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
+  }, []);
 
-  // Load conversations
-  const loadConversations = useCallback(async () => {
-    if (!session?.user?.id) return;
-    try {
-      const convs = await getUserConversations(session.user.id);
-      setConversations(convs);
+  // Hydrate cached session & bootstrap conversations + latest 30 text messages in 1 trip
+  useEffect(() => {
+    if (!userId) return;
+    hydrateWebChatFromSession(userId);
+    let active = true;
 
-      // If activeConvId is not set, pick the first or the target from URL
-      if (targetConvId && convs.some((c) => c.id === targetConvId)) {
-        setActiveConvId(targetConvId);
-        setMobileChatOpen(true);
-      } else if (!activeConvId && convs.length > 0) {
-        setActiveConvId(convs[0].id);
-      }
-    } catch (err) {
-      console.error("Error loading conversations:", err);
-    } finally {
-      setLoadingConvs(false);
-    }
-  }, [session?.user?.id, targetConvId, activeConvId]);
+    getInboxBootstrap(userId, 30)
+      .then((bootstrap) => {
+        if (!active) return;
+        applyInboxBootstrap(userId, bootstrap);
+        if (targetConvId && bootstrap.conversations.some((c) => c.id === targetConvId)) {
+          setActiveConvId(targetConvId);
+          setMobileChatOpen(true);
+        } else if (bootstrap.conversations.length > 0) {
+          setActiveConvId((prev) => prev || bootstrap.conversations[0].id);
+        }
+      })
+      .catch((err) => {
+        console.error("Error bootstrapping conversations:", err);
+      });
+
+    const unsubRealtime = acquireUserChatRealtime(userId);
+    return () => {
+      active = false;
+      unsubRealtime();
+    };
+  }, [userId, targetConvId]);
 
   useEffect(() => {
-    if (session?.user?.id) {
-      loadConversations();
-      // Subscribe to conversation updates (new threads or new last_message)
-      const unsub = subscribeToUserConversations(session.user.id, () => {
-        loadConversations();
-      });
-      return () => unsub();
-    } else {
-      setLoadingConvs(false);
+    if (!activeConvId && conversations.length > 0) {
+      if (targetConvId && conversations.some((c) => c.id === targetConvId)) {
+        setActiveConvId(targetConvId);
+        setMobileChatOpen(true);
+      } else {
+        setActiveConvId(conversations[0].id);
+      }
     }
-  }, [session?.user?.id, loadConversations]);
+  }, [activeConvId, conversations, targetConvId]);
 
-  // Load messages whenever active conversation changes
+  // Handle active conversation switches instantaneously from chatStore RAM
   useEffect(() => {
     setStagedAttachments((prev) => {
       revokeStagedWebAttachmentUrls(prev);
@@ -166,109 +269,107 @@ function MessagesContent() {
       voiceRecorderRef.current = null;
     }
     setIsRecordingVoice(false);
+    setLoadingEarlier(false);
+    loadingEarlierRef.current = false;
+    pendingScrollRestoreRef.current = null;
 
     if (!activeConvId) {
-      setMessages([]);
+      setActiveOpenThreadId(null);
+      setLoadingColdMessages(false);
       return;
     }
 
     let isMounted = true;
-    setLoadingMessages(true);
-
-    if (session?.user?.id) {
-      markMessagesAsDelivered(activeConvId, session.user.id).catch(console.error);
-      markConversationMessagesAsRead(activeConvId, session.user.id).catch(console.error);
+    setActiveOpenThreadId(activeConvId);
+    if (userId) {
+      markThreadReadInStore(userId, activeConvId);
+      markMessagesAsDelivered(activeConvId, userId).catch(() => undefined);
+      markConversationMessagesAsRead(activeConvId, userId).catch(() => undefined);
     }
 
-    getConversationMessages(activeConvId)
-      .then((msgs) => {
-        if (isMounted) {
-          const unique = Array.from(new Map((msgs || []).map((m) => [m.id, m])).values());
-          setMessages(
-            unique.map((m) => ({
-              ...m,
-              status: m.status || (m.delivered_at ? "delivered" : "sent"),
-            }))
-          );
-          setLoadingMessages(false);
-          hydrateSignedUrls(unique).catch(console.error);
-          setTimeout(scrollToBottom, 100);
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to load messages:", err);
-        if (isMounted) setLoadingMessages(false);
-      });
-
-    // Realtime subscription for incoming and updated messages
-    const unsubscribe = subscribeToConversationMessages(
-      activeConvId,
-      (newMsg) => {
-        if (isMounted) {
-          if (getMessageAttachments(newMsg).length > 0) {
-            hydrateSignedUrls([newMsg]).catch(console.error);
-          }
-
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === newMsg.id)) return prev;
-
-            // Match pending optimistic message
-            const optIdx = prev.findIndex(
-              (m) =>
-                (Boolean(
-                  m.client_temp_id &&
-                    newMsg.client_temp_id &&
-                    m.client_temp_id === newMsg.client_temp_id
-                )) ||
-                ((m.id.startsWith("temp-") || m.id.startsWith("temp_")) &&
-                  m.sender_id === newMsg.sender_id &&
-                  m.text === newMsg.text &&
-                  getMessageAttachments(m).length === getMessageAttachments(newMsg).length)
-            );
-            if (optIdx !== -1) {
-              const updated = [...prev];
-              updated[optIdx] = { ...newMsg, status: newMsg.delivered_at ? "delivered" : "sent" };
-              return updated;
-            }
-
-            return [...prev, { ...newMsg, status: newMsg.delivered_at ? "delivered" : "sent" }];
-          });
-
-          // If new incoming message from counterpart, mark as delivered & read
-          if (session?.user?.id && newMsg.sender_id !== session.user.id) {
-            markMessagesAsDelivered(activeConvId, session.user.id).catch(console.error);
-            markConversationMessagesAsRead(activeConvId, session.user.id).catch(console.error);
-          }
-
-          setTimeout(scrollToBottom, 50);
-        }
-      },
-      (updatedMsg) => {
-        if (isMounted) {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === updatedMsg.id
-                ? {
-                    ...m,
-                    ...updatedMsg,
-                    status: updatedMsg.delivered_at ? "delivered" : m.status || "sent",
-                  }
-                : m
-            )
-          );
-        }
-      }
-    );
+    if (!activeThreadHydrated) {
+      setLoadingColdMessages(true);
+      getConversationMessagesPage(activeConvId, { limit: 30 })
+        .then((page) => {
+          if (!isMounted) return;
+          setThreadMessages(activeConvId, page.messages, page.hasMore);
+          setLoadingColdMessages(false);
+          requestAnimationFrame(() => scrollToBottom("auto"));
+        })
+        .catch(() => {
+          if (isMounted) setLoadingColdMessages(false);
+        });
+    } else {
+      setLoadingColdMessages(false);
+      requestAnimationFrame(() => scrollToBottom("auto"));
+    }
 
     return () => {
       isMounted = false;
-      unsubscribe();
+      setActiveOpenThreadId(null);
       if (voiceRecorderRef.current) {
         voiceRecorderRef.current.cancel();
         voiceRecorderRef.current = null;
       }
     };
-  }, [activeConvId, session?.user?.id, hydrateSignedUrls]);
+  }, [activeConvId, userId, activeThreadHydrated, scrollToBottom]);
+
+  // Lazy signed-URL hydration ONLY for active conversation when it has attachments
+  useEffect(() => {
+    if (!activeConvId || messages.length === 0) return;
+    hydrateSignedUrls(messages, activeConvId, signedUrls).catch(() => undefined);
+  }, [activeConvId, messages, signedUrls, hydrateSignedUrls]);
+
+  // Preserve scroll position when prepending older messages
+  useEffect(() => {
+    if (!pendingScrollRestoreRef.current || !messagesFeedRef.current) return;
+    const { prevHeight, prevTop } = pendingScrollRestoreRef.current;
+    pendingScrollRestoreRef.current = null;
+    const delta = messagesFeedRef.current.scrollHeight - prevHeight;
+    if (delta > 0) {
+      messagesFeedRef.current.scrollTop = prevTop + delta;
+    }
+  }, [messages.length]);
+
+  const handleFeedScroll = useCallback(
+    (e: React.UIEvent<HTMLDivElement>) => {
+      if (
+        !activeConvId ||
+        !hasMore ||
+        loadingEarlierRef.current ||
+        messages.length === 0
+      ) {
+        return;
+      }
+      const el = e.currentTarget;
+      if (el.scrollTop > 80) return;
+      const oldestCreatedAt = messages[0]?.created_at;
+      if (!oldestCreatedAt) return;
+
+      loadingEarlierRef.current = true;
+      setLoadingEarlier(true);
+      pendingScrollRestoreRef.current = {
+        prevHeight: el.scrollHeight,
+        prevTop: el.scrollTop,
+      };
+
+      getConversationMessagesPage(activeConvId, {
+        limit: 30,
+        before: oldestCreatedAt,
+      })
+        .then((page) => {
+          prependThreadMessages(activeConvId, page.messages, page.hasMore);
+        })
+        .catch(() => {
+          pendingScrollRestoreRef.current = null;
+        })
+        .finally(() => {
+          loadingEarlierRef.current = false;
+          setLoadingEarlier(false);
+        });
+    },
+    [activeConvId, hasMore, messages]
+  );
 
   const toOptimisticAttachments = (staged: StagedWebAttachment[]): ChatAttachment[] =>
     staged.map((s) => ({
@@ -357,17 +458,18 @@ function MessagesContent() {
       created_at: new Date().toISOString(),
     };
 
-    setMessages((prev) => [...prev, optimisticMsg]);
-    setTimeout(scrollToBottom, 50);
+    const convId = activeConvId;
+    setThreadMessages(convId, (prev) => [...prev, optimisticMsg]);
+    setTimeout(() => scrollToBottom("smooth"), 30);
 
     try {
       let uploadedAttachments: ChatAttachment[] = [];
       if (activeStaged.length > 0) {
-        uploadedAttachments = await uploadStagedBatch(activeConvId, activeStaged);
+        uploadedAttachments = await uploadStagedBatch(convId, activeStaged);
         retryPayloadMapRef.current.set(clientTempId, { uploaded: uploadedAttachments });
       }
 
-      const res = await sendChatMessage(activeConvId, session.user.id, text, {
+      const res = await sendChatMessage(convId, session.user.id, text, {
         attachments: uploadedAttachments,
         clientTempId,
       });
@@ -375,10 +477,7 @@ function MessagesContent() {
       if (res.success && res.data) {
         retryPayloadMapRef.current.delete(clientTempId);
         const realMsg = res.data;
-        if (getMessageAttachments(realMsg).length > 0) {
-          hydrateSignedUrls([realMsg]).catch(console.error);
-        }
-        setMessages((prev) => {
+        setThreadMessages(convId, (prev) => {
           if (prev.some((m) => m.id === realMsg.id)) {
             return prev.filter((m) => m.id !== clientTempId);
           }
@@ -392,18 +491,12 @@ function MessagesContent() {
           );
         });
         const preview = formatMessagePreview(text, uploadedAttachments);
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === activeConvId
-              ? { ...c, last_message: preview, last_message_at: new Date().toISOString() }
-              : c
-          )
-        );
+        updateThreadPreviewInStore(convId, preview, realMsg.created_at);
       } else {
         if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
           retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
         }
-        setMessages((prev) =>
+        setThreadMessages(convId, (prev) =>
           prev.map((m) => (m.id === clientTempId ? { ...m, status: "failed" } : m))
         );
       }
@@ -412,7 +505,7 @@ function MessagesContent() {
       if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
         retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
       }
-      setMessages((prev) =>
+      setThreadMessages(convId, (prev) =>
         prev.map((m) => (m.id === clientTempId ? { ...m, status: "failed" } : m))
       );
     } finally {
@@ -422,21 +515,22 @@ function MessagesContent() {
 
   const handleRetryMessage = async (failedMsg: ChatMessage) => {
     if (!activeConvId || !session?.user?.id) return;
+    const convId = activeConvId;
     const tempKey = failedMsg.client_temp_id || failedMsg.id;
     const retryData = retryPayloadMapRef.current.get(tempKey);
 
-    setMessages((prev) =>
+    setThreadMessages(convId, (prev) =>
       prev.map((m) => (m.id === failedMsg.id ? { ...m, status: "sending" } : m))
     );
 
     try {
       let uploadedAttachments: ChatAttachment[] = retryData?.uploaded || [];
       if (uploadedAttachments.length === 0 && retryData?.staged && retryData.staged.length > 0) {
-        uploadedAttachments = await uploadStagedBatch(activeConvId, retryData.staged);
+        uploadedAttachments = await uploadStagedBatch(convId, retryData.staged);
         retryPayloadMapRef.current.set(tempKey, { uploaded: uploadedAttachments });
       }
 
-      const res = await sendChatMessage(activeConvId, session.user.id, failedMsg.text, {
+      const res = await sendChatMessage(convId, session.user.id, failedMsg.text, {
         attachments: uploadedAttachments,
         clientTempId: tempKey,
       });
@@ -444,10 +538,7 @@ function MessagesContent() {
       if (res.success && res.data) {
         retryPayloadMapRef.current.delete(tempKey);
         const realMsg = res.data;
-        if (getMessageAttachments(realMsg).length > 0) {
-          hydrateSignedUrls([realMsg]).catch(console.error);
-        }
-        setMessages((prev) => {
+        setThreadMessages(convId, (prev) => {
           if (prev.some((m) => m.id === realMsg.id)) {
             return prev.filter((m) => m.id !== failedMsg.id);
           }
@@ -458,21 +549,15 @@ function MessagesContent() {
           );
         });
         const preview = formatMessagePreview(failedMsg.text, uploadedAttachments);
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === activeConvId
-              ? { ...c, last_message: preview, last_message_at: new Date().toISOString() }
-              : c
-          )
-        );
+        updateThreadPreviewInStore(convId, preview, realMsg.created_at);
       } else {
-        setMessages((prev) =>
+        setThreadMessages(convId, (prev) =>
           prev.map((m) => (m.id === failedMsg.id ? { ...m, status: "failed" } : m))
         );
       }
     } catch (err) {
       console.error("Error retrying message:", err);
-      setMessages((prev) =>
+      setThreadMessages(convId, (prev) =>
         prev.map((m) => (m.id === failedMsg.id ? { ...m, status: "failed" } : m))
       );
     }
@@ -726,17 +811,22 @@ function MessagesContent() {
                           {name}
                         </h4>
                         <span className="text-[11px] text-slate-400 whitespace-nowrap">
-                          {conv.last_message_at
-                            ? new Date(conv.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                            : ""}
+                          {formatInboxRelativeTime(conv.last_message_at)}
                         </span>
                       </div>
                       <p className="text-[11px] text-rose-600 font-medium truncate mb-1">
                         {conv.properties?.title || "Property Inquiry"}
                       </p>
-                      <p className="text-xs text-slate-500 line-clamp-1">
-                        {conv.last_message || "Conversation started"}
-                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs text-slate-500 line-clamp-1 flex-1">
+                          {conv.last_message || "Conversation started"}
+                        </p>
+                        {(unreadCounts[conv.id] || 0) > 0 && (
+                          <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">
+                            {unreadCounts[conv.id] > 99 ? "99+" : unreadCounts[conv.id]}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </button>
                 );
@@ -850,14 +940,23 @@ function MessagesContent() {
               </div>
 
               {/* Messages Feed */}
-              <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-3.5 bg-slate-50/40">
+              <div
+                ref={messagesFeedRef}
+                onScroll={handleFeedScroll}
+                className="flex-1 overflow-y-auto p-4 md:p-6 space-y-3.5 bg-slate-50/40"
+              >
+                {loadingEarlier && (
+                  <div className="flex justify-center py-2">
+                    <div className="w-5 h-5 border-2 border-rose-600 border-t-transparent rounded-full animate-spin"></div>
+                  </div>
+                )}
                 <div className="text-center my-2">
                   <span className="text-[11px] bg-slate-200/70 text-slate-600 px-3 py-1 rounded-full font-medium">
                     Verified real estate thread for {activeConv.properties?.title || "Property"}
                   </span>
                 </div>
 
-                {loadingMessages ? (
+                {loadingColdMessages && messages.length === 0 ? (
                   <div className="flex justify-center p-8">
                     <div className="w-6 h-6 border-2 border-rose-600 border-t-transparent rounded-full animate-spin"></div>
                   </div>
@@ -923,7 +1022,7 @@ function MessagesContent() {
                                 isUser ? "text-rose-200" : "text-slate-400"
                               }`}
                             >
-                              {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              {formatTime12h(msg.created_at)}
                             </span>
                             {isUser && (
                               <MessageStatusTicks

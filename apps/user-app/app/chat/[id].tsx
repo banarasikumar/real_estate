@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { BackHandler } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import ChatThreadView from '../../components/chat/ChatThreadView';
+import { useAuth, acquireUserChatRealtime, setActiveOpenThreadId } from '@repo/api';
+import ChatThreadCanvas from '../../components/chat/ChatThreadCanvas';
 import { popRouteSync } from '../../utils/navigation';
 
 /**
- * Fallback route screen for direct deep links or opens outside the `(tabs)` layout.
- * Normal inbox taps open cleanly inside `PersistentChatOverlay` over the live Messages list.
+ * Fallback route screen for direct deep links to `/chat/[id]`.
+ * Normal inbox taps open directly in `PersistentChatOverlay` with 0ms route mount.
  */
 export default function ChatThreadRouteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -14,7 +15,19 @@ export default function ChatThreadRouteScreen() {
 
   const router = useRouter();
   const navigation = useNavigation();
+  const { user } = useAuth();
   const backInterceptRef = useRef<(() => boolean) | null>(null);
+
+  useEffect(() => {
+    if (threadId) {
+      setActiveOpenThreadId(threadId);
+    }
+    const unsubRealtime = user?.id ? acquireUserChatRealtime(user.id) : () => {};
+    return () => {
+      setActiveOpenThreadId(null);
+      unsubRealtime();
+    };
+  }, [threadId, user?.id]);
 
   const handleClose = useCallback(() => {
     popRouteSync(navigation, router);
@@ -35,8 +48,7 @@ export default function ChatThreadRouteScreen() {
   }, [navigation, handleClose]);
 
   return (
-    <ChatThreadView
-      mode="route"
+    <ChatThreadCanvas
       threadId={threadId ?? null}
       isOpen={true}
       onRequestClose={handleClose}

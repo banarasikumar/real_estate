@@ -10,8 +10,28 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ChatAttachment, formatFileSize } from '@repo/api';
-import { openChatDocument } from './chatMediaUtils';
-import VoiceNoteBubble from './VoiceNoteBubble';
+
+let cachedVoiceNoteBubble: React.ComponentType<{
+  attachment: ChatAttachment;
+  signedUrl?: string;
+  isOutgoing: boolean;
+  accentColor?: string;
+  activeAudioId: string | null;
+  onActivateAudio: (id: string | null) => void;
+}> | null = null;
+
+function getVoiceNoteBubbleComponent() {
+  if (!cachedVoiceNoteBubble) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    cachedVoiceNoteBubble = require('./VoiceNoteBubble').default;
+  }
+  return cachedVoiceNoteBubble!;
+}
+
+function loadChatMediaUtils() {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('./chatMediaUtils') as typeof import('./chatMediaUtils');
+}
 
 export interface LightboxImage {
   url: string;
@@ -80,7 +100,7 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
     }
     setOpeningDocId(doc.id);
     try {
-      await openChatDocument(url, doc.file_name, doc.mime_type);
+      await loadChatMediaUtils().openChatDocument(url, doc.file_name, doc.mime_type);
     } catch (err) {
       console.error('Error opening document:', err);
       Alert.alert('Open Failed', 'Unable to download or preview this document.');
@@ -120,7 +140,12 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
                 ]}
               >
                 {thumbUrl ? (
-                  <Image source={{ uri: thumbUrl }} style={styles.imageFill} resizeMode="cover" />
+                  <Image
+                    source={{ uri: thumbUrl }}
+                    fadeDuration={0}
+                    style={styles.imageFill}
+                    resizeMode="cover"
+                  />
                 ) : (
                   <View style={styles.imagePlaceholder}>
                     <ActivityIndicator size="small" color={isOutgoing ? '#ffffff' : accentColor} />
@@ -138,18 +163,21 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
         </View>
       )}
 
-      {/* Voice Notes */}
-      {audios.map((audio) => (
-        <VoiceNoteBubble
-          key={audio.id}
-          attachment={audio}
-          signedUrl={signedUrls[audio.storage_path]}
-          isOutgoing={isOutgoing}
-          accentColor={accentColor}
-          activeAudioId={activeAudioId}
-          onActivateAudio={onActivateAudio}
-        />
-      ))}
+      {/* Voice Notes (lazy-required) */}
+      {audios.map((audio) => {
+        const VoiceNoteComponent = getVoiceNoteBubbleComponent();
+        return (
+          <VoiceNoteComponent
+            key={audio.id}
+            attachment={audio}
+            signedUrl={signedUrls[audio.storage_path]}
+            isOutgoing={isOutgoing}
+            accentColor={accentColor}
+            activeAudioId={activeAudioId}
+            onActivateAudio={onActivateAudio}
+          />
+        );
+      })}
 
       {/* Document Cards */}
       {docs.map((doc) => {

@@ -1,5 +1,4 @@
 import React, {
-  startTransition,
   useState,
   useEffect,
   useCallback,
@@ -18,8 +17,10 @@ import {
   Modal,
   Platform,
   RefreshControl,
+  FlatList,
   ScrollView,
   StatusBar,
+  type ListRenderItemInfo,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -33,20 +34,17 @@ import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   useAuth,
-  getUserConversations,
-  getConversationMessagesPage,
-  getMessageAttachments,
-  getSignedChatAttachmentUrls,
-  collectChatAttachmentPaths,
-  formatMessagePreview,
-  subscribeToUserConversations,
+  useInboxStore,
+  getInboxBootstrap,
+  applyInboxBootstrap,
+  acquireUserChatRealtime,
   markConversationMessagesAsRead,
-  getConversationUnreadCounts,
+  markAllThreadsReadInStore,
+  formatTime12h,
+  formatDayMonth,
   type Conversation,
-  type ChatMessage,
 } from '@repo/api';
 import { useNotification } from '../../context/NotificationContext';
-import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 import { MessagesSkeleton } from '../../components/navigation/TabSkeletons';
 import {
   FloatingCollapsibleHeader,
@@ -55,29 +53,23 @@ import {
 import { TactilePressable } from '../../components/ui/TactilePressable';
 import { AuthSheetModal } from '../../components/auth/AuthSheetModal';
 import {
-  getCachedThreadPreview,
-  getChatMessages,
-  getChatSignedUrls,
-  mergeLatestThreadMessages,
-  primeChatMessages,
-  primeChatSignedUrls,
+  hydrateUserChatFromDisk,
   subscribeChatPrefsChange,
-  updateCachedThreadPreview,
 } from '../../services/chatThreadCache';
+import {
+  openWarmChat,
+  warmChatCanvas,
+} from '../../services/chatOverlayController';
 import {
   getBlockedUserIds,
   getHiddenThreadIds,
-  getPersistedConversations,
-  savePersistedConversations,
   unblockUserId,
   unhideThreadId,
 } from '../../utils/localPersistence';
 import { COLORS, RADII, SHADOWS } from '../../theme/tokens';
 import { formatINRCompact } from '../../utils/currency';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
-import { formatTime12h, formatDayMonth } from '../../utils/fastDateFormat';
-import { perfMark, perfStart } from '../../utils/perfTrace';
-import { jumpToTabSync, openChatInstant } from '../../utils/navigation';
+import { jumpToTabSync } from '../../utils/navigation';
 
 type FilterType = 'ALL' | 'UNREAD';
 
@@ -211,20 +203,21 @@ const ResidenceCard = React.memo(function ResidenceCard({
   }, [onOpenThread, item]);
 
   return (
-    <Pressable
-      onPress={handlePress}
-      android_ripple={{ color: 'rgba(15, 23, 42, 0.05)' }}
-      accessibilityRole="button"
-      accessibilityLabel={`Conversation about ${propTitle} with ${name}`}
-      style={({ pressed }) => [
-        styles.residenceCard,
-        isUnread && styles.residenceCardUnread,
-        pressed && styles.residenceCardPressed,
-      ]}
-    >
+    <View style={styles.threadCardSlot}>
+      <Pressable
+        onPress={handlePress}
+        accessibilityRole="button"
+        accessibilityLabel={`Conversation about ${propTitle} with ${name}`}
+        style={({ pressed }) => [
+          styles.residenceCard,
+          isUnread && styles.residenceCardUnread,
+          pressed && styles.residenceCardPressed,
+        ]}
+      >
       <Image
         source={{ uri: propThumb }}
         fadeDuration={0}
+        resizeMethod="resize"
         style={styles.residenceThumb}
       />
 
@@ -247,6 +240,7 @@ const ResidenceCard = React.memo(function ResidenceCard({
           <Image
             source={{ uri: advisorAvatar }}
             fadeDuration={0}
+            resizeMethod="resize"
             style={styles.inlinePersonAvatar}
           />
           <Text style={styles.personNameText} numberOfLines={1}>
@@ -297,7 +291,8 @@ const ResidenceCard = React.memo(function ResidenceCard({
           )}
         </View>
       </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 });
 
@@ -308,20 +303,22 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const { user } = useAuth();
   const { refreshCounts } = useNotification();
 
-  const initialPersistedThreads = useMemo(
-    () => getPersistedConversations(user?.id),
-    [user?.id]
-  );
-
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [activeFilter, setActiveFilter] = useState<FilterType>('ALL');
-  const [threads, setThreads] = useState<Conversation[]>(() => initialPersistedThreads);
-  const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
-  const [loadingThreads, setLoadingThreads] = useState<boolean>(
-    () => Boolean(user?.id) && initialPersistedThreads.length === 0
-  );
+  const { conversations: threads, unreadCounts, bootstrapped } = useInboxStore(user?.id);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Hydrate disk cache & pre-warm shared chat canvas immediately on Messages visit
+  useMemo(() => {
+    warmChatCanvas();
+    if (user?.id) {
+      hydrateUserChatFromDisk(user.id);
+    }
+    return true;
+  }, [user?.id]);
+
+  const loadingThreads = Boolean(user?.id && !bootstrapped && threads.length === 0);
 
   // Local visibility / block filters persisted via FileSystem
   const [hiddenIds, setHiddenIds] = useState<string[]>(() => getHiddenThreadIds());
@@ -336,10 +333,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
 
   const inboxScrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
-  const prefetchedIdsRef = useRef<Set<string>>(new Set());
-  const navLockRef = useRef(false);
-  const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const unreadClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inboxListRef = useRef<FlatList>(null);
   const scrollY = useSharedValue(0);
 
   const syncLocalPrefs = useCallback(() => {
@@ -349,51 +343,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     setBlockedIds((prev) => (arraysEqual(prev, nextBlocked) ? prev : nextBlocked));
   }, []);
 
-  const mergeCachedPreviews = useCallback(() => {
-    setThreads((prev) => {
-      if (prev.length === 0) return prev;
-      let changed = false;
-      const next = prev.map((t) => {
-        const cached = getCachedThreadPreview(t.id);
-        if (!cached) return t;
-        const currMsg = (t.last_message || '').trim();
-        const currMs = t.last_message_at ? new Date(t.last_message_at).getTime() : 0;
-        const nextMs = cached.last_message_at
-          ? new Date(cached.last_message_at).getTime()
-          : 0;
-        const shouldUpdate =
-          !currMsg ||
-          currMsg === 'Inquiry initiated' ||
-          (Number.isFinite(nextMs) && nextMs > currMs) ||
-          (Number.isFinite(nextMs) && nextMs === currMs && cached.last_message !== currMsg);
-        if (
-          shouldUpdate &&
-          (cached.last_message !== t.last_message ||
-            cached.last_message_at !== t.last_message_at)
-        ) {
-          changed = true;
-          return {
-            ...t,
-            last_message: cached.last_message,
-            last_message_at: cached.last_message_at,
-          };
-        }
-        return t;
-      });
-      if (!changed) return prev;
-      return next.sort((a, b) => {
-        const ta = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
-        const tb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
-        return tb - ta;
-      });
-    });
-  }, []);
-
   useEffect(() => {
     return () => {
       cancelAnimation(scrollY);
-      if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
-      if (unreadClearTimerRef.current) clearTimeout(unreadClearTimerRef.current);
     };
   }, [scrollY]);
 
@@ -405,110 +357,45 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   const loadConversations = useCallback(async () => {
     if (!user?.id) {
-      setThreads([]);
-      setUnreadCounts({});
-      setLoadingThreads(false);
       setRefreshing(false);
       return;
     }
 
     try {
-      const [convsData, unreadsData] = await Promise.all([
-        getUserConversations(user.id),
-        getConversationUnreadCounts(user.id),
-      ]);
-      const nextThreads = (convsData || []).map((t) => {
-        const cached = getCachedThreadPreview(t.id);
-        if (!cached) return t;
-        const currMsg = (t.last_message || '').trim();
-        const currMs = t.last_message_at ? new Date(t.last_message_at).getTime() : 0;
-        const nextMs = cached.last_message_at
-          ? new Date(cached.last_message_at).getTime()
-          : 0;
-        if (
-          !currMsg ||
-          currMsg === 'Inquiry initiated' ||
-          (Number.isFinite(nextMs) && nextMs >= currMs)
-        ) {
-          return {
-            ...t,
-            last_message: cached.last_message,
-            last_message_at: cached.last_message_at,
-          };
-        }
-        return t;
-      });
-      nextThreads.sort((a, b) => {
-        const ta = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
-        const tb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
-        return tb - ta;
-      });
-      setThreads(nextThreads);
-      savePersistedConversations(user.id, nextThreads);
-      const nextUnreads = unreadsData || {};
-      setUnreadCounts((prev) => (unreadMapsEqual(prev, nextUnreads) ? prev : nextUnreads));
+      const bootstrap = await getInboxBootstrap(user.id, 30);
+      applyInboxBootstrap(user.id, bootstrap);
     } catch (err) {
-      console.error('[Messages] Error loading conversations:', err);
+      console.error('[Messages] Error bootstrapping inbox:', err);
     } finally {
-      setLoadingThreads(false);
       setRefreshing(false);
     }
   }, [user?.id]);
 
   useEffect(() => {
+    warmChatCanvas();
     if (user?.id) {
-      const persisted = getPersistedConversations(user.id);
-      if (persisted.length > 0) {
-        setThreads((prev) => (prev.length > 0 ? prev : persisted));
-        setLoadingThreads(false);
-      }
+      hydrateUserChatFromDisk(user.id);
+      void loadConversations();
     }
-    loadConversations();
+
     const unsubPrefs = subscribeChatPrefsChange(() => {
       syncLocalPrefs();
-      mergeCachedPreviews();
-      if (user?.id) {
-        getConversationUnreadCounts(user.id)
-          .then((counts) => {
-            const next = counts || {};
-            setUnreadCounts((prev) => (unreadMapsEqual(prev, next) ? prev : next));
-          })
-          .catch(() => undefined);
-      }
     });
 
     if (user?.id) {
-      const unsub = subscribeToUserConversations(user.id, () => {
-        loadConversations();
-      });
+      const unsubRealtime = acquireUserChatRealtime(user.id);
       return () => {
-        unsub();
+        unsubRealtime();
         unsubPrefs();
       };
     }
     return () => unsubPrefs();
-  }, [loadConversations, syncLocalPrefs, mergeCachedPreviews, user?.id]);
+  }, [loadConversations, syncLocalPrefs, user?.id]);
 
   useFocusEffect(
     useCallback(() => {
       syncLocalPrefs();
-      mergeCachedPreviews();
-      if (!user?.id) return;
-      let active = true;
-      const timer = setTimeout(() => {
-        getConversationUnreadCounts(user.id)
-          .then((counts) => {
-            if (!active) return;
-            const next = counts || {};
-            setUnreadCounts((prev) => (unreadMapsEqual(prev, next) ? prev : next));
-          })
-          .catch(() => undefined);
-      }, 280);
-      return () => {
-        active = false;
-        clearTimeout(timer);
-      };
-    }, [syncLocalPrefs, mergeCachedPreviews, user?.id])
+    }, [syncLocalPrefs])
   );
 
   const onRefresh = useCallback(() => {
@@ -519,6 +406,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   const handleScrollToTop = useCallback(() => {
     triggerSelectionHaptic();
+    (inboxListRef.current as any)?.scrollToOffset?.({ offset: 0, animated: true });
     (inboxScrollRef.current as any)?.scrollTo?.({ y: 0, animated: true });
   }, []);
 
@@ -569,16 +457,13 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     const unreadList = visibleThreads.filter((t) => (unreadCounts[t.id] || 0) > 0);
     if (unreadList.length === 0) return;
 
+    markAllThreadsReadInStore(
+      user.id,
+      unreadList.map((t) => t.id)
+    );
     await Promise.all(
       unreadList.map((t) => markConversationMessagesAsRead(t.id, user.id).catch(() => undefined))
     );
-    setUnreadCounts((prev) => {
-      const next = { ...prev };
-      unreadList.forEach((t) => {
-        next[t.id] = 0;
-      });
-      return next;
-    });
     refreshCounts();
   }, [user?.id, visibleThreads, unreadCounts, refreshCounts]);
 
@@ -590,104 +475,38 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   const handleOpenThread = useCallback(
     (item: Conversation) => {
-      if (navLockRef.current) return;
-      navLockRef.current = true;
-      if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
-      navLockTimerRef.current = setTimeout(() => {
-        navLockRef.current = false;
-        navLockTimerRef.current = null;
-      }, 420);
-
-      perfStart('open chat');
-      openChatInstant(navigation, router, item);
-      perfMark('push dispatched');
-      triggerSelectionHaptic();
-
-      if (unreadClearTimerRef.current) clearTimeout(unreadClearTimerRef.current);
-      unreadClearTimerRef.current = setTimeout(() => {
-        unreadClearTimerRef.current = null;
-        startTransition(() => {
-          setUnreadCounts((prev) =>
-            (prev[item.id] || 0) > 0 ? { ...prev, [item.id]: 0 } : prev
-          );
-        });
-      }, 220);
+      if (openWarmChat(item, user?.id)) {
+        triggerSelectionHaptic();
+      }
     },
-    [navigation, router]
+    [user?.id]
   );
 
-  // Quiet Top-10 Parallel Batched Prefetch (latest 25 msgs + signed media URLs)
-  useEffect(() => {
-    if (!user?.id || loadingThreads || visibleThreads.length === 0) return;
+  const threadKeyExtractor = useCallback((item: Conversation) => item.id, []);
 
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      const targets = visibleThreads
-        .slice(0, 10)
-        .filter((conv) => Boolean(conv.id) && !prefetchedIdsRef.current.has(conv.id));
+  const renderThreadCard = useCallback(
+    ({ item }: ListRenderItemInfo<Conversation>) => (
+      <ResidenceCard
+        item={item}
+        currentUserId={user?.id || ''}
+        unreadCount={unreadCounts[item.id] || 0}
+        onOpenThread={handleOpenThread}
+      />
+    ),
+    [user?.id, unreadCounts, handleOpenThread]
+  );
 
-      if (targets.length === 0) return;
-
-      const BATCH_SIZE = 4;
-      for (let offset = 0; offset < targets.length; offset += BATCH_SIZE) {
-        if (cancelled) return;
-        const batch = targets.slice(offset, offset + BATCH_SIZE);
-        let anyPreviewUpdated = false;
-
-        await Promise.allSettled(
-          batch.map(async (conv) => {
-            prefetchedIdsRef.current.add(conv.id);
-            const page = await getConversationMessagesPage(conv.id, { limit: 25 });
-            if (cancelled) return;
-
-            const unique = Array.from(new Map((page.messages || []).map((m) => [m.id, m])).values());
-            const mapped: ChatMessage[] = unique.map((m) => ({
-              ...m,
-              status: m.status || (m.delivered_at ? ('delivered' as const) : ('sent' as const)),
-            }));
-            const existingCached = getChatMessages(conv.id);
-            const merged = existingCached
-              ? mergeLatestThreadMessages(existingCached, mapped)
-              : mapped;
-
-            primeChatMessages(conv.id, merged, page.hasMore);
-
-            if (merged.length > 0) {
-              const latest = merged[merged.length - 1];
-              const preview = formatMessagePreview(
-                latest.text || '',
-                getMessageAttachments(latest)
-              );
-              if (preview) {
-                updateCachedThreadPreview(conv.id, preview, latest.created_at);
-                anyPreviewUpdated = true;
-              }
-
-              const existingUrls = getChatSignedUrls(conv.id) || {};
-              const recentPaths = collectChatAttachmentPaths(merged.slice(-10)).filter(
-                (p) => !existingUrls[p]
-              );
-              if (recentPaths.length > 0) {
-                const signedMap = await getSignedChatAttachmentUrls(recentPaths);
-                if (!cancelled && Object.keys(signedMap).length > 0) {
-                  primeChatSignedUrls(conv.id, signedMap);
-                }
-              }
-            }
-          })
-        );
-
-        if (!cancelled && anyPreviewUpdated) {
-          mergeCachedPreviews();
-        }
-      }
-    }, 150);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [user?.id, loadingThreads, visibleThreads, mergeCachedPreviews]);
+  const inboxContentContainerStyle = useMemo(
+    () => [
+      styles.scrollContent,
+      {
+        paddingTop: insets.top + HEADER_EXPANDED_HEIGHT + 4,
+        paddingBottom: Math.max(insets.bottom, 16) + 92,
+        paddingHorizontal: 16,
+      },
+    ],
+    [insets.top, insets.bottom]
+  );
 
   // ---------------------------------------------------------------------------
   // Concierge Guest Showcase (Signed-Out Experience)
@@ -874,18 +693,21 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
         }
       />
 
-      <Animated.ScrollView
-        ref={inboxScrollRef}
+      <Animated.FlatList
+        ref={inboxListRef}
+        data={filteredThreads}
+        keyExtractor={threadKeyExtractor}
+        renderItem={renderThreadCard}
         style={styles.scrollView}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: insets.top + HEADER_EXPANDED_HEIGHT + 4,
-            paddingBottom: Math.max(insets.bottom, 16) + 92,
-            paddingHorizontal: 16,
-          },
-        ]}
+        contentContainerStyle={inboxContentContainerStyle}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        removeClippedSubviews={false}
+        windowSize={9}
+        initialNumToRender={10}
+        maxToRenderPerBatch={8}
+        updateCellsBatchingPeriod={16}
         scrollEventThrottle={16}
         onScroll={scrollHandler}
         refreshControl={
@@ -897,101 +719,90 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
             progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT + 4}
           />
         }
-      >
-        <View style={styles.contentColumn}>
-          {/* Slim Search Pill */}
-          <View style={[styles.searchBox, searchFocused && styles.searchBoxFocused]}>
-            <Ionicons
-              name="search-outline"
-              size={17}
-              color={searchFocused ? COLORS.inkPrimary : COLORS.inkMuted}
-              style={{ marginRight: 8 }}
-            />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search residences, owners, or messages..."
-              placeholderTextColor={COLORS.inkSubtle}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => setSearchFocused(false)}
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  setSearchQuery('');
-                }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityRole="button"
-                accessibilityLabel="Clear search"
-              >
-                <Ionicons name="close-circle" size={17} color={COLORS.inkSubtle} />
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* Compact Filter Pills */}
-          <View style={styles.filterPillsRow}>
-            <TouchableOpacity
-              activeOpacity={0.78}
-              onPress={() => {
-                if (activeFilter !== 'ALL') {
-                  triggerSelectionHaptic();
-                  setActiveFilter('ALL');
-                }
-              }}
-              style={[styles.filterPill, activeFilter === 'ALL' && styles.filterPillActive]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activeFilter === 'ALL' }}
-            >
-              <Text
-                style={[
-                  styles.filterPillText,
-                  activeFilter === 'ALL' && styles.filterPillTextActive,
-                ]}
-              >
-                All
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.78}
-              onPress={() => {
-                if (activeFilter !== 'UNREAD') {
-                  triggerSelectionHaptic();
-                  setActiveFilter('UNREAD');
-                }
-              }}
-              style={[styles.filterPill, activeFilter === 'UNREAD' && styles.filterPillActive]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activeFilter === 'UNREAD' }}
-            >
-              <Text
-                style={[
-                  styles.filterPillText,
-                  activeFilter === 'UNREAD' && styles.filterPillTextActive,
-                ]}
-              >
-                {unreadThreadsTotal > 0 ? `Unread · ${unreadThreadsTotal}` : 'Unread'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Elevated Residence Cards List */}
-          {filteredThreads.length > 0 ? (
-            <View style={styles.threadsStack}>
-              {filteredThreads.map((item) => (
-                <ResidenceCard
-                  key={item.id}
-                  item={item}
-                  currentUserId={user.id}
-                  unreadCount={unreadCounts[item.id] || 0}
-                  onOpenThread={handleOpenThread}
-                />
-              ))}
+        ListHeaderComponent={
+          <View style={styles.contentColumn}>
+            {/* Slim Search Pill */}
+            <View style={[styles.searchBox, searchFocused && styles.searchBoxFocused]}>
+              <Ionicons
+                name="search-outline"
+                size={17}
+                color={searchFocused ? COLORS.inkPrimary : COLORS.inkMuted}
+                style={{ marginRight: 8 }}
+              />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search residences, owners, or messages..."
+                placeholderTextColor={COLORS.inkSubtle}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setSearchQuery('');
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                >
+                  <Ionicons name="close-circle" size={17} color={COLORS.inkSubtle} />
+                </TouchableOpacity>
+              )}
             </View>
-          ) : (
+
+            {/* Compact Filter Pills */}
+            <View style={styles.filterPillsRow}>
+              <TouchableOpacity
+                activeOpacity={0.78}
+                onPress={() => {
+                  if (activeFilter !== 'ALL') {
+                    triggerSelectionHaptic();
+                    setActiveFilter('ALL');
+                  }
+                }}
+                style={[styles.filterPill, activeFilter === 'ALL' && styles.filterPillActive]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: activeFilter === 'ALL' }}
+              >
+                <Text
+                  style={[
+                    styles.filterPillText,
+                    activeFilter === 'ALL' && styles.filterPillTextActive,
+                  ]}
+                >
+                  All
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.78}
+                onPress={() => {
+                  if (activeFilter !== 'UNREAD') {
+                    triggerSelectionHaptic();
+                    setActiveFilter('UNREAD');
+                  }
+                }}
+                style={[styles.filterPill, activeFilter === 'UNREAD' && styles.filterPillActive]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: activeFilter === 'UNREAD' }}
+              >
+                <Text
+                  style={[
+                    styles.filterPillText,
+                    activeFilter === 'UNREAD' && styles.filterPillTextActive,
+                  ]}
+                >
+                  {unreadThreadsTotal > 0 ? `Unread · ${unreadThreadsTotal}` : 'Unread'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        }
+        ListEmptyComponent={
+          <View style={styles.contentColumn}>
             <View style={styles.emptyCard}>
               <View style={styles.emptyIconCircle}>
                 <Ionicons
@@ -1036,10 +847,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                 </TactilePressable>
               ) : null}
             </View>
-          )}
-
-        </View>
-      </Animated.ScrollView>
+          </View>
+        }
+      />
 
       {/* Inbox Options & Hidden/Blocked Modal */}
       <Modal
@@ -1245,13 +1055,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
 const MessagesScreen = React.memo(
   function MessagesScreen() {
-    return (
-      <LazyTabScreen
-        component={MessagesScreenContent}
-        respectTopInset={true}
-        fallback={<MessagesSkeleton />}
-      />
-    );
+    return <MessagesScreenContent />;
   },
   () => true
 );
@@ -1353,6 +1157,12 @@ const styles = StyleSheet.create({
   },
 
   // Elevated Airbnb Residence Cards
+  threadCardSlot: {
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
   threadsStack: {
     width: '100%',
     gap: 12,
@@ -1364,19 +1174,13 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 13,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.045,
-    shadowRadius: 12,
-    elevation: 2,
+    borderColor: 'rgba(15, 23, 42, 0.08)',
   },
   residenceCardUnread: {
     borderColor: COLORS.brandRoseBorder,
   },
   residenceCardPressed: {
     backgroundColor: '#f8fafc',
-    transform: [{ scale: 0.99 }],
   },
   residenceThumb: {
     width: 64,
