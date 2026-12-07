@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   StyleSheet,
@@ -68,6 +69,7 @@ export interface MobileTriStateBottomSheetProps {
   snapState: SheetSnapState;
   onSnapChange: (state: SheetSnapState) => void;
   properties: any[];
+  isLoading?: boolean;
   selectedPropertyId: string | null;
   onSelectProperty: (property: any) => void;
   onCheckAvailability?: (property: any) => void;
@@ -101,6 +103,39 @@ const FALLBACK_PHOTOS = [
   'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=80',
   'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=800&q=80',
 ];
+
+const EMPTY_LOADING_LIST: any[] = [];
+
+/**
+ * Resolves the exact primary cover photo URL that LuxuryPropertyCard renders for slide 0.
+ * Used by Explore first-launch prefetch so the initial card renders with 0ms shimmer delay.
+ */
+export function getPrimaryPropertyPhotoUrl(property: any): string {
+  if (property) {
+    if (Array.isArray(property.property_media)) {
+      for (const m of property.property_media) {
+        if (typeof m?.url === 'string' && m.url.trim().length > 0) return m.url;
+      }
+    }
+    if (Array.isArray(property.images)) {
+      for (const img of property.images) {
+        if (typeof img === 'string' && img.trim().length > 0) return img;
+      }
+    }
+    if (Array.isArray(property.photos)) {
+      for (const p of property.photos) {
+        if (typeof p === 'string' && p.trim().length > 0) return p;
+      }
+    }
+    if (typeof property.thumbnailUrl === 'string' && property.thumbnailUrl.trim().length > 0) {
+      return property.thumbnailUrl;
+    }
+    if (typeof property.imageUrl === 'string' && property.imageUrl.trim().length > 0) {
+      return property.imageUrl;
+    }
+  }
+  return FALLBACK_PHOTOS[0];
+}
 
 /**
  * Format property price strictly in Indian Rupees (₹ Cr / ₹ L / ₹k).
@@ -566,6 +601,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   snapState,
   onSnapChange,
   properties,
+  isLoading = false,
   selectedPropertyId,
   onSelectProperty,
   onCheckAvailability,
@@ -1801,7 +1837,18 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
                   onPress={handleHeaderPress}
                   style={styles.headerRow}
                 >
-                  <Text style={styles.headerTitle}>{countText}</Text>
+                  {isLoading ? (
+                    <>
+                      <ActivityIndicator
+                        size="small"
+                        color="#64748b"
+                        style={styles.headerLoadingSpinner}
+                      />
+                      <Text style={styles.headerTitle}>Loading...</Text>
+                    </>
+                  ) : (
+                    <Text style={styles.headerTitle}>{countText}</Text>
+                  )}
                 </TouchableOpacity>
               </Animated.View>
 
@@ -1858,7 +1905,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
           <GestureDetector gesture={composedListGesture}>
             <AnimatedFlatList
               ref={flatListRef}
-              data={sortedProperties}
+              data={isLoading ? EMPTY_LOADING_LIST : sortedProperties}
               extraData={listExtraData}
               keyExtractor={(item: any) => String(item?.id)}
               getItemLayout={getItemLayout}
@@ -1886,13 +1933,24 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
               ]}
               renderItem={renderItem}
               ListEmptyComponent={
-                <View style={styles.emptyContainer}>
-                  <Ionicons name="home-outline" size={40} color="#cbd5e1" style={{ marginBottom: 8 }} />
-                  <Text style={styles.emptyTitle}>No listings in this area</Text>
-                  <Text style={styles.emptySubtitle}>
-                    Try zooming out or moving the map to discover homes.
-                  </Text>
-                </View>
+                isLoading ? (
+                  <View style={styles.loadingContainer}>
+                    <ActivityIndicator
+                      size="small"
+                      color="#0f172a"
+                      style={styles.loadingSpinner}
+                    />
+                    <Text style={styles.loadingTitle}>Loading properties...</Text>
+                  </View>
+                ) : (
+                  <View style={styles.emptyContainer}>
+                    <Ionicons name="home-outline" size={40} color="#cbd5e1" style={{ marginBottom: 8 }} />
+                    <Text style={styles.emptyTitle}>No listings in this area</Text>
+                    <Text style={styles.emptySubtitle}>
+                      Try zooming out or moving the map to discover homes.
+                    </Text>
+                  </View>
+                )
               }
             />
           </GestureDetector>
@@ -2137,11 +2195,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#cbd5e1',
   },
   headerRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
     height: '100%',
     width: '100%',
+  },
+  headerLoadingSpinner: {
+    marginRight: 8,
+    transform: [{ scale: 0.85 }],
   },
   headerTitle: {
     fontSize: 15,
@@ -2227,6 +2290,20 @@ const styles = StyleSheet.create({
   listContent: {
     paddingTop: 12,
     paddingHorizontal: 16,
+  },
+  loadingContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 56,
+  },
+  loadingSpinner: {
+    marginBottom: 10,
+  },
+  loadingTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#475569',
+    letterSpacing: -0.1,
   },
   emptyContainer: {
     alignItems: 'center',

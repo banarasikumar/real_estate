@@ -58,7 +58,9 @@ import { MobileTouchDrawOverlay } from '../../components/MobileTouchDrawOverlay'
 import {
   MobileTriStateBottomSheet,
   SheetSnapState,
+  getPrimaryPropertyPhotoUrl,
 } from '../../components/MobileTriStateBottomSheet';
+import { markImageUriLoaded } from '../../components/ui/LazyShimmerImage';
 import { ZillowFilterIcon } from '../../components/ZillowIcons';
 import { MobileSearchModal } from '../../components/MobileSearchModal';
 import { SearchRegion, SEARCH_REGIONS } from '../../data/searchRegions';
@@ -265,8 +267,9 @@ function UserAppHomeScreen() {
   const [isDrawingMode, setIsDrawingMode] = useState(false);
   const [drawnPolygon, setDrawnPolygon] = useState<Array<{ latitude: number; longitude: number }> | null>(null);
 
-  // Tri-State Bottom Sheet State (Starts in DUAL mode matching screenshot 1)
-  const [sheetSnapState, setSheetSnapState] = useState<SheetSnapState>('DUAL');
+  // Tri-State Bottom Sheet State (Zillow first-launch flow: start collapsed in PEEK showing "Loading...", then spring to DUAL once properties + first image load)
+  const [sheetSnapState, setSheetSnapState] = useState<SheetSnapState>('PEEK');
+  const [isInitialLaunchLoading, setIsInitialLaunchLoading] = useState(true);
   const [containerHeight, setContainerHeight] = useState(SCREEN_HEIGHT - 60);
 
   // Save Search Modal / Toast State
@@ -308,9 +311,15 @@ function UserAppHomeScreen() {
   const isNavigatingToPropertyRef = useRef(false);
   const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const viewedDeferredTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
+  const hasCompletedInitialRevealRef = useRef(false);
+  const userInteractedWithSheetRef = useRef(false);
+  const latestFetchSeqRef = useRef(0);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
       if (viewedDeferredTimerRef.current) clearTimeout(viewedDeferredTimerRef.current);
     };
@@ -397,6 +406,10 @@ function UserAppHomeScreen() {
       advancedFilters = modalFilters,
       bounds: MapBounds | null = mapBoundsRef.current
     ) => {
+      const requestSeq = ++latestFetchSeqRef.current;
+      setLoading(true);
+      let finalList: PropertyItem[] = [];
+
       try {
         const quick = QUICK_FILTERS.find((f) => f.id === quickFilterId);
         const params: SearchPropertiesParams = {};
@@ -476,19 +489,72 @@ function UserAppHomeScreen() {
               longitude: lng,
             };
           });
-          setProperties(withCoords as PropertyItem[]);
+          finalList = withCoords as PropertyItem[];
         } else {
           // Client-side fallback filtered by search query & calibrated to listType
-          setProperties(getFallbackProperties(queryText, bounds, listType, activeRegion));
+          finalList = getFallbackProperties(queryText, bounds, listType, activeRegion);
         }
       } catch (err) {
         console.warn('[UserApp] searchProperties fallback:', err);
         const fallbackListType = advancedFilters.list_type || (activeQuickFilter === 'rent' ? 'RENT' : 'SALE');
-        setProperties(getFallbackProperties(queryText, bounds, fallbackListType, activeRegion));
-      } finally {
+        finalList = getFallbackProperties(queryText, bounds, fallbackListType, activeRegion);
+      }
+
+      if (!isMountedRef.current || requestSeq !== latestFetchSeqRef.current) {
+        return;
+      }
+
+      // First launch Zillow reveal: wait for the first card's cover image (capped at 2s) before springing PEEK -> DUAL
+      if (!hasCompletedInitialRevealRef.current) {
+        if (finalList.length > 0) {
+          const firstPhotoUrl = getPrimaryPropertyPhotoUrl(finalList[0]);
+          if (finalList.length > 1) {
+            const secondPhotoUrl = getPrimaryPropertyPhotoUrl(finalList[1]);
+            Image.prefetch(secondPhotoUrl)
+              .then((ok) => {
+                if (ok) markImageUriLoaded(secondPhotoUrl);
+              })
+              .catch(() => {});
+          }
+
+          const prefetchedOk = await new Promise<boolean>((resolve) => {
+            let settled = false;
+            const finish = (ok: boolean) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              resolve(ok);
+            };
+            const timer = setTimeout(() => finish(false), 2000);
+            Image.prefetch(firstPhotoUrl)
+              .then((ok) => finish(Boolean(ok)))
+              .catch(() => finish(false));
+          });
+
+          if (prefetchedOk) {
+            markImageUriLoaded(firstPhotoUrl);
+          }
+        }
+
+        if (!isMountedRef.current || requestSeq !== latestFetchSeqRef.current) {
+          return;
+        }
+
+        hasCompletedInitialRevealRef.current = true;
+        setProperties(finalList);
+        setIsInitialLaunchLoading(false);
         setLoading(false);
         setRefreshing(false);
+
+        if (!userInteractedWithSheetRef.current) {
+          setSheetSnapState('DUAL');
+        }
+        return;
       }
+
+      setProperties(finalList);
+      setLoading(false);
+      setRefreshing(false);
     },
     [searchQuery, activeQuickFilter, modalFilters, activeRegion]
   );
@@ -528,6 +594,7 @@ function UserAppHomeScreen() {
 
   // Handle Marker / Property Selection
   const handleMarkerPress = useCallback((marker: any) => {
+    userInteractedWithSheetRef.current = true;
     if (!marker) {
       setSelectedPropertyId(null);
       setSelectedBuilding(null);
@@ -644,12 +711,14 @@ function UserAppHomeScreen() {
   }, [is3D]);
 
   const handleMapTouch = useCallback(() => {
+    userInteractedWithSheetRef.current = true;
     setSelectedPropertyId(null);
     setSelectedBuilding(null);
     setSheetSnapState((prev) => (prev !== 'PEEK' ? 'PEEK' : prev));
   }, []);
 
   const handleSnapChange = useCallback((newState: SheetSnapState) => {
+    userInteractedWithSheetRef.current = true;
     setSheetSnapState(newState);
     if (newState === 'DUAL' || newState === 'FULL') {
       setPreferredMode('DUAL');
@@ -911,6 +980,7 @@ function UserAppHomeScreen() {
               translateYAnim={animatedPosition}
               onSnapChange={handleSnapChange}
               properties={displayedProperties}
+              isLoading={loading || isInitialLaunchLoading}
               selectedPropertyId={selectedPropertyId}
               onSelectProperty={handleSelectSheetProperty}
               onCheckAvailability={handleCheckAvailability}

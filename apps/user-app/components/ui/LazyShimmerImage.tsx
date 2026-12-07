@@ -30,7 +30,7 @@ const SHIMMER_COLORS = [
   'rgba(226, 232, 240, 0)',
 ] as const;
 
-function markImageUriLoaded(uri: string): void {
+export function markImageUriLoaded(uri: string): void {
   if (!uri || LOADED_IMAGE_URIS.has(uri)) return;
   if (LOADED_IMAGE_URIS.size >= MAX_CACHED_IMAGE_URIS) {
     const oldest = LOADED_IMAGE_URIS.values().next().value;
