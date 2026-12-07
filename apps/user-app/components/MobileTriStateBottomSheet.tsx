@@ -5,7 +5,7 @@ import {
   StyleSheet,
   Dimensions,
   ScrollView,
-  Image,
+  Pressable,
   TouchableOpacity,
   Linking,
   Platform,
@@ -19,15 +19,18 @@ import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withDelay,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
+  withDecay,
   interpolate,
   Extrapolation,
   runOnJS,
   cancelAnimation,
   useAnimatedRef,
   useAnimatedScrollHandler,
+  useAnimatedReaction,
   scrollTo,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -35,7 +38,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { ZillowDrawIcon } from './ZillowIcons';
-import { MobilePropertyCardCarousel } from './MobilePropertyCardCarousel';
+import { LazyShimmerImage } from './ui/LazyShimmerImage';
+import { COLORS, SPRINGS } from '../theme/tokens';
 import { getEnrichedPropertyDetails } from '../types/propertyDetails';
 import { triggerSelectionHaptic } from '../utils/haptics';
 
@@ -44,6 +48,18 @@ const AnimatedFlatList = Animated.FlatList;
 const { height: SCREEN_HEIGHT, width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = SCREEN_WIDTH - 32;
 const CARD_INNER_WIDTH = CARD_WIDTH - 2;
+const CARD_ITEM_HEIGHT = 359;
+const CARD_ITEM_GAP = 16;
+const CARD_ROW_STRIDE = CARD_ITEM_HEIGHT + CARD_ITEM_GAP;
+const MAP_FAB_SCROLL_DECELERATION = Platform.OS === 'ios' ? 0.998 : 0.997;
+const MAP_FAB_HIT_SLOP = { top: 12, bottom: 12, left: 16, right: 16 };
+const SHEET_SPRING_CONFIG = {
+  damping: 24,
+  stiffness: 320,
+  mass: 0.45,
+  overshootClamping: true,
+  energyThreshold: 1e-4,
+} as const;
 
 export type SheetSnapState = 'MINI_PEEK' | 'PEEK' | 'DUAL' | 'FULL';
 
@@ -57,6 +73,7 @@ export interface MobileTriStateBottomSheetProps {
   onCheckAvailability?: (property: any) => void;
   onToggleFavorite: (id: string) => void;
   isSaved: (id: string) => boolean;
+  savedIds?: Set<string>;
   listType: 'SALE' | 'RENT' | string;
   onHeightChange?: (height: number) => void;
   onOpenFilters?: () => void;
@@ -110,11 +127,138 @@ export function formatPropertyPrice(price: number, listType?: string): string {
   return `₹${price.toLocaleString('en-IN')}${suffix}`;
 }
 
+interface CardHeartBurstProps {
+  isFavorite: boolean;
+  showHalo: boolean;
+  onDone: () => void;
+}
+
+const CardHeartBurst = React.memo<CardHeartBurstProps>(({ isFavorite, showHalo, onDone }) => {
+  const iconScale = useSharedValue(1);
+  const haloScale = useSharedValue(0.85);
+  const haloOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    iconScale.value = withSequence(
+      withTiming(0.74, { duration: 65, easing: Easing.out(Easing.quad) }),
+      withSpring(1.24, SPRINGS.heart),
+      withSpring(1, SPRINGS.snappy)
+    );
+
+    if (showHalo) {
+      haloScale.value = 0.85;
+      haloOpacity.value = 0.6;
+      haloScale.value = withTiming(1.62, {
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
+      });
+      haloOpacity.value = withTiming(0, {
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
+      });
+    }
+
+    const timer = setTimeout(onDone, 360);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimation(iconScale);
+      cancelAnimation(haloScale);
+      cancelAnimation(haloOpacity);
+    };
+  }, [iconScale, haloScale, haloOpacity, showHalo, onDone]);
+
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: iconScale.value }],
+  }));
+
+  const haloStyle = useAnimatedStyle(() => ({
+    opacity: haloOpacity.value,
+    transform: [{ scale: haloScale.value }],
+  }));
+
+  return (
+    <>
+      {showHalo ? (
+        <Animated.View pointerEvents="none" style={[styles.cardHeartHalo, haloStyle]} />
+      ) : null}
+      <Animated.View style={iconStyle}>
+        <Ionicons
+          name={isFavorite ? 'heart' : 'heart-outline'}
+          size={18}
+          color="#ffffff"
+        />
+      </Animated.View>
+    </>
+  );
+});
+CardHeartBurst.displayName = 'CardHeartBurst';
+
+interface CardHeartButtonProps {
+  isFavorite: boolean;
+  onPress: (e: any) => void;
+}
+
+/**
+ * Tap-activated Brand Rose spring heart:
+ * Zero Reanimated shared values allocated while scrolling; mounts spring burst only on tap.
+ */
+const CardHeartButton = React.memo<CardHeartButtonProps>(({ isFavorite, onPress }) => {
+  const [burstState, setBurstState] = useState<{ key: number; showHalo: boolean } | null>(null);
+
+  const handlePress = useCallback(
+    (e: any) => {
+      setBurstState((prev) => ({
+        key: (prev?.key ?? 0) + 1,
+        showHalo: !isFavorite,
+      }));
+      onPress(e);
+    },
+    [isFavorite, onPress]
+  );
+
+  const handleBurstDone = useCallback(() => {
+    setBurstState(null);
+  }, []);
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isFavorite }}
+      accessibilityLabel={isFavorite ? 'Remove from saved' : 'Save property'}
+      style={({ pressed }) => [
+        styles.cardHeartBtn,
+        isFavorite && styles.cardHeartBtnActive,
+        pressed && styles.cardHeartBtnPressed,
+      ]}
+    >
+      {burstState ? (
+        <CardHeartBurst
+          key={burstState.key}
+          isFavorite={isFavorite}
+          showHalo={burstState.showHalo}
+          onDone={handleBurstDone}
+        />
+      ) : (
+        <Ionicons
+          name={isFavorite ? 'heart' : 'heart-outline'}
+          size={18}
+          color="#ffffff"
+        />
+      )}
+    </Pressable>
+  );
+});
+CardHeartButton.displayName = 'CardHeartButton';
+
 interface LuxuryPropertyCardProps {
   property: any;
   isSelected: boolean;
   isFavorite: boolean;
   listType: string;
+  shimmerProgress: SharedValue<number>;
+  onShimmerActiveChange: (active: boolean) => void;
   onSelect: (property: any) => void;
   onCheckAvailability?: (property: any) => void;
   onToggleFavorite: (id: string) => void;
@@ -122,36 +266,36 @@ interface LuxuryPropertyCardProps {
 
 const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
   property,
-  isSelected,
+  isSelected: _isSelected,
   isFavorite,
   listType,
+  shimmerProgress,
+  onShimmerActiveChange,
   onSelect,
   onCheckAvailability,
   onToggleFavorite,
 }) => {
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const activePhotoIndexRef = useRef(0);
+  const [loadedMaxPhotoIndex, setLoadedMaxPhotoIndex] = useState(1);
+  const photoScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const isSwipingPhotosRef = useRef(false);
   const swipeResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pressScale = useSharedValue(1);
-  const pressOpacity = useSharedValue(1);
 
-  const cardPressStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pressScale.value }],
-  }));
-
-  const pressDimStyle = useAnimatedStyle(() => ({
-    opacity: pressOpacity.value,
-  }));
+  useEffect(() => {
+    activePhotoIndexRef.current = 0;
+    setActivePhotoIndex(0);
+    setLoadedMaxPhotoIndex(1);
+    photoScrollRef.current?.scrollTo({ x: 0, animated: false });
+  }, [property.id]);
 
   useEffect(() => {
     return () => {
       if (swipeResetTimerRef.current) {
         clearTimeout(swipeResetTimerRef.current);
       }
-      cancelAnimation(pressScale);
-      cancelAnimation(pressOpacity);
     };
-  }, [pressScale, pressOpacity]);
+  }, []);
 
   // Collect up to 5 images for carousel
   const photos = useMemo(() => {
@@ -223,11 +367,14 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const offsetX = e.nativeEvent.contentOffset.x;
       const index = Math.round(offsetX / CARD_INNER_WIDTH);
-      if (index >= 0 && index < photos.length && index !== activePhotoIndex) {
+      if (index >= 0 && index < photos.length && index !== activePhotoIndexRef.current) {
+        activePhotoIndexRef.current = index;
         setActivePhotoIndex(index);
+        const nextMax = Math.min(photos.length - 1, index + 1);
+        setLoadedMaxPhotoIndex((prev) => (nextMax > prev ? nextMax : prev));
       }
     },
-    [photos.length, activePhotoIndex]
+    [photos.length]
   );
 
   const handlePhotoScrollBegin = useCallback(() => {
@@ -236,15 +383,9 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
       swipeResetTimerRef.current = null;
     }
     isSwipingPhotosRef.current = true;
-    cancelAnimation(pressScale);
-    cancelAnimation(pressOpacity);
-    if (pressScale.value !== 1) {
-      pressScale.value = withTiming(1, { duration: 80, easing: Easing.out(Easing.cubic) });
-    }
-    if (pressOpacity.value !== 1) {
-      pressOpacity.value = withTiming(1, { duration: 80, easing: Easing.out(Easing.cubic) });
-    }
-  }, [pressScale, pressOpacity]);
+    const nextMax = Math.min(photos.length - 1, activePhotoIndexRef.current + 1);
+    setLoadedMaxPhotoIndex((prev) => (nextMax > prev ? nextMax : prev));
+  }, [photos.length]);
 
   const handlePhotoScrollEnd = useCallback(() => {
     if (swipeResetTimerRef.current) {
@@ -270,90 +411,9 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
     onSelect(property);
   }, [property, onSelect]);
 
-  const createCardTapGesture = useCallback(
-    () =>
-      Gesture.Tap()
-        .maxDistance(10)
-        .maxDuration(60000)
-        .shouldCancelWhenOutside(true)
-        .onBegin(() => {
-          'worklet';
-          // Delay press-down visual by 80ms so horizontal swipes & vertical scrolls show zero press flash
-          pressScale.value = withDelay(
-            80,
-            withTiming(0.975, {
-              duration: 85,
-              easing: Easing.out(Easing.quad),
-            })
-          );
-          pressOpacity.value = withDelay(
-            80,
-            withTiming(0.88, {
-              duration: 85,
-              easing: Easing.out(Easing.quad),
-            })
-          );
-        })
-        .onEnd((_e, success) => {
-          'worklet';
-          cancelAnimation(pressScale);
-          cancelAnimation(pressOpacity);
-
-          if (pressScale.value < 0.995) {
-            // Stationary hold (>= 80ms): smoothly release from pressed state
-            pressScale.value = withTiming(1, {
-              duration: 110,
-              easing: Easing.out(Easing.cubic),
-            });
-            pressOpacity.value = withTiming(1, {
-              duration: 110,
-              easing: Easing.out(Easing.cubic),
-            });
-          } else {
-            // Quick tap (< 80ms): crisp subtle micro-dip synced with screen launch
-            pressScale.value = withSequence(
-              withTiming(0.982, { duration: 40, easing: Easing.out(Easing.quad) }),
-              withTiming(1, { duration: 75, easing: Easing.out(Easing.cubic) })
-            );
-            pressOpacity.value = withSequence(
-              withTiming(0.9, { duration: 40, easing: Easing.out(Easing.quad) }),
-              withTiming(1, { duration: 75, easing: Easing.out(Easing.cubic) })
-            );
-          }
-
-          if (success) {
-            runOnJS(handleOpenDetails)();
-          }
-        })
-        .onFinalize((_e, success) => {
-          'worklet';
-          if (!success) {
-            cancelAnimation(pressScale);
-            cancelAnimation(pressOpacity);
-            if (pressScale.value !== 1) {
-              pressScale.value = withTiming(1, {
-                duration: 90,
-                easing: Easing.out(Easing.cubic),
-              });
-            }
-            if (pressOpacity.value !== 1) {
-              pressOpacity.value = withTiming(1, {
-                duration: 90,
-                easing: Easing.out(Easing.cubic),
-              });
-            }
-          }
-        }),
-    [pressScale, pressOpacity, handleOpenDetails]
-  );
-
-  // Separate Gesture.Tap instances required by RNGH for photo vs card body detectors
-  const photoTapGesture = useMemo(() => createCardTapGesture(), [createCardTapGesture]);
-  const bodyTapGesture = useMemo(() => createCardTapGesture(), [createCardTapGesture]);
-
   const handleFavoritePress = useCallback(
     (e: any) => {
-      e.stopPropagation();
+      e?.stopPropagation?.();
       triggerSelectionHaptic();
       onToggleFavorite(property.id);
     },
@@ -379,36 +439,48 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
   }, [property, onCheckAvailability, onSelect]);
 
   return (
-    <Animated.View style={[styles.cardContainer, cardPressStyle]}>
-      {/* 1. Image Carousel Container */}
+    <View style={styles.cardContainer}>
+      {/* 1. Image Carousel Container (zero per-card GestureDetector / idle Reanimated overhead) */}
       <View style={styles.cardImageWrapper}>
-        <GestureDetector gesture={photoTapGesture}>
-          <Animated.View style={[styles.photoGestureSurface, pressDimStyle]}>
-            <ScrollView
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              onScroll={handleScroll}
-              onScrollBeginDrag={handlePhotoScrollBegin}
-              onScrollEndDrag={handlePhotoScrollEnd}
-              onMomentumScrollEnd={handlePhotoMomentumEnd}
-              scrollEventThrottle={16}
-              decelerationRate="fast"
-              snapToInterval={CARD_INNER_WIDTH}
-              directionalLockEnabled={true}
-              nestedScrollEnabled={true}
+        <ScrollView
+          ref={photoScrollRef}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onScroll={handleScroll}
+          onScrollBeginDrag={handlePhotoScrollBegin}
+          onScrollEndDrag={handlePhotoScrollEnd}
+          onMomentumScrollEnd={handlePhotoMomentumEnd}
+          scrollEventThrottle={32}
+          decelerationRate="fast"
+          snapToInterval={CARD_INNER_WIDTH}
+          directionalLockEnabled={true}
+          nestedScrollEnabled={true}
+        >
+          {photos.map((photoUrl, idx) => (
+            <Pressable
+              key={`photo-${idx}`}
+              onPress={handleOpenDetails}
+              unstable_pressDelay={75}
+              style={({ pressed }) => [
+                styles.cardImageSlide,
+                pressed && styles.cardPressedOpacity,
+              ]}
             >
-              {photos.map((photoUrl, idx) => (
-                <Image
-                  key={`photo-${idx}`}
-                  source={{ uri: photoUrl }}
-                  style={styles.cardImage}
-                  resizeMode="cover"
+              {idx <= loadedMaxPhotoIndex ? (
+                <LazyShimmerImage
+                  uri={photoUrl}
+                  width={CARD_INNER_WIDTH}
+                  height={200}
+                  shimmerProgress={shimmerProgress}
+                  onShimmerActiveChange={onShimmerActiveChange}
                 />
-              ))}
-            </ScrollView>
-          </Animated.View>
-        </GestureDetector>
+              ) : (
+                <View style={styles.cardImagePlaceholder} />
+              )}
+            </Pressable>
+          ))}
+        </ScrollView>
 
         {/* Top-Left Special Badge */}
         <View style={styles.badgeWrapper} pointerEvents="none">
@@ -416,20 +488,10 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
           <Text style={styles.badgeText}>{badge.label}</Text>
         </View>
 
-        {/* Top-Right Favorite Heart */}
-        <TouchableOpacity
-          style={styles.cardHeartBtn}
-          onPress={handleFavoritePress}
-          activeOpacity={0.8}
-        >
-          <Ionicons
-            name={isFavorite ? 'heart' : 'heart-outline'}
-            size={18}
-            color={isFavorite ? '#ef4444' : '#ffffff'}
-          />
-        </TouchableOpacity>
+        {/* Top-Right Tap-Activated Brand Rose Spring Heart */}
+        <CardHeartButton isFavorite={isFavorite} onPress={handleFavoritePress} />
 
-        {/* Bottom Pagination Dots */}
+        {/* Bottom Airbnb-Style Expanding Pill Pagination Dots */}
         <View style={styles.dotsContainer} pointerEvents="none">
           {photos.map((_, idx) => (
             <View
@@ -443,34 +505,36 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
         </View>
       </View>
 
-      {/* 2. Card Details (UI-thread Gesture.Tap + Sibling Action Buttons — zero nested touch bleed) */}
+      {/* 2. Card Details (Lightweight swipe-safe Pressable + Sibling Action Buttons) */}
       <View style={styles.cardBody}>
-        <GestureDetector gesture={bodyTapGesture}>
-          <Animated.View style={pressDimStyle}>
-            {/* Price & Total Monthly Price Badge */}
-            <View style={styles.priceRow}>
-              <Text style={styles.priceValue}>
-                {formatPropertyPrice(property.price, listType)}
-              </Text>
-              {listType === 'RENT' && (
-                <View style={styles.totalMonthlyBadge}>
-                  <View style={styles.bulletDot} />
-                  <Text style={styles.totalMonthlyText}>Total monthly price</Text>
-                </View>
-              )}
-            </View>
-
-            {/* Specs: 1 bd | 1 ba | 756 sqft | Apartment for rent */}
-            <Text style={styles.specsText} numberOfLines={1}>
-              {specsText}
+        <Pressable
+          onPress={handleOpenDetails}
+          unstable_pressDelay={75}
+          style={({ pressed }) => (pressed ? styles.cardPressedOpacity : undefined)}
+        >
+          {/* Price & Total Monthly Price Badge */}
+          <View style={styles.priceRow}>
+            <Text style={styles.priceValue}>
+              {formatPropertyPrice(property.price, listType)}
             </Text>
+            {listType === 'RENT' && (
+              <View style={styles.totalMonthlyBadge}>
+                <View style={styles.bulletDot} />
+                <Text style={styles.totalMonthlyText}>Total monthly price</Text>
+              </View>
+            )}
+          </View>
 
-            {/* Address */}
-            <Text style={styles.addressText} numberOfLines={1}>
-              {property.address || 'Bandra West, Mumbai'}
-            </Text>
-          </Animated.View>
-        </GestureDetector>
+          {/* Specs: 1 bd | 1 ba | 756 sqft | Apartment for rent */}
+          <Text style={styles.specsText} numberOfLines={1}>
+            {specsText}
+          </Text>
+
+          {/* Address */}
+          <Text style={styles.addressText} numberOfLines={1}>
+            {property.address || 'Bandra West, Mumbai'}
+          </Text>
+        </Pressable>
 
         {/* Actions Row: [ 📞 ] + [ Check availability / Contact agent ] */}
         <View style={styles.actionRow}>
@@ -493,7 +557,7 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
           </TouchableOpacity>
         </View>
       </View>
-    </Animated.View>
+    </View>
   );
 });
 
@@ -507,6 +571,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   onCheckAvailability,
   onToggleFavorite,
   isSaved,
+  savedIds,
   listType,
   onHeightChange,
   onOpenFilters: _onOpenFilters,
@@ -579,77 +644,162 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   const dragStartY = useSharedValue(getSnapTranslateY(snapState));
   const currentSnapState = useSharedValue<SheetSnapState>(snapState);
   const isDraggingSheetFromList = useSharedValue(false);
+  const isDraggingFromMapFab = useSharedValue(false);
+  const dragStartedInFull = useSharedValue(snapState === 'FULL');
+  const listStartTranslationY = useSharedValue(0);
+  const sheetMovedDuringDrag = useSharedValue(false);
+  const subHeaderStartTranslationY = useSharedValue(0);
 
-  // Strict Feed Scroll Lock: Listing cards scroll vertically ONLY when fully settled in FULL mode
-  const [isSettledInFull, setIsSettledInFull] = useState(snapState === 'FULL');
+  // Strict Feed Scroll Lock: Listing cards scroll natively ONLY when settled in FULL mode
   const isSettledInFullShared = useSharedValue(snapState === 'FULL');
-
-  const setSettledInFullJS = useCallback((val: boolean) => {
-    setIsSettledInFull(val);
-  }, []);
-
   const isFullSettled = snapState === 'FULL';
 
   const flatListRef = useAnimatedRef<any>();
   const scrollYRef = useRef(0);
   const scrollYShared = useSharedValue(0);
+  const lockedScrollY = useSharedValue(0);
   const dragStartScrollY = useSharedValue(0);
   const isAtTopRef = useRef(true);
   const isAtTopShared = useSharedValue(true);
+  const contentHeightShared = useSharedValue(0);
+  const listHeightShared = useSharedValue(0);
+  const fabDragStartScrollY = useSharedValue(0);
+  const fabDragStartTranslationY = useSharedValue(0);
+  const fabDecayScrollY = useSharedValue(0);
+  const isFabDecaying = useSharedValue(false);
+  const mapButtonPressScale = useSharedValue(1);
+  const mapButtonPressOpacity = useSharedValue(1);
+  const shimmerProgress = useSharedValue(0);
+  const activeShimmerCountRef = useRef(0);
 
   // Tracks in-flight gesture snap target so React prop sync does NOT re-trigger or reverse gesture animations
   const pendingGestureStateRef = useRef<SheetSnapState | null>(null);
   const prevSnapStateRef = useRef<SheetSnapState>(snapState);
+  const prevFullHeightRef = useRef(fullHeight);
+
+  const handleShimmerActiveChange = useCallback(
+    (active: boolean) => {
+      const prev = activeShimmerCountRef.current;
+      const next = Math.max(0, prev + (active ? 1 : -1));
+      activeShimmerCountRef.current = next;
+      if (prev === 0 && next > 0) {
+        shimmerProgress.value = 0;
+        shimmerProgress.value = withRepeat(
+          withTiming(1, { duration: 1050, easing: Easing.inOut(Easing.ease) }),
+          -1,
+          false
+        );
+      } else if (prev > 0 && next === 0) {
+        cancelAnimation(shimmerProgress);
+        shimmerProgress.value = 0;
+      }
+    },
+    [shimmerProgress]
+  );
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(fabDecayScrollY);
+      cancelAnimation(mapButtonPressScale);
+      cancelAnimation(mapButtonPressOpacity);
+      cancelAnimation(shimmerProgress);
+    };
+  }, [fabDecayScrollY, mapButtonPressScale, mapButtonPressOpacity, shimmerProgress]);
+
+  // Keep sheet aligned to the exact snap point when availableHeight settles after initial onLayout or rotation
+  useEffect(() => {
+    if (prevFullHeightRef.current === fullHeight) return;
+    prevFullHeightRef.current = fullHeight;
+    if (!isDraggingSheetFromList.value && !isDraggingFromMapFab.value) {
+      cancelAnimation(translateYAnim);
+      translateYAnim.value = getSnapTranslateY(snapState);
+    }
+  }, [
+    fullHeight,
+    snapState,
+    getSnapTranslateY,
+    translateYAnim,
+    isDraggingSheetFromList,
+    isDraggingFromMapFab,
+  ]);
+
+  const mapButtonPressStyle = useAnimatedStyle(() => ({
+    opacity: mapButtonPressOpacity.value,
+    transform: [{ scale: mapButtonPressScale.value }],
+  }));
+
+  useAnimatedReaction(
+    () => fabDecayScrollY.value,
+    (nextY, prevY) => {
+      'worklet';
+      if (!isFabDecaying.value) return;
+      if (prevY !== null && Math.abs(nextY - prevY) < 0.05) return;
+      const maxScroll = Math.max(0, contentHeightShared.value - listHeightShared.value);
+      const clamped = Math.max(0, Math.min(maxScroll, nextY));
+      scrollTo(flatListRef, 0, clamped, false);
+      const normalized = clamped <= 2 ? 0 : clamped;
+      scrollYShared.value = normalized;
+      lockedScrollY.value = normalized;
+      isAtTopShared.value = normalized <= 2;
+    }
+  );
 
   const resetListToTop = useCallback(() => {
+    isFabDecaying.value = false;
+    cancelAnimation(fabDecayScrollY);
     scrollYRef.current = 0;
     scrollYShared.value = 0;
+    lockedScrollY.value = 0;
     isAtTopRef.current = true;
     isAtTopShared.value = true;
     try {
-      scrollTo(flatListRef, 0, 0, false);
+      flatListRef.current?.scrollToOffset?.({ offset: 0, animated: false });
     } catch (e) {
       // safe fallback
     }
-  }, [scrollYShared, isAtTopShared, flatListRef]);
+  }, [isFabDecaying, fabDecayScrollY, scrollYShared, lockedScrollY, isAtTopShared, flatListRef]);
 
-  // Ultra-fluid zero-bounce GPU spring animation with exact critical damping (zeta = 1.00) & overshootClamping
+  // Ultra-fluid zero-bounce 60/120Hz GPU spring animation with critical damping (zeta = 1.00) & true px/sec velocity
   const animateToState = useCallback(
-    (state: SheetSnapState, velocity?: number) => {
+    (state: SheetSnapState, velocityPxPerSec?: number, onComplete?: () => void) => {
       const targetY = getSnapTranslateY(state);
 
       cancelAnimation(translateYAnim);
-
-      if (state === 'FULL') {
-        isSettledInFullShared.value = true;
-        runOnJS(setSettledInFullJS)(true);
-      } else {
-        isSettledInFullShared.value = false;
-        runOnJS(setSettledInFullJS)(false);
-      }
+      isSettledInFullShared.value = state === 'FULL';
 
       const clampedVelocity =
-        velocity !== undefined ? Math.max(-8, Math.min(8, velocity)) : undefined;
+        velocityPxPerSec !== undefined
+          ? Math.max(-3500, Math.min(3500, velocityPxPerSec))
+          : 0;
+
+      if (Math.abs(translateYAnim.value - targetY) < 0.5 && Math.abs(clampedVelocity) < 10) {
+        translateYAnim.value = targetY;
+        if (onComplete) {
+          onComplete();
+        }
+        return;
+      }
 
       translateYAnim.value = withSpring(
         targetY,
         {
-          damping: 24,
-          stiffness: 320,
-          mass: 0.45,
-          overshootClamping: true,
+          ...SHEET_SPRING_CONFIG,
           velocity: clampedVelocity,
         },
         (finished) => {
           'worklet';
-          if (finished && state === 'FULL') {
-            isSettledInFullShared.value = true;
-            runOnJS(setSettledInFullJS)(true);
+          if (finished) {
+            if (state === 'FULL') {
+              isSettledInFullShared.value = true;
+            }
+            if (onComplete) {
+              runOnJS(onComplete)();
+            }
           }
         }
       );
     },
-    [getSnapTranslateY, translateYAnim, isSettledInFullShared, setSettledInFullJS]
+    [getSnapTranslateY, translateYAnim, isSettledInFullShared]
   );
 
   // React to external snapState changes (e.g. user tapped map, dismissed, or routed)
@@ -672,13 +822,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
 
     // 3. This is an external/programmatic prop change:
     currentSnapState.value = snapState;
-    if (snapState === 'FULL') {
-      setIsSettledInFull(true);
-      isSettledInFullShared.value = true;
-    } else {
-      setIsSettledInFull(false);
-      isSettledInFullShared.value = false;
-    }
+    isSettledInFullShared.value = snapState === 'FULL';
     animateToState(snapState);
   }, [snapState, animateToState, isSettledInFullShared, currentSnapState]);
 
@@ -692,12 +836,22 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     }
   }, [properties, resetListToTop]);
 
-  // 60fps GPU Native Driver Animated Interpolations via Reanimated
+  // 60/120Hz GPU Native Driver Animated Interpolations via Reanimated (transform-only: zero borderRadius/shadow outline re-rasterization)
   const sheetAnimatedStyle = useAnimatedStyle(() => {
     return {
       transform: [{ translateY: translateYAnim.value }],
     };
   });
+
+  // GPU-only white top cap that smoothly fades in over the last 24px into FULL mode to flush top corners cleanly behind the search bar
+  const fullTopCapAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      translateYAnim.value,
+      [0, 24],
+      [1, 0],
+      Extrapolation.CLAMP
+    ),
+  }));
 
   // Docked Content Translation: stays docked at computedSearchRowTotalHeight as container moves from 0 to computedSearchRowTotalHeight
   const contentDockingStyle = useAnimatedStyle(() => {
@@ -712,7 +866,6 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     };
   });
 
-
   const countRowAnimatedStyle = useAnimatedStyle(() => {
     return {
       opacity: interpolate(
@@ -721,6 +874,16 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         [0, 0.4, 1],
         Extrapolation.CLAMP
       ),
+      transform: [
+        {
+          translateY: interpolate(
+            translateYAnim.value,
+            [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 40, dualY],
+            [-4, -2, 0],
+            Extrapolation.CLAMP
+          ),
+        },
+      ],
     };
   });
 
@@ -732,6 +895,16 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         [1, 0.6, 0],
         Extrapolation.CLAMP
       ),
+      transform: [
+        {
+          translateY: interpolate(
+            translateYAnim.value,
+            [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 40, dualY],
+            [0, 2, 4],
+            Extrapolation.CLAMP
+          ),
+        },
+      ],
     };
   });
 
@@ -747,27 +920,32 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   });
 
   const bottomMapButtonAnimatedStyle = useAnimatedStyle(() => {
-    // Only smoothly appears right when the sheet completely enters FULL view mode
-    // No translation from bottom - appears smoothly right in place
+    // Smoothly rises & scales into place right as the sheet enters FULL view mode
     const opacity = interpolate(
       translateYAnim.value,
-      [0, 8, 20],
-      [1, 0.6, 0],
+      [0, 10, 22],
+      [1, 0.65, 0],
       Extrapolation.CLAMP
     );
     const scale = interpolate(
       translateYAnim.value,
-      [0, 15],
-      [1, 0.92],
+      [0, 18],
+      [1, 0.88],
+      Extrapolation.CLAMP
+    );
+    const translateY = interpolate(
+      translateYAnim.value,
+      [0, 20],
+      [0, 10],
       Extrapolation.CLAMP
     );
     return {
       opacity,
-      transform: [{ scale }],
+      transform: [{ translateY }, { scale }],
     };
   });
 
-  // Grab handle bar in FULL mode: smoothly collapses height from 20 to 0 and fades out
+  // Grab handle bar in FULL mode: GPU-only opacity & transform fade (zero Yoga height relayout per frame)
   const handleBarAnimatedStyle = useAnimatedStyle(() => {
     return {
       opacity: interpolate(
@@ -776,18 +954,20 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         [0, 1, 1],
         Extrapolation.CLAMP
       ),
-      height: interpolate(
-        translateYAnim.value,
-        [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 24, dualY],
-        [0, 20, 20],
-        Extrapolation.CLAMP
-      ),
       transform: [
         {
           translateY: interpolate(
             translateYAnim.value,
             [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 24, dualY],
-            [-10, 0, 0],
+            [-8, 0, 0],
+            Extrapolation.CLAMP
+          ),
+        },
+        {
+          scaleX: interpolate(
+            translateYAnim.value,
+            [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 24, dualY],
+            [0.7, 1, 1],
             Extrapolation.CLAMP
           ),
         },
@@ -807,33 +987,42 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     };
   });
 
-  // Tracks the precise scroll offset to lock the list firmly when not in FULL mode
-  const lockedScrollY = useSharedValue(0);
-
   const scrollHandler = useAnimatedScrollHandler({
+    onBeginDrag: () => {
+      'worklet';
+      if (isFabDecaying.value) {
+        isFabDecaying.value = false;
+        cancelAnimation(fabDecayScrollY);
+      }
+    },
     onScroll: (e) => {
       'worklet';
+      if (e.contentSize?.height > 0) {
+        contentHeightShared.value = e.contentSize.height;
+      }
+      if (e.layoutMeasurement?.height > 0) {
+        listHeightShared.value = e.layoutMeasurement.height;
+      }
+      // Do not let async native onScroll lag overwrite synchronous UI-thread FAB drag/decay offsets
+      if (isDraggingFromMapFab.value || isFabDecaying.value) {
+        return;
+      }
+
       const offsetY = e.contentOffset.y;
-      
-      // Strict feed scroll lock when sheet is not in FULL mode
-      if (translateYAnim.value > fullY + 2) {
-        if (Math.abs(offsetY - lockedScrollY.value) > 1) {
-          scrollTo(flatListRef, 0, lockedScrollY.value, false);
-        }
-      } else {
-        lockedScrollY.value = offsetY <= 2 ? 0 : offsetY;
-        scrollYShared.value = lockedScrollY.value;
+      if (translateYAnim.value <= fullY + 2) {
+        const normalized = offsetY <= 2 ? 0 : offsetY;
+        lockedScrollY.value = normalized;
+        scrollYShared.value = normalized;
+        isAtTopShared.value = normalized <= 2;
       }
     },
     onMomentumEnd: (e) => {
       'worklet';
+      if (isDraggingFromMapFab.value || isFabDecaying.value) {
+        return;
+      }
       const offsetY = e.contentOffset.y;
-      if (translateYAnim.value > fullY + 2) {
-        if (Math.abs(offsetY - lockedScrollY.value) > 1) {
-           scrollTo(flatListRef, 0, lockedScrollY.value, false);
-        }
-        isAtTopShared.value = lockedScrollY.value <= 2;
-      } else {
+      if (translateYAnim.value <= fullY + 2) {
         const normalized = offsetY <= 2 ? 0 : offsetY;
         lockedScrollY.value = normalized;
         scrollYShared.value = normalized;
@@ -841,18 +1030,6 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       }
     },
   });
-
-  const handleHeaderPress = useCallback(() => {
-    if (snapState === 'PEEK') {
-      pendingGestureStateRef.current = 'DUAL';
-      onSnapChange('DUAL');
-      animateToState('DUAL');
-    } else if (snapState === 'DUAL') {
-      pendingGestureStateRef.current = 'FULL';
-      onSnapChange('FULL');
-      animateToState('FULL');
-    }
-  }, [snapState, onSnapChange, animateToState]);
 
   const onSnapFinishedJS = useCallback(
     (nextState: SheetSnapState) => {
@@ -862,19 +1039,23 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       } else {
         pendingGestureStateRef.current = null;
       }
-      if (nextState === 'FULL') {
-        setIsSettledInFull(true);
-        isSettledInFullShared.value = true;
-      } else {
-        setIsSettledInFull(false);
-        isSettledInFullShared.value = false;
-      }
+      isSettledInFullShared.value = nextState === 'FULL';
     },
-    [snapState, onSnapChange]
+    [snapState, onSnapChange, isSettledInFullShared]
   );
 
+  const handleHeaderPress = useCallback(() => {
+    const nextState: SheetSnapState | null =
+      snapState === 'PEEK' ? 'DUAL' : snapState === 'DUAL' ? 'FULL' : null;
+    if (!nextState || currentSnapState.value === nextState) return;
+    currentSnapState.value = nextState;
+    animateToState(nextState, undefined, () => {
+      onSnapFinishedJS(nextState);
+    });
+  }, [snapState, currentSnapState, animateToState, onSnapFinishedJS]);
+
   const snapToRelease = useCallback(
-    (currentY: number, delta: number, vy: number) => {
+    (currentY: number, delta: number, velocityY: number) => {
       'worklet';
       const midFullDual = (fullY + dualY) / 2;
       const midDualPeek = (dualY + peekY) / 2;
@@ -882,21 +1063,21 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
 
       let nextState: SheetSnapState;
 
-      const isFlickUp = vy < -0.25 || delta < -35;
-      const isFlickDown = vy > 0.25 || delta > 35;
+      const isFlickUp = velocityY < -250 || delta < -35;
+      const isFlickDown = velocityY > 250 || delta > 35;
 
       if (startY >= midDualPeek) {
         // --- 1. GESTURE STARTED FROM PEEK ZONE ---
         if (isFlickUp) {
-          // Option 2: ONLY go to FULL if the finger physically dragged the sheet past DUAL (currentY < dualY)
-          // AND is still heading upward. If released before passing DUAL (currentY >= dualY), strictly snap to DUAL!
-          if (currentY < dualY && (vy < -0.25 || delta < -35)) {
+          // ONLY go to FULL if the finger physically dragged the sheet past DUAL (currentY < dualY)
+          // AND is still heading upward. Otherwise strictly snap to DUAL.
+          if (currentY < dualY && (velocityY < -250 || delta < -35)) {
             nextState = 'FULL';
           } else {
             nextState = 'DUAL';
           }
         } else if (isFlickDown) {
-          nextState = currentY >= peekY + 15 ? 'MINI_PEEK' : 'PEEK';
+          nextState = 'PEEK';
         } else {
           // Slow drag from PEEK:
           if (currentY < midFullDual) nextState = 'FULL';
@@ -906,9 +1087,9 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       } else if (startY < midFullDual) {
         // --- 2. GESTURE STARTED FROM FULL ZONE ---
         if (isFlickDown) {
-          // Option 2: ONLY go to PEEK if the finger physically dragged the sheet past DUAL (currentY > dualY)
-          // AND is still heading downward. If released before passing DUAL (currentY <= dualY), strictly snap to DUAL!
-          if (currentY > dualY && (vy > 0.25 || delta > 35)) {
+          // ONLY go to PEEK if the finger physically dragged the sheet past DUAL (currentY > dualY)
+          // AND is still heading downward. Otherwise strictly snap to DUAL.
+          if (currentY > dualY && (velocityY > 250 || delta > 35)) {
             nextState = 'PEEK';
           } else {
             nextState = 'DUAL';
@@ -936,97 +1117,86 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       }
 
       currentSnapState.value = nextState;
-
-      if (nextState === 'FULL') {
-        isSettledInFullShared.value = true;
-        runOnJS(setSettledInFullJS)(true);
-      } else {
-        isSettledInFullShared.value = false;
-        runOnJS(setSettledInFullJS)(false);
-      }
+      isSettledInFullShared.value = nextState === 'FULL';
 
       let targetY = fullY;
       if (nextState === 'DUAL') targetY = dualY;
       else if (nextState === 'PEEK') targetY = peekY;
-      else if (nextState === 'MINI_PEEK') targetY = miniPeekY;
 
-      const springVelocity =
-        (targetY - currentY) * vy > 0 ? Math.max(-6, Math.min(6, vy * 1.5)) : 0;
+      const rawVelocity = (targetY - currentY) * velocityY > 0 ? velocityY : 0;
+      const springVelocity = Math.max(-3500, Math.min(3500, rawVelocity));
+
+      if (Math.abs(currentY - targetY) < 0.5 && Math.abs(springVelocity) < 10) {
+        translateYAnim.value = targetY;
+        runOnJS(onSnapFinishedJS)(nextState);
+        return;
+      }
 
       translateYAnim.value = withSpring(
         targetY,
         {
-          damping: 24,
-          stiffness: 320,
-          mass: 0.45,
-          overshootClamping: true,
+          ...SHEET_SPRING_CONFIG,
           velocity: springVelocity,
         },
         (finished) => {
           'worklet';
-          if (finished && nextState === 'FULL') {
-            isSettledInFullShared.value = true;
-            runOnJS(setSettledInFullJS)(true);
+          if (finished) {
+            if (nextState === 'FULL') {
+              isSettledInFullShared.value = true;
+            }
+            runOnJS(onSnapFinishedJS)(nextState);
           }
         }
       );
-
-      runOnJS(onSnapFinishedJS)(nextState);
     },
     [
       fullY,
       dualY,
       peekY,
-      miniPeekY,
       dragStartY,
       currentSnapState,
       translateYAnim,
       isSettledInFullShared,
-      setSettledInFullJS,
       onSnapFinishedJS,
     ]
   );
 
   // Dedicated subheader PanGesture from react-native-gesture-handler:
-  // - In PEEK/DUAL and during animation to FULL: Intercepts immediately on touch-down and follows finger 1:1 on UI thread
-  // - In settled FULL mode: Disabled so dragging subheader does NOT pull down the sheet, letting Sort & Save work cleanly
+  // - In PEEK/DUAL: activates on vertical drag >= 6px (taps fall through cleanly to TouchableOpacity)
+  // - In FULL: activates only on deliberate downward drag >= 14px so Sort & Save taps never stutter
   const subHeaderGesture = useMemo(() => {
     const isFull = snapState === 'FULL';
     return Gesture.Pan()
-      .activeOffsetY(isFull ? 8 : [-4, 4])
-      .failOffsetY(isFull ? -1 : -9999)
-      .onTouchesDown(() => {
+      .activeOffsetY(isFull ? 14 : [-6, 6])
+      .failOffsetY(isFull ? -6 : -9999)
+      .failOffsetX(isFull ? [-16, 16] : [-20, 20])
+      .onStart((e) => {
         'worklet';
-        cancelAnimation(translateYAnim);
-      })
-      .onBegin(() => {
-        'worklet';
+        isFabDecaying.value = false;
+        cancelAnimation(fabDecayScrollY);
         cancelAnimation(translateYAnim);
         dragStartY.value = translateYAnim.value;
+        subHeaderStartTranslationY.value = e.translationY;
         isDraggingSheetFromList.value = true;
       })
       .onUpdate((e) => {
         'worklet';
-        const target = dragStartY.value + e.translationY;
+        if (!isDraggingSheetFromList.value) return;
+        const deltaY = e.translationY - subHeaderStartTranslationY.value;
+        const target = dragStartY.value + deltaY;
         const clamped = Math.min(peekY, Math.max(fullY, target));
         translateYAnim.value = clamped;
       })
       .onEnd((e) => {
         'worklet';
+        if (!isDraggingSheetFromList.value) return;
         isDraggingSheetFromList.value = false;
-        const totalMove = Math.abs(e.translationX) + Math.abs(e.translationY);
-        const vy = e.velocityY / 1000;
-        if (totalMove < 6 && Math.abs(vy) < 0.1) {
-          runOnJS(handleHeaderPress)();
-          return;
-        }
-        snapToRelease(translateYAnim.value, e.translationY, vy);
+        const deltaY = e.translationY - subHeaderStartTranslationY.value;
+        snapToRelease(translateYAnim.value, deltaY, e.velocityY);
       })
       .onFinalize((_e, success) => {
         'worklet';
         isDraggingSheetFromList.value = false;
-        // If animation was halted by touch but gesture never activated (e.g. quick tap without drag),
-        // ensure sheet smoothly finishes settling to the nearest snap point if not already resting.
         if (!success) {
           const isAtRest =
             Math.abs(translateYAnim.value - fullY) < 2 ||
@@ -1040,15 +1210,16 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       });
   }, [
     snapState,
-    isSettledInFull,
     fullY,
     dualY,
     peekY,
     miniPeekY,
     translateYAnim,
     dragStartY,
+    subHeaderStartTranslationY,
     isDraggingSheetFromList,
-    handleHeaderPress,
+    isFabDecaying,
+    fabDecayScrollY,
     snapToRelease,
   ]);
 
@@ -1058,32 +1229,43 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   const listPanGesture = useMemo(() => {
     return Gesture.Pan()
       .activeOffsetY([-8, 8])
-      .failOffsetX([-10, 10])
-      .onBegin(() => {
+      .failOffsetX([-12, 12])
+      .onTouchesDown(() => {
         'worklet';
+        if (isFabDecaying.value) {
+          isFabDecaying.value = false;
+          cancelAnimation(fabDecayScrollY);
+        }
+      })
+      .onStart((e) => {
+        'worklet';
+        isFabDecaying.value = false;
+        cancelAnimation(fabDecayScrollY);
         cancelAnimation(translateYAnim);
         dragStartY.value = translateYAnim.value;
         dragStartScrollY.value = scrollYShared.value;
-        offsetForHandoff.value = 0;
-      })
-      .onStart(() => {
-        'worklet';
+        listStartTranslationY.value = e.translationY;
+        offsetForHandoff.value = e.translationY;
+        sheetMovedDuringDrag.value = false;
+        dragStartedInFull.value =
+          currentSnapState.value === 'FULL' && translateYAnim.value <= fullY + 2;
         isDraggingSheetFromList.value = true;
       })
       .onUpdate((e) => {
         'worklet';
         if (!isDraggingSheetFromList.value) return;
 
-        if (currentSnapState.value === 'FULL') {
+        if (dragStartedInFull.value) {
           if (scrollYShared.value > 0) {
             // FlatList is scrolling natively. Don't move the sheet.
-            // Constantly update the handoff offset.
+            // Constantly track handoff offset so hitting scrollY === 0 transitions seamlessly.
             offsetForHandoff.value = e.translationY;
             translateYAnim.value = fullY;
           } else {
-            // FlatList is at the top. We can pull the sheet down.
+            // FlatList is at the top. Pulling downward drags the sheet down.
             const effectiveDrag = e.translationY - offsetForHandoff.value;
             if (effectiveDrag > 0) {
+              sheetMovedDuringDrag.value = true;
               translateYAnim.value = Math.min(peekY, Math.max(fullY, fullY + effectiveDrag));
               if (isSettledInFullShared.value) isSettledInFullShared.value = false;
             } else {
@@ -1091,14 +1273,28 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
             }
           }
         } else {
-          // In DUAL or PEEK mode
-          const target = dragStartY.value + e.translationY;
+          // Started in DUAL / PEEK / MINI_PEEK mode (native FlatList scroll is disabled -> zero jitter)
+          const deltaY = e.translationY - listStartTranslationY.value;
+          const target = dragStartY.value + deltaY;
+          sheetMovedDuringDrag.value = true;
           if (target <= fullY) {
-            // Pushed all the way to FULL!
+            // Pushed all the way to FULL: seamlessly continue scrolling overflow without freezing on pull-back!
             translateYAnim.value = fullY;
-            currentSnapState.value = 'FULL'; 
-            if (!isSettledInFullShared.value) isSettledInFullShared.value = true;
+            currentSnapState.value = 'FULL';
+            const maxScroll = Math.max(0, contentHeightShared.value - listHeightShared.value);
+            const nextScrollY = Math.min(maxScroll, fullY - target);
+            scrollTo(flatListRef, 0, nextScrollY, false);
+            const normalized = nextScrollY <= 2 ? 0 : nextScrollY;
+            scrollYShared.value = normalized;
+            lockedScrollY.value = normalized;
+            isAtTopShared.value = normalized <= 2;
           } else {
+            if (scrollYShared.value > 0) {
+              scrollTo(flatListRef, 0, 0, false);
+              scrollYShared.value = 0;
+              lockedScrollY.value = 0;
+              isAtTopShared.value = true;
+            }
             translateYAnim.value = Math.min(peekY, target);
           }
         }
@@ -1108,18 +1304,37 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         if (!isDraggingSheetFromList.value) return;
         isDraggingSheetFromList.value = false;
 
-        const vy = e.velocityY / 1000;
-        
         if (translateYAnim.value > fullY + 2) {
-          // Calculate the effective drag that physically moved the sheet
-          const effectiveDelta = currentSnapState.value === 'FULL'
-              ? e.translationY - offsetForHandoff.value
-              : e.translationY;
-          snapToRelease(translateYAnim.value, effectiveDelta, vy);
+          const effectiveDelta = dragStartedInFull.value
+            ? e.translationY - offsetForHandoff.value
+            : e.translationY - listStartTranslationY.value;
+          snapToRelease(translateYAnim.value, effectiveDelta, e.velocityY);
+        } else if (dragStartedInFull.value && !sheetMovedDuringDrag.value) {
+          // Pure native scroll in FULL mode: sheet never moved -> zero withSpring / zero runOnJS!
+          return;
         } else {
-          // Sheet is firmly at FULL mode. The drag was consumed entirely by the Native list.
-          // Zero out delta and velocity so snapToRelease doesn't interpret it as a sheet flick!
-          snapToRelease(fullY, 0, 0); 
+          snapToRelease(fullY, 0, 0);
+          // If user flicked continuously from DUAL past FULL into the list, hand off inertia smoothly
+          if (!dragStartedInFull.value && scrollYShared.value > 0) {
+            const maxScroll = Math.max(0, contentHeightShared.value - listHeightShared.value);
+            const scrollVelocity = -e.velocityY;
+            if (maxScroll > 0 && Math.abs(scrollVelocity) > 40) {
+              fabDecayScrollY.value = scrollYShared.value;
+              isFabDecaying.value = true;
+              fabDecayScrollY.value = withDecay(
+                {
+                  velocity: scrollVelocity,
+                  deceleration: MAP_FAB_SCROLL_DECELERATION,
+                  clamp: [0, maxScroll],
+                  rubberBandEffect: false,
+                },
+                () => {
+                  'worklet';
+                  isFabDecaying.value = false;
+                }
+              );
+            }
+          }
         }
       })
       .onFinalize((_e, success) => {
@@ -1144,11 +1359,21 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     translateYAnim,
     dragStartY,
     dragStartScrollY,
+    listStartTranslationY,
+    sheetMovedDuringDrag,
+    dragStartedInFull,
     scrollYShared,
+    lockedScrollY,
+    isAtTopShared,
+    contentHeightShared,
+    listHeightShared,
     isDraggingSheetFromList,
     isSettledInFullShared,
     currentSnapState,
     offsetForHandoff,
+    isFabDecaying,
+    fabDecayScrollY,
+    flatListRef,
     snapToRelease,
   ]);
 
@@ -1189,6 +1414,8 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
           isSelected={item.id === selectedPropertyId}
           isFavorite={isSaved(item.id)}
           listType={listType}
+          shimmerProgress={shimmerProgress}
+          onShimmerActiveChange={handleShimmerActiveChange}
           onSelect={onSelectProperty}
           onCheckAvailability={onCheckAvailability}
           onToggleFavorite={onToggleFavorite}
@@ -1199,37 +1426,265 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       selectedPropertyId,
       isSaved,
       listType,
+      shimmerProgress,
+      handleShimmerActiveChange,
       onSelectProperty,
       onCheckAvailability,
       onToggleFavorite,
     ]
   );
 
+  const listExtraData = useMemo(
+    () => ({ savedIds, selectedPropertyId, listType }),
+    [savedIds, selectedPropertyId, listType]
+  );
+
+  const getItemLayout = useCallback(
+    (_data: ArrayLike<any> | null | undefined, index: number) => ({
+      length: CARD_ROW_STRIDE,
+      offset: CARD_ROW_STRIDE * index,
+      index,
+    }),
+    []
+  );
+
   const handleFloatingMapPress = useCallback(() => {
-    // 1. Instantly trigger GPU spring collapse on the UI thread (0ms latency!)
+    if (currentSnapState.value === 'PEEK') return;
+    isFabDecaying.value = false;
+    cancelAnimation(fabDecayScrollY);
+    triggerSelectionHaptic();
+    // Instantly trigger GPU spring collapse on the UI thread with zero frame-1 React re-render stall
     currentSnapState.value = 'PEEK';
     isSettledInFullShared.value = false;
-    setIsSettledInFull(false);
-    pendingGestureStateRef.current = 'PEEK';
-    animateToState('PEEK');
-    onSnapChange('PEEK');
-  }, [onSnapChange, animateToState, isSettledInFullShared, currentSnapState]);
+    animateToState('PEEK', undefined, () => {
+      onSnapFinishedJS('PEEK');
+    });
+  }, [
+    animateToState,
+    onSnapFinishedJS,
+    isSettledInFullShared,
+    currentSnapState,
+    isFabDecaying,
+    fabDecayScrollY,
+  ]);
 
   const mapButtonTapGesture = useMemo(() => {
     return Gesture.Tap()
-      .runOnJS(true)
+      .maxDistance(10)
       .maxDuration(500)
-      .onEnd(() => {
-        handleFloatingMapPress();
+      .shouldCancelWhenOutside(true)
+      .hitSlop(MAP_FAB_HIT_SLOP)
+      .onBegin(() => {
+        'worklet';
+        isFabDecaying.value = false;
+        cancelAnimation(fabDecayScrollY);
+        mapButtonPressScale.value = withDelay(
+          60,
+          withTiming(0.94, { duration: 75, easing: Easing.out(Easing.quad) })
+        );
+        mapButtonPressOpacity.value = withDelay(
+          60,
+          withTiming(0.82, { duration: 75, easing: Easing.out(Easing.quad) })
+        );
+      })
+      .onEnd((_e, success) => {
+        'worklet';
+        cancelAnimation(mapButtonPressScale);
+        cancelAnimation(mapButtonPressOpacity);
+        if (mapButtonPressScale.value < 0.995) {
+          mapButtonPressScale.value = withTiming(1, {
+            duration: 95,
+            easing: Easing.out(Easing.cubic),
+          });
+          mapButtonPressOpacity.value = withTiming(1, {
+            duration: 95,
+            easing: Easing.out(Easing.cubic),
+          });
+        } else {
+          mapButtonPressScale.value = withSequence(
+            withTiming(0.95, { duration: 35, easing: Easing.out(Easing.quad) }),
+            withTiming(1, { duration: 70, easing: Easing.out(Easing.cubic) })
+          );
+          mapButtonPressOpacity.value = withSequence(
+            withTiming(0.85, { duration: 35, easing: Easing.out(Easing.quad) }),
+            withTiming(1, { duration: 70, easing: Easing.out(Easing.cubic) })
+          );
+        }
+        if (success) {
+          runOnJS(handleFloatingMapPress)();
+        }
+      })
+      .onFinalize((_e, success) => {
+        'worklet';
+        if (!success) {
+          cancelAnimation(mapButtonPressScale);
+          cancelAnimation(mapButtonPressOpacity);
+          if (mapButtonPressScale.value !== 1) {
+            mapButtonPressScale.value = withTiming(1, {
+              duration: 85,
+              easing: Easing.out(Easing.cubic),
+            });
+          }
+          if (mapButtonPressOpacity.value !== 1) {
+            mapButtonPressOpacity.value = withTiming(1, {
+              duration: 85,
+              easing: Easing.out(Easing.cubic),
+            });
+          }
+        }
       });
-  }, [handleFloatingMapPress]);
+  }, [
+    handleFloatingMapPress,
+    isFabDecaying,
+    fabDecayScrollY,
+    mapButtonPressScale,
+    mapButtonPressOpacity,
+  ]);
+
+  const mapButtonPanGesture = useMemo(() => {
+    return Gesture.Pan()
+      .activeOffsetY([-6, 6])
+      .failOffsetX([-20, 20])
+      .hitSlop(MAP_FAB_HIT_SLOP)
+      .onTouchesDown(() => {
+        'worklet';
+        isFabDecaying.value = false;
+        cancelAnimation(fabDecayScrollY);
+      })
+      .onStart((e) => {
+        'worklet';
+        cancelAnimation(translateYAnim);
+        cancelAnimation(fabDecayScrollY);
+        cancelAnimation(mapButtonPressScale);
+        cancelAnimation(mapButtonPressOpacity);
+        isFabDecaying.value = false;
+        mapButtonPressScale.value = 1;
+        mapButtonPressOpacity.value = 1;
+
+        dragStartY.value = translateYAnim.value;
+        fabDragStartScrollY.value = scrollYShared.value;
+        fabDragStartTranslationY.value = e.translationY;
+        isDraggingSheetFromList.value = true;
+        isDraggingFromMapFab.value = true;
+
+        scrollTo(flatListRef, 0, scrollYShared.value, false);
+      })
+      .onUpdate((e) => {
+        'worklet';
+        if (!isDraggingFromMapFab.value) return;
+
+        const deltaY = e.translationY - fabDragStartTranslationY.value;
+        const virtualStart = fabDragStartScrollY.value - (dragStartY.value - fullY);
+        const rawScrollY = virtualStart - deltaY;
+        const maxScroll = Math.max(0, contentHeightShared.value - listHeightShared.value);
+
+        if (rawScrollY >= 0) {
+          const nextScrollY = Math.min(maxScroll, rawScrollY);
+          translateYAnim.value = fullY;
+          scrollTo(flatListRef, 0, nextScrollY, false);
+          const normalized = nextScrollY <= 2 ? 0 : nextScrollY;
+          scrollYShared.value = normalized;
+          lockedScrollY.value = normalized;
+          isAtTopShared.value = normalized <= 2;
+        } else {
+          if (scrollYShared.value > 0) {
+            scrollTo(flatListRef, 0, 0, false);
+            scrollYShared.value = 0;
+            lockedScrollY.value = 0;
+            isAtTopShared.value = true;
+          }
+          const sheetPull = -rawScrollY;
+          translateYAnim.value = Math.min(peekY, Math.max(fullY, fullY + sheetPull));
+          if (isSettledInFullShared.value) {
+            isSettledInFullShared.value = false;
+          }
+        }
+      })
+      .onEnd((e) => {
+        'worklet';
+        if (!isDraggingFromMapFab.value) return;
+        isDraggingSheetFromList.value = false;
+        isDraggingFromMapFab.value = false;
+
+        const deltaY = e.translationY - fabDragStartTranslationY.value;
+        const effectiveSheetDelta = Math.max(0, deltaY - fabDragStartScrollY.value);
+
+        if (translateYAnim.value > fullY + 2 || (scrollYShared.value <= 2 && e.velocityY > 250)) {
+          snapToRelease(translateYAnim.value, effectiveSheetDelta, e.velocityY);
+        } else {
+          const maxScroll = Math.max(0, contentHeightShared.value - listHeightShared.value);
+          const scrollVelocity = -e.velocityY;
+          if (maxScroll > 0 && Math.abs(scrollVelocity) > 40) {
+            fabDecayScrollY.value = scrollYShared.value;
+            isFabDecaying.value = true;
+            fabDecayScrollY.value = withDecay(
+              {
+                velocity: scrollVelocity,
+                deceleration: MAP_FAB_SCROLL_DECELERATION,
+                clamp: [0, maxScroll],
+                rubberBandEffect: false,
+              },
+              () => {
+                'worklet';
+                isFabDecaying.value = false;
+              }
+            );
+          }
+          if (Math.abs(translateYAnim.value - fullY) >= 0.5) {
+            snapToRelease(fullY, 0, 0);
+          }
+        }
+      })
+      .onFinalize((_e, success) => {
+        'worklet';
+        isDraggingSheetFromList.value = false;
+        isDraggingFromMapFab.value = false;
+        if (!success) {
+          const isAtRest =
+            Math.abs(translateYAnim.value - fullY) < 2 ||
+            Math.abs(translateYAnim.value - dualY) < 2 ||
+            Math.abs(translateYAnim.value - peekY) < 2 ||
+            Math.abs(translateYAnim.value - miniPeekY) < 2;
+          if (!isAtRest) {
+            snapToRelease(translateYAnim.value, 0, 0);
+          }
+        }
+      });
+  }, [
+    fullY,
+    dualY,
+    peekY,
+    miniPeekY,
+    translateYAnim,
+    dragStartY,
+    fabDragStartScrollY,
+    fabDragStartTranslationY,
+    scrollYShared,
+    lockedScrollY,
+    isAtTopShared,
+    contentHeightShared,
+    listHeightShared,
+    isDraggingSheetFromList,
+    isDraggingFromMapFab,
+    isSettledInFullShared,
+    isFabDecaying,
+    fabDecayScrollY,
+    mapButtonPressScale,
+    mapButtonPressOpacity,
+    flatListRef,
+    snapToRelease,
+  ]);
+
+  const mapButtonGesture = useMemo(() => {
+    return Gesture.Race(mapButtonPanGesture, mapButtonTapGesture);
+  }, [mapButtonPanGesture, mapButtonTapGesture]);
 
   return (
     <>
       <Animated.View
         style={[
           styles.sheetContainer,
-          { height: fullHeight + computedSearchRowTotalHeight },
+          { height: fullHeight },
           sheetAnimatedStyle,
         ]}
       >
@@ -1304,16 +1759,23 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       </Animated.View>
 
       {/* 1C. Subheader Row & Feed Container */}
-      <Animated.View style={[styles.mainContentContainer, contentDockingStyle]}>
-        {/* Subheader Row: Collapsing handle in FULL, cross-fade text */}
+      <Animated.View
+        style={[
+          styles.mainContentContainer,
+          { height: Math.max(200, fullHeight - computedSearchRowTotalHeight) },
+          contentDockingStyle,
+        ]}
+      >
+        {/* Subheader Row: GPU-only fading grab handle in FULL, cross-fade text */}
         <GestureDetector gesture={subHeaderGesture}>
           <View style={styles.subHeaderRowContainer}>
-            {/* Grab handle container: collapses to 0 height & opacity in FULL mode */}
+            {/* Grab handle container: absolutely positioned so fade/scale never triggers Yoga layout */}
             <Animated.View
               style={[
                 styles.grabHandleContainer,
                 handleBarAnimatedStyle,
               ]}
+              pointerEvents={isFullSettled ? 'none' : 'box-none'}
             >
               <TouchableOpacity
                 activeOpacity={0.9}
@@ -1397,21 +1859,30 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
             <AnimatedFlatList
               ref={flatListRef}
               data={sortedProperties}
+              extraData={listExtraData}
               keyExtractor={(item: any) => String(item?.id)}
+              getItemLayout={getItemLayout}
               showsVerticalScrollIndicator={false}
               onScroll={scrollHandler}
+              onLayout={(e) => {
+                listHeightShared.value = e.nativeEvent.layout.height;
+              }}
+              onContentSizeChange={(_w, h) => {
+                contentHeightShared.value = h;
+              }}
               scrollEventThrottle={16}
               overScrollMode="never"
               bounces={false}
-              initialNumToRender={4}
-              maxToRenderPerBatch={6}
-              windowSize={7}
-              removeClippedSubviews={Platform.OS === 'android'}
+              initialNumToRender={8}
+              maxToRenderPerBatch={10}
+              updateCellsBatchingPeriod={16}
+              windowSize={15}
+              removeClippedSubviews={false}
               decelerationRate="normal"
-              scrollEnabled={true}
+              scrollEnabled={isFullSettled}
               contentContainerStyle={[
                 styles.listContent,
-                { paddingBottom: insets.bottom + 90 },
+                { paddingBottom: Math.max(insets.bottom, 12) + 72 },
               ]}
               renderItem={renderItem}
               ListEmptyComponent={
@@ -1429,6 +1900,12 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       </Animated.View>
     </Animated.View>
 
+    {/* GPU-only top corner cap in FULL mode: keeps sheetContainer borderRadius static (zero shadow/clip re-rasterization) */}
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.fullTopCap, fullTopCapAnimatedStyle]}
+    />
+
     {/* When in FULL: Floating bottom pill [ 🗺️ Map ] - cleanly floating at bottom-center above safe area */}
     <Animated.View
       style={[
@@ -1440,16 +1917,16 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       ]}
       pointerEvents={isFullSettled ? 'auto' : 'none'}
     >
-      <GestureDetector gesture={mapButtonTapGesture}>
-        <TouchableOpacity
-          style={styles.floatingMapPill}
-          onPress={handleFloatingMapPress}
-          activeOpacity={0.82}
-          hitSlop={{ top: 14, bottom: 14, left: 20, right: 20 }}
+      <GestureDetector gesture={mapButtonGesture}>
+        <Animated.View
+          style={[styles.floatingMapPill, mapButtonPressStyle]}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Show Map"
         >
           <Ionicons name="map" size={14.5} color="#ffffff" style={styles.floatingMapIcon} />
           <Text style={styles.floatingMapPillText}>Map</Text>
-        </TouchableOpacity>
+        </Animated.View>
       </GestureDetector>
     </Animated.View>
     </>
@@ -1481,8 +1958,16 @@ const styles = StyleSheet.create({
     zIndex: 40,
     overflow: 'visible',
   },
+  fullTopCap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 32,
+    backgroundColor: '#ffffff',
+    zIndex: 41,
+  },
   mainContentContainer: {
-    flex: 1,
     width: '100%',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -1492,13 +1977,19 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   subHeaderRowContainer: {
+    position: 'relative',
     backgroundColor: 'transparent',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     width: '100%',
   },
   grabHandleContainer: {
-    width: '100%',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 20,
+    zIndex: 2,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1512,7 +2003,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerContentWrapper: {
-    height: 48,
+    height: 54,
     position: 'relative',
     width: '100%',
     justifyContent: 'center',
@@ -1523,7 +2014,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: 48,
+    height: 54,
+    paddingTop: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1533,7 +2025,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: 48,
+    height: 54,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1648,7 +2140,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
-    height: 48,
+    height: '100%',
     width: '100%',
   },
   headerTitle: {
@@ -1735,7 +2227,6 @@ const styles = StyleSheet.create({
   listContent: {
     paddingTop: 12,
     paddingHorizontal: 16,
-    gap: 16,
   },
   emptyContainer: {
     alignItems: 'center',
@@ -1758,9 +2249,11 @@ const styles = StyleSheet.create({
   cardItemWrapper: {
     width: '100%',
     alignItems: 'center',
+    paddingBottom: CARD_ITEM_GAP,
   },
   cardContainer: {
     width: CARD_WIDTH,
+    height: CARD_ITEM_HEIGHT,
     backgroundColor: '#ffffff',
     borderRadius: 16,
     overflow: 'hidden',
@@ -1776,15 +2269,19 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 200,
     position: 'relative',
-    backgroundColor: '#0f172a',
+    backgroundColor: '#e2e8f0',
   },
-  photoGestureSurface: {
-    width: '100%',
-    height: 200,
-  },
-  cardImage: {
+  cardImageSlide: {
     width: CARD_INNER_WIDTH,
     height: 200,
+  },
+  cardPressedOpacity: {
+    opacity: 0.9,
+  },
+  cardImagePlaceholder: {
+    width: CARD_INNER_WIDTH,
+    height: 200,
+    backgroundColor: '#e2e8f0',
   },
   badgeWrapper: {
     position: 'absolute',
@@ -1810,9 +2307,27 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.26)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  cardHeartBtnActive: {
+    backgroundColor: 'rgba(225, 29, 72, 0.92)',
+    borderColor: '#fb7185',
+  },
+  cardHeartBtnPressed: {
+    opacity: 0.85,
+  },
+  cardHeartHalo: {
+    position: 'absolute',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    borderColor: COLORS.brandRose,
+    backgroundColor: 'rgba(225, 29, 72, 0.16)',
   },
   dotsContainer: {
     position: 'absolute',
@@ -1821,27 +2336,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     paddingHorizontal: 8,
-    paddingVertical: 3.5,
+    paddingVertical: 4,
     borderRadius: 10,
   },
   dot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: 'rgba(255, 255, 255, 0.45)',
+    width: 5.5,
+    height: 5.5,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.52)',
   },
   dotActive: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    width: 16,
+    height: 5.5,
+    borderRadius: 3,
     backgroundColor: '#ffffff',
   },
   cardBody: {
     padding: 14,
   },
   priceRow: {
+    height: 28,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1849,6 +2365,8 @@ const styles = StyleSheet.create({
   },
   priceValue: {
     fontSize: 20,
+    lineHeight: 26,
+    includeFontPadding: false,
     fontWeight: '900',
     color: '#0f172a',
     letterSpacing: -0.3,
@@ -1874,18 +2392,25 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   specsText: {
+    height: 19,
+    lineHeight: 19,
+    includeFontPadding: false,
     fontSize: 13.5,
     fontWeight: '600',
     color: '#334155',
     marginBottom: 4,
   },
   addressText: {
+    height: 18,
+    lineHeight: 18,
+    includeFontPadding: false,
     fontSize: 12.5,
     fontWeight: '500',
     color: '#64748b',
     marginBottom: 12,
   },
   actionRow: {
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,

@@ -70,6 +70,8 @@ export interface MobileMapboxViewProps {
   onRegionChange?: (bounds: { north: number; south: number; east: number; west: number }) => void;
   onPolygonCreated?: (coords: Array<{ latitude: number; longitude: number }>) => void;
   onMapTouch?: () => void;
+  /** When true (e.g. bottom sheet covers 100% of screen in FULL mode), pauses camera motion & defers marker JS injections until visible again. */
+  isOccluded?: boolean;
   // Legacy aliases for backward compatibility
   properties?: any[];
   selectedPropertyId?: string | null;
@@ -118,6 +120,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       onRegionChange,
       onPolygonCreated,
       onMapTouch,
+      isOccluded = false,
       // Legacy props
       properties,
       selectedPropertyId,
@@ -199,7 +202,9 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
             null;
 
           return {
-            ...m,
+            id: m.id,
+            latitude: m.latitude,
+            longitude: m.longitude,
             isMultiUnit: isMulti,
             unitsCount,
             startingPriceFormatted,
@@ -260,17 +265,36 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       }
     }, [effectiveListType]);
 
-    // Send markers updates to WebView
+    const lastSentMarkersPayloadRef = useRef<typeof markersPayload | null>(null);
+    const prevOccludedRef = useRef(isOccluded);
+
+    // Pause active map animations when fully covered by FULL sheet, and send marker updates once when visible
     useEffect(() => {
-      if (webViewRef.current) {
-        const script = `
-          if (window.updateMarkers) {
-            window.updateMarkers(${JSON.stringify(markersPayload)});
-          }
-        `;
-        webViewRef.current.injectJavaScript(script);
+      if (!webViewRef.current) return;
+      const wasOccluded = prevOccludedRef.current;
+      prevOccludedRef.current = isOccluded;
+
+      if (isOccluded) {
+        if (!wasOccluded) {
+          webViewRef.current.injectJavaScript(
+            `if (window.pauseMapMotion) { window.pauseMapMotion(); } true;`
+          );
+        }
+        return;
       }
-    }, [markersPayload]);
+
+      if (lastSentMarkersPayloadRef.current === markersPayload) {
+        return;
+      }
+      lastSentMarkersPayloadRef.current = markersPayload;
+      const script = `
+        if (window.updateMarkers) {
+          window.updateMarkers(${JSON.stringify(markersPayload)});
+        }
+        true;
+      `;
+      webViewRef.current.injectJavaScript(script);
+    }, [markersPayload, isOccluded]);
 
     // Send 3D tilt update to WebView
     useEffect(() => {
@@ -663,40 +687,28 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       }
     });
 
-    // 4. Zoom Event Handling (LOD)
-    function updateLOD() {
-      const currentZoom = map.getZoom();
-      const isFar = currentZoom < 12.5;
+    // 4. Zoom Event Handling (O(1) LOD toggle on #map only when crossing zoom 12.5)
+    let lastLodIsFar = null;
+    function updateLOD(force) {
+      const isFar = map.getZoom() < 12.5;
+      if (!force && lastLodIsFar === isFar) return;
+      lastLodIsFar = isFar;
       const mapEl = document.getElementById('map');
       if (mapEl) {
-        if (isFar) {
-          mapEl.classList.add('zoom-far');
-          mapEl.classList.remove('zoom-close');
-        } else {
-          mapEl.classList.add('zoom-close');
-          mapEl.classList.remove('zoom-far');
-        }
+        mapEl.classList.toggle('zoom-far', isFar);
+        mapEl.classList.toggle('zoom-close', !isFar);
       }
-
-      // Also toggle class on all marker elements
-      Object.keys(currentMarkers).forEach(function(id) {
-        const marker = currentMarkers[id];
-        if (marker) {
-          const el = marker.getElement();
-          if (el) {
-            if (isFar) {
-              el.classList.add('zoom-far');
-              el.classList.remove('zoom-close');
-            } else {
-              el.classList.add('zoom-close');
-              el.classList.remove('zoom-far');
-            }
-          }
-        }
-      });
     }
 
-    map.on('zoom', updateLOD);
+    map.on('zoom', function() {
+      updateLOD(false);
+    });
+
+    window.pauseMapMotion = function() {
+      if (map && map.stop) {
+        map.stop();
+      }
+    };
 
     // 2. Adaptive Dynamic Colors handler
     window.setListType = function(type) {
@@ -722,9 +734,6 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       const el = document.createElement('div');
       el.className = 'marker-container ' + (m.isMultiUnit ? 'marker-multi' : 'marker-single') +
         (m.isSelected ? ' selected' : '') + (m.isViewed ? ' viewed' : '');
-
-      const isFar = map.getZoom() < 12.5;
-      el.classList.add(isFar ? 'zoom-far' : 'zoom-close');
 
       if (m.isSelected) {
         el.style.zIndex = '999';
@@ -898,7 +907,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         map.fitBounds(bounds, { padding: 60, maxZoom: 14, duration: 800 });
       }
 
-      updateLOD();
+      updateLOD(true);
     };
 
     // Legacy alias
@@ -1122,7 +1131,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
     });
 
     map.on('load', function() {
-      updateLOD();
+      updateLOD(true);
     });
   </script>
 </body>

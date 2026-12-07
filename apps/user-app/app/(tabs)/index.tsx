@@ -14,7 +14,17 @@ import {
   Platform,
   Animated as RNAnimated,
 } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, interpolate, Extrapolation } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  useSharedValue,
+  useAnimatedStyle,
+  interpolate,
+  Extrapolation,
+  withTiming,
+  withSpring,
+  runOnJS,
+  cancelAnimation,
+} from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MobileMapboxView, MobileMapboxViewRef } from '../../components/MobileMapboxView';
 import {
@@ -499,12 +509,16 @@ function UserAppHomeScreen() {
     });
   }, [properties, drawnPolygon]);
 
-  // Clustered Markers with Screen-Space Thumbnail Collision Detection
+  // Clustered Markers with Screen-Space Thumbnail Collision Detection (split so marker/carousel selection never re-runs DSU clustering)
+  const rawClusteredMarkers = useMemo(
+    () => clusterPropertiesByBuilding(displayedProperties),
+    [displayedProperties]
+  );
+
   const clusteredMarkers = useMemo(() => {
-    const raw = clusterPropertiesByBuilding(displayedProperties);
     const activeId = selectedBuilding ? selectedBuilding.id : selectedPropertyId;
-    return calculateThumbnailCollision(raw, activeId);
-  }, [displayedProperties, selectedPropertyId, selectedBuilding]);
+    return calculateThumbnailCollision(rawClusteredMarkers, activeId);
+  }, [rawClusteredMarkers, selectedPropertyId, selectedBuilding]);
 
   // Currently selected index in the carousel
   const selectedIndex = useMemo(() => {
@@ -548,9 +562,12 @@ function UserAppHomeScreen() {
     [displayedProperties]
   );
 
-  // Toggle Favorite
+  const savedPropertyIdsRef = useRef(savedPropertyIds);
+  savedPropertyIdsRef.current = savedPropertyIds;
+
+  // Toggle Favorite (stable across savedPropertyIds changes so React.memo property cards don't all re-render)
   const handleToggleFavorite = useCallback(async (propertyId: string) => {
-    const isCurrentlySaved = savedPropertyIds.has(propertyId);
+    const isCurrentlySaved = savedPropertyIdsRef.current.has(propertyId);
     setSavedPropertyIds((prev) => {
       const next = new Set(prev);
       if (isCurrentlySaved) next.delete(propertyId);
@@ -565,7 +582,7 @@ function UserAppHomeScreen() {
         console.warn('[UserApp] toggleSavedProperty error:', err);
       }
     }
-  }, [savedPropertyIds, user?.id]);
+  }, [user?.id]);
 
   // Region change debounce for "Search as I move the map"
   const handleRegionChangeComplete = useCallback(
@@ -731,7 +748,7 @@ function UserAppHomeScreen() {
   const MINI_PEEK_HEIGHT = 28;
   const PEEK_HEIGHT = 68;
   const DUAL_HEIGHT = Math.round(fullHeight * 0.44);
-  const fullY = -28;
+  const fullY = 0;
   const dualY = fullHeight - DUAL_HEIGHT;
   const peekY = fullHeight - PEEK_HEIGHT;
   const miniPeekY = fullHeight - MINI_PEEK_HEIGHT;
@@ -757,28 +774,92 @@ function UserAppHomeScreen() {
     };
   });
 
+  // UI-thread interactive swipe-down dismiss for the floating property carousel card
+  const carouselDismissY = useSharedValue(0);
+  const carouselDragStartY = useSharedValue(0);
 
-  // Property Card Gesture (Swipe down to dismiss)
-  const cardDismissGesture = useMemo(() => {
-    return Gesture.Pan()
-      .runOnJS(true)
-      .activeOffsetY(15) // Active on downward drag
-      .failOffsetY(-15) // Fail on upward drag
-      .failOffsetX([-25, 25]) // Fail on horizontal drag (let FlatList scroll)
-      .onEnd((e) => {
-        if (e.translationY > 40 || e.velocityY > 400) {
-          setSelectedPropertyId(null);
-          setSelectedBuilding(null);
-          if (sheetSnapState === 'MINI_PEEK') {
-            setSheetSnapState(preferredMode);
-          }
-        }
-      });
+  useEffect(() => {
+    cancelAnimation(carouselDismissY);
+    carouselDismissY.value = 0;
+  }, [selectedPropertyId, carouselDismissY]);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(carouselDismissY);
+    };
+  }, [carouselDismissY]);
+
+  const carouselDismissStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: carouselDismissY.value }],
+    opacity: interpolate(
+      carouselDismissY.value,
+      [0, 150],
+      [1, 0.2],
+      Extrapolation.CLAMP
+    ),
+  }));
+
+  const handleDismissCarousel = useCallback(() => {
+    setSelectedPropertyId(null);
+    setSelectedBuilding(null);
+    if (sheetSnapState === 'MINI_PEEK') {
+      setSheetSnapState(preferredMode);
+    }
   }, [sheetSnapState, preferredMode]);
 
+  const cardDismissGesture = useMemo(() => {
+    return Gesture.Pan()
+      .activeOffsetY(10) // Active on downward drag
+      .failOffsetY(-10) // Fail on upward drag
+      .failOffsetX([-20, 20]) // Fail on horizontal drag (let FlatList scroll)
+      .onStart((e) => {
+        'worklet';
+        cancelAnimation(carouselDismissY);
+        carouselDragStartY.value = e.translationY;
+      })
+      .onUpdate((e) => {
+        'worklet';
+        carouselDismissY.value = Math.max(0, e.translationY - carouselDragStartY.value);
+      })
+      .onEnd((e) => {
+        'worklet';
+        const dragY = Math.max(0, e.translationY - carouselDragStartY.value);
+        if (dragY > 45 || e.velocityY > 450) {
+          carouselDismissY.value = withTiming(
+            260,
+            { duration: 180, easing: Easing.out(Easing.cubic) },
+            (finished) => {
+              'worklet';
+              if (finished) {
+                runOnJS(handleDismissCarousel)();
+              }
+            }
+          );
+        } else {
+          carouselDismissY.value = withSpring(0, {
+            damping: 22,
+            stiffness: 320,
+            mass: 0.45,
+            overshootClamping: true,
+          });
+        }
+      })
+      .onFinalize((_e, success) => {
+        'worklet';
+        if (!success && carouselDismissY.value > 0 && carouselDismissY.value < 200) {
+          carouselDismissY.value = withSpring(0, {
+            damping: 22,
+            stiffness: 320,
+            mass: 0.45,
+            overshootClamping: true,
+          });
+        }
+      });
+  }, [carouselDismissY, carouselDragStartY, handleDismissCarousel]);
+
   const isSaved = useCallback(
-    (id: string) => savedPropertyIds.has(id),
-    [savedPropertyIds]
+    (id: string) => savedPropertyIdsRef.current.has(id),
+    []
   );
 
   return (
@@ -808,6 +889,7 @@ function UserAppHomeScreen() {
         onRegionChange={handleRegionChangeComplete}
         onPolygonCreated={handlePolygonCreated}
         onMapTouch={handleMapTouch}
+        isOccluded={sheetSnapState === 'FULL'}
       />
 
       {/* 2. Touchscreen Freehand Lasso Drawing Overlay */}
@@ -834,6 +916,7 @@ function UserAppHomeScreen() {
               onCheckAvailability={handleCheckAvailability}
               onToggleFavorite={handleToggleFavorite}
               isSaved={isSaved}
+              savedIds={savedPropertyIds}
               listType={isRent ? 'RENT' : 'SALE'}
               onOpenFilters={handleOpenFilters}
               activeFilterCount={activeFilterCount}
@@ -854,19 +937,22 @@ function UserAppHomeScreen() {
           {/* Single Property Floating Card Carousel */}
           {!selectedBuilding && selectedPropertyId && (
             <GestureDetector gesture={cardDismissGesture}>
-              <View style={[styles.carouselAbsoluteWrap, { bottom: MINI_PEEK_HEIGHT + 10 }]}>
+              <Animated.View
+                style={[
+                  styles.carouselAbsoluteWrap,
+                  { bottom: MINI_PEEK_HEIGHT + 10 },
+                  carouselDismissStyle,
+                ]}
+              >
                 <MobilePropertyCardCarousel
                   properties={displayedProperties}
                   selectedIndex={selectedIndex}
                   onSnapToIndex={handleCarouselSnap}
                   onToggleSaved={handleToggleFavorite}
-                  isPropertySaved={(id) => savedPropertyIds.has(id)}
-                  onClosePreview={() => {
-                    setSelectedPropertyId(null);
-                    setSheetSnapState(preferredMode);
-                  }}
+                  isPropertySaved={isSaved}
+                  onClosePreview={handleDismissCarousel}
                 />
-              </View>
+              </Animated.View>
             </GestureDetector>
           )}
         </>
@@ -960,66 +1046,70 @@ function UserAppHomeScreen() {
         </TouchableOpacity>
       </Animated.View>
 
-      {/* 6. Multi-Unit Building Drawer (Zillow Style Bottom Sheet) */}
-      <MobileBuildingDrawer
-        visible={!!selectedBuilding}
-        building={selectedBuilding}
-        onClose={() => setSelectedBuilding(null)}
-        onSelectUnit={(unit) => navigateToProperty(unit)}
-        onToggleSaved={handleToggleFavorite}
-        isSaved={(id) => savedPropertyIds.has(id)}
-      />
+      {/* 6. Multi-Unit Building Drawer (Zillow Style Bottom Sheet — mounted only when a building is selected) */}
+      {selectedBuilding && (
+        <MobileBuildingDrawer
+          visible={true}
+          building={selectedBuilding}
+          onClose={() => setSelectedBuilding(null)}
+          onSelectUnit={(unit) => navigateToProperty(unit)}
+          onToggleSaved={handleToggleFavorite}
+          isSaved={isSaved}
+        />
+      )}
 
-      {/* 7. Full-Screen Zillow Search Modal */}
-      <MobileSearchModal
-        visible={isSearchModalVisible}
-        initialQuery={searchQuery}
-        initialListType={isRent ? 'RENT' : 'SALE'}
-        onClose={() => setIsSearchModalVisible(false)}
-        onSelectRegion={(region, listType) => {
-          setActiveRegion(region);
-          setSearchQuery(region.name);
-          const effectiveMode = listType === 'RENT' ? 'RENT' : 'SALE';
-          if (listType === 'RENT') {
-            setActiveQuickFilter('rent');
-          } else if (listType === 'SALE') {
-            setActiveQuickFilter('sale');
-          }
-          if (region.center) {
-            mapboxRef.current?.flyToRegion(region.center, region.zoom || 11);
-          }
-          if (region.sampleProperties && region.sampleProperties.length > 0) {
-            const adapted = getPropertiesForMode(region.sampleProperties, effectiveMode) as PropertyItem[];
-            setProperties(adapted);
-          } else {
-            fetchHomes(region.name, effectiveMode === 'RENT' ? 'rent' : 'sale');
-          }
-          // Apply remembered mode (DUAL or PEEK)
-          setSheetSnapState(preferredMode);
-        }}
-        onSelectQuery={(queryText, listType) => {
-          const matched = SEARCH_REGIONS.find(
-            (r) => r.name.toLowerCase() === queryText.toLowerCase() || r.city.toLowerCase() === queryText.toLowerCase()
-          ) || null;
-          setActiveRegion(matched);
-          setSearchQuery(queryText);
-          const filterId = listType === 'RENT' ? 'rent' : 'sale';
-          if (listType === 'RENT') {
-            setActiveQuickFilter('rent');
-          } else if (listType === 'SALE') {
-            setActiveQuickFilter('sale');
-          }
-          fetchHomes(queryText, filterId);
-          setSheetSnapState(preferredMode);
-        }}
-        onListTypeChange={(listType) => {
-          if (listType === 'RENT') {
-            setActiveQuickFilter('rent');
-          } else {
-            setActiveQuickFilter('sale');
-          }
-        }}
-      />
+      {/* 7. Full-Screen Zillow Search Modal (mounted only while open so hidden JSX never re-renders on Explore updates) */}
+      {isSearchModalVisible && (
+        <MobileSearchModal
+          visible={true}
+          initialQuery={searchQuery}
+          initialListType={isRent ? 'RENT' : 'SALE'}
+          onClose={() => setIsSearchModalVisible(false)}
+          onSelectRegion={(region, listType) => {
+            setActiveRegion(region);
+            setSearchQuery(region.name);
+            const effectiveMode = listType === 'RENT' ? 'RENT' : 'SALE';
+            if (listType === 'RENT') {
+              setActiveQuickFilter('rent');
+            } else if (listType === 'SALE') {
+              setActiveQuickFilter('sale');
+            }
+            if (region.center) {
+              mapboxRef.current?.flyToRegion(region.center, region.zoom || 11);
+            }
+            if (region.sampleProperties && region.sampleProperties.length > 0) {
+              const adapted = getPropertiesForMode(region.sampleProperties, effectiveMode) as PropertyItem[];
+              setProperties(adapted);
+            } else {
+              fetchHomes(region.name, effectiveMode === 'RENT' ? 'rent' : 'sale');
+            }
+            // Apply remembered mode (DUAL or PEEK)
+            setSheetSnapState(preferredMode);
+          }}
+          onSelectQuery={(queryText, listType) => {
+            const matched = SEARCH_REGIONS.find(
+              (r) => r.name.toLowerCase() === queryText.toLowerCase() || r.city.toLowerCase() === queryText.toLowerCase()
+            ) || null;
+            setActiveRegion(matched);
+            setSearchQuery(queryText);
+            const filterId = listType === 'RENT' ? 'rent' : 'sale';
+            if (listType === 'RENT') {
+              setActiveQuickFilter('rent');
+            } else if (listType === 'SALE') {
+              setActiveQuickFilter('sale');
+            }
+            fetchHomes(queryText, filterId);
+            setSheetSnapState(preferredMode);
+          }}
+          onListTypeChange={(listType) => {
+            if (listType === 'RENT') {
+              setActiveQuickFilter('rent');
+            } else {
+              setActiveQuickFilter('sale');
+            }
+          }}
+        />
+      )}
 
       {/* 6. Fullscreen List Feed (When in 'list' View Mode) */}
       {viewMode === 'list' && (
@@ -1105,45 +1195,49 @@ function UserAppHomeScreen() {
         </View>
       )}
 
-      {/* 7. Comprehensive Filter Modal Bottom Sheet */}
-      <MobileFilterModal
-        visible={isFilterModalVisible}
-        onClose={() => setIsFilterModalVisible(false)}
-        filters={modalFilters}
-        totalMatches={displayedProperties.length}
-        onApply={(newFilters) => {
-          setModalFilters(newFilters);
-          fetchHomes(searchQuery, activeQuickFilter, newFilters);
-        }}
-        onReset={() => {
-          setModalFilters({});
-          fetchHomes(searchQuery, activeQuickFilter, {});
-        }}
-      />
+      {/* 7. Comprehensive Filter Modal Bottom Sheet (mounted only while open) */}
+      {isFilterModalVisible && (
+        <MobileFilterModal
+          visible={true}
+          onClose={() => setIsFilterModalVisible(false)}
+          filters={modalFilters}
+          totalMatches={displayedProperties.length}
+          onApply={(newFilters) => {
+            setModalFilters(newFilters);
+            fetchHomes(searchQuery, activeQuickFilter, newFilters);
+          }}
+          onReset={() => {
+            setModalFilters({});
+            fetchHomes(searchQuery, activeQuickFilter, {});
+          }}
+        />
+      )}
 
-      {/* 8. Save Search & Boundary Alert Modal */}
-      <MobileSaveSearchModal
-        visible={isSaveSearchModalVisible}
-        onClose={() => setIsSaveSearchModalVisible(false)}
-        searchQuery={searchQuery}
-        regionName={activeRegion?.name}
-        modalFilters={modalFilters}
-        activeQuickFilter={activeQuickFilter}
-        drawnPolygon={drawnPolygon}
-        onSaved={(savedItem) => {
-          setIsSearchSaved(true);
-          const freqLabel =
-            savedItem.notification_frequency === 'DAILY'
-              ? 'Daily digest active'
-              : savedItem.notification_frequency === 'NEVER'
-              ? 'Alerts off'
-              : 'Instant alerts active';
-          showSavedSearchToast(savedItem.name, freqLabel);
-        }}
-        onDeleted={() => {
-          setIsSearchSaved(false);
-        }}
-      />
+      {/* 8. Save Search & Boundary Alert Modal (mounted only while open) */}
+      {isSaveSearchModalVisible && (
+        <MobileSaveSearchModal
+          visible={true}
+          onClose={() => setIsSaveSearchModalVisible(false)}
+          searchQuery={searchQuery}
+          regionName={activeRegion?.name}
+          modalFilters={modalFilters}
+          activeQuickFilter={activeQuickFilter}
+          drawnPolygon={drawnPolygon}
+          onSaved={(savedItem) => {
+            setIsSearchSaved(true);
+            const freqLabel =
+              savedItem.notification_frequency === 'DAILY'
+                ? 'Daily digest active'
+                : savedItem.notification_frequency === 'NEVER'
+                ? 'Alerts off'
+                : 'Instant alerts active';
+            showSavedSearchToast(savedItem.name, freqLabel);
+          }}
+          onDeleted={() => {
+            setIsSearchSaved(false);
+          }}
+        />
+      )}
 
       {/* 9. iOS-style Top Floating Toast Banner */}
       {savedSearchToast && (

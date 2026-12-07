@@ -33,6 +33,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ios: {
       bundleIdentifier: 'com.realestate.seeker',
       supportsTablet: true,
+      infoPlist: {
+        CADisableMinimumFrameDurationOnPhone: true,
+      },
     },
     android: {
       package: 'com.realestate.seeker',
