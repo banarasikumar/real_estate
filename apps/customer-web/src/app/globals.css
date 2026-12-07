@@ -44,6 +44,70 @@
   scrollbar-width: none;
 }
 
+@keyframes ios-msg-send {
+  0% {
+    opacity: 0;
+    transform: translate3d(14px, 24px, 0) scale(0.8);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ios-msg-receive {
+  0% {
+    opacity: 0;
+    transform: translate3d(-14px, 18px, 0) scale(0.84);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ios-send-arrow-launch {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  45% {
+    transform: translate3d(0, -5px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-ios-msg-send {
+  transform-origin: bottom right;
+  animation: ios-msg-send 340ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-ios-msg-receive {
+  transform-origin: bottom left;
+  animation: ios-msg-receive 340ms cubic-bezier(0.22, 1.1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-ios-send-arrow {
+  animation: ios-send-arrow-launch 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ios-msg-send,
+  .animate-ios-msg-receive,
+  .animate-ios-send-arrow {
+    animation: none !important;
+  }
+}
+
 /* Hide Mapbox watermark and attribution overlay */
 .mapboxgl-ctrl-logo,
 .mapboxgl-ctrl-bottom-left,

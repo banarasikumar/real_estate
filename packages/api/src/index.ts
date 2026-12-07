@@ -20,6 +20,7 @@ export * from './chat';
 export * from './chatStore';
 export * from './useChatStore';
 export * from './fastDateFormat';
+export * from './textFormatting';
 export * from './notifications';
 export * from './saved_searches';
 export * from './regions';

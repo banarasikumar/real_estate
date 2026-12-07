@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   TouchableOpacity,
+  Pressable,
   TextInput,
   Image,
   Animated,
@@ -28,6 +29,7 @@ import {
   getOrCreateConversation,
   markThreadReadInStore,
   formatDayMonth,
+  stripWhatsAppFormatting,
   Conversation,
 } from '@repo/api';
 import {
@@ -212,6 +214,215 @@ function formatRelativeTime(dateStr?: string | null): string {
   if (diffDays < 7) return `${diffDays}d ago`;
   return formatDayMonth(dateStr);
 }
+
+interface OwnerInboxChatCardProps {
+  item: Conversation;
+  unread: number;
+  onPress: (item: Conversation) => void;
+}
+
+const OwnerInboxChatCard = React.memo<OwnerInboxChatCardProps>(function OwnerInboxChatCard({
+  item,
+  unread,
+  onPress,
+}) {
+  const seekerName = item.buyer?.full_name || 'Home Seeker';
+  const seekerInitials = seekerName
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+  const propTitle = item.properties?.title || 'Listing';
+  const relativeTime = formatRelativeTime(item.last_message_at);
+
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const tintOpacity = useRef(new Animated.Value(0)).current;
+  const pressDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pressDelayTimerRef.current) {
+        clearTimeout(pressDelayTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handlePressIn = useCallback(() => {
+    if (pressDelayTimerRef.current) {
+      clearTimeout(pressDelayTimerRef.current);
+    }
+    pressDelayTimerRef.current = setTimeout(() => {
+      pressDelayTimerRef.current = null;
+      tintOpacity.stopAnimation();
+      scaleAnim.stopAnimation();
+      Animated.parallel([
+        Animated.timing(tintOpacity, {
+          toValue: 1,
+          duration: 40,
+          useNativeDriver: true,
+        }),
+        Animated.timing(scaleAnim, {
+          toValue: 0.985,
+          duration: 45,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }, 55);
+  }, [scaleAnim, tintOpacity]);
+
+  const handlePressOut = useCallback(() => {
+    if (pressDelayTimerRef.current) {
+      clearTimeout(pressDelayTimerRef.current);
+      pressDelayTimerRef.current = null;
+    }
+    tintOpacity.stopAnimation();
+    scaleAnim.stopAnimation();
+    Animated.parallel([
+      Animated.timing(tintOpacity, {
+        toValue: 0,
+        duration: 80,
+        useNativeDriver: true,
+      }),
+      Animated.timing(scaleAnim, {
+        toValue: 1,
+        duration: 80,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [scaleAnim, tintOpacity]);
+
+  const handlePress = useCallback(() => {
+    if (pressDelayTimerRef.current) {
+      clearTimeout(pressDelayTimerRef.current);
+      pressDelayTimerRef.current = null;
+    }
+    tintOpacity.stopAnimation();
+    scaleAnim.stopAnimation();
+
+    Animated.parallel([
+      Animated.sequence([
+        Animated.timing(tintOpacity, {
+          toValue: 1,
+          duration: 25,
+          useNativeDriver: true,
+        }),
+        Animated.timing(tintOpacity, {
+          toValue: 0,
+          duration: 150,
+          delay: 95,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.timing(scaleAnim, {
+          toValue: 0.985,
+          duration: 30,
+          useNativeDriver: true,
+        }),
+        Animated.timing(scaleAnim, {
+          toValue: 1,
+          duration: 110,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+
+    onPress(item);
+  }, [item, onPress, scaleAnim, tintOpacity]);
+
+  return (
+    <Pressable
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel={`Open chat with ${seekerName}`}
+    >
+      <Animated.View
+        style={[
+          styles.chatCard,
+          unread > 0 && styles.chatCardUnread,
+          { transform: [{ scale: scaleAnim }] },
+        ]}
+      >
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            styles.chatCardPressOverlay,
+            { opacity: tintOpacity },
+          ]}
+        />
+
+        {/* Seeker Avatar with Online Green Dot */}
+        <View style={styles.avatarWrapper}>
+          {item.buyer?.avatar_url ? (
+            <Image source={{ uri: item.buyer.avatar_url }} style={styles.avatarImg} />
+          ) : (
+            <View style={styles.avatarFallbackBox}>
+              <Text style={styles.avatarFallbackText}>{seekerInitials}</Text>
+            </View>
+          )}
+          {/* Green online dot */}
+          <View style={styles.avatarOnlineDot} />
+        </View>
+
+        {/* Conversation Body */}
+        <View style={styles.chatBody}>
+          {/* Row 1: Seeker Name & Relative Time */}
+          <View style={styles.chatTopRow}>
+            <Text style={styles.seekerNameText} numberOfLines={1}>
+              {seekerName}
+            </Text>
+            <Text style={styles.relativeTimeText}>{relativeTime}</Text>
+          </View>
+
+          {/* Row 2: Property Chip */}
+          <View style={styles.propertyChipRow}>
+            <View style={styles.propertyChip}>
+              <Ionicons name="home" size={11} color="#2563eb" style={{ marginRight: 4 }} />
+              <Text style={styles.propertyChipText} numberOfLines={1}>
+                {propTitle}
+              </Text>
+            </View>
+          </View>
+
+          {/* Row 3: Last Message Preview + Delivery Status + Unread Badge */}
+          <View style={styles.lastMessageRow}>
+            <View style={styles.lastMessageContent}>
+              {/* Checkmarks delivery status for owner messages */}
+              <MessageStatusTicks
+                status="delivered"
+                deliveredAt={item.last_message_at}
+                isRead={unread === 0}
+                color="#94a3b8"
+              />
+              <Text
+                style={[
+                  styles.lastMessageText,
+                  unread > 0 && styles.lastMessageTextUnread,
+                ]}
+                numberOfLines={1}
+              >
+                {stripWhatsAppFormatting(item.last_message) || 'Inquiry initiated'}
+              </Text>
+            </View>
+
+            {/* Luxury Accent Unread Badge */}
+            {unread > 0 && (
+              <View style={styles.unreadPill}>
+                <Text style={styles.unreadPillText}>{unread}</Text>
+              </View>
+            )}
+          </View>
+        </View>
+
+        <Ionicons name="chevron-forward" size={18} color="#cbd5e1" style={styles.chevronIcon} />
+      </Animated.View>
+    </Pressable>
+  );
+});
 
 export default function EnquiriesScreen() {
   const router = useRouter();
@@ -624,91 +835,13 @@ export default function EnquiriesScreen() {
               </Text>
             </View>
           }
-          renderItem={({ item }) => {
-            const seekerName = item.buyer?.full_name || 'Home Seeker';
-            const seekerInitials = seekerName
-              .split(' ')
-              .map((n) => n[0])
-              .join('')
-              .toUpperCase()
-              .slice(0, 2);
-            const propTitle = item.properties?.title || 'Listing';
-            const unread = unreadCounts[item.id] || 0;
-            const relativeTime = formatRelativeTime(item.last_message_at);
-
-            return (
-              <TouchableOpacity
-                style={[styles.chatCard, unread > 0 && styles.chatCardUnread]}
-                onPress={() => handleOpenChat(item)}
-                activeOpacity={0.7}
-              >
-                {/* Seeker Avatar with Online Green Dot */}
-                <View style={styles.avatarWrapper}>
-                  {item.buyer?.avatar_url ? (
-                    <Image source={{ uri: item.buyer.avatar_url }} style={styles.avatarImg} />
-                  ) : (
-                    <View style={styles.avatarFallbackBox}>
-                      <Text style={styles.avatarFallbackText}>{seekerInitials}</Text>
-                    </View>
-                  )}
-                  {/* Green online dot */}
-                  <View style={styles.avatarOnlineDot} />
-                </View>
-
-                {/* Conversation Body */}
-                <View style={styles.chatBody}>
-                  {/* Row 1: Seeker Name & Relative Time */}
-                  <View style={styles.chatTopRow}>
-                    <Text style={styles.seekerNameText} numberOfLines={1}>
-                      {seekerName}
-                    </Text>
-                    <Text style={styles.relativeTimeText}>{relativeTime}</Text>
-                  </View>
-
-                  {/* Row 2: Property Chip */}
-                  <View style={styles.propertyChipRow}>
-                    <View style={styles.propertyChip}>
-                      <Ionicons name="home" size={11} color="#2563eb" style={{ marginRight: 4 }} />
-                      <Text style={styles.propertyChipText} numberOfLines={1}>
-                        {propTitle}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Row 3: Last Message Preview + Delivery Status + Unread Badge */}
-                  <View style={styles.lastMessageRow}>
-                    <View style={styles.lastMessageContent}>
-                      {/* Checkmarks delivery status for owner messages */}
-                      <MessageStatusTicks
-                        status="delivered"
-                        deliveredAt={item.last_message_at}
-                        isRead={unread === 0}
-                        color="#94a3b8"
-                      />
-                      <Text
-                        style={[
-                          styles.lastMessageText,
-                          unread > 0 && styles.lastMessageTextUnread,
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {item.last_message || 'Inquiry initiated'}
-                      </Text>
-                    </View>
-
-                    {/* Luxury Accent Unread Badge */}
-                    {unread > 0 && (
-                      <View style={styles.unreadPill}>
-                        <Text style={styles.unreadPillText}>{unread}</Text>
-                      </View>
-                    )}
-                  </View>
-                </View>
-
-                <Ionicons name="chevron-forward" size={18} color="#cbd5e1" style={styles.chevronIcon} />
-              </TouchableOpacity>
-            );
-          }}
+          renderItem={({ item }) => (
+            <OwnerInboxChatCard
+              item={item}
+              unread={unreadCounts[item.id] || 0}
+              onPress={handleOpenChat}
+            />
+          )}
         />
       ) : (
         /* Tour Requests List */
@@ -1063,6 +1196,12 @@ const styles = StyleSheet.create({
   chatCardUnread: {
     borderColor: '#bfdbfe',
     backgroundColor: '#fbfcfe',
+  },
+  chatCardPressOverlay: {
+    borderRadius: 16,
+    backgroundColor: 'rgba(15, 23, 42, 0.065)',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.14)',
   },
   avatarWrapper: {
     position: 'relative',

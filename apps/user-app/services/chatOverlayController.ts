@@ -17,6 +17,7 @@ export interface ChatOverlayState {
 }
 
 let lastOpenDispatchAt = 0;
+let isOverlayClosing = false;
 const OPEN_DEBOUNCE_MS = 350;
 
 let state: ChatOverlayState = Object.freeze({
@@ -67,6 +68,13 @@ export function warmChatCanvas(): void {
   emit();
 }
 
+export function markWarmChatClosing(closing: boolean): void {
+  isOverlayClosing = closing;
+  if (closing) {
+    lastOpenDispatchAt = 0;
+  }
+}
+
 /**
  * Fires on `onPressIn` (finger touch down) to bind the target conversation and hydrate
  * any disk-cached tail into RAM before finger release triggers the GPU slide.
@@ -77,8 +85,8 @@ export function prebindWarmChat(thread?: Conversation | null): void {
   primeChatThread(thread);
   ensureThreadHydratedFromDiskAsync(threadId);
 
-  if (state.isOpen) return;
-  if (state.isWarm && state.threadId === threadId) return;
+  if (state.isOpen && !isOverlayClosing) return;
+  if (state.isWarm && state.threadId === threadId && !isOverlayClosing) return;
 
   state = Object.freeze({
     ...state,
@@ -99,11 +107,12 @@ export function openWarmChat(
   if (!thread?.id) return false;
   const threadId = String(thread.id);
   const now = Date.now();
-  if (state.isOpen) {
+  if (state.isOpen && !isOverlayClosing) {
     if (state.threadId === threadId || now - lastOpenDispatchAt < OPEN_DEBOUNCE_MS) {
       return false;
     }
   }
+  isOverlayClosing = false;
   lastOpenDispatchAt = now;
 
   perfStart('open chat');
@@ -133,11 +142,12 @@ export function openWarmChatById(
   if (!threadId) return false;
   const id = String(threadId);
   const now = Date.now();
-  if (state.isOpen) {
+  if (state.isOpen && !isOverlayClosing) {
     if (state.threadId === id || now - lastOpenDispatchAt < OPEN_DEBOUNCE_MS) {
       return false;
     }
   }
+  isOverlayClosing = false;
   lastOpenDispatchAt = now;
 
   perfStart('open chat by id');
@@ -158,6 +168,7 @@ export function openWarmChatById(
  * Marks the overlay closed after the slide-out animation completes, preserving warm shell in RAM.
  */
 export function finishCloseWarmChat(): void {
+  isOverlayClosing = false;
   setActiveOpenThreadId(null);
   lastOpenDispatchAt = 0;
   if (!state.isOpen) return;

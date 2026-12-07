@@ -1,3 +1,5 @@
+import { stripWhatsAppFormatting } from '@repo/api';
+
 export interface ChatTemplateItem {
   id: string;
   category: string;
@@ -13,10 +15,10 @@ interface BuildChatTemplatesParams {
 }
 
 const formatListingRef = (title?: string | null): string => {
-  const cleaned = (title || '').trim();
+  const cleaned = (title || '').replace(/\*/g, '').trim();
   if (!cleaned) return 'this property';
-  if (cleaned.length <= 34) return cleaned;
-  return `${cleaned.slice(0, 33).trimEnd()}…`;
+  const short = cleaned.length <= 34 ? cleaned : `${cleaned.slice(0, 33).trimEnd()}…`;
+  return `*${short}*`;
 };
 
 /**
@@ -82,21 +84,22 @@ export const matchChatTemplates = (
   templates: ChatTemplateItem[]
 ): ChatTemplateItem[] => {
   const q = query.trim().toLowerCase();
-  if (q.length < 2) return [];
+  if (q.length < 2 || q.length > 60 || query.includes('\n')) return [];
 
-  const tokens = q.split(/\s+/).filter((t) => t.length >= 2);
+  const cleanQ = stripWhatsAppFormatting(q).trim().toLowerCase();
+  const tokens = cleanQ.split(/\s+/).filter((t) => t.length >= 2);
   if (tokens.length === 0) return [];
 
   const scored = templates
-    .filter((tpl) => tpl.message.trim().toLowerCase() !== q)
+    .filter((tpl) => stripWhatsAppFormatting(tpl.message).trim().toLowerCase() !== cleanQ)
     .map((tpl) => {
       let score = 0;
       const labelLower = tpl.label.toLowerCase();
       const catLower = tpl.category.toLowerCase();
-      const msgLower = tpl.message.toLowerCase();
+      const msgLower = stripWhatsAppFormatting(tpl.message).toLowerCase();
 
       for (const kw of tpl.keywords) {
-        if (kw.includes(q) || q.includes(kw)) {
+        if (kw.includes(cleanQ) || cleanQ.includes(kw)) {
           score += 3;
           continue;
         }
@@ -108,7 +111,7 @@ export const matchChatTemplates = (
         }
       }
 
-      if (labelLower.includes(q) || catLower.includes(q)) {
+      if (labelLower.includes(cleanQ) || catLower.includes(cleanQ)) {
         score += 2;
       } else {
         for (const tok of tokens) {
@@ -119,7 +122,7 @@ export const matchChatTemplates = (
         }
       }
 
-      if (msgLower.includes(q)) {
+      if (msgLower.includes(cleanQ)) {
         score += 1;
       } else {
         for (const tok of tokens) {

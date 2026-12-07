@@ -619,7 +619,10 @@ export function reconcileIncomingMessageInStore(
 
   if (optIdx !== -1) {
     nextMessages = [...existing];
-    nextMessages[optIdx] = normalized;
+    nextMessages[optIdx] = {
+      ...normalized,
+      client_temp_id: normalized.client_temp_id ?? existing[optIdx].client_temp_id,
+    };
   } else {
     nextMessages = [...existing, normalized];
   }

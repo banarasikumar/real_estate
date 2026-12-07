@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import {
   TabSlot,
   useTabsWithTriggers,
@@ -6,12 +6,27 @@ import {
   type TabsSlotRenderOptions,
 } from 'expo-router/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import {
+  Dimensions,
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  useWindowDimensions,
+} from 'react-native';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotification } from '../../context/NotificationContext';
 import { PremiumTabBar } from '../../components/navigation/PremiumTabBar';
 import { PersistentChatOverlay } from '../../components/chat/PersistentChatOverlay';
+
+const INITIAL_SCREEN_WIDTH = Dimensions.get('window').width;
 
 type TabTriggers = Parameters<typeof useTabsWithTriggers>[0]['triggers'];
 
@@ -84,6 +99,25 @@ export default function TabsLayout() {
   const stateRef = useRef(state);
   stateRef.current = state;
   const isTabsFocusedRef = useRef(true);
+  const { width: windowWidth } = useWindowDimensions();
+  const initialW = Math.max(windowWidth, INITIAL_SCREEN_WIDTH);
+  const screenWidthSV = useSharedValue(initialW);
+  const chatSlideX = useSharedValue(initialW + 16);
+
+  useEffect(() => {
+    screenWidthSV.value = Math.max(windowWidth, INITIAL_SCREEN_WIDTH);
+  }, [windowWidth, screenWidthSV]);
+
+  const inboxParallaxStyle = useAnimatedStyle(() => {
+    const w = Math.max(screenWidthSV.value, 1);
+    const tx = interpolate(
+      chatSlideX.value,
+      [0, w],
+      [-w * 0.24, 0],
+      Extrapolation.CLAMP
+    );
+    return { transform: [{ translateX: tx }] };
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -166,18 +200,23 @@ export default function TabsLayout() {
 
   return (
     <View style={styles.tabsRoot}>
-      <NavigationContent>
-        <TabSlot
-          detachInactiveScreens={false}
-          style={styles.tabSlot}
-          renderFn={renderKeepAliveTab}
-        />
-        <PremiumTabBar
-          activeRouteName={focusedRouteName}
-          onSelectTab={handleSelectTab}
-        />
-      </NavigationContent>
-      <PersistentChatOverlay isParentFocusedRef={isTabsFocusedRef} />
+      <Animated.View style={[styles.tabsContentLayer, inboxParallaxStyle]}>
+        <NavigationContent>
+          <TabSlot
+            detachInactiveScreens={false}
+            style={styles.tabSlot}
+            renderFn={renderKeepAliveTab}
+          />
+          <PremiumTabBar
+            activeRouteName={focusedRouteName}
+            onSelectTab={handleSelectTab}
+          />
+        </NavigationContent>
+      </Animated.View>
+      <PersistentChatOverlay
+        isParentFocusedRef={isTabsFocusedRef}
+        chatSlideX={chatSlideX}
+      />
     </View>
   );
 }
@@ -185,7 +224,11 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   tabsRoot: {
     flex: 1,
+    overflow: 'hidden',
     backgroundColor: '#f8fafc',
+  },
+  tabsContentLayer: {
+    flex: 1,
   },
   tabSlot: {
     flex: 1,

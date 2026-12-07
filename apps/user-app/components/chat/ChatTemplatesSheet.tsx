@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPRINGS } from '../../theme/tokens';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 import type { ChatTemplateItem } from './chatTemplates';
+import { FormattedChatText } from './FormattedChatText';
 
 export interface ChatTemplatesSheetProps {
   visible: boolean;
@@ -182,14 +183,14 @@ export const ChatTemplatesSheet: React.FC<ChatTemplatesSheetProps> = ({
                 />
               </View>
 
-              <Text
+              <FormattedChatText
+                text={item.message}
+                isDark={isDark}
                 style={[
                   styles.messageBody,
                   { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
                 ]}
-              >
-                {item.message}
-              </Text>
+              />
             </TouchableOpacity>
           ))}
         </ScrollView>

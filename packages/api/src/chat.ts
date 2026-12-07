@@ -5,6 +5,7 @@ import type {
   ChatAttachment,
   ChatMessageType,
 } from './database.types';
+import { stripWhatsAppFormatting } from './textFormatting';
 
 export interface SendChatMessageOptions {
   attachments?: ChatAttachment[];
@@ -54,7 +55,7 @@ export const formatMessagePreview = (
   text: string,
   attachments?: ChatAttachment[] | null
 ): string => {
-  const trimmed = (text || '').trim();
+  const trimmed = stripWhatsAppFormatting(text || '').trim();
   const list = Array.isArray(attachments) ? attachments : [];
 
   if (list.length === 0) {

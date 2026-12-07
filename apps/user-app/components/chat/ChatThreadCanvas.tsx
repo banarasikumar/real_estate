@@ -1,6 +1,7 @@
 import React, {
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useMemo,
   useRef,
@@ -21,8 +22,10 @@ import {
   Platform,
   ActivityIndicator,
   Alert,
+  FlatList,
   StatusBar,
   type LayoutChangeEvent,
+  type ListRenderItemInfo,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -32,13 +35,12 @@ import Animated, {
   cancelAnimation,
   interpolate,
   runOnJS,
-  scrollTo,
   useAnimatedKeyboard,
   useAnimatedReaction,
-  useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
+  withSequence,
   withSpring,
   withTiming,
   type SharedValue,
@@ -89,6 +91,10 @@ import {
   matchChatTemplates,
   type ChatTemplateItem,
 } from './chatTemplates';
+import {
+  FormattedChatText,
+  renderFormattedInputChildren,
+} from './FormattedChatText';
 import { notifyChatPrefsChange } from '../../services/chatThreadCache';
 import {
   blockUserId,
@@ -170,7 +176,6 @@ const DEFAULT_PROP_THUMB =
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 const PROPERTY_DRAWER_HEIGHT = 104;
 const LOAD_EARLIER_PAGE_SIZE = 30;
-const INITIAL_PAINT_TAIL = 10;
 const EMPTY_SIGNED_URLS: Record<string, string> = Object.freeze({});
 const EMPTY_STRING_MAP: Record<string, boolean> = Object.freeze({});
 const EMPTY_STAGED: StagedChatAttachment[] = [];
@@ -255,27 +260,48 @@ function getStatusText(msg: ChatMessage): string {
   return 'Sent';
 }
 
+function estimateMessageGlideHeight(msg: ChatMessage): number {
+  const attachments = getMessageAttachments(msg);
+  const text = (msg.text || '').trim();
+  const newlineCount = text ? (text.match(/\n/g)?.length ?? 0) : 0;
+  const wrapLines = text ? Math.ceil(text.length / 32) : 0;
+  const lines = Math.min(5, Math.max(text ? 1 : 0, wrapLines + newlineCount));
+  const textH = lines > 0 ? 28 + lines * 20 : 0;
+  const mediaH = attachments.length > 0 ? 116 : 0;
+  return Math.min(156, Math.max(44, textH + mediaH + 8));
+}
+
 const AnimatedMessageRowInner: React.FC<{
+  animKey: string;
   isOutgoing: boolean;
+  playedAnimKeysRef: React.MutableRefObject<Set<string>>;
   children: React.ReactNode;
-}> = ({ isOutgoing, children }) => {
-  const opacity = useSharedValue(0);
-  const translateX = useSharedValue(isOutgoing ? 10 : -10);
-  const translateY = useSharedValue(8);
-  const scale = useSharedValue(0.95);
+}> = ({ animKey, isOutgoing, playedAnimKeysRef, children }) => {
+  const alreadyPlayedRef = useRef(playedAnimKeysRef.current.has(animKey));
+  const alreadyPlayed = alreadyPlayedRef.current;
+
+  const opacity = useSharedValue(alreadyPlayed ? 1 : 0);
+  const translateX = useSharedValue(alreadyPlayed ? 0 : isOutgoing ? 18 : -18);
+  const translateY = useSharedValue(alreadyPlayed ? 0 : isOutgoing ? 28 : 20);
+  const scale = useSharedValue(alreadyPlayed ? 1 : isOutgoing ? 0.78 : 0.84);
 
   useEffect(() => {
-    opacity.value = withTiming(1, { duration: 140 });
-    translateX.value = withSpring(0, SPRINGS.snappy);
-    translateY.value = withSpring(0, SPRINGS.snappy);
-    scale.value = withSpring(1, SPRINGS.snappy);
+    if (alreadyPlayed) return;
+    playedAnimKeysRef.current.add(animKey);
+    opacity.value = withTiming(1, {
+      duration: isOutgoing ? 115 : 130,
+      easing: Easing.out(Easing.quad),
+    });
+    translateX.value = withSpring(0, SPRINGS.iosMessage);
+    translateY.value = withSpring(0, SPRINGS.iosMessage);
+    scale.value = withSpring(1, SPRINGS.iosMessage);
     return () => {
       cancelAnimation(opacity);
       cancelAnimation(translateX);
       cancelAnimation(translateY);
       cancelAnimation(scale);
     };
-  }, [opacity, translateX, translateY, scale]);
+  }, [alreadyPlayed, animKey, isOutgoing, playedAnimKeysRef, opacity, translateX, translateY, scale]);
 
   const animStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -290,14 +316,24 @@ const AnimatedMessageRowInner: React.FC<{
 };
 
 const AnimatedMessageRow: React.FC<{
+  animKey: string;
   shouldAnimate: boolean;
   isOutgoing: boolean;
+  playedAnimKeysRef: React.MutableRefObject<Set<string>>;
   children: React.ReactNode;
-}> = ({ shouldAnimate, isOutgoing, children }) => {
+}> = ({ animKey, shouldAnimate, isOutgoing, playedAnimKeysRef, children }) => {
   if (!shouldAnimate) {
     return <>{children}</>;
   }
-  return <AnimatedMessageRowInner isOutgoing={isOutgoing}>{children}</AnimatedMessageRowInner>;
+  return (
+    <AnimatedMessageRowInner
+      animKey={animKey}
+      isOutgoing={isOutgoing}
+      playedAnimKeysRef={playedAnimKeysRef}
+    >
+      {children}
+    </AnimatedMessageRowInner>
+  );
 };
 
 const KeyboardSyncBridge = React.memo<{
@@ -311,10 +347,10 @@ const KeyboardSyncBridge = React.memo<{
     });
 
     useAnimatedReaction(
-      () => keyboard.height.value,
-      (val) => {
-        if (isExitingSV.value === 1) return;
-        keyboardHeightSV.value = val;
+      () => ({ h: keyboard.height.value, exiting: isExitingSV.value }),
+      ({ h, exiting }) => {
+        if (exiting === 1) return;
+        keyboardHeightSV.value = h;
       },
       [keyboardHeightSV, isExitingSV]
     );
@@ -463,6 +499,7 @@ const FloatingPropertyDrawer = React.memo<FloatingPropertyDrawerProps>(
 
 interface MessageBubbleRowProps {
   msg: ChatMessage;
+  animKey: string;
   attachments: ChatAttachment[];
   isUser: boolean;
   isFirstInGroup: boolean;
@@ -470,6 +507,7 @@ interface MessageBubbleRowProps {
   showMetaLine: boolean;
   showDatePill: boolean;
   shouldAnimate: boolean;
+  playedAnimKeysRef: React.MutableRefObject<Set<string>>;
   dateLabel: string;
   signedUrls: Record<string, string>;
   activeAudioId: string | null;
@@ -484,6 +522,7 @@ interface MessageBubbleRowProps {
 
 const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbleRow({
   msg,
+  animKey,
   attachments,
   isUser,
   isFirstInGroup,
@@ -491,6 +530,7 @@ const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbl
   showMetaLine,
   showDatePill,
   shouldAnimate,
+  playedAnimKeysRef,
   dateLabel,
   signedUrls,
   activeAudioId,
@@ -529,7 +569,12 @@ const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbl
         </View>
       ) : null}
 
-      <AnimatedMessageRow shouldAnimate={shouldAnimate} isOutgoing={isUser}>
+      <AnimatedMessageRow
+        animKey={animKey}
+        shouldAnimate={shouldAnimate}
+        isOutgoing={isUser}
+        playedAnimKeysRef={playedAnimKeysRef}
+      >
         <View
           style={[
             styles.messageBubbleWrapper,
@@ -567,15 +612,16 @@ const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbl
             )}
 
             {hasText && (
-              <Text
+              <FormattedChatText
+                text={msg.text}
+                isOutgoing={isUser}
+                isDark={theme.isDark}
                 style={[
                   styles.messageText,
                   { color: isUser ? '#ffffff' : theme.incomingText },
                   attachments.length > 0 && { marginTop: 6 },
                 ]}
-              >
-                {msg.text}
-              </Text>
+              />
             )}
           </Pressable>
         </View>
@@ -622,7 +668,8 @@ export interface ChatThreadCanvasProps {
   isOpen: boolean;
   openSeq?: number;
   slideSettled?: boolean;
-  isExiting?: boolean;
+  isExitingSV?: SharedValue<number>;
+  swipeDisabledSV?: SharedValue<number>;
   onRequestClose: () => void;
   backInterceptRef?: React.MutableRefObject<(() => boolean) | null>;
 }
@@ -630,8 +677,10 @@ export interface ChatThreadCanvasProps {
 /**
  * Reusable Pre-Warmed Shared Chat Canvas:
  * - Subscribes atomically to `@repo/api` `chatStore` for `threadId` (`useSyncExternalStore`).
- * - Uses staged tail-first paint (`INITIAL_PAINT_TAIL`) during open slide and UI-thread-only scroll tracking.
- * - Uses GPU-transformed `FloatingPropertyDrawer` + `chatContentSlideStyle` so ScrollView bounds stay stationary on card toggles.
+ * - Uses an inverted virtualized `Animated.FlatList` (`offset: 0` = newest message) so opening
+ *   and paginating older history have mathematically zero jump or flash.
+ * - Uses `flexGrow: 1, justifyContent: 'flex-end'` so short 1–3 message threads start top-down
+ *   below the property card (iMessage style).
  * - Uses pre-baked multi-DPI WebP wallpapers and zero-SVG voice bars for 60/120Hz scrolling.
  * - Hydrates signed media URLs strictly after slide settle when opening a thread with attachments.
  */
@@ -641,7 +690,8 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
     isOpen,
     openSeq = 0,
     slideSettled = true,
-    isExiting = false,
+    isExitingSV,
+    swipeDisabledSV,
     onRequestClose,
     backInterceptRef,
   }) {
@@ -672,39 +722,47 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
     const [isRecordingVoice, setIsRecordingVoice] = useState(false);
     const [processingMedia, setProcessingMedia] = useState(false);
     const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
+    const [whatsappTooltipOpen, setWhatsappTooltipOpen] = useState(false);
+    const [whatsappTooltipText, setWhatsappTooltipText] = useState('');
+    const [measuredDockHeight, setMeasuredDockHeight] = useState(56);
+    const [predictiveSuppressed, setPredictiveSuppressed] = useState(false);
     const [lightboxState, setLightboxState] = useState<{
       visible: boolean;
       images: LightboxImage[];
       initialIndex: number;
     }>({ visible: false, images: [], initialIndex: 0 });
 
-    const chatScrollRef = useAnimatedRef<Animated.ScrollView>();
+    const chatListRef = useRef<FlatList<MessageRowMeta>>(null);
     const chatInputRef = useRef<ComponentRef<typeof TextInput>>(null);
     const retryPayloadMapRef = useRef<
       Map<string, { staged?: StagedChatAttachment[]; uploaded?: ChatAttachment[] }>
     >(new Map());
     const liveAnimatedMsgIdsRef = useRef<Set<string>>(new Set());
+    const playedAnimKeysRef = useRef<Set<string>>(new Set());
+    const seenMessageKeysRef = useRef<Set<string>>(new Set());
+    const threadAnimInitKeyRef = useRef<string>('');
+    const prevLastMsgKeyRef = useRef<string | null>(null);
+    const pendingGlideDeltaRef = useRef<number>(0);
+    const pendingDockShrinkRef = useRef<number>(0);
+    const listLayoutHeightRef = useRef<number>(0);
+    const listContentHeightRef = useRef<number>(0);
+    const isListOverflowingRef = useRef<boolean>(false);
     const navLockRef = useRef(false);
     const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const isKeyboardOpenRef = useRef(false);
-    const shouldStickKeyboardBottomRef = useRef(false);
     const modalDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const modalDelaySubRef = useRef<{ remove: () => void } | null>(null);
     const loadingEarlierRef = useRef(false);
+    const hasUserScrolledRef = useRef(false);
     const lastOpenKeyRef = useRef<string>('');
-    const lastBoundThreadIdRef = useRef<string | null>(null);
-    const initialScrollDoneRef = useRef(false);
-    const pendingSendScrollRef = useRef(false);
-    const isNearBottomRef = useRef(true);
-    const viewportHeightRef = useRef(0);
-    const contentHeightRef = useRef(0);
-    const lastNativeContentHRef = useRef(0);
-    const scrollOffsetRef = useRef(0);
-    const prevOldestMsgIdRef = useRef<string | null>(null);
-    const prevNewestMsgIdRef = useRef<string | null>(null);
+    const whatsappTooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const whatsappTooltipSeqRef = useRef(0);
 
     const attachRotate = useSharedValue(0);
     const composerActionScale = useSharedValue(1);
+    const sendPressScale = useSharedValue(1);
+    const sendArrowOffsetY = useSharedValue(0);
+    const listGlideY = useSharedValue(0);
     const propertyCardProgress = useSharedValue(1);
     const isCardExpanded = useSharedValue(1);
     const hasSelectedPropertySV = useSharedValue(0);
@@ -712,18 +770,10 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
     const forceHiddenSV = useSharedValue(0);
     const keyboardHeightSV = useSharedValue(0);
     const scrollOffsetSV = useSharedValue(0);
-    const contentHeightSV = useSharedValue(0);
-    const viewportHeightSV = useSharedValue(0);
-    const keyboardBaseViewHeightSV = useSharedValue(0);
-    const shouldStickKeyboardBottomSV = useSharedValue(0);
     const isUserDraggingSV = useSharedValue(0);
-    const hasMoreSV = useSharedValue(0);
-    const loadingEarlierSV = useSharedValue(0);
-    const isKeyboardOpenSV = useSharedValue(0);
-    const slideSettledSV = useSharedValue(1);
-    const isExitingSV = useSharedValue(0);
-    const didTriggerLoadMoreSV = useSharedValue(0);
-    const lastJsSyncedYSV = useSharedValue(-999);
+    const fallbackExitingSV = useSharedValue(0);
+    const whatsappTooltipProgress = useSharedValue(0);
+    const effectiveExitingSV = isExitingSV ?? fallbackExitingSV;
 
     const theme = CHAT_THEMES[themeId] || CHAT_THEMES.atelier;
     const outgoingBubbleStyle = useMemo(
@@ -771,23 +821,25 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
     }, [hasSelectedProperty, hasSelectedPropertySV]);
 
     useEffect(() => {
-      hasMoreSV.value = hasMore ? 1 : 0;
-    }, [hasMore, hasMoreSV]);
-
-    useEffect(() => {
-      loadingEarlierSV.value = loadingEarlier ? 1 : 0;
-      if (!loadingEarlier) {
-        didTriggerLoadMoreSV.value = 0;
-      }
-    }, [loadingEarlier, loadingEarlierSV, didTriggerLoadMoreSV]);
-
-    useEffect(() => {
-      slideSettledSV.value = slideSettled ? 1 : 0;
-    }, [slideSettled, slideSettledSV]);
-
-    useEffect(() => {
-      isExitingSV.value = isExiting ? 1 : 0;
-    }, [isExiting, isExitingSV]);
+      if (!swipeDisabledSV) return;
+      swipeDisabledSV.value =
+        isRecordingVoice ||
+        attachmentSheetVisible ||
+        templatesSheetVisible ||
+        optionsModalVisible ||
+        safetyModalVisible ||
+        lightboxState.visible
+          ? 1
+          : 0;
+    }, [
+      swipeDisabledSV,
+      isRecordingVoice,
+      attachmentSheetVisible,
+      templatesSheetVisible,
+      optionsModalVisible,
+      safetyModalVisible,
+      lightboxState.visible,
+    ]);
 
     const rawPhone =
       selectedOther?.phone_number || (thread?.properties as any)?.phone || '';
@@ -811,6 +863,8 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
         Object.keys(prev).length === 0 ? prev : EMPTY_STRING_MAP
       );
       setReplyText((prev) => (prev ? '' : prev));
+      chatInputRef.current?.clear();
+      setPredictiveSuppressed(false);
       setSending((prev) => (prev ? false : prev));
       setLoadingEarlier((prev) => (prev ? false : prev));
       loadingEarlierRef.current = false;
@@ -822,80 +876,49 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       setIsRecordingVoice((prev) => (prev ? false : prev));
       setProcessingMedia((prev) => (prev ? false : prev));
       setActiveAudioId((prev) => (prev !== null ? null : prev));
+      if (whatsappTooltipTimerRef.current) {
+        clearTimeout(whatsappTooltipTimerRef.current);
+        whatsappTooltipTimerRef.current = null;
+      }
+      whatsappTooltipSeqRef.current += 1;
+      cancelAnimation(whatsappTooltipProgress);
+      whatsappTooltipProgress.value = 0;
+      setWhatsappTooltipOpen(false);
+      setWhatsappTooltipText('');
       setLightboxState((prev) =>
         prev.visible ? { visible: false, images: [], initialIndex: 0 } : prev
       );
       liveAnimatedMsgIdsRef.current.clear();
+      playedAnimKeysRef.current.clear();
+      seenMessageKeysRef.current.clear();
+      threadAnimInitKeyRef.current = '';
+      prevLastMsgKeyRef.current = null;
+      pendingGlideDeltaRef.current = 0;
+      pendingDockShrinkRef.current = 0;
       retryPayloadMapRef.current.clear();
 
       propertyCardProgress.value = 1;
       isCardExpanded.value = 1;
       didToggleInGestureSV.value = 0;
       forceHiddenSV.value = 0;
-      shouldStickKeyboardBottomSV.value = 0;
-      shouldStickKeyboardBottomRef.current = false;
-      keyboardBaseViewHeightSV.value = 0;
       isUserDraggingSV.value = 0;
       isKeyboardOpenRef.current = false;
-      isKeyboardOpenSV.value = 0;
-      didTriggerLoadMoreSV.value = 0;
-      lastJsSyncedYSV.value = -999;
       attachRotate.value = 0;
       composerActionScale.value = 1;
+      cancelAnimation(sendPressScale);
+      sendPressScale.value = 1;
+      cancelAnimation(sendArrowOffsetY);
+      sendArrowOffsetY.value = 0;
+      cancelAnimation(listGlideY);
+      listGlideY.value = 0;
 
-      if (isOpen && threadId) {
-        const isSameThread = lastBoundThreadIdRef.current === threadId;
-        lastBoundThreadIdRef.current = threadId;
-        initialScrollDoneRef.current = false;
-        pendingSendScrollRef.current = false;
-        isNearBottomRef.current = true;
-        prevOldestMsgIdRef.current = null;
-        prevNewestMsgIdRef.current = null;
-
-        // When reopening a short/<=10-row same thread, visibleRows length doesn't shrink on open,
-        // so onContentSizeChange won't re-fire; reset directly to bottom now.
-        if (
-          isSameThread &&
-          messages.length <= INITIAL_PAINT_TAIL &&
-          viewportHeightRef.current > 0 &&
-          contentHeightRef.current > 0
-        ) {
-          const initY = Math.max(0, contentHeightRef.current - viewportHeightRef.current);
-          scrollOffsetRef.current = initY;
-          scrollOffsetSV.value = initY;
-          chatScrollRef.current?.scrollTo({
-            y: initY,
-            animated: false,
-          });
-          initialScrollDoneRef.current = true;
-        } else {
-          contentHeightRef.current = 0;
-          contentHeightSV.value = 0;
-          scrollOffsetRef.current = 0;
-          scrollOffsetSV.value = 0;
-          if (viewportHeightRef.current > 0) {
-            chatScrollRef.current?.scrollTo({ y: 0, animated: false });
-          }
-          requestAnimationFrame(() => {
-            if (
-              !initialScrollDoneRef.current &&
-              viewportHeightRef.current > 0 &&
-              lastNativeContentHRef.current > 0
-            ) {
-              const fallbackY = Math.max(
-                0,
-                lastNativeContentHRef.current - viewportHeightRef.current
-              );
-              contentHeightRef.current = lastNativeContentHRef.current;
-              contentHeightSV.value = lastNativeContentHRef.current;
-              scrollOffsetRef.current = fallbackY;
-              scrollOffsetSV.value = fallbackY;
-              chatScrollRef.current?.scrollTo({ y: fallbackY, animated: false });
-              initialScrollDoneRef.current = true;
-            }
-          });
+      if (threadId) {
+        hasUserScrolledRef.current = false;
+        scrollOffsetSV.value = 0;
+        chatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+        if (isOpen) {
+          perfMark('chat canvas bound');
         }
-        perfMark('chat canvas bound');
       }
     }, [
       threadId,
@@ -905,14 +928,14 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       isCardExpanded,
       didToggleInGestureSV,
       forceHiddenSV,
-      shouldStickKeyboardBottomSV,
-      keyboardBaseViewHeightSV,
       isUserDraggingSV,
-      contentHeightSV,
       scrollOffsetSV,
-      chatScrollRef,
       attachRotate,
       composerActionScale,
+      sendPressScale,
+      sendArrowOffsetY,
+      listGlideY,
+      whatsappTooltipProgress,
     ]);
 
     // Back intercept for modals, trays, lightbox, and voice recorder
@@ -962,8 +985,8 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
     }, [attachmentSheetVisible, attachRotate]);
 
     useEffect(() => {
-      composerActionScale.value = 0.86;
-      composerActionScale.value = withSpring(1, SPRINGS.snappy);
+      composerActionScale.value = 0.82;
+      composerActionScale.value = withSpring(1, SPRINGS.iosMessage);
     }, [hasComposerContent, composerActionScale]);
 
     useEffect(() => {
@@ -971,49 +994,20 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
       const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
       const showSub = Keyboard.addListener(showEvent, () => {
-        if (isExitingSV.value === 1) return;
-        const wasOpen = isKeyboardOpenRef.current;
+        if (effectiveExitingSV.value === 1) return;
         isKeyboardOpenRef.current = true;
-        isKeyboardOpenSV.value = 1;
         forceHiddenSV.value = 0;
-        const extraPad =
-          hasSelectedPropertySV.value === 1 && isCardExpanded.value === 0
-            ? PROPERTY_DRAWER_HEIGHT
-            : 0;
-        if (!wasOpen) {
-          const effectiveBottom = Math.max(0, contentHeightRef.current - extraPad);
-          const nearBottom =
-            effectiveBottom <= viewportHeightRef.current ||
-            scrollOffsetRef.current + viewportHeightRef.current >= effectiveBottom - 96;
-          shouldStickKeyboardBottomRef.current = nearBottom;
-          shouldStickKeyboardBottomSV.value = nearBottom ? 1 : 0;
-        }
-        if (shouldStickKeyboardBottomRef.current) {
-          const targetY = Math.max(
-            0,
-            contentHeightRef.current - extraPad - viewportHeightRef.current
-          );
-          if (targetY > scrollOffsetRef.current) {
-            scrollOffsetRef.current = targetY;
-            scrollOffsetSV.value = targetY;
-            chatScrollRef.current?.scrollTo({ y: targetY, animated: true });
-          }
-        }
       });
       const hideSub = Keyboard.addListener(hideEvent, () => {
         isKeyboardOpenRef.current = false;
-        isKeyboardOpenSV.value = 0;
-        shouldStickKeyboardBottomRef.current = false;
-        shouldStickKeyboardBottomSV.value = 0;
-        keyboardBaseViewHeightSV.value = 0;
-        if (isExitingSV.value === 1) return;
+        if (effectiveExitingSV.value === 1) return;
         forceHiddenSV.value = withTiming(1, { duration: 120 });
       });
       return () => {
         showSub.remove();
         hideSub.remove();
       };
-    }, [isOpen, forceHiddenSV]);
+    }, [isOpen, forceHiddenSV, effectiveExitingSV]);
 
     const openModalAfterKeyboardDismiss = useCallback((openFn: () => void) => {
       if (modalDelayTimerRef.current) {
@@ -1055,49 +1049,38 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       return () => {
         cancelAnimation(attachRotate);
         cancelAnimation(composerActionScale);
+        cancelAnimation(sendPressScale);
+        cancelAnimation(sendArrowOffsetY);
+        cancelAnimation(listGlideY);
         cancelAnimation(propertyCardProgress);
         cancelAnimation(isCardExpanded);
         cancelAnimation(didToggleInGestureSV);
         cancelAnimation(forceHiddenSV);
         cancelAnimation(keyboardHeightSV);
         cancelAnimation(scrollOffsetSV);
-        cancelAnimation(contentHeightSV);
-        cancelAnimation(viewportHeightSV);
-        cancelAnimation(keyboardBaseViewHeightSV);
-        cancelAnimation(shouldStickKeyboardBottomSV);
         cancelAnimation(isUserDraggingSV);
-        cancelAnimation(hasMoreSV);
-        cancelAnimation(loadingEarlierSV);
-        cancelAnimation(isKeyboardOpenSV);
-        cancelAnimation(slideSettledSV);
-        cancelAnimation(isExitingSV);
-        cancelAnimation(didTriggerLoadMoreSV);
-        cancelAnimation(lastJsSyncedYSV);
+        cancelAnimation(fallbackExitingSV);
+        cancelAnimation(whatsappTooltipProgress);
         if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
         if (modalDelayTimerRef.current) clearTimeout(modalDelayTimerRef.current);
+        if (whatsappTooltipTimerRef.current) clearTimeout(whatsappTooltipTimerRef.current);
         modalDelaySubRef.current?.remove();
       };
     }, [
       attachRotate,
       composerActionScale,
+      sendPressScale,
+      sendArrowOffsetY,
+      listGlideY,
       propertyCardProgress,
       isCardExpanded,
       didToggleInGestureSV,
       forceHiddenSV,
       keyboardHeightSV,
       scrollOffsetSV,
-      contentHeightSV,
-      viewportHeightSV,
-      keyboardBaseViewHeightSV,
-      shouldStickKeyboardBottomSV,
       isUserDraggingSV,
-      hasMoreSV,
-      loadingEarlierSV,
-      isKeyboardOpenSV,
-      slideSettledSV,
-      isExitingSV,
-      didTriggerLoadMoreSV,
-      lastJsSyncedYSV,
+      fallbackExitingSV,
+      whatsappTooltipProgress,
     ]);
 
     const hydrateSignedUrls = useCallback(
@@ -1199,6 +1182,18 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       transform: [{ scale: composerActionScale.value }],
     }));
 
+    const sendButtonAnimStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: sendPressScale.value }],
+    }));
+
+    const sendArrowAnimStyle = useAnimatedStyle(() => ({
+      transform: [{ translateY: sendArrowOffsetY.value }],
+    }));
+
+    const listGlideAnimStyle = useAnimatedStyle(() => ({
+      transform: [{ translateY: listGlideY.value }],
+    }));
+
     const propertyCardSlideStyle = useAnimatedStyle(() => ({
       opacity: interpolate(
         propertyCardProgress.value,
@@ -1236,6 +1231,20 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       };
     });
 
+    const propertyTopClearanceStyle = useAnimatedStyle(() => {
+      if (hasSelectedPropertySV.value !== 1) {
+        return { height: 0 };
+      }
+      return {
+        height: interpolate(
+          propertyCardProgress.value,
+          [0, 1],
+          [0, PROPERTY_DRAWER_HEIGHT],
+          Extrapolation.CLAMP
+        ),
+      };
+    });
+
     const personExpandedSubStyle = useAnimatedStyle(() => ({
       opacity: propertyCardProgress.value,
     }));
@@ -1247,33 +1256,6 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
     const headerCollapsedHandleStyle = useAnimatedStyle(() => ({
       opacity: interpolate(propertyCardProgress.value, [0, 0.35], [1, 0], Extrapolation.CLAMP),
     }));
-
-    // Lock bottom-anchored messages 1:1 with the rising keyboard & composer bar on the UI thread (WhatsApp feel).
-    useAnimatedReaction(
-      () => Math.max(0, keyboardHeightSV.value * (1 - forceHiddenSV.value) - restingBottom + 8),
-      (lift, prevLift) => {
-        if (lift <= 0.5) return;
-        if ((prevLift === null || prevLift <= 0.5) && viewportHeightSV.value > 0) {
-          keyboardBaseViewHeightSV.value = viewportHeightSV.value;
-        }
-        if (shouldStickKeyboardBottomSV.value !== 1 || isUserDraggingSV.value === 1) return;
-        const baseH =
-          keyboardBaseViewHeightSV.value > 0
-            ? keyboardBaseViewHeightSV.value
-            : viewportHeightSV.value;
-        if (baseH <= 0) return;
-        const extraPad =
-          hasSelectedPropertySV.value === 1 && isCardExpanded.value === 0
-            ? PROPERTY_DRAWER_HEIGHT
-            : 0;
-        const curViewH = Math.max(120, baseH - lift);
-        const targetY = Math.max(0, contentHeightSV.value - extraPad - curViewH);
-        if (targetY > scrollOffsetSV.value) {
-          scrollTo(chatScrollRef, 0, targetY, false);
-        }
-      },
-      [restingBottom]
-    );
 
     const nativeScrollGesture = useMemo(() => Gesture.Native(), []);
 
@@ -1357,13 +1339,29 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       !isRecordingVoice &&
       !attachmentSheetVisible &&
       !templatesSheetVisible &&
+      !predictiveSuppressed &&
       matchedTemplates.length > 0;
+
+    const handleReplyTextChange = useCallback((nextText: string) => {
+      setReplyText(nextText);
+      if (nextText.trim().length === 0) {
+        setPredictiveSuppressed(false);
+      }
+    }, []);
+
+    const handleDockContentLayout = useCallback((e: LayoutChangeEvent) => {
+      const nextH = Math.ceil(e.nativeEvent.layout.height);
+      if (nextH > 0) {
+        setMeasuredDockHeight((prev) => (Math.abs(prev - nextH) >= 1 ? nextH : prev));
+      }
+    }, []);
 
     const handleAutofillTemplate = useCallback(
       (template: ChatTemplateItem) => {
         triggerSelectionHaptic();
         setTemplatesSheetVisible(false);
         setAttachmentSheetVisible(false);
+        setPredictiveSuppressed(true);
         setReplyText(template.message);
         forceHiddenSV.value = 0;
         requestAnimationFrame(() => {
@@ -1421,15 +1419,81 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       );
     }, [thread, navigation, router]);
 
+    const clearWhatsappTooltipText = useCallback((seq: number) => {
+      if (whatsappTooltipSeqRef.current !== seq) return;
+      setWhatsappTooltipOpen(false);
+      setWhatsappTooltipText('');
+    }, []);
+
+    const hideWhatsappTooltip = useCallback(() => {
+      if (whatsappTooltipTimerRef.current) {
+        clearTimeout(whatsappTooltipTimerRef.current);
+        whatsappTooltipTimerRef.current = null;
+      }
+      setWhatsappTooltipOpen(false);
+      const seq = whatsappTooltipSeqRef.current;
+      cancelAnimation(whatsappTooltipProgress);
+      whatsappTooltipProgress.value = withTiming(
+        0,
+        { duration: 150, easing: Easing.out(Easing.cubic) },
+        (finished) => {
+          'worklet';
+          if (finished) {
+            runOnJS(clearWhatsappTooltipText)(seq);
+          }
+        }
+      );
+    }, [whatsappTooltipProgress, clearWhatsappTooltipText]);
+
+    const showWhatsappTooltip = useCallback(
+      (text: string) => {
+        if (whatsappTooltipTimerRef.current) {
+          clearTimeout(whatsappTooltipTimerRef.current);
+          whatsappTooltipTimerRef.current = null;
+        }
+        whatsappTooltipSeqRef.current += 1;
+        setWhatsappTooltipText(text);
+        setWhatsappTooltipOpen(true);
+        cancelAnimation(whatsappTooltipProgress);
+        whatsappTooltipProgress.value = 0;
+        whatsappTooltipProgress.value = withSpring(1, SPRINGS.snappy);
+        whatsappTooltipTimerRef.current = setTimeout(() => {
+          whatsappTooltipTimerRef.current = null;
+          hideWhatsappTooltip();
+        }, 2600);
+      },
+      [whatsappTooltipProgress, hideWhatsappTooltip]
+    );
+
+    const whatsappTooltipAnimStyle = useAnimatedStyle(() => ({
+      opacity: whatsappTooltipProgress.value,
+      transform: [
+        {
+          translateY: interpolate(
+            whatsappTooltipProgress.value,
+            [0, 1],
+            [-6, 0],
+            Extrapolation.CLAMP
+          ),
+        },
+        {
+          scale: interpolate(
+            whatsappTooltipProgress.value,
+            [0, 1],
+            [0.94, 1],
+            Extrapolation.CLAMP
+          ),
+        },
+      ],
+    }));
+
     const handleOpenWhatsApp = async () => {
       triggerSelectionHaptic();
       if (!hasWhatsAppPhone) {
-        Alert.alert(
-          'WhatsApp Unavailable',
-          `${selectedOtherName} has not added a phone number yet.`
-        );
+        showWhatsappTooltip(`${selectedOtherName} hasn't added a phone number yet`);
         return;
       }
+      hideWhatsappTooltip();
 
       let digits = phoneDigits;
       if (digits.length === 10) {
@@ -1510,20 +1574,30 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       overrideText?: string
     ) => {
       const activeStaged = overrideStaged || stagedAttachments;
+      const hasStaged = activeStaged.length > 0;
       const text =
         overrideText !== undefined
           ? overrideText.trim()
           : overrideStaged
             ? ''
             : replyText.trim();
-      if ((!text && activeStaged.length === 0) || !threadId || !user?.id || sending) {
+      if ((!text && !hasStaged) || !threadId || !user?.id || (hasStaged && sending)) {
         return;
       }
 
       triggerSelectionHaptic();
-      setSending(true);
+      sendArrowOffsetY.value = withSequence(
+        withTiming(-6, { duration: 90, easing: Easing.out(Easing.cubic) }),
+        withSpring(0, SPRINGS.iosButtonPress)
+      );
+      if (hasStaged) {
+        setSending(true);
+      }
       if (!overrideStaged && overrideText === undefined) {
+        pendingDockShrinkRef.current = Math.max(0, measuredDockHeight - 62);
         setReplyText('');
+        chatInputRef.current?.clear();
+        setPredictiveSuppressed(false);
         setStagedAttachments([]);
       }
 
@@ -1545,20 +1619,19 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       };
 
       setThreadMessages(threadId, (prev) => [...prev, optimisticMsg]);
-      pendingSendScrollRef.current = true;
-      isNearBottomRef.current = true;
-      const extraPad =
-        hasSelectedProperty && isCardExpanded.value === 0 ? PROPERTY_DRAWER_HEIGHT : 0;
-      const sendY = Math.max(0, contentHeightRef.current - extraPad - viewportHeightRef.current);
-      if (sendY > 0) {
-        scrollOffsetRef.current = sendY;
-        scrollOffsetSV.value = sendY;
-        chatScrollRef.current?.scrollTo({ y: sendY, animated: true });
+      const wasScrolledUp = scrollOffsetSV.value > 2;
+      if (wasScrolledUp) {
+        chatListRef.current?.scrollToOffset({ offset: 0, animated: true });
       }
+      requestAnimationFrame(() => {
+        if (scrollOffsetSV.value > 1) {
+          chatListRef.current?.scrollToOffset({ offset: 0, animated: wasScrolledUp });
+        }
+      });
 
       try {
         let uploadedAttachments: ChatAttachment[] = [];
-        if (activeStaged.length > 0) {
+        if (hasStaged) {
           uploadedAttachments = await uploadStagedBatch(threadId, activeStaged);
           retryPayloadMapRef.current.set(clientTempId, { uploaded: uploadedAttachments });
         }
@@ -1578,6 +1651,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
                   m.id === clientTempId
                     ? {
                         ...realMsg,
+                        client_temp_id: realMsg.client_temp_id || clientTempId,
                         status: realMsg.delivered_at ? ('delivered' as const) : ('sent' as const),
                       }
                     : m
@@ -1588,7 +1662,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
           updateThreadPreviewInStore(threadId, updatedPreview, nowIso);
           notifyChatPrefsChange();
         } else {
-          if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
+          if (!retryPayloadMapRef.current.has(clientTempId) && hasStaged) {
             retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
           }
           setThreadMessages(threadId, (prev) =>
@@ -1597,14 +1671,16 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
         }
       } catch (err) {
         console.error('[Chat] Error sending message:', err);
-        if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
+        if (!retryPayloadMapRef.current.has(clientTempId) && hasStaged) {
           retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
         }
         setThreadMessages(threadId, (prev) =>
           prev.map((m) => (m.id === clientTempId ? { ...m, status: 'failed' as const } : m))
         );
       } finally {
-        setSending(false);
+        if (hasStaged) {
+          setSending(false);
+        }
       }
     };
 
@@ -1796,6 +1872,72 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
     const chronologicalRows = useMemo<MessageRowMeta[]>(() => {
       const senderId = user?.id;
       const totalLen = messages.length;
+
+      const openKey = `${threadId || ''}:${openSeq}`;
+      if (threadAnimInitKeyRef.current !== openKey) {
+        if (totalLen > 0 || (hydrated && isOpen && slideSettled)) {
+          for (let i = 0; i < totalLen; i += 1) {
+            const m = messages[i];
+            const k = m.client_temp_id || m.id;
+            if (k) {
+              seenMessageKeysRef.current.add(k);
+              if (
+                liveAnimatedMsgIdsRef.current.has(k) ||
+                (m.id && liveAnimatedMsgIdsRef.current.has(m.id))
+              ) {
+                pendingGlideDeltaRef.current = Math.min(
+                  180,
+                  pendingGlideDeltaRef.current + estimateMessageGlideHeight(m)
+                );
+              }
+            }
+          }
+          prevLastMsgKeyRef.current =
+            totalLen > 0
+              ? messages[totalLen - 1].client_temp_id || messages[totalLen - 1].id || null
+              : null;
+          threadAnimInitKeyRef.current = openKey;
+        }
+      } else if (totalLen > 0) {
+        if (isOpen && slideSettled) {
+          let prevTailIdx = -1;
+          if (prevLastMsgKeyRef.current !== null) {
+            for (let i = totalLen - 1; i >= 0; i -= 1) {
+              const k = messages[i].client_temp_id || messages[i].id;
+              if (k === prevLastMsgKeyRef.current) {
+                prevTailIdx = i;
+                break;
+              }
+            }
+          }
+          const startIdx =
+            prevLastMsgKeyRef.current === null
+              ? 0
+              : prevTailIdx !== -1
+                ? prevTailIdx + 1
+                : totalLen;
+          for (let i = startIdx; i < totalLen; i += 1) {
+            const m = messages[i];
+            const k = m.client_temp_id || m.id;
+            if (k && !seenMessageKeysRef.current.has(k)) {
+              seenMessageKeysRef.current.add(k);
+              liveAnimatedMsgIdsRef.current.add(k);
+              if (m.id) liveAnimatedMsgIdsRef.current.add(m.id);
+              pendingGlideDeltaRef.current = Math.min(
+                180,
+                pendingGlideDeltaRef.current + estimateMessageGlideHeight(m)
+              );
+            }
+          }
+        }
+        for (let i = 0; i < totalLen; i += 1) {
+          const k = messages[i].client_temp_id || messages[i].id;
+          if (k) seenMessageKeysRef.current.add(k);
+        }
+        prevLastMsgKeyRef.current =
+          messages[totalLen - 1].client_temp_id || messages[totalLen - 1].id || null;
+      }
+
       if (totalLen === 0 || !senderId) return [];
 
       let lastUserMsgIdx = -1;
@@ -1861,22 +2003,49 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       }
 
       return chronological;
-    }, [messages, user?.id]);
+    }, [messages, user?.id, threadId, openSeq, isOpen, slideSettled, hydrated]);
 
-    const visibleRows = useMemo(
-      () =>
-        !slideSettled && chronologicalRows.length > INITIAL_PAINT_TAIL
-          ? chronologicalRows.slice(-INITIAL_PAINT_TAIL)
-          : chronologicalRows,
-      [slideSettled, chronologicalRows]
+    const latestMsgKey =
+      messages.length > 0
+        ? messages[messages.length - 1].client_temp_id || messages[messages.length - 1].id || ''
+        : '';
+
+    useLayoutEffect(() => {
+      const delta = pendingGlideDeltaRef.current;
+      const shrink = pendingDockShrinkRef.current;
+      pendingDockShrinkRef.current = 0;
+      if (delta <= 0) return;
+      pendingGlideDeltaRef.current = 0;
+
+      if (isListOverflowingRef.current && scrollOffsetSV.value < 80) {
+        const effectiveDelta = Math.max(24, delta - shrink);
+        const startY = Math.min(110, Math.max(0, listGlideY.value) + effectiveDelta);
+        cancelAnimation(listGlideY);
+        listGlideY.value = startY;
+        listGlideY.value = withSpring(0, SPRINGS.iosMessageGlide);
+      }
+    }, [messages.length, latestMsgKey, listGlideY, scrollOffsetSV]);
+
+    const invertedRows = useMemo(
+      () => [...chronologicalRows].reverse(),
+      [chronologicalRows]
     );
+
+    const markUserScrolled = useCallback(() => {
+      hasUserScrolledRef.current = true;
+      if (whatsappTooltipTimerRef.current) {
+        hideWhatsappTooltip();
+      }
+    }, [hideWhatsappTooltip]);
 
     const handleLoadEarlier = useCallback(() => {
       if (
         !isOpen ||
+        !slideSettled ||
         !threadId ||
         !hasMore ||
         loadingEarlierRef.current ||
+        !hasUserScrolledRef.current ||
         messages.length === 0
       ) {
         return;
@@ -1903,306 +2072,67 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
           loadingEarlierRef.current = false;
           setLoadingEarlier(false);
         });
-    }, [isOpen, threadId, hasMore, messages]);
-
-    const handleListLayout = useCallback(
-      (e: LayoutChangeEvent) => {
-        const nextH = e.nativeEvent.layout.height;
-        const prevH = viewportHeightRef.current;
-        viewportHeightRef.current = nextH;
-        viewportHeightSV.value = nextH;
-        if (!isKeyboardOpenRef.current) {
-          keyboardBaseViewHeightSV.value = nextH;
-        }
-        const contentH = contentHeightRef.current;
-        const extraPad =
-          hasSelectedProperty && isCardExpanded.value === 0 ? PROPERTY_DRAWER_HEIGHT : 0;
-
-        if (contentH > 0 && !initialScrollDoneRef.current) {
-          const initY = Math.max(0, contentH - nextH);
-          if (initY > 2) {
-            scrollOffsetRef.current = initY;
-            scrollOffsetSV.value = initY;
-            chatScrollRef.current?.scrollTo({
-              y: initY,
-              animated: false,
-            });
-          } else {
-            scrollOffsetRef.current = 0;
-            scrollOffsetSV.value = 0;
-            chatScrollRef.current?.scrollTo({ y: 0, animated: false });
-          }
-          initialScrollDoneRef.current = true;
-        } else if (
-          isKeyboardOpenRef.current &&
-          shouldStickKeyboardBottomRef.current &&
-          nextH < prevH
-        ) {
-          const kbY = Math.max(0, contentH - extraPad - nextH);
-          if (kbY > scrollOffsetRef.current) {
-            scrollOffsetRef.current = kbY;
-            scrollOffsetSV.value = kbY;
-            chatScrollRef.current?.scrollTo({
-              y: kbY,
-              animated: false,
-            });
-          }
-        }
-      },
-      [
-        hasSelectedProperty,
-        isCardExpanded,
-        viewportHeightSV,
-        keyboardBaseViewHeightSV,
-        scrollOffsetSV,
-        chatScrollRef,
-      ]
-    );
-
-    const handleListContentSizeChange = useCallback(
-      (_w: number, h: number) => {
-        const prevH = contentHeightRef.current;
-        contentHeightRef.current = h;
-        lastNativeContentHRef.current = h;
-        contentHeightSV.value = h;
-
-        const oldestId = visibleRows[0]?.msg.id || null;
-        const newestId = visibleRows[visibleRows.length - 1]?.msg.id || null;
-        const didPrepend =
-          Boolean(prevOldestMsgIdRef.current) &&
-          Boolean(oldestId) &&
-          oldestId !== prevOldestMsgIdRef.current &&
-          prevH > 0 &&
-          h > prevH;
-        const didAppendAtBottom =
-          Boolean(prevNewestMsgIdRef.current) &&
-          Boolean(newestId) &&
-          newestId !== prevNewestMsgIdRef.current;
-        prevOldestMsgIdRef.current = oldestId;
-        prevNewestMsgIdRef.current = newestId;
-
-        const viewH = viewportHeightRef.current;
-        if (viewH <= 0) return;
-
-        const extraPad =
-          hasSelectedProperty && isCardExpanded.value === 0 ? PROPERTY_DRAWER_HEIGHT : 0;
-
-        if (!initialScrollDoneRef.current) {
-          const initY = Math.max(0, h - viewH);
-          if (initY > 2) {
-            scrollOffsetRef.current = initY;
-            scrollOffsetSV.value = initY;
-            chatScrollRef.current?.scrollTo({
-              y: initY,
-              animated: false,
-            });
-          } else {
-            scrollOffsetRef.current = 0;
-            scrollOffsetSV.value = 0;
-            chatScrollRef.current?.scrollTo({ y: 0, animated: false });
-          }
-          initialScrollDoneRef.current = true;
-          return;
-        }
-
-        if (didPrepend) {
-          const maxY = Math.max(0, h - viewH);
-          const compensatedY = isNearBottomRef.current
-            ? maxY
-            : Math.min(maxY, Math.max(0, scrollOffsetRef.current + (h - prevH)));
-          scrollOffsetRef.current = compensatedY;
-          scrollOffsetSV.value = compensatedY;
-          chatScrollRef.current?.scrollTo({
-            y: compensatedY,
-            animated: false,
-          });
-          return;
-        }
-
-        if (pendingSendScrollRef.current) {
-          pendingSendScrollRef.current = false;
-          const targetY = Math.max(0, h - extraPad - viewH);
-          if (targetY > 0) {
-            scrollOffsetRef.current = targetY;
-            scrollOffsetSV.value = targetY;
-            chatScrollRef.current?.scrollTo({
-              y: targetY,
-              animated: true,
-            });
-          }
-          return;
-        }
-
-        if (didAppendAtBottom && isNearBottomRef.current) {
-          const targetY = Math.max(0, h - extraPad - viewH);
-          if (targetY > scrollOffsetRef.current) {
-            scrollOffsetRef.current = targetY;
-            scrollOffsetSV.value = targetY;
-            chatScrollRef.current?.scrollTo({
-              y: targetY,
-              animated: true,
-            });
-          }
-        }
-      },
-      [visibleRows, hasSelectedProperty, isCardExpanded, contentHeightSV, scrollOffsetSV, chatScrollRef]
-    );
-
-    const syncScrollRefsJS = useCallback(
-      (
-        y: number,
-        viewH: number,
-        contentH: number,
-        nearBottom: boolean,
-        stickKeyboard: number
-      ) => {
-        scrollOffsetRef.current = y;
-        viewportHeightRef.current = viewH;
-        contentHeightRef.current = contentH;
-        isNearBottomRef.current = nearBottom;
-        if (stickKeyboard !== -1) {
-          shouldStickKeyboardBottomRef.current = stickKeyboard === 1;
-        }
-      },
-      []
-    );
+    }, [isOpen, slideSettled, threadId, hasMore, messages]);
 
     const handleListScroll = useAnimatedScrollHandler(
       {
         onBeginDrag: () => {
           'worklet';
           isUserDraggingSV.value = 1;
+          runOnJS(markUserScrolled)();
         },
         onScroll: (e) => {
           'worklet';
-          const y = e.contentOffset.y;
-          const viewH = e.layoutMeasurement.height;
-          const contentH = e.contentSize.height;
-          scrollOffsetSV.value = y;
-          viewportHeightSV.value = viewH;
-          contentHeightSV.value = contentH;
-
-          const extraPad =
-            hasSelectedPropertySV.value === 1 && isCardExpanded.value === 0
-              ? PROPERTY_DRAWER_HEIGHT
-              : 0;
-          const effectiveBottom = Math.max(0, contentH - extraPad);
-          const nearBottom = y + viewH >= effectiveBottom - 84;
-          if (isUserDraggingSV.value === 1 && isKeyboardOpenSV.value === 1) {
-            shouldStickKeyboardBottomSV.value = nearBottom ? 1 : 0;
-          }
-
-          if (
-            slideSettledSV.value === 1 &&
-            contentH > viewH + 24 &&
-            y <= 120 &&
-            hasMoreSV.value === 1 &&
-            loadingEarlierSV.value === 0 &&
-            didTriggerLoadMoreSV.value === 0
-          ) {
-            didTriggerLoadMoreSV.value = 1;
-            runOnJS(handleLoadEarlier)();
-          }
-
-          if (Math.abs(y - lastJsSyncedYSV.value) >= 48) {
-            lastJsSyncedYSV.value = y;
-            runOnJS(syncScrollRefsJS)(y, viewH, contentH, nearBottom, -1);
-          }
+          scrollOffsetSV.value = e.contentOffset.y;
         },
         onEndDrag: (e) => {
           'worklet';
-          const y = e.contentOffset.y;
-          const viewH = e.layoutMeasurement.height;
-          const contentH = e.contentSize.height;
-          scrollOffsetSV.value = y;
-          viewportHeightSV.value = viewH;
-          contentHeightSV.value = contentH;
+          scrollOffsetSV.value = e.contentOffset.y;
           isUserDraggingSV.value = 0;
-
-          const extraPad =
-            hasSelectedPropertySV.value === 1 && isCardExpanded.value === 0
-              ? PROPERTY_DRAWER_HEIGHT
-              : 0;
-          const nearBottom = y + viewH >= Math.max(0, contentH - extraPad) - 84;
-          let stickVal = -1;
-          if (isKeyboardOpenSV.value === 1) {
-            shouldStickKeyboardBottomSV.value = nearBottom ? 1 : 0;
-            stickVal = nearBottom ? 1 : 0;
-          }
-          lastJsSyncedYSV.value = y;
-          runOnJS(syncScrollRefsJS)(y, viewH, contentH, nearBottom, stickVal);
         },
         onMomentumEnd: (e) => {
           'worklet';
-          const y = e.contentOffset.y;
-          const viewH = e.layoutMeasurement.height;
-          const contentH = e.contentSize.height;
-          scrollOffsetSV.value = y;
-          viewportHeightSV.value = viewH;
-          contentHeightSV.value = contentH;
+          scrollOffsetSV.value = e.contentOffset.y;
           isUserDraggingSV.value = 0;
-
-          const extraPad =
-            hasSelectedPropertySV.value === 1 && isCardExpanded.value === 0
-              ? PROPERTY_DRAWER_HEIGHT
-              : 0;
-          const nearBottom = y + viewH >= Math.max(0, contentH - extraPad) - 84;
-          lastJsSyncedYSV.value = y;
-          runOnJS(syncScrollRefsJS)(y, viewH, contentH, nearBottom, -1);
         },
       },
-      [
-        isUserDraggingSV,
-        scrollOffsetSV,
-        viewportHeightSV,
-        contentHeightSV,
-        hasSelectedPropertySV,
-        isCardExpanded,
-        isKeyboardOpenSV,
-        shouldStickKeyboardBottomSV,
-        slideSettledSV,
-        hasMoreSV,
-        loadingEarlierSV,
-        didTriggerLoadMoreSV,
-        lastJsSyncedYSV,
-        handleLoadEarlier,
-        syncScrollRefsJS,
-      ]
+      [isUserDraggingSV, scrollOffsetSV, markUserScrolled]
     );
 
-    const renderedMessageRows = useMemo(
-      () =>
-        visibleRows.map((row) => {
-          const override = metaVisibilityOverrides[row.msg.id];
-          const showMetaLine =
-            row.msg.status === 'failed' ||
-            (override !== undefined ? override : row.isLastFromSender);
-          return (
-            <MessageBubbleRow
-              key={row.animKey}
-              msg={row.msg}
-              attachments={row.attachments}
-              isUser={row.isUser}
-              isFirstInGroup={row.isFirstInGroup}
-              isLastInGroup={row.isLastInGroup}
-              showMetaLine={showMetaLine}
-              showDatePill={row.showDatePill}
-              shouldAnimate={row.shouldAnimate}
-              dateLabel={row.dateLabel}
-              signedUrls={row.hasAttachments ? signedUrls : EMPTY_SIGNED_URLS}
-              activeAudioId={row.hasAudio ? activeAudioId : null}
-              theme={theme}
-              outgoingBubbleStyle={outgoingBubbleStyle}
-              incomingBubbleStyle={incomingBubbleStyle}
-              onActivateAudio={setActiveAudioId}
-              onToggleSelect={handleToggleSelectMsg}
-              onOpenLightbox={handleOpenLightbox}
-              onRetry={resendMessage}
-            />
-          );
-        }),
+    const rowKeyExtractor = useCallback((row: MessageRowMeta) => row.animKey, []);
+
+    const renderMessageItem = useCallback(
+      ({ item: row }: ListRenderItemInfo<MessageRowMeta>) => {
+        const override = metaVisibilityOverrides[row.msg.id];
+        const showMetaLine =
+          row.msg.status === 'failed' ||
+          (override !== undefined ? override : row.isLastFromSender);
+        return (
+          <MessageBubbleRow
+            msg={row.msg}
+            animKey={row.animKey}
+            attachments={row.attachments}
+            isUser={row.isUser}
+            isFirstInGroup={row.isFirstInGroup}
+            isLastInGroup={row.isLastInGroup}
+            showMetaLine={showMetaLine}
+            showDatePill={row.showDatePill}
+            shouldAnimate={row.shouldAnimate}
+            playedAnimKeysRef={playedAnimKeysRef}
+            dateLabel={row.dateLabel}
+            signedUrls={row.hasAttachments ? signedUrls : EMPTY_SIGNED_URLS}
+            activeAudioId={row.hasAudio ? activeAudioId : null}
+            theme={theme}
+            outgoingBubbleStyle={outgoingBubbleStyle}
+            incomingBubbleStyle={incomingBubbleStyle}
+            onActivateAudio={setActiveAudioId}
+            onToggleSelect={handleToggleSelectMsg}
+            onOpenLightbox={handleOpenLightbox}
+            onRetry={resendMessage}
+          />
+        );
+      },
       [
-        visibleRows,
         metaVisibilityOverrides,
         signedUrls,
         activeAudioId,
@@ -2215,13 +2145,13 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       ]
     );
 
-    const chatScrollBottomPad =
-      restingBottom +
-      96 +
-      (stagedAttachments.length > 0 ? 80 : 0) +
-      (showPredictiveStrip ? 48 : 0);
+    const chatScrollBottomPad = Math.max(
+      restingBottom + 70,
+      Math.round(measuredDockHeight + restingBottom + 14)
+    );
 
-    const bottomSpacerHeight =
+    const bottomSpacerHeight = chatScrollBottomPad;
+    const emptyBottomSpacerHeight =
       chatScrollBottomPad + (hasSelectedProperty ? PROPERTY_DRAWER_HEIGHT : 0);
 
     const chatScrollTopPad = 12;
@@ -2229,6 +2159,11 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
     const listContentContainerStyle = useMemo(
       () => [styles.chatMessagesContent, { paddingTop: chatScrollTopPad }],
       [chatScrollTopPad]
+    );
+
+    const invertedListContentStyle = useMemo(
+      () => [styles.chatMessagesContent, styles.invertedListContent],
+      []
     );
 
     const safetyHeader = useMemo(
@@ -2285,6 +2220,21 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
       [bottomSpacerHeight]
     );
 
+    const emptyBottomSpacer = useMemo(
+      () => <View style={{ height: emptyBottomSpacerHeight }} />,
+      [emptyBottomSpacerHeight]
+    );
+
+    const listTopHeader = useMemo(
+      () => (
+        <View>
+          <Animated.View style={propertyTopClearanceStyle} />
+          {safetyHeader}
+        </View>
+      ),
+      [propertyTopClearanceStyle, safetyHeader]
+    );
+
     const AttachmentSheetComponent =
       isOpen && attachmentSheetVisible ? getAttachmentSheetComponent() : null;
     const TemplatesSheetComponent =
@@ -2298,9 +2248,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
 
     return (
       <View style={[styles.root, { backgroundColor: theme.headerSolid }]}>
-        {isOpen && (
-          <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
-        )}
+        {isOpen && theme.isDark && <StatusBar barStyle="light-content" />}
 
         {/* 1. Solid Opaque Top Header */}
         <View
@@ -2425,10 +2373,19 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
                 ]}
                 activeOpacity={0.78}
                 onPress={handleOpenWhatsApp}
+                onLongPress={() => {
+                  triggerSelectionHaptic();
+                  if (!hasWhatsAppPhone) {
+                    showWhatsappTooltip(`${selectedOtherName} hasn't added a phone number yet`);
+                  } else {
+                    showWhatsappTooltip(`Message ${selectedOtherName} on WhatsApp`);
+                  }
+                }}
+                delayLongPress={320}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: !hasWhatsAppPhone }}
                 accessibilityLabel={
-                  hasWhatsAppPhone ? 'Message on WhatsApp' : 'WhatsApp unavailable'
+                  hasWhatsAppPhone ? 'Message on WhatsApp' : 'WhatsApp unavailable — no phone number'
                 }
               >
                 <Ionicons
@@ -2483,7 +2440,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
         <View style={[styles.chatBodyClip, { backgroundColor: theme.canvasBg }]}>
           <ChatWallpaper themeId={themeId} />
 
-          <KeyboardSyncBridge keyboardHeightSV={keyboardHeightSV} isExitingSV={isExitingSV} />
+          <KeyboardSyncBridge keyboardHeightSV={keyboardHeightSV} isExitingSV={effectiveExitingSV} />
 
           {/* Stationary Gesture Host: card overlay never shifts ScrollView/GestureDetector bounds */}
           <GestureDetector gesture={swipeCardGesture}>
@@ -2573,44 +2530,60 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
                                       color={theme.metaText}
                                     />
                                   </View>
-                                  <Text
+                                  <FormattedChatText
+                                    text={tpl.message}
+                                    isDark={theme.isDark}
                                     style={[
                                       styles.firstContactItemMessage,
                                       { color: theme.isDark ? '#f1f5f9' : COLORS.inkPrimary },
                                     ]}
-                                  >
-                                    {tpl.message}
-                                  </Text>
+                                  />
                                 </TouchableOpacity>
                               ))}
                             </View>
                           </View>
                         </View>
-                        {bottomSpacer}
+                        {emptyBottomSpacer}
                       </Animated.View>
                     </ScrollView>
                   </GestureDetector>
                 ) : (
-                  <GestureDetector gesture={nativeScrollGesture}>
-                    <Animated.ScrollView
-                      ref={chatScrollRef}
-                      style={styles.scrollView}
-                      contentContainerStyle={listContentContainerStyle}
-                      showsVerticalScrollIndicator={false}
-                      keyboardDismissMode="interactive"
-                      keyboardShouldPersistTaps="handled"
-                      onLayout={handleListLayout}
-                      onContentSizeChange={handleListContentSizeChange}
-                      onScroll={handleListScroll}
-                      scrollEventThrottle={16}
-                    >
-                      <Animated.View style={chatContentSlideStyle}>
-                        {safetyHeader}
-                        {renderedMessageRows}
-                        {bottomSpacer}
-                      </Animated.View>
-                    </Animated.ScrollView>
-                  </GestureDetector>
+                  <Animated.View style={[styles.scrollView, listGlideAnimStyle]}>
+                    <GestureDetector gesture={nativeScrollGesture}>
+                      <Animated.FlatList
+                        ref={chatListRef}
+                        data={invertedRows}
+                        keyExtractor={rowKeyExtractor}
+                        renderItem={renderMessageItem}
+                        inverted={true}
+                        style={styles.scrollView}
+                        contentContainerStyle={invertedListContentStyle}
+                        showsVerticalScrollIndicator={false}
+                        keyboardDismissMode="interactive"
+                        keyboardShouldPersistTaps="handled"
+                        onScroll={handleListScroll}
+                        scrollEventThrottle={16}
+                        onEndReached={handleLoadEarlier}
+                        onEndReachedThreshold={0.35}
+                        onLayout={(e) => {
+                          listLayoutHeightRef.current = e.nativeEvent.layout.height;
+                          isListOverflowingRef.current =
+                            listContentHeightRef.current > listLayoutHeightRef.current - 16;
+                        }}
+                        onContentSizeChange={(_w, h) => {
+                          listContentHeightRef.current = h;
+                          isListOverflowingRef.current = h > listLayoutHeightRef.current - 16;
+                        }}
+                        windowSize={9}
+                        initialNumToRender={16}
+                        maxToRenderPerBatch={12}
+                        updateCellsBatchingPeriod={16}
+                        removeClippedSubviews={false}
+                        ListHeaderComponent={bottomSpacer}
+                        ListFooterComponent={listTopHeader}
+                      />
+                    </GestureDetector>
+                  </Animated.View>
                 )}
               </Animated.View>
 
@@ -2650,7 +2623,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               <LinearGradient
                 colors={[theme.mistClear, theme.mistSolid, theme.mistSolid]}
-                locations={[0, 0.45, 1]}
+                locations={[0, 0.35, 1]}
                 style={StyleSheet.absoluteFill}
               />
             </View>
@@ -2681,6 +2654,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
                 />
               )}
 
+              <View pointerEvents="box-none" onLayout={handleDockContentLayout}>
               {showPredictiveStrip && (
                 <ScrollView
                   horizontal
@@ -2832,34 +2806,19 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
                       ]}
                       placeholder="Message..."
                       placeholderTextColor={theme.isDark ? '#94a3b8' : COLORS.inkSubtle}
-                      value={replyText}
-                      onChangeText={setReplyText}
+                      onChangeText={handleReplyTextChange}
                       onFocus={() => {
-                        const extraPad =
-                          hasSelectedProperty && isCardExpanded.value === 0
-                            ? PROPERTY_DRAWER_HEIGHT
-                            : 0;
-                        const effectiveBottom = Math.max(0, contentHeightRef.current - extraPad);
-                        const nearBottom =
-                          effectiveBottom <= viewportHeightRef.current ||
-                          scrollOffsetRef.current + viewportHeightRef.current >=
-                            effectiveBottom - 96;
                         isKeyboardOpenRef.current = true;
-                        isKeyboardOpenSV.value = 1;
-                        shouldStickKeyboardBottomRef.current = nearBottom;
-                        shouldStickKeyboardBottomSV.value = nearBottom ? 1 : 0;
-                        if (
-                          keyboardBaseViewHeightSV.value <= 0 &&
-                          viewportHeightRef.current > 0
-                        ) {
-                          keyboardBaseViewHeightSV.value = viewportHeightRef.current;
-                        }
                         forceHiddenSV.value = 0;
                         if (attachmentSheetVisible) setAttachmentSheetVisible(false);
                         if (templatesSheetVisible) setTemplatesSheetVisible(false);
                       }}
                       multiline
-                    />
+                    >
+                      {replyText.length > 0
+                        ? renderFormattedInputChildren(replyText, theme.isDark)
+                        : null}
+                    </TextInput>
 
                     <Animated.View style={composerActionAnimStyle}>
                       {!hasComposerContent ? (
@@ -2880,25 +2839,40 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
                           <Ionicons name="mic" size={20} color={COLORS.brandRose} />
                         </TouchableOpacity>
                       ) : (
-                        <TouchableOpacity
-                          style={[styles.sendButton, sending && styles.sendButtonDisabled]}
+                        <Pressable
                           onPress={() => handleSendMessage()}
-                          disabled={sending}
-                          activeOpacity={0.85}
+                          onPressIn={() => {
+                            sendPressScale.value = withSpring(0.86, SPRINGS.iosButtonPress);
+                          }}
+                          onPressOut={() => {
+                            sendPressScale.value = withSpring(1, SPRINGS.iosButtonPress);
+                          }}
+                          disabled={sending && stagedAttachments.length > 0}
                           accessibilityRole="button"
                           accessibilityLabel="Send message"
                         >
-                          {sending ? (
-                            <ActivityIndicator size="small" color="#ffffff" />
-                          ) : (
-                            <Ionicons name="arrow-up" size={20} color="#ffffff" />
-                          )}
-                        </TouchableOpacity>
+                          <Animated.View
+                            style={[
+                              styles.sendButton,
+                              sending && stagedAttachments.length > 0 && styles.sendButtonDisabled,
+                              sendButtonAnimStyle,
+                            ]}
+                          >
+                            {sending && stagedAttachments.length > 0 ? (
+                              <ActivityIndicator size="small" color="#ffffff" />
+                            ) : (
+                              <Animated.View style={sendArrowAnimStyle}>
+                                <Ionicons name="arrow-up" size={20} color="#ffffff" />
+                              </Animated.View>
+                            )}
+                          </Animated.View>
+                        </Pressable>
                       )}
                     </Animated.View>
                   </View>
                 </View>
               )}
+              </View>
             </View>
           </Animated.View>
         </View>
@@ -2992,6 +2966,42 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
             onClose={() => setLightboxState((prev) => ({ ...prev, visible: false }))}
           />
         )}
+
+        <Animated.View
+          pointerEvents={whatsappTooltipOpen ? 'auto' : 'none'}
+          accessibilityElementsHidden={!whatsappTooltipOpen}
+          importantForAccessibility={whatsappTooltipOpen ? 'auto' : 'no-hide-descendants'}
+          style={[
+            styles.whatsappTooltipAnchor,
+            { top: insets.top + 56 },
+            whatsappTooltipAnimStyle,
+          ]}
+        >
+          <View
+            style={[
+              styles.whatsappTooltipCaret,
+              theme.isDark && styles.whatsappTooltipCaretDark,
+            ]}
+          />
+          <Pressable
+            onPress={hideWhatsappTooltip}
+            accessibilityRole="alert"
+            style={[
+              styles.whatsappTooltipPill,
+              theme.isDark && styles.whatsappTooltipPillDark,
+            ]}
+          >
+            <Ionicons
+              name="information-circle-outline"
+              size={15}
+              color={theme.isDark ? '#e2e8f0' : '#f8fafc'}
+              style={{ marginRight: 6 }}
+            />
+            <Text style={styles.whatsappTooltipText} numberOfLines={2}>
+              {whatsappTooltipText}
+            </Text>
+          </Pressable>
+        </Animated.View>
       </View>
     );
   }
@@ -3134,6 +3144,53 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.12)',
     opacity: 0.65,
   },
+  whatsappTooltipAnchor: {
+    position: 'absolute',
+    right: 12,
+    zIndex: 60,
+    elevation: 24,
+    maxWidth: 270,
+    alignItems: 'flex-end',
+  },
+  whatsappTooltipCaret: {
+    width: 0,
+    height: 0,
+    marginRight: 54,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderBottomWidth: 6,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: '#0f172a',
+  },
+  whatsappTooltipCaretDark: {
+    borderBottomColor: '#1e293b',
+  },
+  whatsappTooltipPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0f172a',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  whatsappTooltipPillDark: {
+    backgroundColor: '#1e293b',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  whatsappTooltipText: {
+    color: '#f8fafc',
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+    flexShrink: 1,
+  },
   overflowMenuBtn: {
     width: 36,
     height: 36,
@@ -3220,6 +3277,11 @@ const styles = StyleSheet.create({
   },
   chatMessagesContent: {
     paddingHorizontal: 14,
+  },
+  invertedListContent: {
+    flexGrow: 1,
+    justifyContent: 'flex-end',
+    paddingBottom: 12,
   },
   safetyHeaderWrap: {
     paddingBottom: 10,
@@ -3491,7 +3553,7 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'ios' ? 9 : 8,
     paddingBottom: Platform.OS === 'ios' ? 9 : 8,
     minHeight: 38,
-    maxHeight: 108,
+    maxHeight: 116,
     fontSize: 15,
     lineHeight: 20,
   },
@@ -3507,6 +3569,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
+    overflow: 'hidden',
     backgroundColor: COLORS.brandRose,
     alignItems: 'center',
     justifyContent: 'center',

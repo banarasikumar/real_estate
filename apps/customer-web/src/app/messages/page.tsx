@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, Suspense, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, Suspense, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   FileText,
   Mic,
+  ArrowUp,
   X,
   UploadCloud,
 } from "lucide-react";
@@ -40,11 +41,14 @@ import {
   registerChatPersistenceBridge,
   formatTime12h,
   formatInboxRelativeTime,
+  parseWhatsAppFormatting,
+  stripWhatsAppFormatting,
   CHAT_ATTACHMENT_LIMITS,
   formatFileSize,
   Conversation,
   ChatMessage,
   ChatAttachment,
+  type FormattedTextSegment,
 } from "@repo/api";
 import MessageStatusTicks from "../../components/MessageStatusTicks";
 import {
@@ -130,6 +134,30 @@ function hydrateWebChatFromSession(userId?: string | null) {
   }
 }
 
+function renderWebFormattedText(text: string, isUser: boolean): React.ReactNode {
+  const segments = parseWhatsAppFormatting(text, { preserveMarkers: false });
+  if (segments.length === 0) return text;
+  return segments.map((seg: FormattedTextSegment, idx: number) => {
+    const classes: string[] = [];
+    if (seg.bold) classes.push("font-bold");
+    if (seg.italic) classes.push("italic");
+    if (seg.strikethrough) classes.push("line-through");
+    if (seg.monospace || seg.codeBlock) {
+      classes.push(
+        "font-mono text-[13px] px-1 py-0.5 rounded",
+        isUser ? "bg-white/20" : "bg-slate-900/[0.06]"
+      );
+    }
+    return classes.length > 0 ? (
+      <span key={idx} className={classes.join(" ")}>
+        {seg.text}
+      </span>
+    ) : (
+      <React.Fragment key={idx}>{seg.text}</React.Fragment>
+    );
+  });
+}
+
 function MessagesContent() {
   const { session } = useAuth();
   const userId = session?.user?.id ?? null;
@@ -154,6 +182,7 @@ function MessagesContent() {
   const [loadingColdMessages, setLoadingColdMessages] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sendLaunchPulse, setSendLaunchPulse] = useState(0);
   const [mobileChatOpen, setMobileChatOpen] = useState(Boolean(targetConvId));
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -187,7 +216,13 @@ function MessagesContent() {
   const voiceRecorderRef = useRef<WebVoiceRecorder | null>(null);
   const dragDepthRef = useRef(0);
   const loadingEarlierRef = useRef(false);
+  const initialScrollReadyRef = useRef(false);
   const pendingScrollRestoreRef = useRef<{ prevHeight: number; prevTop: number } | null>(null);
+  const liveAnimatedMsgIdsRef = useRef<Set<string>>(new Set());
+  const seenMessageKeysRef = useRef<Set<string>>(new Set());
+  const initializedConvIdRef = useRef<string | null>(null);
+  const prevLastMsgKeyRef = useRef<string | null>(null);
+  const pendingIncomingScrollRef = useRef(false);
   const retryPayloadMapRef = useRef<
     Map<string, { staged?: StagedWebAttachment[]; uploaded?: ChatAttachment[] }>
   >(new Map());
@@ -214,7 +249,7 @@ function MessagesContent() {
   }, []);
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
-    messagesEndRef.current?.scrollIntoView({ behavior });
+    messagesEndRef.current?.scrollIntoView({ behavior, block: "end" });
   }, []);
 
   // Hydrate cached session & bootstrap conversations + latest 30 text messages in 1 trip
@@ -256,8 +291,14 @@ function MessagesContent() {
     }
   }, [activeConvId, conversations, targetConvId]);
 
-  // Handle active conversation switches instantaneously from chatStore RAM
+  // Reset transient UI and mark active open thread strictly when switching conversations
   useEffect(() => {
+    initialScrollReadyRef.current = false;
+    liveAnimatedMsgIdsRef.current.clear();
+    seenMessageKeysRef.current.clear();
+    initializedConvIdRef.current = null;
+    prevLastMsgKeyRef.current = null;
+    pendingIncomingScrollRef.current = false;
     setStagedAttachments((prev) => {
       revokeStagedWebAttachmentUrls(prev);
       return [];
@@ -279,13 +320,39 @@ function MessagesContent() {
       return;
     }
 
-    let isMounted = true;
     setActiveOpenThreadId(activeConvId);
     if (userId) {
       markThreadReadInStore(userId, activeConvId);
       markMessagesAsDelivered(activeConvId, userId).catch(() => undefined);
       markConversationMessagesAsRead(activeConvId, userId).catch(() => undefined);
     }
+
+    return () => {
+      setActiveOpenThreadId(null);
+      if (voiceRecorderRef.current) {
+        voiceRecorderRef.current.cancel();
+        voiceRecorderRef.current = null;
+      }
+    };
+  }, [activeConvId, userId]);
+
+  // Cold-fetch when unhydrated and anchor feed to bottom before enabling scroll-up pagination
+  useEffect(() => {
+    if (!activeConvId) return;
+    let isMounted = true;
+
+    const anchorBottom = () => {
+      requestAnimationFrame(() => {
+        if (!isMounted) return;
+        const el = messagesFeedRef.current;
+        if (el) {
+          el.scrollTop = el.scrollHeight;
+        } else {
+          scrollToBottom("auto");
+        }
+        initialScrollReadyRef.current = true;
+      });
+    };
 
     if (!activeThreadHydrated) {
       setLoadingColdMessages(true);
@@ -294,25 +361,20 @@ function MessagesContent() {
           if (!isMounted) return;
           setThreadMessages(activeConvId, page.messages, page.hasMore);
           setLoadingColdMessages(false);
-          requestAnimationFrame(() => scrollToBottom("auto"));
+          anchorBottom();
         })
         .catch(() => {
           if (isMounted) setLoadingColdMessages(false);
         });
     } else {
       setLoadingColdMessages(false);
-      requestAnimationFrame(() => scrollToBottom("auto"));
+      anchorBottom();
     }
 
     return () => {
       isMounted = false;
-      setActiveOpenThreadId(null);
-      if (voiceRecorderRef.current) {
-        voiceRecorderRef.current.cancel();
-        voiceRecorderRef.current = null;
-      }
     };
-  }, [activeConvId, userId, activeThreadHydrated, scrollToBottom]);
+  }, [activeConvId, activeThreadHydrated, scrollToBottom]);
 
   // Lazy signed-URL hydration ONLY for active conversation when it has attachments
   useEffect(() => {
@@ -320,8 +382,8 @@ function MessagesContent() {
     hydrateSignedUrls(messages, activeConvId, signedUrls).catch(() => undefined);
   }, [activeConvId, messages, signedUrls, hydrateSignedUrls]);
 
-  // Preserve scroll position when prepending older messages
-  useEffect(() => {
+  // Preserve scroll position synchronously before paint when prepending older messages
+  useLayoutEffect(() => {
     if (!pendingScrollRestoreRef.current || !messagesFeedRef.current) return;
     const { prevHeight, prevTop } = pendingScrollRestoreRef.current;
     pendingScrollRestoreRef.current = null;
@@ -331,9 +393,81 @@ function MessagesContent() {
     }
   }, [messages.length]);
 
+  useMemo(() => {
+    const totalLen = messages.length;
+    if (!activeConvId) return;
+
+    if (initializedConvIdRef.current !== activeConvId) {
+      if (totalLen > 0 || activeThreadHydrated) {
+        for (let i = 0; i < totalLen; i += 1) {
+          const m = messages[i];
+          const k = m.client_temp_id || m.id;
+          if (k) seenMessageKeysRef.current.add(k);
+        }
+        prevLastMsgKeyRef.current =
+          totalLen > 0
+            ? messages[totalLen - 1].client_temp_id || messages[totalLen - 1].id || null
+            : null;
+        initializedConvIdRef.current = activeConvId;
+      }
+      return;
+    }
+
+    if (totalLen === 0) return;
+    let prevTailIdx = -1;
+    if (prevLastMsgKeyRef.current !== null) {
+      for (let i = totalLen - 1; i >= 0; i -= 1) {
+        const k = messages[i].client_temp_id || messages[i].id;
+        if (k === prevLastMsgKeyRef.current) {
+          prevTailIdx = i;
+          break;
+        }
+      }
+    }
+    const startIdx =
+      prevLastMsgKeyRef.current === null
+        ? 0
+        : prevTailIdx !== -1
+          ? prevTailIdx + 1
+          : totalLen;
+    for (let i = startIdx; i < totalLen; i += 1) {
+      const m = messages[i];
+      const k = m.client_temp_id || m.id;
+      if (k && !seenMessageKeysRef.current.has(k)) {
+        seenMessageKeysRef.current.add(k);
+        liveAnimatedMsgIdsRef.current.add(k);
+        if (m.id) liveAnimatedMsgIdsRef.current.add(m.id);
+        if (m.sender_id !== userId) {
+          pendingIncomingScrollRef.current = true;
+        }
+      }
+    }
+    for (let i = 0; i < totalLen; i += 1) {
+      const k = messages[i].client_temp_id || messages[i].id;
+      if (k) seenMessageKeysRef.current.add(k);
+    }
+    prevLastMsgKeyRef.current =
+      messages[totalLen - 1].client_temp_id || messages[totalLen - 1].id || null;
+  }, [messages, activeConvId, activeThreadHydrated, userId]);
+
+  const latestMsgKey =
+    messages.length > 0
+      ? messages[messages.length - 1].client_temp_id || messages[messages.length - 1].id || ""
+      : "";
+
+  useEffect(() => {
+    if (!pendingIncomingScrollRef.current) return;
+    pendingIncomingScrollRef.current = false;
+    const el = messagesFeedRef.current;
+    if (!el || el.scrollHeight - el.scrollTop - el.clientHeight < 140) {
+      requestAnimationFrame(() => scrollToBottom("smooth"));
+    }
+  }, [messages.length, latestMsgKey, scrollToBottom]);
+
   const handleFeedScroll = useCallback(
     (e: React.UIEvent<HTMLDivElement>) => {
       if (
+        !initialScrollReadyRef.current ||
         !activeConvId ||
         !hasMore ||
         loadingEarlierRef.current ||
@@ -432,18 +566,23 @@ function MessagesContent() {
     overrideStaged?: StagedWebAttachment[]
   ) => {
     const activeStaged = overrideStaged || stagedAttachments;
+    const hasStaged = activeStaged.length > 0;
     const text = (textToSend !== undefined ? textToSend : inputMessage).trim();
-    if ((!text && activeStaged.length === 0) || !activeConvId || !session?.user?.id || sending) {
+    if ((!text && !hasStaged) || !activeConvId || !session?.user?.id || (hasStaged && sending)) {
       return;
     }
 
-    setSending(true);
+    setSendLaunchPulse((n) => n + 1);
+    if (hasStaged) {
+      setSending(true);
+    }
     if (textToSend === undefined && !overrideStaged) {
       setInputMessage("");
       setStagedAttachments([]);
     }
 
     const clientTempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    liveAnimatedMsgIdsRef.current.add(clientTempId);
     const optimisticAttachments = toOptimisticAttachments(activeStaged);
 
     const optimisticMsg: ChatMessage = {
@@ -460,11 +599,11 @@ function MessagesContent() {
 
     const convId = activeConvId;
     setThreadMessages(convId, (prev) => [...prev, optimisticMsg]);
-    setTimeout(() => scrollToBottom("smooth"), 30);
+    requestAnimationFrame(() => scrollToBottom("smooth"));
 
     try {
       let uploadedAttachments: ChatAttachment[] = [];
-      if (activeStaged.length > 0) {
+      if (hasStaged) {
         uploadedAttachments = await uploadStagedBatch(convId, activeStaged);
         retryPayloadMapRef.current.set(clientTempId, { uploaded: uploadedAttachments });
       }
@@ -485,6 +624,7 @@ function MessagesContent() {
             m.id === clientTempId
               ? {
                   ...realMsg,
+                  client_temp_id: realMsg.client_temp_id || clientTempId,
                   status: realMsg.delivered_at ? "delivered" : "sent",
                 }
               : m
@@ -493,7 +633,7 @@ function MessagesContent() {
         const preview = formatMessagePreview(text, uploadedAttachments);
         updateThreadPreviewInStore(convId, preview, realMsg.created_at);
       } else {
-        if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
+        if (!retryPayloadMapRef.current.has(clientTempId) && hasStaged) {
           retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
         }
         setThreadMessages(convId, (prev) =>
@@ -502,14 +642,16 @@ function MessagesContent() {
       }
     } catch (err) {
       console.error("Error sending message:", err);
-      if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
+      if (!retryPayloadMapRef.current.has(clientTempId) && hasStaged) {
         retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
       }
       setThreadMessages(convId, (prev) =>
         prev.map((m) => (m.id === clientTempId ? { ...m, status: "failed" } : m))
       );
     } finally {
-      setSending(false);
+      if (hasStaged) {
+        setSending(false);
+      }
     }
   };
 
@@ -728,14 +870,22 @@ function MessagesContent() {
       </div>
 
       {/* Main Chat Container */}
-      <div className="flex-1 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col md:flex-row">
+      <div className="relative flex-1 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col md:flex-row">
         
         {/* Left Side: Conversation List */}
         <div
-          className={`w-full md:w-80 lg:w-96 border-r border-slate-200 flex flex-col bg-slate-50/50 ${
-            mobileChatOpen ? "hidden md:flex" : "flex"
+          className={`w-full md:w-80 lg:w-96 border-r border-slate-200 flex flex-col bg-slate-50/50 absolute inset-0 md:static transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+            mobileChatOpen
+              ? "-translate-x-[24%] md:translate-x-0 pointer-events-none md:pointer-events-auto"
+              : "translate-x-0"
           }`}
         >
+          <div
+            aria-hidden="true"
+            className={`md:hidden absolute inset-0 z-20 bg-slate-900/15 pointer-events-none transition-opacity duration-300 ${
+              mobileChatOpen ? "opacity-100" : "opacity-0"
+            }`}
+          />
           <div className="p-3.5 border-b border-slate-200 bg-white">
             <div className="relative">
               <input
@@ -790,10 +940,10 @@ function MessagesContent() {
                       setActiveConvId(conv.id);
                       setMobileChatOpen(true);
                     }}
-                    className={`w-full p-4 text-left flex items-start gap-3 transition-colors ${
+                    className={`w-full p-4 text-left flex items-start gap-3 transition-[background-color,transform] duration-75 ease-out origin-center ${
                       isSelected
-                        ? "bg-rose-50/60 border-l-4 border-rose-600"
-                        : "hover:bg-slate-100/70"
+                        ? "bg-rose-50/60 border-l-4 border-rose-600 active:bg-slate-900/[0.07] active:scale-[0.985]"
+                        : "hover:bg-slate-900/[0.04] active:bg-slate-900/[0.07] active:scale-[0.985]"
                     }`}
                   >
                     <div className="relative flex-shrink-0">
@@ -819,7 +969,7 @@ function MessagesContent() {
                       </p>
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-xs text-slate-500 line-clamp-1 flex-1">
-                          {conv.last_message || "Conversation started"}
+                          {stripWhatsAppFormatting(conv.last_message) || "Conversation started"}
                         </p>
                         {(unreadCounts[conv.id] || 0) > 0 && (
                           <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">
@@ -837,8 +987,10 @@ function MessagesContent() {
 
         {/* Right Side: Active Chat Window */}
         <div
-          className={`flex-1 flex flex-col bg-white relative ${
-            !mobileChatOpen ? "hidden md:flex" : "flex"
+          className={`flex-1 flex flex-col bg-white absolute inset-0 z-10 md:static md:z-auto shadow-[-8px_0_24px_rgba(15,23,42,0.12)] md:shadow-none transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+            mobileChatOpen
+              ? "translate-x-0"
+              : "translate-x-full md:translate-x-0 pointer-events-none md:pointer-events-auto"
           }`}
           onDragEnter={(e) => {
             if (activeConv && e.dataTransfer?.types?.includes("Files")) {
@@ -965,16 +1117,26 @@ function MessagesContent() {
                     No messages in this conversation yet. Send a message below to start chatting!
                   </div>
                 ) : (
-                  messages.map((msg, idx) => {
+                  messages.map((msg) => {
                     const isUser = msg.sender_id === session.user.id;
                     const attachments = getMessageAttachments(msg);
                     const hasText = Boolean(msg.text && msg.text.trim().length > 0);
+                    const animKey = msg.client_temp_id || msg.id;
+                    const shouldAnimate =
+                      Boolean(animKey && liveAnimatedMsgIdsRef.current.has(animKey)) ||
+                      Boolean(msg.id && liveAnimatedMsgIdsRef.current.has(msg.id));
 
                     return (
                       <div
-                        key={`${msg.id || 'msg'}-${idx}`}
+                        key={animKey}
                         className={`flex items-end gap-2 ${
                           isUser ? "justify-end" : "justify-start"
+                        } ${
+                          shouldAnimate
+                            ? isUser
+                              ? "animate-ios-msg-send"
+                              : "animate-ios-msg-receive"
+                            : ""
                         }`}
                       >
                         {!isUser && (
@@ -1013,7 +1175,7 @@ function MessagesContent() {
                                 attachments.length > 0 ? "mt-2" : ""
                               }`}
                             >
-                              {msg.text}
+                              {renderWebFormattedText(msg.text, isUser)}
                             </p>
                           )}
                           <div className="flex items-center justify-end gap-1 mt-1">
@@ -1259,13 +1421,18 @@ function MessagesContent() {
                     ) : (
                       <button
                         type="submit"
-                        disabled={sending}
-                        className="bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white p-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center flex-shrink-0"
+                        disabled={sending && stagedAttachments.length > 0}
+                        aria-label="Send message"
+                        className="w-10 h-10 rounded-full bg-rose-600 hover:bg-rose-700 active:scale-90 disabled:opacity-40 text-white transition-transform duration-150 shadow-sm flex items-center justify-center flex-shrink-0 overflow-hidden"
                       >
-                        <svg className="w-5 h-5 rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="22" y1="2" x2="11" y2="13" />
-                          <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                        </svg>
+                        <span
+                          key={sendLaunchPulse}
+                          className={`inline-flex items-center justify-center ${
+                            sendLaunchPulse > 0 ? "animate-ios-send-arrow" : ""
+                          }`}
+                        >
+                          <ArrowUp className="w-5 h-5" strokeWidth={2.4} />
+                        </span>
                       </button>
                     )}
                   </form>

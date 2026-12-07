@@ -25,10 +25,18 @@ import {
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
+  Easing,
   cancelAnimation,
+  interpolateColor,
+  runOnJS,
   useAnimatedScrollHandler,
+  useAnimatedStyle,
   useSharedValue,
+  withDelay,
+  withSequence,
+  withTiming,
 } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,6 +50,7 @@ import {
   markAllThreadsReadInStore,
   formatTime12h,
   formatDayMonth,
+  stripWhatsAppFormatting,
   type Conversation,
 } from '@repo/api';
 import { useNotification } from '../../context/NotificationContext';
@@ -122,7 +131,7 @@ function getMediaPreviewMeta(lastMessage?: string | null): {
   icon: keyof typeof Ionicons.glyphMap | null;
   text: string;
 } {
-  const raw = (lastMessage || '').trim();
+  const raw = stripWhatsAppFormatting(lastMessage || '').trim();
   if (!raw) {
     return { icon: null, text: 'Conversation started' };
   }
@@ -198,22 +207,112 @@ const ResidenceCard = React.memo(function ResidenceCard({
   const isUnread = unreadCount > 0;
   const formattedTime = formatInboxTime12h(item.last_message_at);
   const mediaMeta = getMediaPreviewMeta(item.last_message);
+  const pressHighlight = useSharedValue(0);
+  const pressScale = useSharedValue(1);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(pressHighlight);
+      cancelAnimation(pressScale);
+    };
+  }, [pressHighlight, pressScale]);
+
   const handlePress = useCallback(() => {
     onOpenThread(item);
   }, [onOpenThread, item]);
 
+  const tapGesture = useMemo(
+    () =>
+      Gesture.Tap()
+        .maxDuration(60000)
+        .maxDeltaX(1000)
+        .maxDeltaY(12)
+        .shouldCancelWhenOutside(true)
+        .onBegin(() => {
+          'worklet';
+          cancelAnimation(pressHighlight);
+          cancelAnimation(pressScale);
+          pressHighlight.value = withDelay(
+            55,
+            withTiming(1, { duration: 40, easing: Easing.out(Easing.quad) })
+          );
+          pressScale.value = withDelay(
+            55,
+            withTiming(0.985, { duration: 45, easing: Easing.out(Easing.quad) })
+          );
+        })
+        .onEnd((_event, success) => {
+          'worklet';
+          if (success) {
+            cancelAnimation(pressHighlight);
+            cancelAnimation(pressScale);
+            pressHighlight.value = withSequence(
+              withTiming(1, { duration: 25, easing: Easing.out(Easing.quad) }),
+              withDelay(95, withTiming(0, { duration: 150, easing: Easing.out(Easing.cubic) }))
+            );
+            pressScale.value = withSequence(
+              withTiming(0.985, { duration: 30, easing: Easing.out(Easing.quad) }),
+              withTiming(1, { duration: 110, easing: Easing.out(Easing.cubic) })
+            );
+            runOnJS(handlePress)();
+          }
+        })
+        .onFinalize((_event, success) => {
+          'worklet';
+          if (!success) {
+            cancelAnimation(pressHighlight);
+            cancelAnimation(pressScale);
+            if (pressHighlight.value > 0.01) {
+              pressHighlight.value = withTiming(0, {
+                duration: 80,
+                easing: Easing.out(Easing.cubic),
+              });
+            } else {
+              pressHighlight.value = 0;
+            }
+            if (pressScale.value < 0.999) {
+              pressScale.value = withTiming(1, {
+                duration: 80,
+                easing: Easing.out(Easing.cubic),
+              });
+            } else {
+              pressScale.value = 1;
+            }
+          }
+        }),
+    [pressHighlight, pressScale, handlePress]
+  );
+
+  const restingBorder = isUnread ? COLORS.brandRoseBorder : 'rgba(15, 23, 42, 0.08)';
+  const pressedBorder = isUnread ? COLORS.brandRoseBorder : 'rgba(15, 23, 42, 0.16)';
+
+  const cardPressAnimStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(
+      pressHighlight.value,
+      [0, 1],
+      ['#ffffff', '#eef2f6']
+    ),
+    borderColor: interpolateColor(
+      pressHighlight.value,
+      [0, 1],
+      [restingBorder, pressedBorder]
+    ),
+    transform: [{ scale: pressScale.value }],
+  }), [restingBorder, pressedBorder]);
+
   return (
     <View style={styles.threadCardSlot}>
-      <Pressable
-        onPress={handlePress}
-        accessibilityRole="button"
-        accessibilityLabel={`Conversation about ${propTitle} with ${name}`}
-        style={({ pressed }) => [
-          styles.residenceCard,
-          isUnread && styles.residenceCardUnread,
-          pressed && styles.residenceCardPressed,
-        ]}
-      >
+      <GestureDetector gesture={tapGesture}>
+        <Animated.View
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={`Conversation about ${propTitle} with ${name}`}
+          style={[
+            styles.residenceCard,
+            isUnread && styles.residenceCardUnread,
+            cardPressAnimStyle,
+          ]}
+        >
       <Image
         source={{ uri: propThumb }}
         fadeDuration={0}
@@ -291,7 +390,8 @@ const ResidenceCard = React.memo(function ResidenceCard({
           )}
         </View>
       </View>
-      </Pressable>
+        </Animated.View>
+      </GestureDetector>
     </View>
   );
 });
@@ -1178,9 +1278,6 @@ const styles = StyleSheet.create({
   },
   residenceCardUnread: {
     borderColor: COLORS.brandRoseBorder,
-  },
-  residenceCardPressed: {
-    backgroundColor: '#f8fafc',
   },
   residenceThumb: {
     width: 64,

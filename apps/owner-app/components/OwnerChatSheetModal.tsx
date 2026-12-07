@@ -1,6 +1,7 @@
 import React, {
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useCallback,
   useMemo,
@@ -15,14 +16,20 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
+  Pressable,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Image,
   Animated,
+  Easing,
   Alert,
+  Dimensions,
+  Keyboard,
+  useWindowDimensions,
   type ListRenderItemInfo,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   Conversation,
@@ -44,12 +51,14 @@ import {
   collectChatAttachmentPaths,
   formatINRPrice,
   formatTime12h,
+  parseWhatsAppFormatting,
   setActiveOpenThreadId,
   setThreadMessages,
   prependThreadMessages,
   setThreadSignedUrls,
   updateThreadPreviewInStore,
   markThreadReadInStore,
+  type FormattedTextSegment,
 } from '@repo/api';
 import MessageStatusTicks from './MessageStatusTicks';
 import type { StagedChatAttachment } from './chat/chatMediaUtils';
@@ -89,11 +98,8 @@ function getChatMediaUtils() {
 }
 
 const EMPTY_SIGNED_URLS: Record<string, string> = Object.freeze({});
+const INITIAL_SCREEN_HEIGHT = Dimensions.get('window').height;
 const LOAD_EARLIER_PAGE_SIZE = 30;
-const MAINTAIN_VISIBLE_POSITION = {
-  minIndexForVisible: 0,
-  autoscrollToTopThreshold: 12,
-} as const;
 
 export interface OwnerChatSheetModalProps {
   visible: boolean;
@@ -127,9 +133,81 @@ const QUICK_REPLIES = [
   },
 ];
 
+const MONO_FONT = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
+
+function renderOwnerFormattedText(
+  text: string,
+  isOutgoing: boolean
+): React.ReactNode {
+  const segments = parseWhatsAppFormatting(text, { preserveMarkers: false });
+  if (segments.length === 0) return text;
+  if (
+    segments.length === 1 &&
+    !segments[0].bold &&
+    !segments[0].italic &&
+    !segments[0].strikethrough &&
+    !segments[0].monospace &&
+    !segments[0].codeBlock
+  ) {
+    return segments[0].text;
+  }
+
+  const codeBg = isOutgoing
+    ? 'rgba(255, 255, 255, 0.18)'
+    : 'rgba(15, 23, 42, 0.07)';
+
+  return segments.map((seg: FormattedTextSegment, idx: number) => {
+    const styleObj: Record<string, any> = {};
+    if (seg.bold) styleObj.fontWeight = '700';
+    if (seg.italic) styleObj.fontStyle = 'italic';
+    if (seg.strikethrough) styleObj.textDecorationLine = 'line-through';
+    if (seg.monospace || seg.codeBlock) {
+      styleObj.fontFamily = MONO_FONT;
+      styleObj.backgroundColor = codeBg;
+    }
+    return Object.keys(styleObj).length > 0 ? (
+      <Text key={idx} style={styleObj}>
+        {seg.text}
+      </Text>
+    ) : (
+      seg.text
+    );
+  });
+}
+
+function renderOwnerInputChildren(text: string): React.ReactNode {
+  if (!text) return null;
+  const segments = parseWhatsAppFormatting(text, { preserveMarkers: true });
+  return (
+    <Text>
+      {segments.map((seg: FormattedTextSegment, idx: number) => {
+        const styleObj: Record<string, any> = {};
+        if (seg.isMarker) styleObj.color = 'rgba(100, 116, 139, 0.55)';
+        if (seg.bold) styleObj.fontWeight = '700';
+        if (seg.italic) styleObj.fontStyle = 'italic';
+        if (seg.strikethrough) styleObj.textDecorationLine = 'line-through';
+        if (seg.monospace || seg.codeBlock) {
+          styleObj.fontFamily = MONO_FONT;
+          if (!seg.isMarker) styleObj.color = '#334155';
+        }
+        return Object.keys(styleObj).length > 0 ? (
+          <Text key={idx} style={styleObj}>
+            {seg.text}
+          </Text>
+        ) : (
+          seg.text
+        );
+      })}
+    </Text>
+  );
+}
+
 interface OwnerMessageRowProps {
   msg: ChatMessage;
+  animKey: string;
+  shouldAnimate: boolean;
   isOwner: boolean;
+  playedAnimKeysRef: React.MutableRefObject<Set<string>>;
   signedUrls: Record<string, string>;
   activeAudioId: string | null;
   onActivateAudio: (id: string | null) => void;
@@ -137,9 +215,114 @@ interface OwnerMessageRowProps {
   onRetry: (msg: ChatMessage) => void;
 }
 
+function estimateOwnerMessageGlideHeight(msg: ChatMessage): number {
+  const attachments = getMessageAttachments(msg);
+  const text = (msg.text || '').trim();
+  const newlineCount = text ? (text.match(/\n/g)?.length ?? 0) : 0;
+  const wrapLines = text ? Math.ceil(text.length / 32) : 0;
+  const lines = Math.min(5, Math.max(text ? 1 : 0, wrapLines + newlineCount));
+  const textH = lines > 0 ? 28 + lines * 21 : 0;
+  const mediaH = attachments.length > 0 ? 116 : 0;
+  return Math.min(156, Math.max(48, textH + mediaH + 10));
+}
+
+const OwnerAnimatedMessageRowInner: React.FC<{
+  animKey: string;
+  isOutgoing: boolean;
+  playedAnimKeysRef: React.MutableRefObject<Set<string>>;
+  children: React.ReactNode;
+}> = ({ animKey, isOutgoing, playedAnimKeysRef, children }) => {
+  const alreadyPlayedRef = useRef(playedAnimKeysRef.current.has(animKey));
+  const alreadyPlayed = alreadyPlayedRef.current;
+
+  const opacity = useRef(new Animated.Value(alreadyPlayed ? 1 : 0)).current;
+  const translateX = useRef(
+    new Animated.Value(alreadyPlayed ? 0 : isOutgoing ? 18 : -18)
+  ).current;
+  const translateY = useRef(
+    new Animated.Value(alreadyPlayed ? 0 : isOutgoing ? 28 : 20)
+  ).current;
+  const scale = useRef(
+    new Animated.Value(alreadyPlayed ? 1 : isOutgoing ? 0.78 : 0.84)
+  ).current;
+
+  useEffect(() => {
+    if (alreadyPlayed) return;
+    playedAnimKeysRef.current.add(animKey);
+    const anim = Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: isOutgoing ? 115 : 130,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.spring(translateX, {
+        toValue: 0,
+        stiffness: 360,
+        damping: 24,
+        mass: 0.72,
+        useNativeDriver: true,
+      }),
+      Animated.spring(translateY, {
+        toValue: 0,
+        stiffness: 360,
+        damping: 24,
+        mass: 0.72,
+        useNativeDriver: true,
+      }),
+      Animated.spring(scale, {
+        toValue: 1,
+        stiffness: 360,
+        damping: 24,
+        mass: 0.72,
+        useNativeDriver: true,
+      }),
+    ]);
+    anim.start();
+    return () => {
+      anim.stop();
+    };
+  }, [alreadyPlayed, animKey, isOutgoing, playedAnimKeysRef, opacity, translateX, translateY, scale]);
+
+  return (
+    <Animated.View
+      style={{
+        opacity,
+        transform: [{ translateX }, { translateY }, { scale }],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+};
+
+const OwnerAnimatedMessageRow: React.FC<{
+  animKey: string;
+  shouldAnimate: boolean;
+  isOutgoing: boolean;
+  playedAnimKeysRef: React.MutableRefObject<Set<string>>;
+  children: React.ReactNode;
+}> = ({ animKey, shouldAnimate, isOutgoing, playedAnimKeysRef, children }) => {
+  if (!shouldAnimate) {
+    return <>{children}</>;
+  }
+  return (
+    <OwnerAnimatedMessageRowInner
+      animKey={animKey}
+      isOutgoing={isOutgoing}
+      playedAnimKeysRef={playedAnimKeysRef}
+    >
+      {children}
+    </OwnerAnimatedMessageRowInner>
+  );
+};
+
 const OwnerMessageRow = React.memo<OwnerMessageRowProps>(function OwnerMessageRow({
   msg,
+  animKey,
+  shouldAnimate,
   isOwner,
+  playedAnimKeysRef,
   signedUrls,
   activeAudioId,
   onActivateAudio,
@@ -152,77 +335,91 @@ const OwnerMessageRow = React.memo<OwnerMessageRowProps>(function OwnerMessageRo
 
   if (isOwner) {
     return (
-      <View style={styles.outgoingRow}>
-        <View style={styles.outgoingBubbleContainer}>
-          <View style={styles.outgoingBubbleContent}>
-            {attachments.length > 0 && (
-              <ChatMediaBubble
-                attachments={attachments}
-                signedUrls={signedUrls}
-                isOutgoing={true}
-                caption={hasText ? msg.text : undefined}
-                accentColor="#2563eb"
-                activeAudioId={activeAudioId}
-                onActivateAudio={onActivateAudio}
-                onOpenLightbox={onOpenLightbox}
-              />
-            )}
-            {hasText && (
-              <Text
-                style={[
-                  styles.outgoingText,
-                  attachments.length > 0 && { marginTop: 6 },
-                ]}
-              >
-                {msg.text}
-              </Text>
-            )}
-            <View style={styles.outgoingFooter}>
-              <Text style={styles.outgoingTimestamp}>{timeStr}</Text>
-              <MessageStatusTicks
-                status={msg.status}
-                deliveredAt={msg.delivered_at}
-                isRead={msg.is_read}
-                color="rgba(255, 255, 255, 0.9)"
-                onRetry={() => onRetry(msg)}
-              />
+      <OwnerAnimatedMessageRow
+        animKey={animKey}
+        shouldAnimate={shouldAnimate}
+        isOutgoing={true}
+        playedAnimKeysRef={playedAnimKeysRef}
+      >
+        <View style={styles.outgoingRow}>
+          <View style={styles.outgoingBubbleContainer}>
+            <View style={styles.outgoingBubbleContent}>
+              {attachments.length > 0 && (
+                <ChatMediaBubble
+                  attachments={attachments}
+                  signedUrls={signedUrls}
+                  isOutgoing={true}
+                  caption={hasText ? msg.text : undefined}
+                  accentColor="#2563eb"
+                  activeAudioId={activeAudioId}
+                  onActivateAudio={onActivateAudio}
+                  onOpenLightbox={onOpenLightbox}
+                />
+              )}
+              {hasText && (
+                <Text
+                  style={[
+                    styles.outgoingText,
+                    attachments.length > 0 && { marginTop: 6 },
+                  ]}
+                >
+                  {renderOwnerFormattedText(msg.text, true)}
+                </Text>
+              )}
+              <View style={styles.outgoingFooter}>
+                <Text style={styles.outgoingTimestamp}>{timeStr}</Text>
+                <MessageStatusTicks
+                  status={msg.status}
+                  deliveredAt={msg.delivered_at}
+                  isRead={msg.is_read}
+                  color="rgba(255, 255, 255, 0.9)"
+                  onRetry={() => onRetry(msg)}
+                />
+              </View>
             </View>
           </View>
         </View>
-      </View>
+      </OwnerAnimatedMessageRow>
     );
   }
 
   return (
-    <View style={styles.incomingRow}>
-      <View style={styles.incomingBubble}>
-        {attachments.length > 0 && (
-          <ChatMediaBubble
-            attachments={attachments}
-            signedUrls={signedUrls}
-            isOutgoing={false}
-            caption={hasText ? msg.text : undefined}
-            accentColor="#2563eb"
-            activeAudioId={activeAudioId}
-            onActivateAudio={onActivateAudio}
-            onOpenLightbox={onOpenLightbox}
-          />
-        )}
-        {hasText && (
-          <Text
-            style={[
-              styles.incomingText,
-              attachments.length > 0 && { marginTop: 6 },
-            ]}
-          >
-            {msg.text}
-          </Text>
-        )}
-        <View style={styles.incomingFooter}>
-          <Text style={styles.incomingTimestamp}>{timeStr}</Text>
+    <OwnerAnimatedMessageRow
+      animKey={animKey}
+      shouldAnimate={shouldAnimate}
+      isOutgoing={false}
+      playedAnimKeysRef={playedAnimKeysRef}
+    >
+      <View style={styles.incomingRow}>
+        <View style={styles.incomingBubble}>
+          {attachments.length > 0 && (
+            <ChatMediaBubble
+              attachments={attachments}
+              signedUrls={signedUrls}
+              isOutgoing={false}
+              caption={hasText ? msg.text : undefined}
+              accentColor="#2563eb"
+              activeAudioId={activeAudioId}
+              onActivateAudio={onActivateAudio}
+              onOpenLightbox={onOpenLightbox}
+            />
+          )}
+          {hasText && (
+            <Text
+              style={[
+                styles.incomingText,
+                attachments.length > 0 && { marginTop: 6 },
+              ]}
+            >
+              {renderOwnerFormattedText(msg.text, false)}
+            </Text>
+          )}
+          <View style={styles.incomingFooter}>
+            <Text style={styles.incomingTimestamp}>{timeStr}</Text>
+          </View>
         </View>
       </View>
-    </View>
+    </OwnerAnimatedMessageRow>
   );
 });
 
@@ -234,13 +431,30 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
   onViewListing,
   onMessageSentSuccess,
 }) => {
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const screenHeight = Math.max(windowHeight, INITIAL_SCREEN_HEIGHT);
+  const screenHeightRef = useRef(screenHeight);
+  screenHeightRef.current = screenHeight;
+
+  const lastConvRef = useRef<Conversation | null>(conversation);
+  if (conversation) {
+    lastConvRef.current = conversation;
+  }
+  const activeConversation = conversation ?? lastConvRef.current;
+
+  const [modalMounted, setModalMounted] = useState(visible);
+  const sheetTranslateY = useRef(new Animated.Value(visible ? 0 : screenHeight)).current;
+  const backdropOpacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const closeAnimTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const isRealConv = Boolean(
-    conversation?.id &&
-      !conversation.id.startsWith('demo-') &&
-      !conversation.id.startsWith('tour-conv-') &&
+    activeConversation?.id &&
+      !activeConversation.id.startsWith('demo-') &&
+      !activeConversation.id.startsWith('tour-conv-') &&
       currentUserId !== 'owner-current'
   );
-  const storeThreadId = visible && isRealConv ? conversation?.id ?? null : null;
+  const storeThreadId = visible && isRealConv ? activeConversation?.id ?? null : null;
   const {
     messages: storeMessages,
     hasMore,
@@ -259,6 +473,8 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [processingMedia, setProcessingMedia] = useState(false);
   const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
+  const [phoneTooltipOpen, setPhoneTooltipOpen] = useState(false);
+  const [phoneTooltipText, setPhoneTooltipText] = useState('');
   const [lightboxState, setLightboxState] = useState<{
     visible: boolean;
     images: LightboxImage[];
@@ -268,11 +484,167 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
   const retryPayloadMapRef = useRef<
     Map<string, { staged?: StagedChatAttachment[]; uploaded?: ChatAttachment[] }>
   >(new Map());
+  const liveAnimatedMsgIdsRef = useRef<Set<string>>(new Set());
+  const playedAnimKeysRef = useRef<Set<string>>(new Set());
+  const seenMessageKeysRef = useRef<Set<string>>(new Set());
+  const initializedConvKeyRef = useRef<string>('');
+  const prevLastMsgKeyRef = useRef<string | null>(null);
+  const pendingGlideDeltaRef = useRef<number>(0);
+  const listLayoutHeightRef = useRef<number>(0);
+  const listContentHeightRef = useRef<number>(0);
+  const isListOverflowingRef = useRef<boolean>(false);
+  const scrollOffsetRef = useRef<number>(0);
   const flatListRef = useRef<ComponentRef<typeof FlatList<ChatMessage>>>(null);
+  const ownerInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const sendButtonScale = useRef(new Animated.Value(1)).current;
+  const sendArrowY = useRef(new Animated.Value(0)).current;
+  const listGlideY = useRef(new Animated.Value(0)).current;
+  const phoneTooltipAnim = useRef(new Animated.Value(0)).current;
+  const phoneTooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const phoneTooltipSeqRef = useRef(0);
   const loadingEarlierRef = useRef(false);
+  const hasUserScrolledRef = useRef(false);
+  const demoFallbackTextRef = useRef(activeConversation?.last_message);
+  const demoFallbackAtRef = useRef(activeConversation?.last_message_at);
+  demoFallbackTextRef.current = activeConversation?.last_message;
+  demoFallbackAtRef.current = activeConversation?.last_message_at;
 
   const messages = isRealConv ? storeMessages : demoMessages;
+
+  // Smooth native-driver GPU slide & backdrop fade lifecycle
+  useEffect(() => {
+    if (closeAnimTimerRef.current) {
+      clearTimeout(closeAnimTimerRef.current);
+      closeAnimTimerRef.current = null;
+    }
+
+    if (visible) {
+      setModalMounted(true);
+      sheetTranslateY.stopAnimation();
+      backdropOpacity.stopAnimation();
+      sheetTranslateY.setValue(screenHeightRef.current);
+      backdropOpacity.setValue(0);
+
+      const rafId = requestAnimationFrame(() => {
+        Animated.parallel([
+          Animated.spring(sheetTranslateY, {
+            toValue: 0,
+            stiffness: 380,
+            damping: 38,
+            mass: 1,
+            overshootClamping: true,
+            useNativeDriver: true,
+          }),
+          Animated.timing(backdropOpacity, {
+            toValue: 1,
+            duration: 220,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      });
+
+      return () => {
+        cancelAnimationFrame(rafId);
+      };
+    }
+
+    if (modalMounted) {
+      Keyboard.dismiss();
+      sheetTranslateY.stopAnimation();
+      backdropOpacity.stopAnimation();
+
+      const finishUnmount = () => {
+        if (closeAnimTimerRef.current) {
+          clearTimeout(closeAnimTimerRef.current);
+          closeAnimTimerRef.current = null;
+        }
+        setModalMounted(false);
+      };
+
+      closeAnimTimerRef.current = setTimeout(finishUnmount, 450);
+
+      Animated.parallel([
+        Animated.spring(sheetTranslateY, {
+          toValue: screenHeightRef.current,
+          stiffness: 420,
+          damping: 42,
+          mass: 1,
+          overshootClamping: true,
+          useNativeDriver: true,
+        }),
+        Animated.timing(backdropOpacity, {
+          toValue: 0,
+          duration: 200,
+          useNativeDriver: true,
+        }),
+      ]).start(({ finished }) => {
+        if (finished) {
+          finishUnmount();
+        }
+      });
+    }
+
+    return undefined;
+  }, [visible, modalMounted, sheetTranslateY, backdropOpacity]);
+
+  useEffect(() => {
+    return () => {
+      if (closeAnimTimerRef.current) {
+        clearTimeout(closeAnimTimerRef.current);
+      }
+      if (phoneTooltipTimerRef.current) {
+        clearTimeout(phoneTooltipTimerRef.current);
+      }
+      sendButtonScale.stopAnimation();
+      sendArrowY.stopAnimation();
+      listGlideY.stopAnimation();
+    };
+  }, [sendButtonScale, sendArrowY, listGlideY]);
+
+  const hidePhoneTooltip = useCallback(() => {
+    if (phoneTooltipTimerRef.current) {
+      clearTimeout(phoneTooltipTimerRef.current);
+      phoneTooltipTimerRef.current = null;
+    }
+    setPhoneTooltipOpen(false);
+    const seq = phoneTooltipSeqRef.current;
+    phoneTooltipAnim.stopAnimation();
+    Animated.timing(phoneTooltipAnim, {
+      toValue: 0,
+      duration: 150,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished && phoneTooltipSeqRef.current === seq) {
+        setPhoneTooltipText('');
+      }
+    });
+  }, [phoneTooltipAnim]);
+
+  const showPhoneTooltip = useCallback(
+    (text: string) => {
+      if (phoneTooltipTimerRef.current) {
+        clearTimeout(phoneTooltipTimerRef.current);
+        phoneTooltipTimerRef.current = null;
+      }
+      phoneTooltipSeqRef.current += 1;
+      setPhoneTooltipText(text);
+      setPhoneTooltipOpen(true);
+      phoneTooltipAnim.stopAnimation();
+      phoneTooltipAnim.setValue(0);
+      Animated.spring(phoneTooltipAnim, {
+        toValue: 1,
+        damping: 22,
+        stiffness: 380,
+        mass: 0.5,
+        useNativeDriver: true,
+      }).start();
+      phoneTooltipTimerRef.current = setTimeout(() => {
+        phoneTooltipTimerRef.current = null;
+        hidePhoneTooltip();
+      }, 2600);
+    },
+    [phoneTooltipAnim, hidePhoneTooltip]
+  );
 
   const hydrateSignedUrls = useCallback(
     async (msgs: ChatMessage[], targetThreadId: string, existing: Record<string, string>) => {
@@ -290,8 +662,31 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
 
   // Sync open thread state, read receipts, and fallback cold load if not yet in chatStore
   useEffect(() => {
-    if (!visible || !conversation?.id || !currentUserId) {
+    hasUserScrolledRef.current = false;
+    scrollOffsetRef.current = 0;
+    liveAnimatedMsgIdsRef.current.clear();
+    playedAnimKeysRef.current.clear();
+    seenMessageKeysRef.current.clear();
+    initializedConvKeyRef.current = '';
+    prevLastMsgKeyRef.current = null;
+    pendingGlideDeltaRef.current = 0;
+    listGlideY.stopAnimation();
+    listGlideY.setValue(0);
+    sendArrowY.stopAnimation();
+    sendArrowY.setValue(0);
+    if (phoneTooltipTimerRef.current) {
+      clearTimeout(phoneTooltipTimerRef.current);
+      phoneTooltipTimerRef.current = null;
+    }
+    phoneTooltipSeqRef.current += 1;
+    phoneTooltipAnim.stopAnimation();
+    phoneTooltipAnim.setValue(0);
+    setPhoneTooltipOpen(false);
+    setPhoneTooltipText('');
+    if (!visible || !activeConversation?.id || !currentUserId) {
       setActiveOpenThreadId(null);
+      setInputText('');
+      ownerInputRef.current?.clear();
       setStagedAttachments([]);
       setIsRecordingVoice(false);
       setActiveAudioId(null);
@@ -301,23 +696,25 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
       return;
     }
 
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+
     if (!isRealConv) {
       setDemoMessages([
         {
-          id: `demo-welcome-${conversation.id}`,
-          conversation_id: conversation.id,
-          sender_id: conversation.buyer_id,
+          id: `demo-welcome-${activeConversation.id}`,
+          conversation_id: activeConversation.id,
+          sender_id: activeConversation.buyer_id,
           text:
-            conversation.last_message ||
+            demoFallbackTextRef.current ||
             'Hi! Interested in learning more about this property.',
-          created_at: conversation.last_message_at || new Date().toISOString(),
+          created_at: demoFallbackAtRef.current || new Date().toISOString(),
         },
       ]);
       setLoadingCold(false);
       return;
     }
 
-    const convId = conversation.id;
+    const convId = activeConversation.id;
     let isMounted = true;
     setActiveOpenThreadId(convId);
     markThreadReadInStore(currentUserId, convId);
@@ -345,28 +742,126 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
       isMounted = false;
       setActiveOpenThreadId(null);
     };
-  }, [visible, conversation?.id, conversation?.buyer_id, conversation?.last_message, conversation?.last_message_at, currentUserId, isRealConv, hydrated]);
+  }, [visible, activeConversation?.id, activeConversation?.buyer_id, currentUserId, isRealConv, hydrated]);
 
   // Lazy fetch signed attachment URLs strictly while open
   useEffect(() => {
-    if (!visible || !isRealConv || !conversation?.id || storeMessages.length === 0) {
+    if (!visible || !isRealConv || !activeConversation?.id || storeMessages.length === 0) {
       return;
     }
-    hydrateSignedUrls(storeMessages, conversation.id, signedUrls).catch(() => undefined);
-  }, [visible, isRealConv, conversation?.id, storeMessages, signedUrls, hydrateSignedUrls]);
+    hydrateSignedUrls(storeMessages, activeConversation.id, signedUrls).catch(() => undefined);
+  }, [visible, isRealConv, activeConversation?.id, storeMessages, signedUrls, hydrateSignedUrls]);
 
   const invertedMessages = useMemo(() => {
-    if (!messages || messages.length === 0) return [];
+    const totalLen = messages.length;
+    const convKey =
+      visible && activeConversation?.id
+        ? `${activeConversation.id}:${isRealConv ? 'real' : 'demo'}`
+        : '';
+
+    if (convKey) {
+      if (initializedConvKeyRef.current !== convKey) {
+        if (totalLen > 0 || (visible && (hydrated || !isRealConv))) {
+          for (let i = 0; i < totalLen; i += 1) {
+            const m = messages[i];
+            const k = m.client_temp_id || m.id;
+            if (k) {
+              seenMessageKeysRef.current.add(k);
+              if (
+                liveAnimatedMsgIdsRef.current.has(k) ||
+                (m.id && liveAnimatedMsgIdsRef.current.has(m.id))
+              ) {
+                pendingGlideDeltaRef.current = Math.min(
+                  180,
+                  pendingGlideDeltaRef.current + estimateOwnerMessageGlideHeight(m)
+                );
+              }
+            }
+          }
+          prevLastMsgKeyRef.current =
+            totalLen > 0
+              ? messages[totalLen - 1].client_temp_id || messages[totalLen - 1].id || null
+              : null;
+          initializedConvKeyRef.current = convKey;
+        }
+      } else if (totalLen > 0) {
+        if (visible && (hydrated || !isRealConv)) {
+          let prevTailIdx = -1;
+          if (prevLastMsgKeyRef.current !== null) {
+            for (let i = totalLen - 1; i >= 0; i -= 1) {
+              const k = messages[i].client_temp_id || messages[i].id;
+              if (k === prevLastMsgKeyRef.current) {
+                prevTailIdx = i;
+                break;
+              }
+            }
+          }
+          const startIdx =
+            prevLastMsgKeyRef.current === null
+              ? 0
+              : prevTailIdx !== -1
+                ? prevTailIdx + 1
+                : totalLen;
+          for (let i = startIdx; i < totalLen; i += 1) {
+            const m = messages[i];
+            const k = m.client_temp_id || m.id;
+            if (k && !seenMessageKeysRef.current.has(k)) {
+              seenMessageKeysRef.current.add(k);
+              liveAnimatedMsgIdsRef.current.add(k);
+              if (m.id) liveAnimatedMsgIdsRef.current.add(m.id);
+              pendingGlideDeltaRef.current = Math.min(
+                180,
+                pendingGlideDeltaRef.current + estimateOwnerMessageGlideHeight(m)
+              );
+            }
+          }
+        }
+        for (let i = 0; i < totalLen; i += 1) {
+          const k = messages[i].client_temp_id || messages[i].id;
+          if (k) seenMessageKeysRef.current.add(k);
+        }
+        prevLastMsgKeyRef.current =
+          messages[totalLen - 1].client_temp_id || messages[totalLen - 1].id || null;
+      }
+    }
+
+    if (!messages || totalLen === 0) return [];
     return [...messages].reverse();
-  }, [messages]);
+  }, [messages, visible, activeConversation?.id, isRealConv, hydrated]);
+
+  const latestMsgKey =
+    messages.length > 0
+      ? messages[messages.length - 1].client_temp_id || messages[messages.length - 1].id || ''
+      : '';
+
+  useLayoutEffect(() => {
+    const delta = pendingGlideDeltaRef.current;
+    if (delta <= 0) return;
+    pendingGlideDeltaRef.current = 0;
+
+    if (isListOverflowingRef.current && scrollOffsetRef.current < 80) {
+      const startY = Math.min(110, delta);
+      listGlideY.stopAnimation();
+      listGlideY.setValue(startY);
+      Animated.spring(listGlideY, {
+        toValue: 0,
+        stiffness: 340,
+        damping: 28,
+        mass: 0.78,
+        overshootClamping: true,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [messages.length, latestMsgKey, listGlideY]);
 
   const handleLoadEarlier = useCallback(() => {
     if (
       !visible ||
       !isRealConv ||
-      !conversation?.id ||
+      !activeConversation?.id ||
       !hasMore ||
       loadingEarlierRef.current ||
+      !hasUserScrolledRef.current ||
       storeMessages.length === 0
     ) {
       return;
@@ -377,19 +872,19 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
     loadingEarlierRef.current = true;
     setLoadingEarlier(true);
 
-    getConversationMessagesPage(conversation.id, {
+    getConversationMessagesPage(activeConversation.id, {
       limit: LOAD_EARLIER_PAGE_SIZE,
       before: oldestCreatedAt,
     })
       .then((page) => {
-        prependThreadMessages(conversation.id, page.messages, page.hasMore);
+        prependThreadMessages(activeConversation.id, page.messages, page.hasMore);
       })
       .catch(() => undefined)
       .finally(() => {
         loadingEarlierRef.current = false;
         setLoadingEarlier(false);
       });
-  }, [visible, isRealConv, conversation?.id, hasMore, storeMessages]);
+  }, [visible, isRealConv, activeConversation?.id, hasMore, storeMessages]);
 
   const toOptimisticAttachments = (staged: StagedChatAttachment[]): ChatAttachment[] =>
     staged.map((s) => ({
@@ -453,28 +948,50 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
     overrideStaged?: StagedChatAttachment[]
   ) => {
     const activeStaged = overrideStaged || stagedAttachments;
+    const hasStaged = activeStaged.length > 0;
     const textToSend = (customText !== undefined ? customText : inputText).trim();
     if (
-      (!textToSend && activeStaged.length === 0) ||
-      !conversation?.id ||
+      (!textToSend && !hasStaged) ||
+      !activeConversation?.id ||
       !currentUserId ||
-      sending
+      (hasStaged && sending)
     ) {
       return;
     }
 
+    sendArrowY.stopAnimation();
+    Animated.sequence([
+      Animated.timing(sendArrowY, {
+        toValue: -6,
+        duration: 90,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(sendArrowY, {
+        toValue: 0,
+        stiffness: 520,
+        damping: 26,
+        mass: 0.45,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
     if (customText === undefined && !overrideStaged) {
       setInputText('');
+      ownerInputRef.current?.clear();
       setStagedAttachments([]);
     }
-    setSending(true);
+    if (hasStaged) {
+      setSending(true);
+    }
 
     const clientTempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    liveAnimatedMsgIdsRef.current.add(clientTempId);
     const optimisticAttachments = toOptimisticAttachments(activeStaged);
 
     const optimisticMsg: ChatMessage = {
       id: clientTempId,
-      conversation_id: conversation.id,
+      conversation_id: activeConversation.id,
       sender_id: currentUserId,
       text: textToSend,
       message_type: deriveMessageType(optimisticAttachments),
@@ -487,17 +1004,36 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
 
     if (!isRealConv) {
       setDemoMessages((prev) => [...prev, { ...optimisticMsg, status: 'sent' }]);
-      setSending(false);
+      const wasScrolledUpDemo = scrollOffsetRef.current > 2;
+      if (wasScrolledUpDemo) {
+        flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+      }
+      requestAnimationFrame(() => {
+        if (scrollOffsetRef.current > 1) {
+          flatListRef.current?.scrollToOffset({ offset: 0, animated: wasScrolledUpDemo });
+        }
+      });
+      if (hasStaged) {
+        setSending(false);
+      }
       return;
     }
 
-    const convId = conversation.id;
+    const convId = activeConversation.id;
     setThreadMessages(convId, (prev) => [...prev, optimisticMsg]);
-    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    const wasScrolledUp = scrollOffsetRef.current > 2;
+    if (wasScrolledUp) {
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    }
+    requestAnimationFrame(() => {
+      if (scrollOffsetRef.current > 1) {
+        flatListRef.current?.scrollToOffset({ offset: 0, animated: wasScrolledUp });
+      }
+    });
 
     try {
       let uploadedAttachments: ChatAttachment[] = [];
-      if (activeStaged.length > 0) {
+      if (hasStaged) {
         uploadedAttachments = await uploadStagedBatch(convId, activeStaged);
         retryPayloadMapRef.current.set(clientTempId, { uploaded: uploadedAttachments });
       }
@@ -511,6 +1047,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
         retryPayloadMapRef.current.delete(clientTempId);
         const realMsg: ChatMessage = {
           ...res.data,
+          client_temp_id: res.data.client_temp_id || clientTempId,
           status: res.data.delivered_at ? 'delivered' : 'sent',
         };
         setThreadMessages(convId, (prev) => {
@@ -523,7 +1060,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
         updateThreadPreviewInStore(convId, preview, realMsg.created_at);
         onMessageSentSuccess?.();
       } else {
-        if (!retryPayloadMapRef.current.has(clientTempId) && activeStaged.length > 0) {
+        if (!retryPayloadMapRef.current.has(clientTempId) && hasStaged) {
           retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
         }
         setThreadMessages(convId, (prev) =>
@@ -532,21 +1069,23 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
       }
     } catch (err) {
       console.error('Error sending message:', err);
-      if (activeStaged.length > 0 && !retryPayloadMapRef.current.has(clientTempId)) {
+      if (hasStaged && !retryPayloadMapRef.current.has(clientTempId)) {
         retryPayloadMapRef.current.set(clientTempId, { staged: activeStaged });
       }
       setThreadMessages(convId, (prev) =>
         prev.map((m) => (m.id === clientTempId ? { ...m, status: 'failed' } : m))
       );
     } finally {
-      setSending(false);
+      if (hasStaged) {
+        setSending(false);
+      }
     }
   };
 
   const handleRetryMessage = useCallback(
     async (failedMsg: ChatMessage) => {
-      if (!conversation?.id || !currentUserId || !isRealConv) return;
-      const convId = conversation.id;
+      if (!activeConversation?.id || !currentUserId || !isRealConv) return;
+      const convId = activeConversation.id;
       const tempKey = failedMsg.client_temp_id || failedMsg.id;
       const retryData = retryPayloadMapRef.current.get(tempKey);
 
@@ -597,7 +1136,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
         );
       }
     },
-    [conversation?.id, currentUserId, isRealConv, onMessageSentSuccess]
+    [activeConversation?.id, currentUserId, isRealConv, onMessageSentSuccess]
   );
 
   const appendStagedAttachments = (items: StagedChatAttachment[]) => {
@@ -650,7 +1189,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
   };
 
   const handleShareListingPhoto = async () => {
-    const thumb = conversation?.properties?.property_media?.[0]?.url;
+    const thumb = activeConversation?.properties?.property_media?.[0]?.url;
     if (!thumb) return;
     setProcessingMedia(true);
     try {
@@ -665,7 +1204,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
       }
       const item = await getChatMediaUtils().createStagedAttachmentFromRemoteImageUrl(
         thumb,
-        conversation?.properties?.title || 'listing_photo'
+        activeConversation?.properties?.title || 'listing_photo'
       );
       appendStagedAttachments([item]);
     } catch (err: any) {
@@ -682,7 +1221,10 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
 
   const handleSendPressIn = () => {
     Animated.spring(sendButtonScale, {
-      toValue: 0.88,
+      toValue: 0.86,
+      stiffness: 520,
+      damping: 26,
+      mass: 0.45,
       useNativeDriver: true,
     }).start();
   };
@@ -690,8 +1232,9 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
   const handleSendPressOut = () => {
     Animated.spring(sendButtonScale, {
       toValue: 1,
-      friction: 4,
-      tension: 40,
+      stiffness: 520,
+      damping: 26,
+      mass: 0.45,
       useNativeDriver: true,
     }).start();
   };
@@ -705,10 +1248,17 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
       const attachments = getMessageAttachments(msg);
       const hasAttachments = attachments.length > 0;
       const hasAudio = attachments.some((a) => a.type === 'AUDIO');
+      const animKey = msg.client_temp_id || msg.id || 'msg-row';
+      const shouldAnimate =
+        Boolean(animKey && liveAnimatedMsgIdsRef.current.has(animKey)) ||
+        Boolean(msg.id && liveAnimatedMsgIdsRef.current.has(msg.id));
       return (
         <OwnerMessageRow
           msg={msg}
+          animKey={animKey}
+          shouldAnimate={shouldAnimate}
           isOwner={msg.sender_id === currentUserId}
+          playedAnimKeysRef={playedAnimKeysRef}
           signedUrls={hasAttachments ? signedUrls : EMPTY_SIGNED_URLS}
           activeAudioId={hasAudio ? activeAudioId : null}
           onActivateAudio={setActiveAudioId}
@@ -725,9 +1275,9 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
     []
   );
 
-  if (!conversation) return null;
+  if (!activeConversation || !modalMounted) return null;
 
-  const seeker = conversation.buyer;
+  const seeker = activeConversation.buyer;
   const seekerName = seeker?.full_name || 'Home Seeker';
   const seekerInitials = seekerName
     .split(' ')
@@ -736,7 +1286,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
     .toUpperCase()
     .slice(0, 2);
 
-  const property = conversation.properties;
+  const property = activeConversation.properties;
   const propertyTitle = property?.title || 'Luxury Residence';
   const propertyPrice = formatINRPrice(property?.price);
   const propertyAddress = property?.address || 'Prime Location';
@@ -754,14 +1304,29 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
 
   return (
     <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
+      visible={modalMounted}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.modalRoot}>
+      <View style={styles.modalOverlayHost}>
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.modalBackdrop, { opacity: backdropOpacity }]}
+        />
+        <Animated.View
+          style={[
+            styles.modalRoot,
+            {
+              paddingBottom: insets.bottom,
+              transform: [{ translateY: sheetTranslateY }],
+            },
+          ]}
+        >
         {/* Top Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
           <TouchableOpacity
             style={styles.headerCloseButton}
             onPress={onClose}
@@ -806,20 +1371,38 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
           </View>
 
           <TouchableOpacity
-            style={styles.headerActionButton}
+            style={[
+              styles.headerActionButton,
+              !seeker?.phone_number && styles.headerActionButtonDisabled,
+            ]}
             onPress={() => {
               if (seeker?.phone_number) {
+                hidePhoneTooltip();
                 Alert.alert('Seeker Contact', `Phone: ${seeker.phone_number}`);
               } else {
-                Alert.alert(
-                  'Seeker Lead',
-                  `${seekerName} is connected via direct in-app messaging.`
-                );
+                showPhoneTooltip(`${seekerName} hasn't added a phone number yet`);
               }
             }}
+            onLongPress={() => {
+              if (seeker?.phone_number) {
+                showPhoneTooltip(`Call ${seekerName}: ${seeker.phone_number}`);
+              } else {
+                showPhoneTooltip(`${seekerName} hasn't added a phone number yet`);
+              }
+            }}
+            delayLongPress={320}
+            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={
+              seeker?.phone_number ? 'Call seeker' : 'Phone unavailable — no phone number'
+            }
           >
-            <Ionicons name="call-outline" size={20} color="#0f172a" />
+            <Ionicons
+              name="call-outline"
+              size={20}
+              color={seeker?.phone_number ? '#0f172a' : '#94a3b8'}
+            />
           </TouchableOpacity>
         </View>
 
@@ -885,45 +1468,70 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
             </View>
           </ScrollView>
         ) : (
-          <FlatList
-            ref={flatListRef}
-            data={invertedMessages}
-            keyExtractor={keyExtractor}
-            renderItem={renderMessageRow}
-            inverted={true}
-            style={styles.messagesScrollView}
-            contentContainerStyle={styles.messagesContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            maintainVisibleContentPosition={MAINTAIN_VISIBLE_POSITION}
-            windowSize={21}
-            initialNumToRender={20}
-            maxToRenderPerBatch={14}
-            updateCellsBatchingPeriod={16}
-            removeClippedSubviews={false}
-            onEndReached={handleLoadEarlier}
-            onEndReachedThreshold={0.25}
-            ListFooterComponent={
-              <View>
-                {loadingEarlier ? (
-                  <View style={styles.earlierLoader}>
-                    <ActivityIndicator size="small" color="#2563eb" />
+          <Animated.View
+            style={[
+              styles.messagesScrollView,
+              { transform: [{ translateY: listGlideY }] },
+            ]}
+          >
+            <FlatList
+              ref={flatListRef}
+              data={invertedMessages}
+              keyExtractor={keyExtractor}
+              renderItem={renderMessageRow}
+              inverted={true}
+              style={styles.messagesScrollView}
+              contentContainerStyle={styles.messagesContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              windowSize={21}
+              initialNumToRender={20}
+              maxToRenderPerBatch={14}
+              updateCellsBatchingPeriod={16}
+              removeClippedSubviews={false}
+              onLayout={(e) => {
+                listLayoutHeightRef.current = e.nativeEvent.layout.height;
+                isListOverflowingRef.current =
+                  listContentHeightRef.current > listLayoutHeightRef.current - 16;
+              }}
+              onContentSizeChange={(_w, h) => {
+                listContentHeightRef.current = h;
+                isListOverflowingRef.current = h > listLayoutHeightRef.current - 16;
+              }}
+              onScroll={(e) => {
+                scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+              }}
+              scrollEventThrottle={16}
+              onScrollBeginDrag={() => {
+                hasUserScrolledRef.current = true;
+                if (phoneTooltipTimerRef.current) {
+                  hidePhoneTooltip();
+                }
+              }}
+              onEndReached={handleLoadEarlier}
+              onEndReachedThreshold={0.25}
+              ListFooterComponent={
+                <View>
+                  {loadingEarlier ? (
+                    <View style={styles.earlierLoader}>
+                      <ActivityIndicator size="small" color="#2563eb" />
+                    </View>
+                  ) : null}
+                  <View style={styles.securityBadge}>
+                    <Ionicons
+                      name="lock-closed"
+                      size={12}
+                      color="#059669"
+                      style={{ marginRight: 5 }}
+                    />
+                    <Text style={styles.securityBadgeText}>
+                      Live Supabase Realtime synchronized • Direct owner channel
+                    </Text>
                   </View>
-                ) : null}
-                <View style={styles.securityBadge}>
-                  <Ionicons
-                    name="lock-closed"
-                    size={12}
-                    color="#059669"
-                    style={{ marginRight: 5 }}
-                  />
-                  <Text style={styles.securityBadgeText}>
-                    Live Supabase Realtime synchronized • Direct owner channel
-                  </Text>
                 </View>
-              </View>
-            }
-          />
+              }
+            />
+          </Animated.View>
         )}
 
         {/* Bottom Input Area */}
@@ -980,14 +1588,16 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
               </TouchableOpacity>
 
               <TextInput
+                ref={ownerInputRef}
                 style={styles.textInput}
                 placeholder={`Message ${seekerName}...`}
                 placeholderTextColor="#94a3b8"
-                value={inputText}
                 onChangeText={setInputText}
                 multiline
                 maxLength={1000}
-              />
+              >
+                {inputText.length > 0 ? renderOwnerInputChildren(inputText) : null}
+              </TextInput>
 
               {!inputText.trim() && stagedAttachments.length === 0 ? (
                 <TouchableOpacity
@@ -1000,20 +1610,26 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
                 </TouchableOpacity>
               ) : (
                 <Animated.View style={{ transform: [{ scale: sendButtonScale }] }}>
-                  <TouchableOpacity
-                    style={[styles.sendButton, sending && styles.sendButtonDisabled]}
+                  <Pressable
+                    style={[
+                      styles.sendButton,
+                      sending && stagedAttachments.length > 0 && styles.sendButtonDisabled,
+                    ]}
                     onPress={() => handleSendMessage()}
                     onPressIn={handleSendPressIn}
                     onPressOut={handleSendPressOut}
-                    disabled={sending}
-                    activeOpacity={0.9}
+                    disabled={sending && stagedAttachments.length > 0}
+                    accessibilityRole="button"
+                    accessibilityLabel="Send message"
                   >
-                    {sending ? (
+                    {sending && stagedAttachments.length > 0 ? (
                       <ActivityIndicator size="small" color="#ffffff" />
                     ) : (
-                      <Ionicons name="arrow-up" size={20} color="#ffffff" />
+                      <Animated.View style={{ transform: [{ translateY: sendArrowY }] }}>
+                        <Ionicons name="arrow-up" size={20} color="#ffffff" />
+                      </Animated.View>
                     )}
-                  </TouchableOpacity>
+                  </Pressable>
                 </Animated.View>
               )}
             </View>
@@ -1041,6 +1657,51 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
             onClose={() => setLightboxState((prev) => ({ ...prev, visible: false }))}
           />
         )}
+
+        <Animated.View
+          pointerEvents={phoneTooltipOpen ? 'auto' : 'none'}
+          accessibilityElementsHidden={!phoneTooltipOpen}
+          importantForAccessibility={phoneTooltipOpen ? 'auto' : 'no-hide-descendants'}
+          style={[
+            styles.phoneTooltipAnchor,
+            {
+              top: Math.max(insets.top, 12) + 56,
+              opacity: phoneTooltipAnim,
+              transform: [
+                {
+                  translateY: phoneTooltipAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-6, 0],
+                  }),
+                },
+                {
+                  scale: phoneTooltipAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0.94, 1],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <View style={styles.phoneTooltipCaret} />
+          <Pressable
+            onPress={hidePhoneTooltip}
+            accessibilityRole="alert"
+            style={styles.phoneTooltipPill}
+          >
+            <Ionicons
+              name="information-circle-outline"
+              size={15}
+              color="#f8fafc"
+              style={{ marginRight: 6 }}
+            />
+            <Text style={styles.phoneTooltipText} numberOfLines={2}>
+              {phoneTooltipText}
+            </Text>
+          </Pressable>
+        </Animated.View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -1049,6 +1710,12 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
 export default OwnerChatSheetModal;
 
 const styles = StyleSheet.create({
+  modalOverlayHost: {
+    flex: 1,
+  },
+  modalBackdrop: {
+    backgroundColor: 'rgba(15, 23, 42, 0.36)',
+  },
   modalRoot: {
     flex: 1,
     backgroundColor: '#f8fafc',
@@ -1137,6 +1804,48 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  headerActionButtonDisabled: {
+    opacity: 0.72,
+  },
+  phoneTooltipAnchor: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 60,
+    elevation: 24,
+    maxWidth: 270,
+    alignItems: 'flex-end',
+  },
+  phoneTooltipCaret: {
+    width: 0,
+    height: 0,
+    marginRight: 12,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderBottomWidth: 6,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: '#0f172a',
+  },
+  phoneTooltipPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0f172a',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  phoneTooltipText: {
+    color: '#f8fafc',
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+    flexShrink: 1,
+  },
   propertySnapshotContainer: {
     paddingHorizontal: 16,
     paddingTop: 10,
@@ -1215,6 +1924,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   messagesContent: {
+    flexGrow: 1,
+    justifyContent: 'flex-end',
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 16,
@@ -1390,7 +2101,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 10,
     minHeight: 40,
-    maxHeight: 100,
+    maxHeight: 116,
     fontSize: 14,
     color: '#0f172a',
   },
@@ -1398,6 +2109,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
+    overflow: 'hidden',
     backgroundColor: '#2563eb',
     alignItems: 'center',
     justifyContent: 'center',
