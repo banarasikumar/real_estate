@@ -1,14 +1,14 @@
 # Database Schema & Backend Reference (Supabase / PostgreSQL)
 
-> **Last Updated**: November 21, 2026  
-> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000014`  
+> **Last Updated**: December 7, 2026  
+> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000015`  
 > **Related Docs**: [System Architecture](./system_architecture.md) · [PROJECT_STATUS](../PROJECT_STATUS.md)
 
 The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Functions) with Row Level Security (RLS) enforced at the database layer across all roles (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`).
 
 ---
 
-## 1. Migration Index (15 Migrations)
+## 1. Migration Index (16 Migrations)
 
 | Migration File | Summary of Changes |
 |---|---|
@@ -27,6 +27,7 @@ The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Fu
 | `00000000000012_property_analytics.sql` | Creates `property_views` table + RLS and `get_owner_dashboard_stats(UUID, INT)` RPC |
 | `00000000000013_property_recommendations.sql` | Helper indexes + `get_property_recommendations(UUID, INT, TEXT)` hybrid recommendation RPC |
 | `00000000000014_rich_media_chat.sql` | Rich media `messages` columns (`message_type`, `attachments` JSONB, `client_temp_id`), constraints, `is_conversation_participant_text()`, private `chat_attachments` bucket & Storage RLS |
+| `00000000000015_fast_inbox_bootstrap_rpc.sql` | Adds composite `idx_messages_conv_created_desc` + partial `idx_messages_conv_unread_fast` indexes and single-round-trip `get_inbox_bootstrap(INT)` RPC |
 
 ---
 
@@ -93,6 +94,7 @@ Core listings table (supports standalone listings, multi-unit towers, child unit
 | `public.is_conversation_participant_text(TEXT)` | Regex-guarded `SECURITY DEFINER` Storage RLS helper checking whether `auth.uid()` is `buyer_id` or `owner_id` on the folder's `conversations.id` (`000014`) |
 | `public.get_owner_dashboard_stats(p_owner_id UUID, p_days INT)` | Returns JSON KPIs (`total_views`, `unique_viewers`, `total_saves`, `total_enquiries`, `conversion_rate`, `views_change_pct`), daily `time_series`, 5-stage `funnel`, `top_properties`, and `market_comparison` |
 | `public.get_property_recommendations(p_user_id UUID, p_limit INT, p_city TEXT)` | Hybrid recommender combining **40% Collaborative Filtering** (peer views), **40% Content Similarity** (price band, property type, city), and **20% Popularity** (or 70% Content / 30% Popularity when no peer history exists; popularity fallback for cold start) |
+| `public.get_inbox_bootstrap(p_msg_limit INT)` | Single-round-trip `SECURITY INVOKER` RPC returning all participant conversations, unread counts, and the latest chronological message tails (`has_more`) |
 
 ### Deno Edge Function: `match-saved-searches`
 - **Path**: [`supabase/functions/match-saved-searches/index.ts`](../supabase/functions/match-saved-searches/index.ts)

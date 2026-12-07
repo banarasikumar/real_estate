@@ -1,6 +1,6 @@
 # Known Issues & Technical Debt
 
-> **Last Verified**: December 5, 2026 (Post-Wave 0–3 `user-app` Polish & Dedicated Chat Merge on `main` `7389c23`)  
+> **Last Verified**: December 7, 2026 (Post-Instant Fluid Chat & Messaging Polish on `perf/user-app-instant-fluid-chat` `cbc6700`)  
 > **Related Docs**: [PROJECT_STATUS.md](../PROJECT_STATUS.md) · [ROADMAP.md](../ROADMAP.md)
 
 This tracker records active operational action items, resolved stabilization issues, and known environment gotchas.
@@ -15,11 +15,16 @@ This tracker records active operational action items, resolved stabilization iss
 - **Status**: All hardcoded secrets have been removed from the working codebase (`SECRET_HITS: 0` across source & doc files).
 - **Action Required**: Rotate those keys and the Super Admin password in your Supabase / Google Cloud dashboards before production launch.
 
-### Android Expo Go Chat Open-Transition Latency (Under Investigation)
-- **Severity**: Medium (Mobile UX Performance)
-- **Context**: In `apps/user-app`, tapping a conversation card in [`app/(tabs)/messages.tsx`](../apps/user-app/app/(tabs)/messages.tsx) to open [`app/chat/[id].tsx`](../apps/user-app/app/chat/%5Bid%5D.tsx) can still exhibit a noticeable pause in Android Expo Go dev mode before the slide animation starts, because `chat/[id]` is a large `transparentModal` stack screen mounted synchronously off-screen (`chatSlideX = +screenWidth`) above keep-alive tabs (`detachInactiveScreens={false}` with Tab 0's live `WebView` map) and statically imports heavy media modules (`expo-audio`, `expo-image-picker`, `expo-document-picker`, `react-native-svg`).
-- **Mitigations Already Landed**: Replaced `toLocale*` (`Intl`) with [`utils/fastDateFormat.ts`](../apps/user-app/utils/fastDateFormat.ts), windowed rendering (`15` + `30`), eliminated static-row Reanimated hooks (`AnimatedMessageRowInner`), deferred `useAnimatedKeyboard` (`KeyboardSyncBridge`), lazy-mounted attachment/template sheets, switched `ResidenceCard` to native `<Pressable>`, and added dev-only `[perf]` instrumentation ([`utils/perfTrace.ts`](../apps/user-app/utils/perfTrace.ts)).
-- **Next Step**: Capture `[perf]` timings in dev mode and test with `npm run dev --workspace=user-app -- --no-dev --minify`; if the Fragment mount cost remains noticeable, follow up with either a persistent warm chat sheet or an opaque native `slide_from_right` stack screen with lazy media imports.
+---
+
+## Resolved in Instant Fluid Chat & Messaging Polish (Dec 7, 2026)
+
+| Issue | Resolution |
+|---|---|
+| **Android Expo Go chat open-transition latency** | Replaced synchronous modal stack mounting with pre-warmed [`PersistentChatOverlay.tsx`](../apps/user-app/components/chat/PersistentChatOverlay.tsx) + [`ChatThreadCanvas.tsx`](../apps/user-app/components/chat/ChatThreadCanvas.tsx), unified `@repo/api` [`chatStore.ts`](../packages/api/src/chatStore.ts) + `00000000000015_fast_inbox_bootstrap_rpc.sql`, pre-baked multi-DPI WebP wallpapers, and 60/120Hz iOS ProMotion `-24%` parallax transitions. |
+| **Post-back unclickable inbox delay in `user-app`** | Updated `SPRINGS.iosPush` to Reanimated 4 `energyThreshold: 2e-5`, switched overlay host to `pointerEvents={isOpen ? 'box-none' : 'none'}`, added zero-render `markWarmChatClosing` (`chatOverlayController.ts`), and completed closing immediately via `useAnimatedReaction` at `chatSlideX >= screenWidth - 1`. |
+| **Sent / multi-line messages hidden under composer (`inverted` `FlatList`)** | Removed `maintainVisibleContentPosition` from inverted `FlatList`s in [`ChatThreadCanvas.tsx`](../apps/user-app/components/chat/ChatThreadCanvas.tsx) and [`OwnerChatSheetModal.tsx`](../apps/owner-app/components/OwnerChatSheetModal.tsx), compensated `listGlideY` for multiline dock shrink, added post-send `scrollToOffset({ offset: 0 })` guards, and updated `customer-web` `scrollToBottom` to `{ behavior, block: "end" }`. |
+| **Disabled WhatsApp / phone tooltips not appearing on Android** | Permanently mounted tooltip anchors in `ChatThreadCanvas.tsx` and `OwnerChatSheetModal.tsx` with `pointerEvents` toggle, `zIndex: 60`, and `elevation: 24`, removing `accessibilityState={{ disabled }}` so taps always fire. |
 
 ---
 
@@ -46,5 +51,8 @@ This tracker records active operational action items, resolved stabilization iss
 - **Android `Gesture.Tap()` & `TapGestureHandler` Limits**: `maxDurationMs` defaults to `500ms` and parses via Android `config.getInt(...)` (32-bit signed `Int` — pass e.g. `60000`, never `Number.MAX_SAFE_INTEGER`). Delay press-down visuals (`~80ms`) inside scrollable cards so horizontal photo swipes and vertical drags show zero false press flash.
 - **Android `Image` `fadeDuration` & Metro Windows Scoping**: Android `<Image>` defaults to `fadeDuration={300}` even for RAM-cached Fresco images — pass `fadeDuration={0}` when Reanimated controls opacity cross-fades; [`apps/user-app/metro.config.js`](../apps/user-app/metro.config.js) scopes `watchFolders`/`blockList` for Windows Expo Go.
 - **Hermes Android `Intl` (`toLocaleTimeString` / `toLocaleDateString`) Overhead**: Calling `Date.prototype.toLocale*` inside chat message lists or inbox cards allocates `Intl.DateTimeFormat` instances per call and stalls renders on Hermes Android. Always use [`apps/user-app/utils/fastDateFormat.ts`](../apps/user-app/utils/fastDateFormat.ts) in hot list/bubble paths.
-- **Android Stuck Keyboard with Native `<Modal>` Over Active `TextInput`**: Opening a native RN `<Modal>` over a focused Android `TextInput` can freeze `useAnimatedKeyboard` / `WindowInsetsAnimationCompat` height. Render quick-action trays (attachments, templates) in-tree above the composer and dismiss the keyboard before presenting full modals (`forceHiddenSV` guard in [`apps/user-app/app/chat/[id].tsx`](../apps/user-app/app/chat/%5Bid%5D.tsx)).
+- **Android Stuck Keyboard with Native `<Modal>` Over Active `TextInput`**: Opening a native RN `<Modal>` over a focused Android `TextInput` can freeze `useAnimatedKeyboard` / `WindowInsetsAnimationCompat` height. Render quick-action trays (attachments, templates) in-tree above the composer and dismiss the keyboard before presenting full modals (`forceHiddenSV` guard in [`apps/user-app/components/chat/ChatThreadCanvas.tsx`](../apps/user-app/components/chat/ChatThreadCanvas.tsx)).
 - **Avoid Per-Item Reanimated Hook Allocation in Static Lists**: Never call `useSharedValue` / `useAnimatedStyle` unconditionally inside every chat bubble row when only newly inserted messages animate — short-circuit in a lightweight outer wrapper before mounting the animated inner component (`AnimatedMessageRow` → `AnimatedMessageRowInner`).
+- **Reanimated 4 `withSpring` Thresholds**: Reanimated 4 ignores Reanimated 3's `restDisplacementThreshold` and `restSpeedThreshold` (falling back to `energyThreshold: 6e-9`, which extends spring settle times by seconds on wide transforms); always set `energyThreshold` (e.g. `2e-5`) explicitly.
+- **RN `0.88.1` `<TextInput>` Formatted Children & Readonly `TextStyle`**: `<TextInput>` throws a Fabric invariant if both `value` and formatted `<Text>` children are passed — omit `value` when rendering styled children and clear via `inputRef.current?.clear()`. Also, RN `0.88.1` `TextStyle` properties are `readonly` in TypeScript, so compose conditional styles via object-literal spreads rather than mutation.
+- **Avoid `maintainVisibleContentPosition` on `inverted={true}` `FlatList`s**: Upward history pagination appends to the end of inverted `data` without shifting `contentOffset.y`, whereas `maintainVisibleContentPosition` locks older messages in place when new index-`0` messages insert and hides tall sent bubbles beneath the input dock.
