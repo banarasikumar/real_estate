@@ -71,7 +71,12 @@ import {
   getPropertiesForMode,
 } from '../../data/mockProperties';
 import { ContactAgentModal } from '../../components/property';
-import { getEnrichedPropertyDetails } from '../../types/propertyDetails';
+import {
+  getEnrichedPropertyDetails,
+  hasPropertyVideoTour,
+  isPropertyReraVerified,
+} from '../../types/propertyDetails';
+import { useAppTheme } from '../../theme/ThemeProvider';
 import { formatINRFull } from '../../utils/currency';
 import { primePropertyPreview } from '../../services/propertyPreviewCache';
 import { setTabBarHidden } from '../../services/tabBarVisibilityStore';
@@ -214,6 +219,12 @@ function getFallbackProperties(
     if (filters.isVerified) {
       adapted = adapted.filter((p) => Boolean(p.isVerified));
     }
+    if (filters.hasVideoTour) {
+      adapted = adapted.filter((p) => hasPropertyVideoTour(p));
+    }
+    if (filters.reraOnly) {
+      adapted = adapted.filter((p) => isPropertyReraVerified(p));
+    }
     if (filters.priceRange === 'under_50l') {
       adapted = adapted.filter((p) => (p.price || 0) <= 5000000);
     } else if (filters.priceRange === '50l_1cr') {
@@ -234,6 +245,8 @@ interface QuickFilter {
   prop_type?: string;
   list_type?: string;
   minBeds?: number;
+  hasVideoTour?: boolean;
+  reraOnly?: boolean;
 }
 
 const QUICK_FILTERS: QuickFilter[] = [
@@ -244,12 +257,15 @@ const QUICK_FILTERS: QuickFilter[] = [
   { id: '2bed', label: '2+ Bed', minBeds: 2 },
   { id: 'villa', label: 'Villa', prop_type: 'VILLA' },
   { id: 'apt', label: 'Apartment', prop_type: 'APARTMENT' },
+  { id: 'video', label: 'Video Tour', hasVideoTour: true },
+  { id: 'rera', label: 'RERA Verified', reraOnly: true },
 ];
 
 function UserAppHomeScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const { user } = useAuth();
+  const { colors, isDark, shadows } = useAppTheme();
 
   // View Mode: 'map' (Fullscreen Map + Snapping Card) | 'list' (Vertical Feed)
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
@@ -583,10 +599,19 @@ function UserAppHomeScreen() {
             })
             .filter(Boolean) as PropertyItem[];
 
-          const validMatches =
+          let validMatches =
             shouldUseBounds && bounds
               ? normalized.filter((p) => isPointInBounds(p.latitude!, p.longitude!, bounds, 0.06))
               : normalized;
+
+          const needVideo = Boolean(advancedFilters.hasVideoTour || quick?.hasVideoTour);
+          const needRera = Boolean(advancedFilters.reraOnly || quick?.reraOnly);
+          if (needVideo) {
+            validMatches = validMatches.filter((p) => hasPropertyVideoTour(p));
+          }
+          if (needRera) {
+            validMatches = validMatches.filter((p) => isPropertyReraVerified(p));
+          }
 
           if (validMatches.length > 0) {
             finalList = validMatches;
@@ -596,7 +621,13 @@ function UserAppHomeScreen() {
               bounds,
               listType,
               isCustomArea || isViewportRefresh ? null : effectiveRegion,
-              { ...advancedFilters, prop_type: propType, minBeds: beds },
+              {
+                ...advancedFilters,
+                prop_type: propType,
+                minBeds: beds,
+                hasVideoTour: needVideo || undefined,
+                reraOnly: needRera || undefined,
+              },
               shouldUseBounds
             );
           }
@@ -607,7 +638,13 @@ function UserAppHomeScreen() {
             bounds,
             listType,
             isCustomArea || isViewportRefresh ? null : effectiveRegion,
-            { ...advancedFilters, prop_type: propType, minBeds: beds },
+            {
+              ...advancedFilters,
+              prop_type: propType,
+              minBeds: beds,
+              hasVideoTour: Boolean(advancedFilters.hasVideoTour || quick?.hasVideoTour) || undefined,
+              reraOnly: Boolean(advancedFilters.reraOnly || quick?.reraOnly) || undefined,
+            },
             shouldUseBounds
           );
         }
@@ -747,8 +784,23 @@ function UserAppHomeScreen() {
       });
     }
 
+    if (modalFilters.hasVideoTour) {
+      list = list.filter((prop) => hasPropertyVideoTour(prop));
+    }
+    if (modalFilters.reraOnly) {
+      list = list.filter((prop) => isPropertyReraVerified(prop));
+    }
+
     return list;
-  }, [properties, drawnPolygon, viewportBounds, hasUserMovedMap, isZoomedOutTooFar]);
+  }, [
+    properties,
+    drawnPolygon,
+    viewportBounds,
+    hasUserMovedMap,
+    isZoomedOutTooFar,
+    modalFilters.hasVideoTour,
+    modalFilters.reraOnly,
+  ]);
 
   // Clustered Markers with Screen-Space Thumbnail Collision Detection (split so marker/carousel selection never re-runs DSU clustering)
   const rawClusteredMarkers = useMemo(
@@ -1080,9 +1132,9 @@ function UserAppHomeScreen() {
     });
   }, [hasCustomBoundary, handleClearCustomBoundary, fetchHomes, activeQuickFilter, modalFilters]);
 
-  // Dynamic Theme Color (Solid Brand Rose for SALE, Zillow Signature Deep Violet for RENT)
+  // Unified Imperial Emerald brand accent
   const isRent = activeQuickFilter === 'rent' || modalFilters.list_type === 'RENT';
-  const themeColor = isRent ? '#7B1FA2' : '#e11d48';
+  const themeColor = colors.brandPrimary;
 
   // Active filter count for badge
   const activeFilterCount = useMemo(() => {
@@ -1093,6 +1145,8 @@ function UserAppHomeScreen() {
     if (modalFilters.bathrooms) count++;
     if (modalFilters.priceRange) count++;
     if (modalFilters.isVerified) count++;
+    if (modalFilters.hasVideoTour) count++;
+    if (modalFilters.reraOnly) count++;
     return count;
   }, [modalFilters]);
 
@@ -1210,6 +1264,7 @@ function UserAppHomeScreen() {
             stiffness: 320,
             mass: 0.45,
             overshootClamping: true,
+            energyThreshold: 2e-5,
           });
         }
       })
@@ -1221,6 +1276,7 @@ function UserAppHomeScreen() {
             stiffness: 320,
             mass: 0.45,
             overshootClamping: true,
+            energyThreshold: 2e-5,
           });
         }
       });
@@ -1233,7 +1289,7 @@ function UserAppHomeScreen() {
 
   return (
     <View
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.canvas }]}
       onLayout={(e) => {
         const h = e.nativeEvent.layout.height;
         if (h > 100 && h !== containerHeight) {
@@ -1241,7 +1297,7 @@ function UserAppHomeScreen() {
         }
       }}
     >
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       {/* 1. Mapbox Standard 3D WebGL View (Full Screen — 100% GPU Symbol Markers) */}
       <MobileMapboxView
@@ -1345,15 +1401,23 @@ function UserAppHomeScreen() {
           <View style={[styles.topFloatingBarContainer, { paddingTop: statusBarHeight + 8 }]}>
             {/* Search Pill */}
             <TouchableOpacity
-              style={styles.searchPill}
+              style={[
+                styles.searchPill,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.borderHairline,
+                },
+                shadows.card,
+              ]}
               activeOpacity={0.88}
               onPress={() => setIsSearchModalVisible(true)}
             >
-              <Ionicons name="search" size={19} color="#0f172a" style={{ marginRight: 8 }} />
+              <Ionicons name="search" size={19} color={colors.inkPrimary} style={{ marginRight: 8 }} />
               <Text
                 style={[
                   styles.searchInputText,
-                  !hasCustomBoundary && !searchQuery && styles.searchPlaceholderText,
+                  { color: colors.inkPrimary },
+                  !hasCustomBoundary && !searchQuery && { color: colors.inkSecondary, fontWeight: '500' },
                 ]}
                 numberOfLines={1}
               >
@@ -1374,10 +1438,10 @@ function UserAppHomeScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={hasCustomBoundary ? 'Clear custom boundary' : 'Clear search'}
                 >
-                  <Ionicons name="close-circle" size={20} color="#64748b" />
+                  <Ionicons name="close-circle" size={20} color={colors.inkSecondary} />
                 </TouchableOpacity>
               ) : (
-                <Ionicons name="mic-outline" size={19} color="#94a3b8" />
+                <Ionicons name="mic-outline" size={19} color={colors.inkMuted} />
               )}
             </TouchableOpacity>
 
@@ -1385,18 +1449,32 @@ function UserAppHomeScreen() {
             <TouchableOpacity
               style={[
                 styles.filterCircleButton,
-                activeFilterCount > 0 && styles.filterCircleButtonActive,
+                {
+                  backgroundColor: activeFilterCount > 0 ? colors.brandPrimary : colors.surface,
+                  borderColor: activeFilterCount > 0 ? colors.brandPrimary : colors.borderHairline,
+                },
+                shadows.card,
               ]}
               onPress={() => setIsFilterModalVisible(true)}
               activeOpacity={0.85}
             >
               <ZillowFilterIcon
                 size={20}
-                color={activeFilterCount > 0 ? '#ffffff' : '#0f172a'}
+                color={activeFilterCount > 0 ? colors.brandForeground : colors.inkPrimary}
               />
               {activeFilterCount > 0 && (
-                <View style={styles.filterBadge}>
-                  <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+                <View
+                  style={[
+                    styles.filterBadge,
+                    {
+                      backgroundColor: colors.brandPrimary,
+                      borderColor: colors.surface,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.filterBadgeText, { color: colors.brandForeground }]}>
+                    {activeFilterCount}
+                  </Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -1404,26 +1482,35 @@ function UserAppHomeScreen() {
         </View>
       )}
 
-      {/* Zillow "Zoom in to see results" Floating Pill (below search bar when zoomed out past threshold) */}
+      {/* "Zoom in to see results" Floating Pill (below search bar when zoomed out past threshold) */}
       {!isDrawingMode && viewMode === 'map' && sheetSnapState !== 'FULL' && isZoomedOutTooFar && (
         <View
           style={[styles.mapStatusOverlayContainer, { top: searchRowTotalHeight + 10 }]}
           pointerEvents="box-none"
         >
           <TouchableOpacity
-            style={styles.zoomInPill}
+            style={[
+              styles.zoomInPill,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.borderHairline,
+              },
+              shadows.floating,
+            ]}
             onPress={handleZoomInPress}
             activeOpacity={0.86}
             accessibilityRole="button"
             accessibilityLabel="Zoom in to see results"
           >
-            <Ionicons name="search-outline" size={15} color="#006aff" style={{ marginRight: 6 }} />
-            <Text style={styles.zoomInPillText}>Zoom in to see results</Text>
+            <Ionicons name="search-outline" size={15} color={colors.brandPrimary} style={{ marginRight: 6 }} />
+            <Text style={[styles.zoomInPillText, { color: colors.inkPrimary }]}>
+              Zoom in to see results
+            </Text>
           </TouchableOpacity>
         </View>
       )}
 
-      {/* Centered Bare Brand Rose Map Loading Spinner (no background box; 36px balanced size + drop shadow) */}
+      {/* Centered Bare Imperial Emerald Map Loading Spinner */}
       {!isDrawingMode &&
         viewMode === 'map' &&
         sheetSnapState !== 'FULL' &&
@@ -1435,13 +1522,13 @@ function UserAppHomeScreen() {
           >
             <ActivityIndicator
               size={Platform.OS === 'android' ? 36 : 'large'}
-              color="#e11d48"
+              color={colors.brandPrimary}
               style={styles.mapSpinnerShadow}
             />
           </Animated.View>
         )}
 
-      {/* 4. Floating 3D Perspective Tilt Button (Hidden during Draw mode; fades out in FULL mode) */}
+      {/* 4. Floating 3D Perspective Tilt Button */}
       {!isDrawingMode && (
         <Animated.View
           pointerEvents={sheetSnapState === 'FULL' ? 'none' : 'auto'}
@@ -1452,11 +1539,25 @@ function UserAppHomeScreen() {
           ]}
         >
           <TouchableOpacity
-            style={[styles.floating3DCircle, is3D && styles.floating3DCircleActive]}
+            style={[
+              styles.floating3DCircle,
+              {
+                backgroundColor: is3D ? colors.brandPrimary : colors.surface,
+                borderColor: is3D ? colors.brandPrimary : colors.borderHairline,
+              },
+              shadows.floating,
+            ]}
             onPress={handleToggle3D}
             activeOpacity={0.85}
           >
-            <Text style={[styles.floating3DText, is3D && styles.floating3DTextActive]}>3D</Text>
+            <Text
+              style={[
+                styles.floating3DText,
+                { color: is3D ? colors.brandForeground : colors.inkPrimary },
+              ]}
+            >
+              3D
+            </Text>
           </TouchableOpacity>
         </Animated.View>
       )}
@@ -1553,7 +1654,7 @@ function UserAppHomeScreen() {
 
       {/* 6. Fullscreen List Feed (When in 'list' View Mode) */}
       {viewMode === 'list' && (
-        <View style={styles.listContainer}>
+        <View style={[styles.listContainer, { backgroundColor: colors.canvas }]}>
           <FlatList
             data={displayedProperties}
             keyExtractor={(item) => item.id}
@@ -1573,46 +1674,61 @@ function UserAppHomeScreen() {
               const photoUrl =
                 item.property_media?.[0]?.url ||
                 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80';
-              const isSaved = savedPropertyIds.has(item.id);
+              const isSavedItem = savedPropertyIds.has(item.id);
 
               return (
                 <TouchableOpacity
-                  style={styles.vertCard}
+                  style={[
+                    styles.vertCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.borderHairline,
+                    },
+                    shadows.card,
+                  ]}
                   activeOpacity={0.92}
                   onPress={() => navigateToProperty(item)}
                 >
-                  <View style={styles.vertImageContainer}>
+                  <View style={[styles.vertImageContainer, { backgroundColor: colors.executiveBg }]}>
                     <Image source={{ uri: photoUrl }} style={styles.vertImage} resizeMode="cover" />
                     <View style={[styles.vertPriceTag, { backgroundColor: themeColor }]}>
-                      <Text style={styles.vertPriceText}>{formatPricePill(item.price)}</Text>
+                      <Text style={[styles.vertPriceText, { color: colors.brandForeground }]}>
+                        {formatPricePill(item.price)}
+                      </Text>
                     </View>
                     <TouchableOpacity
                       style={styles.vertHeartBtn}
                       onPress={() => handleToggleFavorite(item.id)}
                     >
                       <Ionicons
-                        name={isSaved ? 'heart' : 'heart-outline'}
+                        name={isSavedItem ? 'heart' : 'heart-outline'}
                         size={18}
-                        color={isSaved ? themeColor : '#ffffff'}
+                        color={isSavedItem ? colors.heartActive : '#FFFFFF'}
                       />
                     </TouchableOpacity>
                   </View>
                   <View style={styles.vertDetails}>
-                    <Text style={styles.vertTitle} numberOfLines={1}>
+                    <Text style={[styles.vertTitle, { color: colors.inkPrimary }]} numberOfLines={1}>
                       {item.title}
                     </Text>
-                    <Text style={styles.vertAddress} numberOfLines={1}>
+                    <Text style={[styles.vertAddress, { color: colors.inkSecondary }]} numberOfLines={1}>
                       {item.address || 'Prime Location'}
                     </Text>
-                    <View style={styles.vertSpecsRow}>
+                    <View style={[styles.vertSpecsRow, { borderTopColor: colors.borderHairline }]}>
                       {item.bedrooms !== undefined && item.bedrooms !== null ? (
-                        <Text style={styles.vertSpecText}>{item.bedrooms} bd · </Text>
+                        <Text style={[styles.vertSpecText, { color: colors.inkSecondary }]}>
+                          {item.bedrooms} bd ·{' '}
+                        </Text>
                       ) : null}
                       {item.bathrooms !== undefined && item.bathrooms !== null ? (
-                        <Text style={styles.vertSpecText}>{item.bathrooms} ba · </Text>
+                        <Text style={[styles.vertSpecText, { color: colors.inkSecondary }]}>
+                          {item.bathrooms} ba ·{' '}
+                        </Text>
                       ) : null}
                       {item.area_sqft ? (
-                        <Text style={styles.vertSpecText}>{item.area_sqft} sqft</Text>
+                        <Text style={[styles.vertSpecText, { color: colors.inkSecondary }]}>
+                          {item.area_sqft} sqft
+                        </Text>
                       ) : null}
                     </View>
                   </View>
@@ -1624,12 +1740,12 @@ function UserAppHomeScreen() {
           {/* Floating Bottom-Center "Map" Toggle Pill */}
           <View style={styles.bottomPillWrap} pointerEvents="box-none">
             <TouchableOpacity
-              style={styles.viewTogglePill}
+              style={[styles.viewTogglePill, { backgroundColor: colors.executiveBg }]}
               onPress={() => setViewMode('map')}
               activeOpacity={0.88}
             >
-              <Ionicons name="map" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-              <Text style={styles.viewToggleText}>Map</Text>
+              <Ionicons name="map" size={16} color={colors.executiveText} style={{ marginRight: 6 }} />
+              <Text style={[styles.viewToggleText, { color: colors.executiveText }]}>Map</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1687,22 +1803,24 @@ function UserAppHomeScreen() {
         />
       )}
 
-      {/* 9. iOS-style Top Floating Toast Banner */}
+      {/* 9. Top Floating Saved Search Toast Banner */}
       {savedSearchToast && (
         <RNAnimated.View
           style={[
             styles.toastBanner,
             {
               top: insets.top + 8,
+              backgroundColor: colors.executiveBg,
+              borderColor: colors.glassDarkBorder,
               transform: [{ translateY: toastAnim }],
             },
           ]}
         >
-          <View style={styles.toastIconWrap}>
-            <Ionicons name="bookmark" size={17} color="#ffffff" />
+          <View style={[styles.toastIconWrap, { backgroundColor: colors.brandPrimary }]}>
+            <Ionicons name="bookmark" size={17} color={colors.brandForeground} />
           </View>
           <View style={styles.toastTextWrap}>
-            <Text style={styles.toastTitle} numberOfLines={1}>
+            <Text style={[styles.toastTitle, { color: colors.executiveText }]} numberOfLines={1}>
               Saved "{savedSearchToast.name}"
             </Text>
             <Text style={styles.toastSubtitle} numberOfLines={1}>
@@ -1750,81 +1868,7 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     height: '100%',
-    backgroundColor: '#f8fafc',
   },
-  map: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT,
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  // Price Pill Markers
-  markerAnchor: {
-    alignItems: 'center',
-  },
-  pricePill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4.5,
-    borderRadius: 18,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.22,
-    shadowRadius: 3,
-    elevation: 4,
-  },
-  pricePillDefault: {
-    backgroundColor: '#e11d48',
-    borderWidth: 1.5,
-    borderColor: '#ffffff',
-  },
-  pricePillSelected: {
-    backgroundColor: '#be123c',
-    borderWidth: 2,
-    borderColor: '#ffffff',
-    transform: [{ scale: 1.15 }],
-  },
-  pricePillViewed: {
-    backgroundColor: '#fff1f2',
-    borderWidth: 1.5,
-    borderColor: '#fecdd3',
-  },
-  pricePillText: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  pricePillTextDefault: {
-    color: '#ffffff',
-  },
-  pricePillTextSelected: {
-    color: '#ffffff',
-    fontWeight: '900',
-  },
-  pricePillTextViewed: {
-    color: '#9f1239',
-  },
-  markerCaret: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 4,
-    borderRightWidth: 4,
-    borderTopWidth: 5,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-  },
-  markerCaretDefault: {
-    borderTopColor: '#e11d48',
-  },
-  markerCaretSelected: {
-    borderTopColor: '#be123c',
-  },
-  markerCaretViewed: {
-    borderTopColor: '#fff1f2',
-  },
-
-  // Top Stationary Header
   stationaryTopHeaderWrapper: {
     position: 'absolute',
     top: 0,
@@ -1846,27 +1890,15 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#ffffff',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    elevation: 4,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
   },
   searchInputText: {
     flex: 1,
     fontSize: 14,
     fontWeight: '600',
-    color: '#0f172a',
-  },
-  searchPlaceholderText: {
-    color: '#64748b',
-    fontWeight: '500',
   },
   clearSearchBtn: {
     padding: 4,
@@ -1875,27 +1907,15 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    elevation: 4,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     position: 'relative',
-  },
-  filterCircleButtonActive: {
-    backgroundColor: '#0f172a',
-    borderColor: '#0f172a',
   },
   filterBadge: {
     position: 'absolute',
     top: -3,
     right: -3,
-    backgroundColor: '#2563eb',
     borderRadius: 9,
     minWidth: 18,
     height: 18,
@@ -1903,22 +1923,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 3,
     borderWidth: 1.5,
-    borderColor: '#ffffff',
   },
   filterBadgeText: {
-    color: '#ffffff',
     fontSize: 9.5,
     fontWeight: '800',
   },
-  drawnShapeBannerContainer: {
-    position: 'absolute',
-    top: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 64 : 68,
-    left: 16,
-    right: 16,
-    alignItems: 'center',
-    zIndex: 34,
-  },
-  // Floating 3D Perspective Tilt Button (Positioned cleanly on top-right below the circular filter button)
   floating3DWrap: {
     position: 'absolute',
     top: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 66 : 70,
@@ -1929,149 +1938,13 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.14,
-    shadowRadius: 5,
-    elevation: 4,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  floating3DCircleActive: {
-    backgroundColor: '#0f172a',
-    borderColor: '#0f172a',
   },
   floating3DText: {
     fontSize: 13,
     fontWeight: '900',
-    color: '#0f172a',
-  },
-  floating3DTextActive: {
-    color: '#ffffff',
-  },
-  quickFilterList: {
-    paddingTop: 8,
-    gap: 6,
-  },
-  quickChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 14,
-    backgroundColor: '#f1f5f9',
-  },
-  quickChipActive: {
-    backgroundColor: '#0f172a',
-  },
-  quickChipText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  quickChipTextActive: {
-    color: '#ffffff',
-    fontWeight: '700',
-  },
-
-  // Sub Bar (Draw, Search as move, Clear)
-  subBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginTop: 8,
-  },
-  subPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 18,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  subPillActive: {
-    backgroundColor: '#e11d48',
-    borderColor: '#e11d48',
-  },
-  subPillMoveActive: {
-    borderColor: '#cbd5e1',
-  },
-  subPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  subPillTextActive: {
-    color: '#ffffff',
-  },
-  microDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#cbd5e1',
-    marginRight: 6,
-  },
-  microDotActive: {
-    backgroundColor: '#059669',
-  },
-  clearBoundaryPill: {
-    backgroundColor: '#fff1f2',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#fecdd3',
-  },
-  clearBoundaryText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#e11d48',
-  },
-
-  // Bottom Summary Sheet Card (Zillow Style)
-  bottomSummaryCard: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 32 : 18,
-    paddingHorizontal: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 8,
-    borderWidth: 1,
-    borderColor: '#f1f5f9',
-    zIndex: 30,
-  },
-  sheetHandle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#cbd5e1',
-    alignSelf: 'center',
-    marginBottom: 10,
-  },
-  sheetContentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginBottom: 6,
   },
   carouselAbsoluteWrap: {
     position: 'absolute',
@@ -2079,23 +1952,12 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 50,
   },
-  sheetTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.2,
-  },
-
-
-
-  // Fullscreen Vertical List View
   listContainer: {
     position: 'absolute',
     top: 150,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#f8fafc',
     zIndex: 35,
   },
   verticalListContent: {
@@ -2105,22 +1967,14 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   vertCard: {
-    backgroundColor: '#ffffff',
     borderRadius: 20,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
   },
   vertImageContainer: {
     width: '100%',
     height: 180,
     position: 'relative',
-    backgroundColor: '#0f172a',
   },
   vertImage: {
     width: '100%',
@@ -2130,13 +1984,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 12,
     left: 12,
-    backgroundColor: '#e11d48',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 14,
   },
   vertPriceText: {
-    color: '#ffffff',
     fontSize: 15,
     fontWeight: '900',
   },
@@ -2147,7 +1999,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    backgroundColor: 'rgba(18, 17, 16, 0.58)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2157,28 +2009,22 @@ const styles = StyleSheet.create({
   vertTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#0f172a',
     marginBottom: 4,
   },
   vertAddress: {
     fontSize: 12,
-    color: '#64748b',
     marginBottom: 8,
   },
   vertSpecsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
     paddingTop: 8,
   },
   vertSpecText: {
     fontSize: 12,
-    color: '#475569',
     fontWeight: '600',
   },
-
-  // Floating Bottom "List / Map" Toggle Pill
   bottomPillWrap: {
     position: 'absolute',
     bottom: 24,
@@ -2190,7 +2036,6 @@ const styles = StyleSheet.create({
   viewTogglePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0f172a',
     paddingHorizontal: 18,
     paddingVertical: 12,
     borderRadius: 24,
@@ -2201,13 +2046,10 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   viewToggleText: {
-    color: '#ffffff',
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: -0.2,
   },
-
-  // iOS Top Floating Toast Banner
   toastBanner: {
     position: 'absolute',
     left: 16,
@@ -2215,7 +2057,6 @@ const styles = StyleSheet.create({
     zIndex: 9999,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.94)',
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -2225,13 +2066,11 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
   },
   toastIconWrap: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#2563eb',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -2243,29 +2082,27 @@ const styles = StyleSheet.create({
   toastTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#ffffff',
     letterSpacing: -0.2,
   },
   toastSubtitle: {
     fontSize: 11,
-    color: '#cbd5e1',
+    color: 'rgba(245, 244, 240, 0.72)',
     fontWeight: '500',
     marginTop: 2,
   },
   toastActionPill: {
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
+    borderColor: 'rgba(255, 255, 255, 0.22)',
   },
   toastActionText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#FFFFFF',
   },
-  // Zillow Floating Map Status Indicator ("Zoom in to see results" Pill & Pan/Swipe Spinner)
   mapStatusOverlayContainer: {
     position: 'absolute',
     left: 68,
@@ -2277,22 +2114,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ffffff',
     paddingHorizontal: 16,
     paddingVertical: 9,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    elevation: 6,
   },
   zoomInPillText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
     letterSpacing: -0.2,
   },
   mapCenterSpinnerWrap: {
@@ -2304,7 +2133,7 @@ const styles = StyleSheet.create({
     zIndex: 38,
   },
   mapSpinnerShadow: {
-    shadowColor: '#0f172a',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.35,
     shadowRadius: 4,

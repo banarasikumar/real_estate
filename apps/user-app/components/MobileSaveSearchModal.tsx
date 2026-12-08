@@ -20,6 +20,7 @@ import Svg, { Polygon, Path } from 'react-native-svg';
 import { useAuth } from '@repo/api';
 import { savedSearchesStore, SavedSearchItem } from '../services/savedSearchesStore';
 import { MobileFilterState } from './MobileFilterModal';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -60,6 +61,7 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
   onDeleted,
 }) => {
   const { user } = useAuth();
+  const { colors, isDark, shadows } = useAppTheme();
 
   // Smart initial name derivation
   const getSmartInitialName = () => {
@@ -292,22 +294,25 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
             style={[
               styles.sheetContainer,
               {
+                backgroundColor: colors.surface,
+                borderTopColor: colors.borderHairline,
                 transform: [{ translateY: sheetTranslateY }],
               },
+              shadows.floating,
             ]}
           >
-            {/* iOS Top Grabber */}
+            {/* Pull-down Grabber */}
             <View style={styles.grabberContainer}>
-              <View style={styles.grabber} />
+              <View style={[styles.grabber, { backgroundColor: colors.borderHairline }]} />
             </View>
 
             {/* Header with Title & Circular Close Button */}
-            <View style={styles.header}>
+            <View style={[styles.header, { borderBottomColor: colors.borderHairline }]}>
               <View style={styles.titleWrap}>
-                <Text style={styles.headerTitle}>
+                <Text style={[styles.headerTitle, { color: colors.inkPrimary }]}>
                   {existingSearchId ? 'Edit Saved Search' : 'Save Search'}
                 </Text>
-                <Text style={styles.headerSubtitle} numberOfLines={1}>
+                <Text style={[styles.headerSubtitle, { color: colors.inkSecondary }]} numberOfLines={1}>
                   {getContextSubtitle()}
                 </Text>
               </View>
@@ -315,10 +320,10 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
               <TouchableOpacity
                 onPress={onClose}
                 activeOpacity={0.7}
-                style={styles.closeIconButton}
+                style={[styles.closeIconButton, { backgroundColor: colors.surfaceSubtle }]}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <Ionicons name="close" size={19} color="#475569" />
+                <Ionicons name="close" size={19} color={colors.inkPrimary} />
               </TouchableOpacity>
             </View>
 
@@ -330,16 +335,24 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
             >
               {/* Section 1: Search Name Input */}
               <View style={styles.section}>
-                <Text style={styles.inputLabel}>SEARCH NAME</Text>
-                <View style={styles.inputContainer}>
-                  <Ionicons name="search" size={17} color="#94a3b8" style={styles.inputSearchIcon} />
+                <Text style={[styles.inputLabel, { color: colors.inkMuted }]}>SEARCH NAME</Text>
+                <View
+                  style={[
+                    styles.inputContainer,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.borderHairline,
+                    },
+                  ]}
+                >
+                  <Ionicons name="search" size={17} color={colors.inkMuted} style={styles.inputSearchIcon} />
                   <TextInput
-                    style={styles.textInput}
+                    style={[styles.textInput, { color: colors.inkPrimary }]}
                     value={searchName}
                     onChangeText={setSearchName}
-                    placeholder="e.g. Los Angeles Luxury Homes"
-                    placeholderTextColor="#94a3b8"
-                    selectionColor="#0f172a"
+                    placeholder="e.g. Worli Luxury Residences"
+                    placeholderTextColor={colors.inkMuted}
+                    selectionColor={colors.brandPrimary}
                     autoCorrect={false}
                     returnKeyType="done"
                   />
@@ -348,7 +361,7 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
                       onPress={() => setSearchName('')}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     >
-                      <Ionicons name="close-circle" size={18} color="#94a3b8" />
+                      <Ionicons name="close-circle" size={18} color={colors.inkMuted} />
                     </TouchableOpacity>
                   )}
                 </View>
@@ -366,7 +379,10 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
                         key={suggestion}
                         style={[
                           styles.suggestionPill,
-                          isCurrent && styles.suggestionPillActive,
+                          {
+                            backgroundColor: isCurrent ? colors.brandPrimary : colors.surfaceSubtle,
+                            borderColor: isCurrent ? colors.brandPrimary : colors.borderHairline,
+                          },
                         ]}
                         activeOpacity={0.75}
                         onPress={() => setSearchName(suggestion)}
@@ -374,12 +390,13 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
                         <Ionicons
                           name="sparkles"
                           size={12}
-                          color={isCurrent ? '#ffffff' : '#64748b'}
+                          color={isCurrent ? colors.brandForeground : colors.inkSecondary}
                           style={{ marginRight: 5 }}
                         />
                         <Text
                           style={[
                             styles.suggestionPillText,
+                            { color: isCurrent ? colors.brandForeground : colors.inkSecondary },
                             isCurrent && styles.suggestionPillTextActive,
                           ]}
                         >
@@ -393,48 +410,84 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
 
               {/* Section 2: Search Summary HUD */}
               <View style={styles.section}>
-                <Text style={styles.inputLabel}>SEARCH CRITERIA</Text>
-                <View style={styles.hudCard}>
+                <Text style={[styles.inputLabel, { color: colors.inkMuted }]}>SEARCH CRITERIA</Text>
+                <View
+                  style={[
+                    styles.hudCard,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.borderHairline,
+                    },
+                  ]}
+                >
                   {/* Custom Polygon Boundary Badge if drawn */}
                   {drawnPolygon && drawnPolygon.length > 0 && (
-                    <View style={styles.polygonBadge}>
-                      <View style={styles.polygonIconWrap}>
+                    <View
+                      style={[
+                        styles.polygonBadge,
+                        {
+                          backgroundColor: colors.brandSoft,
+                          borderColor: colors.brandBorder,
+                        },
+                      ]}
+                    >
+                      <View style={[styles.polygonIconWrap, { backgroundColor: colors.surface }]}>
                         <Svg width={18} height={18} viewBox="0 0 24 24">
                           <Polygon
                             points="4,6 18,3 21,17 12,21 3,15"
-                            fill="rgba(59, 130, 246, 0.2)"
-                            stroke="#2563eb"
+                            fill={isDark ? 'rgba(46, 196, 160, 0.22)' : 'rgba(13, 92, 75, 0.16)'}
+                            stroke={colors.brandPrimary}
                             strokeWidth="2"
                             strokeLinejoin="round"
                           />
                         </Svg>
                       </View>
                       <View style={styles.polygonTextWrap}>
-                        <Text style={styles.polygonTitle}>Custom Drawn Boundary</Text>
-                        <Text style={styles.polygonSubtitle}>
+                        <Text style={[styles.polygonTitle, { color: colors.inkPrimary }]}>
+                          Custom Drawn Boundary
+                        </Text>
+                        <Text style={[styles.polygonSubtitle, { color: colors.brandPrimary }]}>
                           Alerts locked to your {drawnPolygon.length}-point freehand zone
                         </Text>
                       </View>
-                      <View style={styles.activePillDot} />
+                      <View style={[styles.activePillDot, { backgroundColor: colors.brandPrimary }]} />
                     </View>
                   )}
 
                   {/* Active Filter Pills HUD */}
                   <View style={styles.filterPillsRow}>
                     {filterBadges.map((badge, idx) => (
-                      <View key={idx} style={styles.criteriaPill}>
-                        <Ionicons name={badge.icon} size={13} color="#2563eb" style={{ marginRight: 5 }} />
-                        <Text style={styles.criteriaPillText}>{badge.label}</Text>
+                      <View
+                        key={idx}
+                        style={[
+                          styles.criteriaPill,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor: colors.borderHairline,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={badge.icon}
+                          size={13}
+                          color={colors.brandPrimary}
+                          style={{ marginRight: 5 }}
+                        />
+                        <Text style={[styles.criteriaPillText, { color: colors.inkPrimary }]}>
+                          {badge.label}
+                        </Text>
                       </View>
                     ))}
                   </View>
                 </View>
               </View>
 
-              {/* Section 3: Notification Frequency iOS Segmented Control */}
+              {/* Section 3: Notification Frequency Segmented Control */}
               <View style={styles.section}>
-                <Text style={styles.inputLabel}>NOTIFICATION FREQUENCY</Text>
-                <View style={styles.segmentedContainer}>
+                <Text style={[styles.inputLabel, { color: colors.inkMuted }]}>
+                  NOTIFICATION FREQUENCY
+                </Text>
+                <View style={[styles.segmentedContainer, { backgroundColor: colors.surfaceSubtle }]}>
                   {(
                     [
                       { id: 'INSTANT', label: '⚡ Instant' },
@@ -448,7 +501,11 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
                         key={option.id}
                         style={[
                           styles.segmentButton,
-                          isSelected && styles.segmentButtonActive,
+                          isSelected && [
+                            styles.segmentButtonActive,
+                            { backgroundColor: colors.surface },
+                            shadows.card,
+                          ],
                         ]}
                         activeOpacity={0.8}
                         onPress={() => setNotificationFrequency(option.id)}
@@ -456,6 +513,7 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
                         <Text
                           style={[
                             styles.segmentText,
+                            { color: isSelected ? colors.inkPrimary : colors.inkSecondary },
                             isSelected && styles.segmentTextActive,
                           ]}
                         >
@@ -469,47 +527,63 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
 
               {/* Section 4: Alert Trigger Toggles */}
               <View style={styles.section}>
-                <Text style={styles.inputLabel}>ALERT TRIGGERS</Text>
-                <View style={styles.togglesCard}>
+                <Text style={[styles.inputLabel, { color: colors.inkMuted }]}>ALERT TRIGGERS</Text>
+                <View
+                  style={[
+                    styles.togglesCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.borderHairline,
+                    },
+                  ]}
+                >
                   {/* Row 1: New Matching Homes */}
                   <View style={styles.toggleRow}>
-                    <View style={styles.toggleIconContainer}>
-                      <Ionicons name="notifications-outline" size={20} color="#2563eb" />
+                    <View
+                      style={[styles.toggleIconContainer, { backgroundColor: colors.surfaceSubtle }]}
+                    >
+                      <Ionicons name="notifications-outline" size={20} color={colors.brandPrimary} />
                     </View>
                     <View style={styles.toggleTextContainer}>
-                      <Text style={styles.toggleTitle}>New matching homes</Text>
-                      <Text style={styles.toggleSubtitle}>
+                      <Text style={[styles.toggleTitle, { color: colors.inkPrimary }]}>
+                        New matching homes
+                      </Text>
+                      <Text style={[styles.toggleSubtitle, { color: colors.inkSecondary }]}>
                         Instant alert when a home meets your criteria
                       </Text>
                     </View>
                     <Switch
                       value={alertNewMatches}
                       onValueChange={setAlertNewMatches}
-                      trackColor={{ false: '#e2e8f0', true: '#2563eb' }}
-                      thumbColor="#ffffff"
-                      ios_backgroundColor="#e2e8f0"
+                      trackColor={{ false: colors.borderHairline, true: colors.brandPrimary }}
+                      thumbColor="#FFFFFF"
+                      ios_backgroundColor={colors.borderHairline}
                     />
                   </View>
 
-                  <View style={styles.toggleDivider} />
+                  <View style={[styles.toggleDivider, { backgroundColor: colors.borderHairline }]} />
 
                   {/* Row 2: Price Reductions */}
                   <View style={styles.toggleRow}>
-                    <View style={styles.toggleIconContainer}>
-                      <Ionicons name="pricetag-outline" size={20} color="#e11d48" />
+                    <View
+                      style={[styles.toggleIconContainer, { backgroundColor: colors.surfaceSubtle }]}
+                    >
+                      <Ionicons name="pricetag-outline" size={20} color={colors.luxuryAccent} />
                     </View>
                     <View style={styles.toggleTextContainer}>
-                      <Text style={styles.toggleTitle}>Price reductions</Text>
-                      <Text style={styles.toggleSubtitle}>
+                      <Text style={[styles.toggleTitle, { color: colors.inkPrimary }]}>
+                        Price reductions
+                      </Text>
+                      <Text style={[styles.toggleSubtitle, { color: colors.inkSecondary }]}>
                         Notify if any matching home drops in price
                       </Text>
                     </View>
                     <Switch
                       value={alertPriceDrop}
                       onValueChange={setAlertPriceDrop}
-                      trackColor={{ false: '#e2e8f0', true: '#2563eb' }}
-                      thumbColor="#ffffff"
-                      ios_backgroundColor="#e2e8f0"
+                      trackColor={{ false: colors.borderHairline, true: colors.brandPrimary }}
+                      thumbColor="#FFFFFF"
+                      ios_backgroundColor={colors.borderHairline}
                     />
                   </View>
                 </View>
@@ -521,7 +595,8 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
                   <TouchableOpacity
                     style={[
                       styles.primarySaveButton,
-                      saveSuccess && styles.primarySaveButtonSuccess,
+                      { backgroundColor: saveSuccess ? colors.success : colors.brandPrimary },
+                      shadows.floating,
                     ]}
                     activeOpacity={0.9}
                     onPressIn={handlePressIn}
@@ -530,16 +605,32 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
                     disabled={saving || saveSuccess || !searchName.trim()}
                   >
                     {saving ? (
-                      <ActivityIndicator size="small" color="#ffffff" />
+                      <ActivityIndicator size="small" color={colors.brandForeground} />
                     ) : saveSuccess ? (
                       <View style={styles.btnInnerRow}>
-                        <Ionicons name="checkmark-circle" size={20} color="#ffffff" style={{ marginRight: 6 }} />
-                        <Text style={styles.primarySaveButtonText}>Search Saved</Text>
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={20}
+                          color={colors.brandForeground}
+                          style={{ marginRight: 6 }}
+                        />
+                        <Text
+                          style={[styles.primarySaveButtonText, { color: colors.brandForeground }]}
+                        >
+                          Search Saved
+                        </Text>
                       </View>
                     ) : (
                       <View style={styles.btnInnerRow}>
-                        <Ionicons name="bookmark" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-                        <Text style={styles.primarySaveButtonText}>
+                        <Ionicons
+                          name="bookmark"
+                          size={18}
+                          color={colors.brandForeground}
+                          style={{ marginRight: 6 }}
+                        />
+                        <Text
+                          style={[styles.primarySaveButtonText, { color: colors.brandForeground }]}
+                        >
                           {existingSearchId ? 'Update Saved Search' : 'Save Search'}
                         </Text>
                       </View>
@@ -554,8 +645,15 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
                     onPress={handleDelete}
                     activeOpacity={0.7}
                   >
-                    <Ionicons name="trash-outline" size={16} color="#ef4444" style={{ marginRight: 6 }} />
-                    <Text style={styles.deleteButtonText}>Delete Saved Search</Text>
+                    <Ionicons
+                      name="trash-outline"
+                      size={16}
+                      color={colors.danger}
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={[styles.deleteButtonText, { color: colors.danger }]}>
+                      Delete Saved Search
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -570,7 +668,7 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: 'rgba(18, 17, 16, 0.48)',
     justifyContent: 'flex-end',
   },
   dismissOverlay: {
@@ -581,16 +679,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheetContainer: {
-    backgroundColor: '#ffffff',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    borderTopWidth: 1,
     maxHeight: '92%',
     paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    shadowColor: '#0f172a',
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: -6 },
-    elevation: 20,
   },
   grabberContainer: {
     alignItems: 'center',
@@ -600,7 +693,6 @@ const styles = StyleSheet.create({
     width: 38,
     height: 5,
     borderRadius: 2.5,
-    backgroundColor: '#cbd5e1',
   },
   header: {
     flexDirection: 'row',
@@ -609,7 +701,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
   },
   titleWrap: {
     flex: 1,
@@ -618,12 +709,10 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 21,
     fontWeight: '800',
-    color: '#0f172a',
     letterSpacing: -0.5,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: '#64748b',
     fontWeight: '500',
     marginTop: 2,
   },
@@ -631,7 +720,6 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -649,7 +737,6 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#94a3b8',
     letterSpacing: 0.8,
     marginBottom: 8,
   },
@@ -657,10 +744,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: 48,
-    backgroundColor: '#f8fafc',
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#e2e8f0',
     paddingHorizontal: 14,
   },
   inputSearchIcon: {
@@ -670,7 +755,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontWeight: '600',
-    color: '#0f172a',
     paddingVertical: 0,
   },
   suggestionsScroll: {
@@ -684,37 +768,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 20,
-    backgroundColor: '#f1f5f9',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  suggestionPillActive: {
-    backgroundColor: '#0f172a',
-    borderColor: '#0f172a',
   },
   suggestionPillText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#475569',
   },
   suggestionPillTextActive: {
-    color: '#ffffff',
     fontWeight: '700',
   },
   hudCard: {
-    backgroundColor: '#f8fafc',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     padding: 14,
   },
   polygonBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eff6ff',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
     padding: 10,
     marginBottom: 10,
   },
@@ -722,7 +794,6 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 8,
-    backgroundColor: '#dbeafe',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -733,11 +804,9 @@ const styles = StyleSheet.create({
   polygonTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1e40af',
   },
   polygonSubtitle: {
     fontSize: 11,
-    color: '#3b82f6',
     fontWeight: '500',
     marginTop: 1,
   },
@@ -745,7 +814,6 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#2563eb',
     marginLeft: 6,
   },
   filterPillsRow: {
@@ -756,21 +824,17 @@ const styles = StyleSheet.create({
   criteriaPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
   },
   criteriaPillText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1e293b',
   },
   segmentedContainer: {
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
     borderRadius: 14,
     padding: 3,
   },
@@ -781,28 +845,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 11,
   },
-  segmentButtonActive: {
-    backgroundColor: '#ffffff',
-    shadowColor: '#0f172a',
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
-  },
+  segmentButtonActive: {},
   segmentText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748b',
   },
   segmentTextActive: {
-    color: '#0f172a',
     fontWeight: '800',
   },
   togglesCard: {
-    backgroundColor: '#ffffff',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     paddingHorizontal: 14,
     paddingVertical: 6,
   },
@@ -815,7 +868,6 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: '#f8fafc',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -827,17 +879,14 @@ const styles = StyleSheet.create({
   toggleTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0f172a',
   },
   toggleSubtitle: {
     fontSize: 12,
-    color: '#64748b',
     marginTop: 2,
     fontWeight: '400',
   },
   toggleDivider: {
     height: 1,
-    backgroundColor: '#f1f5f9',
     marginLeft: 48,
   },
   actionSection: {
@@ -846,18 +895,9 @@ const styles = StyleSheet.create({
   },
   primarySaveButton: {
     height: 52,
-    backgroundColor: '#0f172a',
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#0f172a',
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
-  },
-  primarySaveButtonSuccess: {
-    backgroundColor: '#059669',
   },
   btnInnerRow: {
     flexDirection: 'row',
@@ -866,7 +906,6 @@ const styles = StyleSheet.create({
   primarySaveButtonText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#ffffff',
     letterSpacing: -0.2,
   },
   deleteButton: {
@@ -878,6 +917,5 @@ const styles = StyleSheet.create({
   deleteButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#ef4444',
   },
 });

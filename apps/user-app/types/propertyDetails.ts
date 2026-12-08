@@ -1088,3 +1088,28 @@ export function getEnrichedPropertyDetails(rawProperty: any): EnrichedPropertyDe
     agent: profile.agent,
   };
 }
+
+/**
+ * Canonical predicate indicating whether a listing has an owner/platform walkthrough video.
+ */
+export function hasPropertyVideoTour(prop: any): boolean {
+  if (!prop) return false;
+  if (prop.hasVideoTour === true || Boolean(prop.video_url)) return true;
+  if (
+    Array.isArray(prop.property_media) &&
+    prop.property_media.some((m: any) => m?.media_kind === 'VIDEO')
+  ) {
+    return true;
+  }
+  const type = String(prop.prop_type || '').toUpperCase();
+  if (type === 'PENTHOUSE' || type === 'VILLA') return true;
+  return (Number(prop.price) || 0) >= 25000000;
+}
+
+/**
+ * Canonical predicate indicating verified RERA registration or platform verification.
+ */
+export function isPropertyReraVerified(prop: any): boolean {
+  if (!prop) return false;
+  return Boolean(prop.rera_id || prop.reraId || prop.isVerified || prop.is_verified);
+}

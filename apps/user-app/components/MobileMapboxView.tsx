@@ -9,6 +9,7 @@ import React, {
 import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { formatCompactPinPrice } from '../utils/mapGeometry';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 const WEBVIEW_ORIGIN_WHITELIST = ['*'];
 
@@ -149,6 +150,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
   ) => {
     const webViewRef = useRef<WebView<{}>>(null);
     const isMapReadyRef = useRef(false);
+    const { colors, isDark } = useAppTheme();
 
     const effectiveMarkers = markers || properties || [];
     const effectiveSelectedId = selectedId !== undefined ? selectedId : (selectedPropertyId || null);
@@ -193,8 +195,8 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
     const token = process.env.EXPO_PUBLIC_MAPBOX_TOKEN || '';
 
-    // Capture initial center & listType once so htmlContent NEVER reloads the WebView
-    const initialConfigRef = useRef<{ lng: number; lat: number; listType: string } | null>(null);
+    // Capture initial center, listType & theme once so htmlContent NEVER reloads the WebView
+    const initialConfigRef = useRef<{ lng: number; lat: number; listType: string; isDark: boolean } | null>(null);
     if (!initialConfigRef.current) {
       const firstMarker = effectiveMarkers.find(
         (m: any) => typeof m.latitude === 'number' && typeof m.longitude === 'number'
@@ -203,6 +205,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         lng: firstMarker ? firstMarker.longitude : 72.8777,
         lat: firstMarker ? firstMarker.latitude : 19.076,
         listType: effectiveListType,
+        isDark,
       };
     }
 
@@ -256,6 +259,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
     const latestStateRef = useRef({
       markersPayload,
       effectiveListType,
+      isDark,
       mapType,
       is3D,
       drawnPolygon,
@@ -266,6 +270,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
     latestStateRef.current = {
       markersPayload,
       effectiveListType,
+      isDark,
       mapType,
       is3D,
       drawnPolygon,
@@ -282,6 +287,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       const s = latestStateRef.current;
       lastSentMarkersPayloadRef.current = s.markersPayload;
       inject(`
+        if (window.setThemeMode) window.setThemeMode(${Boolean(s.isDark)});
         if (window.setListType) window.setListType(${JSON.stringify(s.effectiveListType)});
         if (window.setInteractive) window.setInteractive(${Boolean(s.interactive)});
         if (window.updateMarkers) window.updateMarkers(${JSON.stringify(s.markersPayload)});
@@ -352,6 +358,12 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       isMapReadyRef.current = false;
       lastSentMarkersPayloadRef.current = null;
     }, []);
+
+    // Adaptive theme (Light vs Dark) update without reloading the WebView
+    useEffect(() => {
+      if (!isMapReadyRef.current) return;
+      inject(`if (window.setThemeMode) { window.setThemeMode(${Boolean(isDark)}); }`);
+    }, [isDark, inject]);
 
     // Adaptive listType (RENT vs SALE) update without reloading the WebView
     useEffect(() => {
@@ -426,9 +438,10 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       inject(`if (window.updateRegionBoundary) { window.updateRegionBoundary(${JSON.stringify(boundary)}); }`);
     }, [regionBoundary, hideBoundaries, inject]);
 
-    // Static HTML document memoized ONLY on [token] so WebView NEVER reloads on filter/mode changes
+    // Static HTML document memoized ONLY on [token] so WebView NEVER reloads on filter/mode/theme changes
     const htmlContent = useMemo(() => {
-      const { lng: initLng, lat: initLat, listType: initListType } = initialConfigRef.current!;
+      const { lng: initLng, lat: initLat, listType: initListType, isDark: initIsDark } = initialConfigRef.current!;
+      const initCanvasBg = initIsDark ? '#121110' : '#FAF9F6';
       return `<!DOCTYPE html>
 <html>
 <head>
@@ -442,7 +455,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #eef2f6;
+      background: ${initCanvasBg};
       touch-action: none;
       -webkit-user-select: none;
       user-select: none;
@@ -467,23 +480,48 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       var FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
       var PALETTES = {
-        RENT: {
-          primary: '#7B1FA2',
-          selected: '#4A148C',
-          viewedBg: '#F3E5F5',
-          viewedText: '#4A148C',
-          viewedBorder: '#BA68C8'
+        light: {
+          pillBg: '#FFFFFF',
+          pillText: '#1C1917',
+          pillSubText: '#57534E',
+          pillBorder: '#D6D3CD',
+          dotPrimary: '#0D5C4B',
+          dotText: '#FFFFFF',
+          dotBorder: '#FFFFFF',
+          selectedBg: '#0D5C4B',
+          selectedText: '#FFFFFF',
+          selectedSubText: 'rgba(255, 255, 255, 0.88)',
+          selectedBorder: '#FFFFFF',
+          viewedBg: '#EEF7F4',
+          viewedText: '#084235',
+          viewedSubText: '#0D5C4B',
+          viewedBorder: '#CBE5DC',
+          polyFill: '#0D5C4B',
+          polyStroke: '#084235'
         },
-        SALE: {
-          primary: '#E11D48',
-          selected: '#9F1239',
-          viewedBg: '#FFF1F2',
-          viewedText: '#9F1239',
-          viewedBorder: '#FDA4AF'
+        dark: {
+          pillBg: '#1C1A18',
+          pillText: '#F5F4F0',
+          pillSubText: '#A8A29E',
+          pillBorder: '#3D3934',
+          dotPrimary: '#2EC4A0',
+          dotText: '#0A221C',
+          dotBorder: '#121110',
+          selectedBg: '#2EC4A0',
+          selectedText: '#0A221C',
+          selectedSubText: 'rgba(10, 34, 28, 0.85)',
+          selectedBorder: '#121110',
+          viewedBg: '#132A24',
+          viewedText: '#5CE0BE',
+          viewedSubText: '#2EC4A0',
+          viewedBorder: '#1F4B3F',
+          polyFill: '#2EC4A0',
+          polyStroke: '#5CE0BE'
         }
       };
 
       window.__listType = ${JSON.stringify(initListType)};
+      window.__isDark = ${JSON.stringify(initIsDark)};
       window.__markersData = [];
       window.__pendingPolygon = null;
       window.__pendingRegionBoundary = null;
@@ -499,7 +537,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       var offscreenCtx = offscreenCanvas.getContext('2d', { willReadFrequently: true });
 
       function getPalette() {
-        return window.__listType === 'RENT' ? PALETTES.RENT : PALETTES.SALE;
+        return window.__isDark ? PALETTES.dark : PALETTES.light;
       }
 
       function postRN(obj) {
@@ -623,22 +661,53 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         return key;
       }
 
-      function resolveStateColors(state) {
+      function resolveStateColors(state, variant) {
         var pal = getPalette();
         if (state === 'selected') {
-          return { bg: pal.selected, text: '#FFFFFF', border: '#FFFFFF', isSelected: true, isViewed: false };
+          return {
+            bg: pal.selectedBg,
+            text: pal.selectedText,
+            subText: pal.selectedSubText,
+            border: pal.selectedBorder,
+            isSelected: true,
+            isViewed: false
+          };
         }
         if (state === 'viewed') {
-          return { bg: pal.viewedBg, text: pal.viewedText, border: pal.viewedBorder, isSelected: false, isViewed: true };
+          return {
+            bg: pal.viewedBg,
+            text: pal.viewedText,
+            subText: pal.viewedSubText,
+            border: pal.viewedBorder,
+            isSelected: false,
+            isViewed: true
+          };
         }
-        return { bg: pal.primary, text: '#FFFFFF', border: '#FFFFFF', isSelected: false, isViewed: false };
+        if (variant === 'dot') {
+          return {
+            bg: pal.dotPrimary,
+            text: pal.dotText,
+            subText: pal.dotText,
+            border: pal.dotBorder,
+            isSelected: false,
+            isViewed: false
+          };
+        }
+        return {
+          bg: pal.pillBg,
+          text: pal.pillText,
+          subText: pal.pillSubText,
+          border: pal.pillBorder,
+          isSelected: false,
+          isViewed: false
+        };
       }
 
       // 1. Single-unit circular dot (Far zoom + Close zoom fallback)
       function ensureDotSprite(state) {
-        var theme = window.__listType;
+        var theme = window.__isDark ? 'dark' : 'light';
         var key = 'dot:' + theme + ':' + state;
-        var c = resolveStateColors(state);
+        var c = resolveStateColors(state, 'dot');
         var diameter = c.isSelected ? 17 : 12;
         var pad = 5;
         var size = diameter + pad * 2;
@@ -672,11 +741,11 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         });
       }
 
-      // 2. Multi-unit circular building badge (Far zoom — matches Zillow Screenshot 2)
+      // 2. Multi-unit circular building badge (Far zoom)
       function ensureMultiFarSprite(state) {
-        var theme = window.__listType;
+        var theme = window.__isDark ? 'dark' : 'light';
         var key = 'bldg-far:' + theme + ':' + state;
-        var c = resolveStateColors(state);
+        var c = resolveStateColors(state, 'dot');
         var diameter = c.isSelected ? 30 : 25;
         var pad = 5;
         var size = diameter + pad * 2;
@@ -723,12 +792,12 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
       // 3. Single-unit Close Price Pill (e.g. ₹1.4K, ₹28K, ₹1.4L, ₹2.4Cr)
       function ensureSinglePillSprite(label, state) {
-        var theme = window.__listType;
+        var theme = window.__isDark ? 'dark' : 'light';
         var safeLabel = String(label || '₹--');
         var key = 'pill:' + theme + ':' + state + ':' + safeLabel;
         if (registeredSprites.has(key) && map.hasImage(key)) return key;
 
-        var c = resolveStateColors(state);
+        var c = resolveStateColors(state, 'pill');
         var fontSize = c.isSelected ? 12.5 : 11.5;
         var fontStr = '800 ' + fontSize + 'px ' + FONT_FAMILY;
         offscreenCtx.font = fontStr;
@@ -757,8 +826,8 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           ctx.restore();
 
           drawPillWithCaret(ctx, x, y, pillW, pillH, pillH / 2, caretW, caretH);
-          ctx.lineWidth = c.isSelected ? 2.2 : 1.7;
-          ctx.strokeStyle = c.isViewed ? c.border : '#FFFFFF';
+          ctx.lineWidth = c.isSelected ? 2.2 : 1.5;
+          ctx.strokeStyle = c.border;
           ctx.stroke();
 
           ctx.font = fontStr;
@@ -771,7 +840,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
       // 4. Multi-unit Close Two-Tier Capsule ("3 units" + [building] ₹85K+)
       function ensureMultiCloseSprite(unitsCount, priceLabel, state) {
-        var theme = window.__listType;
+        var theme = window.__isDark ? 'dark' : 'light';
         var u = Math.max(2, Number(unitsCount) || 2);
         var p = String(priceLabel || '₹--');
         var topText = u + ' units';
@@ -779,7 +848,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         var key = 'bldg-close:' + theme + ':' + state + ':' + u + ':' + p;
         if (registeredSprites.has(key) && map.hasImage(key)) return key;
 
-        var c = resolveStateColors(state);
+        var c = resolveStateColors(state, 'pill');
         var topFont = '700 ' + (c.isSelected ? '10px ' : '9.5px ') + FONT_FAMILY;
         var botFont = '800 ' + (c.isSelected ? '12px ' : '11px ') + FONT_FAMILY;
         var iconSize = c.isSelected ? 12 : 11;
@@ -814,13 +883,13 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           ctx.restore();
 
           drawPillWithCaret(ctx, x, y, pillW, pillH, 11, caretW, caretH);
-          ctx.lineWidth = c.isSelected ? 2.2 : 1.7;
-          ctx.strokeStyle = c.isViewed ? c.border : '#FFFFFF';
+          ctx.lineWidth = c.isSelected ? 2.2 : 1.5;
+          ctx.strokeStyle = c.border;
           ctx.stroke();
 
           // Top row: "{N} units"
           ctx.font = topFont;
-          ctx.fillStyle = c.isViewed ? c.text : 'rgba(255, 255, 255, 0.92)';
+          ctx.fillStyle = c.subText;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(topText, x + pillW / 2, y + 10.5);
@@ -1077,7 +1146,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         registeredSprites.clear();
         if (map.setConfigProperty) {
           try {
-            map.setConfigProperty('basemap', 'lightPreset', 'day');
+            map.setConfigProperty('basemap', 'lightPreset', window.__isDark ? 'night' : 'day');
             map.setConfigProperty('basemap', 'show3dObjects', true);
           } catch (e) {}
         }
@@ -1091,6 +1160,35 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         syncMarkersToSource();
         emitReadyIfNeeded();
       });
+
+      window.setThemeMode = function(isDark) {
+        var next = Boolean(isDark);
+        window.__isDark = next;
+        try {
+          document.body.style.background = next ? '#121110' : '#FAF9F6';
+          var mapEl = document.getElementById('map');
+          if (mapEl) mapEl.style.background = next ? '#121110' : '#FAF9F6';
+        } catch (e) {}
+        if (!window.__styleReady) return;
+        if (map.setConfigProperty) {
+          try {
+            map.setConfigProperty('basemap', 'lightPreset', next ? 'night' : 'day');
+          } catch (e) {}
+        }
+        var pal = getPalette();
+        try {
+          if (map.getLayer('drawn-polygon-fill')) {
+            map.setPaintProperty('drawn-polygon-fill', 'fill-color', pal.polyFill);
+          }
+          if (map.getLayer('drawn-polygon-stroke')) {
+            map.setPaintProperty('drawn-polygon-stroke', 'line-color', pal.polyStroke);
+          }
+          if (map.getLayer('region-boundary-stroke')) {
+            map.setPaintProperty('region-boundary-stroke', 'line-color', pal.polyStroke);
+          }
+        } catch (e) {}
+        syncMarkersToSource();
+      };
 
       window.pauseMapMotion = function() {
         if (map && map.stop) {
@@ -1255,14 +1353,15 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
             type: 'geojson',
             data: sourceData
           });
+          var pal = getPalette();
           safeAddLayer({
             id: 'drawn-polygon-fill',
             type: 'fill',
             source: 'drawn-polygon',
             slot: 'middle',
             paint: {
-              'fill-color': '#2563EB',
-              'fill-opacity': 0.20
+              'fill-color': pal.polyFill,
+              'fill-opacity': 0.18
             }
           });
           safeAddLayer({
@@ -1275,8 +1374,8 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
               'line-cap': 'round'
             },
             paint: {
-              'line-color': '#1D4ED8',
-              'line-width': 2.2
+              'line-color': pal.polyStroke,
+              'line-width': 2.4
             }
           });
         }
@@ -1333,8 +1432,8 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
             source: 'region-boundary-mask',
             slot: 'middle',
             paint: {
-              'fill-color': '#1e293b',
-              'fill-opacity': 0.20
+              'fill-color': '#1C1917',
+              'fill-opacity': 0.18
             }
           });
         }
@@ -1346,6 +1445,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
             type: 'geojson',
             data: strokeData
           });
+          var regionPal = getPalette();
           safeAddLayer({
             id: 'region-boundary-stroke',
             type: 'line',
@@ -1356,7 +1456,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
               'line-cap': 'round'
             },
             paint: {
-              'line-color': '#2563EB',
+              'line-color': regionPal.polyStroke,
               'line-width': 2.2
             }
           });
@@ -1468,7 +1568,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
     }, [token]);
 
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { backgroundColor: colors.canvas }]}>
         <MemoizedMapWebView
           ref={webViewRef}
           html={htmlContent}
@@ -1493,7 +1593,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#eef2f6',
   },
   webView: {
     flex: 1,

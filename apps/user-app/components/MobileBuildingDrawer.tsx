@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { MultiUnitBuildingMarker } from '../utils/markerClustering';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -75,6 +76,8 @@ export const MobileBuildingDrawer: React.FC<MobileBuildingDrawerProps> = ({
   onToggleSaved,
   isSaved,
 }) => {
+  const { colors, shadows } = useAppTheme();
+
   if (!building) {
     return null;
   }
@@ -98,48 +101,52 @@ export const MobileBuildingDrawer: React.FC<MobileBuildingDrawerProps> = ({
 
     return (
       <TouchableOpacity
-        style={styles.unitCard}
+        style={[styles.unitCard, { backgroundColor: colors.surface }]}
         activeOpacity={0.88}
         onPress={() => onSelectUnit(item)}
       >
         {/* 1:1 Square Photo Thumbnail (70x70px) */}
         <Image
           source={{ uri: photo }}
-          style={styles.unitThumbnail}
+          style={[styles.unitThumbnail, { backgroundColor: colors.surfaceSubtle }]}
           resizeMode="cover"
         />
 
         {/* Unit Details */}
         <View style={styles.unitDetails}>
-          {/* Title / BHK with Verified Check */}
           <View style={styles.unitTitleRow}>
-            <Text style={styles.unitTitle} numberOfLines={1}>
+            <Text style={[styles.unitTitle, { color: colors.inkPrimary }]} numberOfLines={1}>
               {unitTitle}
             </Text>
             {item.isVerified && (
               <View style={styles.verifiedCheckBadge}>
-                <Ionicons name="checkmark-circle" size={15} color="#10b981" />
+                <Ionicons name="checkmark-circle" size={15} color={colors.brandPrimary} />
               </View>
             )}
           </View>
 
-          {/* Price formatted pill */}
-          <View style={styles.unitPriceBadge}>
-            <Text style={styles.unitPriceText}>
+          <View
+            style={[
+              styles.unitPriceBadge,
+              {
+                backgroundColor: colors.brandSoft,
+                borderColor: colors.brandBorder,
+              },
+            ]}
+          >
+            <Text style={[styles.unitPriceText, { color: colors.brandPrimary }]}>
               {unitPriceFormatted}
               {unitPriceSuffix}
             </Text>
           </View>
 
-          {/* Specs row (beds · baths · sqft) */}
-          <Text style={styles.unitSpecsText} numberOfLines={1}>
+          <Text style={[styles.unitSpecsText, { color: colors.inkSecondary }]} numberOfLines={1}>
             {unitSpecs}
           </Text>
         </View>
 
         {/* Action Buttons */}
         <View style={styles.unitActions}>
-          {/* Heart favorite button */}
           <TouchableOpacity
             style={styles.heartButton}
             onPress={(e) => {
@@ -152,13 +159,12 @@ export const MobileBuildingDrawer: React.FC<MobileBuildingDrawerProps> = ({
             <Ionicons
               name={saved ? 'heart' : 'heart-outline'}
               size={22}
-              color={saved ? '#e11d48' : '#94a3b8'}
+              color={saved ? colors.heartActive : colors.inkMuted}
             />
           </TouchableOpacity>
 
-          {/* View Unit chevron button */}
           <View style={styles.chevronButton}>
-            <Ionicons name="chevron-forward" size={18} color="#64748b" />
+            <Ionicons name="chevron-forward" size={18} color={colors.inkSecondary} />
           </View>
         </View>
       </TouchableOpacity>
@@ -173,48 +179,60 @@ export const MobileBuildingDrawer: React.FC<MobileBuildingDrawerProps> = ({
       onRequestClose={onClose}
     >
       <View style={styles.modalOverlay}>
-        {/* Dismissable backdrop */}
         <TouchableWithoutFeedback onPress={onClose}>
           <View style={styles.backdropTouchArea} />
         </TouchableWithoutFeedback>
 
-        {/* Bottom Sheet Modal */}
-        <View style={styles.sheetContainer}>
+        <View
+          style={[
+            styles.sheetContainer,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.borderHairline,
+            },
+            shadows.floating,
+          ]}
+        >
           <SafeAreaView edges={['bottom']} style={styles.safeContainer}>
             {/* Top Drag indicator bar */}
             <View style={styles.dragIndicatorContainer}>
-              <View style={styles.dragIndicator} />
+              <View style={[styles.dragIndicator, { backgroundColor: colors.borderHairline }]} />
             </View>
 
             {/* Header: Building Exterior Image & Details */}
-            <View style={styles.headerImageContainer}>
+            <View style={[styles.headerImageContainer, { backgroundColor: colors.executiveBg }]}>
               <Image
                 source={{ uri: building.featuredPhoto || DEFAULT_BUILDING_PHOTO }}
                 style={styles.headerImage}
                 resizeMode="cover"
               />
 
-              {/* Dark gradient overlay */}
               <View style={styles.imageDarkOverlay}>
-                {/* Top Overlay Row: Units Badge & Close Button */}
                 <View style={styles.overlayTopRow}>
-                  <View style={styles.unitsBadge}>
+                  <View
+                    style={[
+                      styles.unitsBadge,
+                      { backgroundColor: colors.glassDark, borderColor: colors.glassDarkBorder },
+                    ]}
+                  >
                     <Text style={styles.unitsBadgeText}>
                       🏢 {building.unitsCount} units available
                     </Text>
                   </View>
 
                   <TouchableOpacity
-                    style={styles.closeButton}
+                    style={[
+                      styles.closeButton,
+                      { backgroundColor: colors.glassDark, borderColor: colors.glassDarkBorder },
+                    ]}
                     onPress={onClose}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     activeOpacity={0.8}
                   >
-                    <Ionicons name="close" size={18} color="#ffffff" />
+                    <Ionicons name="close" size={18} color="#FFFFFF" />
                   </TouchableOpacity>
                 </View>
 
-                {/* Bottom Overlay Area: Building Name & Address */}
                 <View style={styles.overlayBottomArea}>
                   <Text style={styles.buildingName} numberOfLines={1}>
                     {building.buildingName}
@@ -224,7 +242,7 @@ export const MobileBuildingDrawer: React.FC<MobileBuildingDrawerProps> = ({
                       <Ionicons
                         name="location-sharp"
                         size={13}
-                        color="#cbd5e1"
+                        color="rgba(255, 255, 255, 0.8)"
                         style={{ marginRight: 3 }}
                       />
                       <Text style={styles.buildingAddress} numberOfLines={1}>
@@ -236,37 +254,49 @@ export const MobileBuildingDrawer: React.FC<MobileBuildingDrawerProps> = ({
               </View>
             </View>
 
-            {/* Starting Price Pill in Brand Rose */}
+            {/* Starting Price Pill & Verified Badge */}
             <View style={styles.pricePillRow}>
-              <View style={styles.startingPricePill}>
+              <View style={[styles.startingPricePill, { backgroundColor: colors.brandPrimary }]}>
                 <Ionicons
                   name="pricetag"
                   size={14}
-                  color="#ffffff"
+                  color={colors.brandForeground}
                   style={{ marginRight: 6 }}
                 />
-                <Text style={styles.startingPriceText}>
+                <Text style={[styles.startingPriceText, { color: colors.brandForeground }]}>
                   {startingPriceFormatted}
                 </Text>
               </View>
 
               {building.isVerified && (
-                <View style={styles.verifiedBuildingBadge}>
+                <View
+                  style={[
+                    styles.verifiedBuildingBadge,
+                    {
+                      backgroundColor: colors.brandSoft,
+                      borderColor: colors.brandBorder,
+                    },
+                  ]}
+                >
                   <Ionicons
                     name="shield-checkmark"
                     size={14}
-                    color="#e11d48"
+                    color={colors.brandPrimary}
                     style={{ marginRight: 4 }}
                   />
-                  <Text style={styles.verifiedBuildingText}>Verified</Text>
+                  <Text style={[styles.verifiedBuildingText, { color: colors.brandPrimary }]}>
+                    Verified
+                  </Text>
                 </View>
               )}
             </View>
 
             {/* Section Header */}
             <View style={styles.unitsSectionHeader}>
-              <Text style={styles.unitsSectionTitle}>Units in this building</Text>
-              <Text style={styles.unitsCountSubtext}>
+              <Text style={[styles.unitsSectionTitle, { color: colors.inkPrimary }]}>
+                Units in this building
+              </Text>
+              <Text style={[styles.unitsCountSubtext, { color: colors.inkSecondary }]}>
                 {building.units.length} unit{building.units.length === 1 ? '' : 's'}
               </Text>
             </View>
@@ -276,12 +306,14 @@ export const MobileBuildingDrawer: React.FC<MobileBuildingDrawerProps> = ({
               data={building.units}
               keyExtractor={(item, index) => item.id || `unit-${index}`}
               renderItem={renderUnitItem}
-              ItemSeparatorComponent={() => <View style={styles.unitSeparator} />}
+              ItemSeparatorComponent={() => (
+                <View style={[styles.unitSeparator, { backgroundColor: colors.borderHairline }]} />
+              )}
               contentContainerStyle={styles.unitsListContent}
               showsVerticalScrollIndicator={false}
               ListEmptyComponent={
                 <View style={styles.emptyContainer}>
-                  <Text style={styles.emptyText}>
+                  <Text style={[styles.emptyText, { color: colors.inkMuted }]}>
                     No units currently listed in this building
                   </Text>
                 </View>
@@ -297,22 +329,17 @@ export const MobileBuildingDrawer: React.FC<MobileBuildingDrawerProps> = ({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: 'rgba(18, 17, 16, 0.48)',
     justifyContent: 'flex-end',
   },
   backdropTouchArea: {
     flex: 1,
   },
   sheetContainer: {
-    backgroundColor: '#ffffff',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
+    borderTopWidth: 1,
     maxHeight: SCREEN_HEIGHT * 0.82,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 20,
   },
   safeContainer: {
     maxHeight: '100%',
@@ -325,7 +352,6 @@ const styles = StyleSheet.create({
     width: 42,
     height: 4.5,
     borderRadius: 3,
-    backgroundColor: '#cbd5e1',
   },
   headerImageContainer: {
     height: 140,
@@ -333,7 +359,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#0f172a',
   },
   headerImage: {
     width: '100%',
@@ -345,7 +370,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.58)',
+    backgroundColor: 'rgba(18, 17, 16, 0.56)',
     padding: 12,
     justifyContent: 'space-between',
   },
@@ -355,15 +380,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   unitsBadge: {
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
   },
   unitsBadgeText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.2,
@@ -372,11 +395,9 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
   },
   overlayBottomArea: {
     gap: 3,
@@ -384,7 +405,7 @@ const styles = StyleSheet.create({
   buildingName: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#ffffff',
+    color: '#FFFFFF',
     letterSpacing: -0.3,
   },
   addressRow: {
@@ -393,7 +414,7 @@ const styles = StyleSheet.create({
   },
   buildingAddress: {
     fontSize: 12,
-    color: '#e2e8f0',
+    color: 'rgba(255, 255, 255, 0.88)',
     flex: 1,
   },
   pricePillRow: {
@@ -405,20 +426,13 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   startingPricePill: {
-    backgroundColor: '#e11d48',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
-    shadowColor: '#e11d48',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.28,
-    shadowRadius: 5,
-    elevation: 3,
   },
   startingPriceText: {
-    color: '#ffffff',
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: -0.2,
@@ -426,15 +440,12 @@ const styles = StyleSheet.create({
   verifiedBuildingBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff1f2',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#fecdd3',
   },
   verifiedBuildingText: {
-    color: '#e11d48',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -449,14 +460,12 @@ const styles = StyleSheet.create({
   unitsSectionTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#334155',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   unitsCountSubtext: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
   },
   unitsListContent: {
     paddingHorizontal: 16,
@@ -465,7 +474,6 @@ const styles = StyleSheet.create({
   unitCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
     borderRadius: 14,
     paddingVertical: 10,
   },
@@ -473,7 +481,6 @@ const styles = StyleSheet.create({
     width: 70,
     height: 70,
     borderRadius: 10,
-    backgroundColor: '#f1f5f9',
   },
   unitDetails: {
     flex: 1,
@@ -489,7 +496,6 @@ const styles = StyleSheet.create({
   unitTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
     flexShrink: 1,
   },
   verifiedCheckBadge: {
@@ -497,9 +503,7 @@ const styles = StyleSheet.create({
   },
   unitPriceBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: '#fff1f2',
     borderWidth: 1,
-    borderColor: '#fecdd3',
     paddingHorizontal: 8,
     paddingVertical: 2.5,
     borderRadius: 8,
@@ -508,11 +512,9 @@ const styles = StyleSheet.create({
   unitPriceText: {
     fontSize: 12.5,
     fontWeight: '800',
-    color: '#e11d48',
   },
   unitSpecsText: {
     fontSize: 12,
-    color: '#64748b',
     fontWeight: '500',
   },
   unitActions: {
@@ -528,7 +530,6 @@ const styles = StyleSheet.create({
   },
   unitSeparator: {
     height: 1,
-    backgroundColor: '#f1f5f9',
     marginVertical: 4,
   },
   emptyContainer: {
@@ -537,7 +538,6 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
-    color: '#94a3b8',
     fontWeight: '500',
   },
 });

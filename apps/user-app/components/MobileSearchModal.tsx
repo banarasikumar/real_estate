@@ -14,15 +14,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   SearchRegion,
-  SEARCH_REGIONS,
   RECENT_SEARCH_HISTORY,
   SUGGESTED_SEARCHES,
   getSearchSuggestions,
   findRegionByNameOrCity,
   getRegionById,
-  SearchHistoryItem,
-  SearchSuggestionItem,
 } from '../data/searchRegions';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 export interface MobileSearchModalProps {
   visible: boolean;
@@ -45,6 +43,7 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
   onSelectQuery,
   onListTypeChange,
 }) => {
+  const { colors } = useAppTheme();
   const [query, setQuery] = useState(initialQuery);
   const [activeTab, setActiveTab] = useState<TabType>(
     initialListType === 'RENT' ? 'RENT' : 'SALE'
@@ -111,7 +110,6 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
     onClose();
   };
 
-  // Filter live suggestions when user types in search box
   const liveSuggestions = useMemo(() => {
     if (!query.trim()) return [];
     return getSearchSuggestions(query);
@@ -124,14 +122,17 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <SafeAreaView style={styles.container} edges={['top', 'left', 'right', 'bottom']}>
+      <SafeAreaView
+        style={[styles.container, { backgroundColor: colors.surface }]}
+        edges={['top', 'left', 'right', 'bottom']}
+      >
         <KeyboardAvoidingView
           style={styles.keyboardAvoid}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           {/* Top Search Input Capsule Bar */}
-          <View style={styles.header}>
-            <View style={styles.searchBar}>
+          <View style={[styles.header, { backgroundColor: colors.surface }]}>
+            <View style={[styles.searchBar, { backgroundColor: colors.surfaceSubtle }]}>
               <TouchableOpacity
                 style={styles.backButton}
                 onPress={onClose}
@@ -139,13 +140,13 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
                 accessibilityLabel="Go back"
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <Ionicons name="arrow-back" size={22} color="#0f172a" />
+                <Ionicons name="arrow-back" size={22} color={colors.inkPrimary} />
               </TouchableOpacity>
 
               <TextInput
-                style={styles.input}
+                style={[styles.input, { color: colors.inkPrimary }]}
                 placeholder={getPlaceholder()}
-                placeholderTextColor="#64748b"
+                placeholderTextColor={colors.inkMuted}
                 value={query}
                 onChangeText={setQuery}
                 onSubmitEditing={handleSearchSubmit}
@@ -163,7 +164,7 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
                   accessibilityLabel="Clear search text"
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
-                  <Ionicons name="close" size={20} color="#0f172a" />
+                  <Ionicons name="close" size={20} color={colors.inkPrimary} />
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity
@@ -172,14 +173,22 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
                   accessibilityLabel="Voice search"
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
-                  <Ionicons name="mic" size={22} color="#0f172a" />
+                  <Ionicons name="mic" size={22} color={colors.inkPrimary} />
                 </TouchableOpacity>
               )}
             </View>
           </View>
 
           {/* Tab Switcher: [ For sale | For rent | Sold ] */}
-          <View style={styles.tabsContainer}>
+          <View
+            style={[
+              styles.tabsContainer,
+              {
+                borderBottomColor: colors.borderHairline,
+                backgroundColor: colors.surface,
+              },
+            ]}
+          >
             <TouchableOpacity
               style={styles.tabItem}
               onPress={() => handleTabChange('SALE')}
@@ -188,12 +197,15 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
               <Text
                 style={[
                   styles.tabText,
+                  { color: activeTab === 'SALE' ? colors.brandPrimary : colors.inkSecondary },
                   activeTab === 'SALE' && styles.tabTextActive,
                 ]}
               >
                 For sale
               </Text>
-              {activeTab === 'SALE' && <View style={styles.tabIndicator} />}
+              {activeTab === 'SALE' && (
+                <View style={[styles.tabIndicator, { backgroundColor: colors.brandPrimary }]} />
+              )}
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -204,12 +216,15 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
               <Text
                 style={[
                   styles.tabText,
+                  { color: activeTab === 'RENT' ? colors.brandPrimary : colors.inkSecondary },
                   activeTab === 'RENT' && styles.tabTextActive,
                 ]}
               >
                 For rent
               </Text>
-              {activeTab === 'RENT' && <View style={styles.tabIndicator} />}
+              {activeTab === 'RENT' && (
+                <View style={[styles.tabIndicator, { backgroundColor: colors.brandPrimary }]} />
+              )}
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -220,12 +235,15 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
               <Text
                 style={[
                   styles.tabText,
+                  { color: activeTab === 'SOLD' ? colors.brandPrimary : colors.inkSecondary },
                   activeTab === 'SOLD' && styles.tabTextActive,
                 ]}
               >
                 Sold
               </Text>
-              {activeTab === 'SOLD' && <View style={styles.tabIndicator} />}
+              {activeTab === 'SOLD' && (
+                <View style={[styles.tabIndicator, { backgroundColor: colors.brandPrimary }]} />
+              )}
             </TouchableOpacity>
           </View>
 
@@ -240,65 +258,93 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
               onPress={handleCurrentLocation}
               activeOpacity={0.65}
             >
-              <Ionicons name="navigate-sharp" size={20} color="#0f172a" />
-              <Text style={styles.locationText}>Current location</Text>
+              <Ionicons name="navigate-sharp" size={20} color={colors.brandPrimary} />
+              <Text style={[styles.locationText, { color: colors.inkPrimary }]}>
+                Current location
+              </Text>
             </TouchableOpacity>
 
-            {/* Gray band separator */}
-            <View style={styles.sectionBand} />
+            <View
+              style={[
+                styles.sectionBand,
+                {
+                  backgroundColor: colors.canvas,
+                  borderColor: colors.borderHairline,
+                },
+              ]}
+            />
 
             {/* When query is empty, show Search History & Suggested Searches */}
             {query.trim().length === 0 ? (
               <>
                 {/* Search history Section */}
-                <View style={styles.section}>
-                  <Text style={styles.sectionHeader}>Search history</Text>
+                <View style={[styles.section, { backgroundColor: colors.surface }]}>
+                  <Text style={[styles.sectionHeader, { color: colors.inkPrimary }]}>
+                    Search history
+                  </Text>
                   {RECENT_SEARCH_HISTORY.map((item, index) => (
                     <TouchableOpacity
                       key={item.id || `hist-${index}`}
-                      style={styles.rowItem}
+                      style={[styles.rowItem, { borderBottomColor: colors.borderHairline }]}
                       onPress={() => handleSelectItem(item.text, item.regionId)}
                       activeOpacity={0.65}
                     >
                       <Ionicons
                         name="time-outline"
                         size={18}
-                        color="#64748b"
+                        color={colors.inkSecondary}
                         style={styles.rowIcon}
                       />
                       <View style={styles.rowTextWrap}>
-                        <Text style={styles.rowText}>{item.text}</Text>
+                        <Text style={[styles.rowText, { color: colors.inkPrimary }]}>
+                          {item.text}
+                        </Text>
                         {item.subtext ? (
-                          <Text style={styles.rowSubtext}>{item.subtext}</Text>
+                          <Text style={[styles.rowSubtext, { color: colors.inkSecondary }]}>
+                            {item.subtext}
+                          </Text>
                         ) : null}
                       </View>
                     </TouchableOpacity>
                   ))}
                 </View>
 
-                {/* Gray band separator */}
-                <View style={styles.sectionBand} />
+                <View
+                  style={[
+                    styles.sectionBand,
+                    {
+                      backgroundColor: colors.canvas,
+                      borderColor: colors.borderHairline,
+                    },
+                  ]}
+                />
 
                 {/* Suggested searches Section */}
-                <View style={styles.section}>
-                  <Text style={styles.sectionHeader}>Suggested searches</Text>
+                <View style={[styles.section, { backgroundColor: colors.surface }]}>
+                  <Text style={[styles.sectionHeader, { color: colors.inkPrimary }]}>
+                    Suggested searches
+                  </Text>
                   {SUGGESTED_SEARCHES.map((item, index) => (
                     <TouchableOpacity
                       key={item.id || `sugg-${index}`}
-                      style={styles.rowItem}
+                      style={[styles.rowItem, { borderBottomColor: colors.borderHairline }]}
                       onPress={() => handleSelectItem(item.text, item.regionId)}
                       activeOpacity={0.65}
                     >
                       <Ionicons
                         name="search-outline"
                         size={18}
-                        color="#64748b"
+                        color={colors.inkSecondary}
                         style={styles.rowIcon}
                       />
                       <View style={styles.rowTextWrap}>
-                        <Text style={styles.rowText}>{item.text}</Text>
+                        <Text style={[styles.rowText, { color: colors.inkPrimary }]}>
+                          {item.text}
+                        </Text>
                         {item.subtitle ? (
-                          <Text style={styles.rowSubtext}>{item.subtitle}</Text>
+                          <Text style={[styles.rowSubtext, { color: colors.inkSecondary }]}>
+                            {item.subtitle}
+                          </Text>
                         ) : null}
                       </View>
                     </TouchableOpacity>
@@ -307,25 +353,31 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
               </>
             ) : (
               /* Live Dynamic Search Results */
-              <View style={styles.section}>
-                <Text style={styles.sectionHeader}>Locations & Suggestions</Text>
+              <View style={[styles.section, { backgroundColor: colors.surface }]}>
+                <Text style={[styles.sectionHeader, { color: colors.inkPrimary }]}>
+                  Locations &amp; Suggestions
+                </Text>
                 {liveSuggestions.map((item, index) => (
                   <TouchableOpacity
                     key={item.id || `live-${index}`}
-                    style={styles.rowItem}
+                    style={[styles.rowItem, { borderBottomColor: colors.borderHairline }]}
                     onPress={() => handleSelectItem(item.text, item.regionId)}
                     activeOpacity={0.65}
                   >
                     <Ionicons
                       name={item.regionId ? 'location-outline' : 'search-outline'}
                       size={20}
-                      color="#64748b"
+                      color={colors.inkSecondary}
                       style={styles.rowIcon}
                     />
                     <View style={styles.rowTextWrap}>
-                      <Text style={styles.rowText}>{item.text}</Text>
+                      <Text style={[styles.rowText, { color: colors.inkPrimary }]}>
+                        {item.text}
+                      </Text>
                       {item.subtitle ? (
-                        <Text style={styles.rowSubtext}>{item.subtitle}</Text>
+                        <Text style={[styles.rowSubtext, { color: colors.inkSecondary }]}>
+                          {item.subtitle}
+                        </Text>
                       ) : null}
                     </View>
                   </TouchableOpacity>
@@ -342,7 +394,6 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff',
   },
   keyboardAvoid: {
     flex: 1,
@@ -351,12 +402,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 8,
-    backgroundColor: '#ffffff',
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
     borderRadius: 24,
     height: 48,
     paddingHorizontal: 12,
@@ -370,7 +419,6 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 16,
-    color: '#0f172a',
     paddingVertical: 8,
     paddingHorizontal: 6,
   },
@@ -382,8 +430,6 @@ const styles = StyleSheet.create({
   tabsContainer: {
     flexDirection: 'row',
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
-    backgroundColor: '#ffffff',
   },
   tabItem: {
     flex: 1,
@@ -395,11 +441,9 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 15,
     fontWeight: '500',
-    color: '#334155',
   },
   tabTextActive: {
     fontWeight: '700',
-    color: '#2563eb',
   },
   tabIndicator: {
     position: 'absolute',
@@ -407,7 +451,6 @@ const styles = StyleSheet.create({
     left: '20%',
     right: '20%',
     height: 3,
-    backgroundColor: '#2563eb',
     borderTopLeftRadius: 3,
     borderTopRightRadius: 3,
   },
@@ -424,22 +467,16 @@ const styles = StyleSheet.create({
     marginLeft: 16,
     fontSize: 16,
     fontWeight: '500',
-    color: '#0f172a',
   },
   sectionBand: {
     height: 8,
-    backgroundColor: '#f8fafc',
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: '#f1f5f9',
   },
-  section: {
-    backgroundColor: '#ffffff',
-  },
+  section: {},
   sectionHeader: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
     paddingHorizontal: 20,
     paddingTop: 16,
     paddingBottom: 10,
@@ -450,7 +487,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     minHeight: 52,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#f1f5f9',
   },
   rowIcon: {
     width: 24,
@@ -463,12 +499,10 @@ const styles = StyleSheet.create({
   },
   rowText: {
     fontSize: 15,
-    color: '#1e293b',
     fontWeight: '400',
   },
   rowSubtext: {
     fontSize: 12,
-    color: '#64748b',
     marginTop: 2,
   },
 });

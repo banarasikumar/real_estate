@@ -24,7 +24,12 @@ import {
   MultiUnitBuildingMarker,
   SingleUnitMarker,
 } from '../utils/markerClustering';
-import { getEnrichedPropertyDetails } from '../types/propertyDetails';
+import {
+  getEnrichedPropertyDetails,
+  hasPropertyVideoTour,
+  isPropertyReraVerified,
+} from '../types/propertyDetails';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 export const CARD_WIDTH = Math.min(SCREEN_WIDTH - 28, 392);
@@ -194,6 +199,7 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
     onCheckAvailability,
     onToggleSaved,
   }) => {
+    const { colors, shadows } = useAppTheme();
     const [activePhotoIndex, setActivePhotoIndex] = useState(0);
     const activePhotoIndexRef = useRef(0);
     const photoScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -238,6 +244,9 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
             : [],
         }
       : (marker as SingleUnitMarker).rawProperty || marker;
+
+    const hasVideo = useMemo(() => hasPropertyVideoTour(primaryUnit), [primaryUnit]);
+    const isRera = useMemo(() => isPropertyReraVerified(primaryUnit), [primaryUnit]);
 
     const badgeText = useMemo(() => {
       if (isMulti) {
@@ -407,9 +416,18 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
     }, [isMulti, marker, isRent]);
 
     return (
-      <View style={styles.cardContainer}>
-        {/* 1. Large Zillow Swipeable Photo Header */}
-        <View style={styles.cardImageContainer}>
+      <View
+        style={[
+          styles.cardContainer,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.borderHairline,
+          },
+          shadows.floating,
+        ]}
+      >
+        {/* 1. Large Swipeable Photo Header */}
+        <View style={[styles.cardImageContainer, { backgroundColor: colors.executiveBg }]}>
           <ScrollView
             ref={photoScrollRef}
             horizontal
@@ -444,13 +462,33 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
           </ScrollView>
 
           {/* Top-Left Contextual Pill Badge */}
-          <View style={styles.topLeftBadge} pointerEvents="none">
+          <View
+            style={[
+              styles.topLeftBadge,
+              { backgroundColor: colors.glassDark, borderColor: colors.glassDarkBorder },
+            ]}
+            pointerEvents="none"
+          >
             <Text style={styles.topLeftBadgeText} numberOfLines={1}>
               {badgeText}
             </Text>
           </View>
 
-          {/* Top-Right Clean White Heart Icon (No heavy backdrop circle) */}
+          {/* Bottom-Left Native Video Micro-Pill */}
+          {hasVideo && (
+            <View
+              style={[
+                styles.videoMicroBadge,
+                { backgroundColor: colors.glassDark, borderColor: colors.glassDarkBorder },
+              ]}
+              pointerEvents="none"
+            >
+              <Ionicons name="play" size={10} color="#FFFFFF" style={{ marginRight: 3 }} />
+              <Text style={styles.videoMicroText}>Video</Text>
+            </View>
+          )}
+
+          {/* Top-Right Clean Heart Icon */}
           <TouchableOpacity
             style={styles.heartButton}
             onPress={handleHeartPress}
@@ -462,7 +500,7 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
             <Ionicons
               name={isSaved ? 'heart' : 'heart-outline'}
               size={25}
-              color={isSaved ? '#e11d48' : '#ffffff'}
+              color={isSaved ? colors.heartActive : '#FFFFFF'}
               style={styles.heartShadow}
             />
           </TouchableOpacity>
@@ -485,15 +523,25 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
               onPress={handlePrimaryCardPress}
               style={({ pressed }) => (pressed ? styles.bodyPressed : undefined)}
             >
-              {/* Starting Price + Caption + Overflow Menu */}
+              {/* Starting Price + Caption + RERA + Overflow Menu */}
               <View style={styles.priceRow}>
                 <View style={styles.priceLeftGroup}>
-                  <Text style={styles.priceValue} numberOfLines={1}>
+                  <Text style={[styles.priceValue, { color: colors.inkPrimary }]} numberOfLines={1}>
                     {multiPriceLabel}
                   </Text>
-                  <Text style={styles.priceCaption} numberOfLines={1}>
+                  <Text style={[styles.priceCaption, { color: colors.inkSecondary }]} numberOfLines={1}>
                     {isRent ? 'Fees may apply' : `${(marker as MultiUnitBuildingMarker).unitsCount} units available`}
                   </Text>
+                  {isRera && (
+                    <View
+                      style={[
+                        styles.reraMicroPill,
+                        { backgroundColor: colors.brandSoft, borderColor: colors.brandBorder },
+                      ]}
+                    >
+                      <Text style={[styles.reraMicroText, { color: colors.brandPrimary }]}>RERA</Text>
+                    </View>
+                  )}
                 </View>
 
                 <TouchableOpacity
@@ -504,12 +552,12 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
                   accessibilityRole="button"
                   accessibilityLabel="More listing options"
                 >
-                  <Ionicons name="ellipsis-horizontal" size={20} color="#e11d48" />
+                  <Ionicons name="ellipsis-horizontal" size={20} color={colors.brandPrimary} />
                 </TouchableOpacity>
               </View>
 
               {/* Building Name / Location */}
-              <Text style={styles.buildingTitleText} numberOfLines={1}>
+              <Text style={[styles.buildingTitleText, { color: colors.inkPrimary }]} numberOfLines={1}>
                 {(marker as MultiUnitBuildingMarker).buildingName}
               </Text>
             </Pressable>
@@ -526,15 +574,19 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
                 {unitTiers.map((tier) => (
                   <TouchableOpacity
                     key={tier.key}
-                    style={styles.unitTierPill}
+                    style={[styles.unitTierPill, { backgroundColor: colors.surfaceSubtle }]}
                     activeOpacity={0.8}
                     onPress={() => {
                       triggerSelectionHaptic();
                       onOpenProperty(tier.representativeUnit);
                     }}
                   >
-                    <Text style={styles.unitTierPrice}>{tier.priceLabel} </Text>
-                    <Text style={styles.unitTierLabel}>{tier.label}</Text>
+                    <Text style={[styles.unitTierPrice, { color: colors.inkPrimary }]}>
+                      {tier.priceLabel}{' '}
+                    </Text>
+                    <Text style={[styles.unitTierLabel, { color: colors.inkSecondary }]}>
+                      {tier.label}
+                    </Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
@@ -551,40 +603,43 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
               <Ionicons
                 name="business-outline"
                 size={14}
-                color="#0f172a"
+                color={colors.inkPrimary}
                 style={{ marginRight: 5 }}
               />
               <Text style={styles.highlightText} numberOfLines={1}>
-                <Text style={styles.highlightBold}>
+                <Text style={[styles.highlightBold, { color: colors.inkPrimary }]}>
                   {(marker as MultiUnitBuildingMarker).isVerified ? 'Verified' : 'Multi-Unit'}
                 </Text>
-                <Text style={styles.highlightMuted}>
+                <Text style={[styles.highlightMuted, { color: colors.inkSecondary }]}>
                   {` · ${(marker as MultiUnitBuildingMarker).unitsCount} units available`}
                 </Text>
               </Text>
             </Pressable>
 
-            {/* Action Row: Call + Brand Rose CTA */}
+            {/* Action Row: Call + Imperial Emerald CTA */}
             <View style={styles.actionRow}>
               <TouchableOpacity
-                style={styles.callButton}
+                style={[
+                  styles.callButton,
+                  { backgroundColor: colors.surfaceSubtle, borderColor: colors.borderHairline },
+                ]}
                 onPress={handleCallPress}
                 activeOpacity={0.8}
                 accessibilityRole="button"
                 accessibilityLabel="Call property advisor"
               >
-                <Ionicons name="call" size={18} color="#0f172a" />
+                <Ionicons name="call" size={18} color={colors.inkPrimary} />
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.availabilityButton}
+                style={[styles.availabilityButton, { backgroundColor: colors.brandPrimary }]}
                 onPress={handleAvailabilityPress}
                 activeOpacity={0.88}
                 accessibilityRole="button"
-                accessibilityLabel={isRent ? 'Check availability' : 'Contact agent'}
+                accessibilityLabel={isRent ? 'Check availability' : 'Contact advisor'}
               >
-                <Text style={styles.availabilityButtonText}>
-                  {isRent ? 'Check availability' : 'Contact agent'}
+                <Text style={[styles.availabilityButtonText, { color: colors.brandForeground }]}>
+                  {isRent ? 'Check availability' : 'Contact advisor'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -597,15 +652,25 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
               pressed && styles.bodyPressed,
             ]}
           >
-            {/* Single-Unit Price Row + Overflow Menu */}
+            {/* Single-Unit Price Row + RERA + Overflow Menu */}
             <View style={styles.priceRow}>
               <View style={styles.priceLeftGroup}>
-                <Text style={styles.priceValue} numberOfLines={1}>
+                <Text style={[styles.priceValue, { color: colors.inkPrimary }]} numberOfLines={1}>
                   {singlePriceLabel}
                 </Text>
-                <Text style={styles.priceCaption} numberOfLines={1}>
+                <Text style={[styles.priceCaption, { color: colors.inkSecondary }]} numberOfLines={1}>
                   {isRent ? 'Total monthly price' : (marker as SingleUnitMarker).isVerified ? 'Verified listing' : 'Listing price'}
                 </Text>
+                {isRera && (
+                  <View
+                    style={[
+                      styles.reraMicroPill,
+                      { backgroundColor: colors.brandSoft, borderColor: colors.brandBorder },
+                    ]}
+                  >
+                    <Text style={[styles.reraMicroText, { color: colors.brandPrimary }]}>RERA</Text>
+                  </View>
+                )}
               </View>
 
               <TouchableOpacity
@@ -619,46 +684,50 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
                 accessibilityRole="button"
                 accessibilityLabel="More listing options"
               >
-                <Ionicons name="ellipsis-horizontal" size={20} color="#e11d48" />
+                <Ionicons name="ellipsis-horizontal" size={20} color={colors.brandPrimary} />
               </TouchableOpacity>
             </View>
 
-            {/* Bold Inline Pipe-Separated Specs (3 bds | 2 ba | 1,450 sqft | Apartment for rent) */}
-            <Text style={styles.specsLine} numberOfLines={1}>
+            {/* Bold Inline Pipe-Separated Specs */}
+            <Text style={[styles.specsLine, { color: colors.inkPrimary }]} numberOfLines={1}>
               {(marker as SingleUnitMarker).bedrooms !== undefined &&
               (marker as SingleUnitMarker).bedrooms !== null ? (
                 <>
-                  <Text style={styles.specsBold}>{(marker as SingleUnitMarker).bedrooms}</Text>
-                  <Text style={styles.specsNormal}>
+                  <Text style={[styles.specsBold, { color: colors.inkPrimary }]}>
+                    {(marker as SingleUnitMarker).bedrooms}
+                  </Text>
+                  <Text style={[styles.specsNormal, { color: colors.inkSecondary }]}>
                     {(marker as SingleUnitMarker).bedrooms === 1 ? ' bd' : ' bds'}
                   </Text>
-                  <Text style={styles.specsPipe}> | </Text>
+                  <Text style={[styles.specsPipe, { color: colors.borderHairline }]}> | </Text>
                 </>
               ) : null}
               {(marker as SingleUnitMarker).bathrooms !== undefined &&
               (marker as SingleUnitMarker).bathrooms !== null ? (
                 <>
-                  <Text style={styles.specsBold}>{(marker as SingleUnitMarker).bathrooms}</Text>
-                  <Text style={styles.specsNormal}> ba</Text>
-                  <Text style={styles.specsPipe}> | </Text>
+                  <Text style={[styles.specsBold, { color: colors.inkPrimary }]}>
+                    {(marker as SingleUnitMarker).bathrooms}
+                  </Text>
+                  <Text style={[styles.specsNormal, { color: colors.inkSecondary }]}> ba</Text>
+                  <Text style={[styles.specsPipe, { color: colors.borderHairline }]}> | </Text>
                 </>
               ) : null}
               {(marker as SingleUnitMarker).area_sqft ? (
                 <>
-                  <Text style={styles.specsBold}>
+                  <Text style={[styles.specsBold, { color: colors.inkPrimary }]}>
                     {Number((marker as SingleUnitMarker).area_sqft).toLocaleString('en-IN')}
                   </Text>
-                  <Text style={styles.specsNormal}> sqft</Text>
-                  <Text style={styles.specsPipe}> | </Text>
+                  <Text style={[styles.specsNormal, { color: colors.inkSecondary }]}> sqft</Text>
+                  <Text style={[styles.specsPipe, { color: colors.borderHairline }]}> | </Text>
                 </>
               ) : null}
-              <Text style={styles.specsNormal}>
+              <Text style={[styles.specsNormal, { color: colors.inkSecondary }]}>
                 {formatPropertyTypeLabel((marker as SingleUnitMarker).prop_type, effectiveListType)}
               </Text>
             </Text>
 
             {/* Clean Single-Line Address */}
-            <Text style={styles.addressLine} numberOfLines={1}>
+            <Text style={[styles.addressLine, { color: colors.inkSecondary }]} numberOfLines={1}>
               {(marker as SingleUnitMarker).address || (marker as SingleUnitMarker).title || 'Prime Location'}
             </Text>
           </Pressable>
@@ -828,22 +897,14 @@ const styles = StyleSheet.create({
   },
   cardContainer: {
     width: CARD_WIDTH,
-    backgroundColor: '#ffffff',
     borderRadius: 16,
     overflow: 'hidden',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    elevation: 9,
     borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.85)',
   },
   cardImageContainer: {
     width: '100%',
     height: PHOTO_HEIGHT,
     position: 'relative',
-    backgroundColor: '#0f172a',
   },
   photoSlide: {
     width: CARD_WIDTH,
@@ -860,17 +921,33 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     left: 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     maxWidth: CARD_WIDTH * 0.65,
   },
   topLeftBadgeText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 11.5,
     fontWeight: '700',
     letterSpacing: 0.1,
+  },
+  videoMicroBadge: {
+    position: 'absolute',
+    bottom: 10,
+    left: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  videoMicroText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontWeight: '700',
   },
   heartButton: {
     position: 'absolute',
@@ -881,7 +958,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heartShadow: {
-    textShadowColor: 'rgba(15, 23, 42, 0.45)',
+    textShadowColor: 'rgba(18, 17, 16, 0.45)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
   },
@@ -905,7 +982,7 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#FFFFFF',
   },
   cardDetails: {
     paddingHorizontal: 14,
@@ -923,7 +1000,7 @@ const styles = StyleSheet.create({
   },
   priceLeftGroup: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     flex: 1,
     marginRight: 8,
     gap: 7,
@@ -931,14 +1008,23 @@ const styles = StyleSheet.create({
   priceValue: {
     fontSize: 21,
     fontWeight: '900',
-    color: '#0f172a',
     letterSpacing: -0.4,
   },
   priceCaption: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#334155',
     flexShrink: 1,
+  },
+  reraMicroPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  reraMicroText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   overflowButton: {
     padding: 4,
@@ -946,7 +1032,6 @@ const styles = StyleSheet.create({
   buildingTitleText: {
     fontSize: 13.5,
     fontWeight: '500',
-    color: '#334155',
     marginBottom: 9,
   },
   unitPillsScroll: {
@@ -960,7 +1045,6 @@ const styles = StyleSheet.create({
   unitTierPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
     paddingHorizontal: 11,
     paddingVertical: 6.5,
     borderRadius: 16,
@@ -968,12 +1052,10 @@ const styles = StyleSheet.create({
   unitTierPrice: {
     fontSize: 12.5,
     fontWeight: '800',
-    color: '#0f172a',
   },
   unitTierLabel: {
     fontSize: 12.5,
     fontWeight: '500',
-    color: '#334155',
   },
   highlightRow: {
     flexDirection: 'row',
@@ -986,11 +1068,9 @@ const styles = StyleSheet.create({
   },
   highlightBold: {
     fontWeight: '700',
-    color: '#0f172a',
   },
   highlightMuted: {
     fontWeight: '500',
-    color: '#475569',
   },
   actionRow: {
     flexDirection: 'row',
@@ -1002,8 +1082,6 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1011,42 +1089,30 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 44,
     borderRadius: 10,
-    backgroundColor: '#e11d48',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#e11d48',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 2,
   },
   availabilityButtonText: {
-    color: '#ffffff',
     fontSize: 14.5,
     fontWeight: '700',
     letterSpacing: -0.1,
   },
   specsLine: {
     fontSize: 13.5,
-    color: '#0f172a',
     marginBottom: 3,
   },
   specsBold: {
     fontWeight: '800',
-    color: '#0f172a',
   },
   specsNormal: {
     fontWeight: '500',
-    color: '#334155',
   },
   specsPipe: {
-    color: '#cbd5e1',
     fontWeight: '400',
   },
   addressLine: {
     fontSize: 13.5,
     fontWeight: '400',
-    color: '#334155',
   },
 });
 

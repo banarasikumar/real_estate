@@ -18,12 +18,7 @@ import {
   isValidFreehandStroke,
 } from '../utils/mapGeometry';
 import { triggerSelectionHaptic } from '../utils/haptics';
-
-const ZILLOW_BLUE = '#006AFF';
-const STROKE_BLUE = '#1D4ED8';
-const FILL_BLUE = 'rgba(37, 99, 235, 0.20)';
-const ACTIVE_FILL_BLUE = 'rgba(37, 99, 235, 0.14)';
-const DISABLED_TEXT = '#94A3B8';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 interface MobileTouchDrawOverlayProps {
   isDrawing: boolean;
@@ -40,6 +35,8 @@ export const MobileTouchDrawOverlay: React.FC<MobileTouchDrawOverlayProps> = ({
   onFinishDraw,
 }) => {
   const insets = useSafeAreaInsets();
+  const { colors, isDark, shadows } = useAppTheme();
+
   const [livePoints, setLivePoints] = useState<ScreenPoint[]>([]);
   const [draftPolygon, setDraftPolygon] = useState<ScreenPoint[]>([]);
   const [isTracing, setIsTracing] = useState(false);
@@ -163,6 +160,10 @@ export const MobileTouchDrawOverlay: React.FC<MobileTouchDrawOverlayProps> = ({
       ? Math.max(insets.top, StatusBar.currentHeight || 24)
       : insets.top;
 
+  const strokeColor = colors.brandPrimary;
+  const draftFill = isDark ? 'rgba(46, 196, 160, 0.20)' : 'rgba(13, 92, 75, 0.16)';
+  const liveFill = isDark ? 'rgba(46, 196, 160, 0.13)' : 'rgba(13, 92, 75, 0.10)';
+
   return (
     <View style={styles.overlayContainer} pointerEvents="box-none">
       {/* Full-screen gesture capture surface (exact 1:1 origin with underlying Mapbox WebView) */}
@@ -174,11 +175,11 @@ export const MobileTouchDrawOverlay: React.FC<MobileTouchDrawOverlayProps> = ({
               <>
                 <Path
                   d={livePathData}
-                  stroke={STROKE_BLUE}
+                  stroke={strokeColor}
                   strokeWidth={2.8}
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  fill={livePoints.length >= 3 ? ACTIVE_FILL_BLUE : 'none'}
+                  fill={livePoints.length >= 3 ? liveFill : 'none'}
                 />
                 {livePoints.length >= 3 && (
                   <Line
@@ -186,7 +187,7 @@ export const MobileTouchDrawOverlay: React.FC<MobileTouchDrawOverlayProps> = ({
                     y1={livePoints[livePoints.length - 1].y}
                     x2={livePoints[0].x}
                     y2={livePoints[0].y}
-                    stroke={STROKE_BLUE}
+                    stroke={strokeColor}
                     strokeWidth={1.8}
                     strokeDasharray="6,6"
                     strokeOpacity={0.75}
@@ -196,27 +197,27 @@ export const MobileTouchDrawOverlay: React.FC<MobileTouchDrawOverlayProps> = ({
                   cx={livePoints[0].x}
                   cy={livePoints[0].y}
                   r={4.5}
-                  fill="#ffffff"
-                  stroke={STROKE_BLUE}
+                  fill={colors.surface}
+                  stroke={strokeColor}
                   strokeWidth={2}
                 />
                 <Circle
                   cx={livePoints[livePoints.length - 1].x}
                   cy={livePoints[livePoints.length - 1].y}
                   r={5}
-                  fill={ZILLOW_BLUE}
-                  stroke="#ffffff"
+                  fill={strokeColor}
+                  stroke={colors.surface}
                   strokeWidth={2}
                 />
               </>
             )}
 
-            {/* Simplified auto-closed Zillow polygon preview awaiting Clear or Apply */}
+            {/* Simplified auto-closed boundary polygon preview awaiting Clear or Apply */}
             {!isTracing && hasDraft && (
               <Polygon
                 points={draftPolygonString}
-                fill={FILL_BLUE}
-                stroke={STROKE_BLUE}
+                fill={draftFill}
+                stroke={strokeColor}
                 strokeWidth={2.4}
                 strokeLinejoin="round"
               />
@@ -225,8 +226,18 @@ export const MobileTouchDrawOverlay: React.FC<MobileTouchDrawOverlayProps> = ({
         ) : null}
       </View>
 
-      {/* Clean Zillow Top Bar ONLY: [ <- Draw ]        [ Clear ]  [ Apply ] */}
-      <View style={[styles.topBar, { paddingTop: topPadding }]}>
+      {/* Clean Top Bar: [ <- Draw ]        [ Clear ]  [ Apply ] */}
+      <View
+        style={[
+          styles.topBar,
+          {
+            paddingTop: topPadding,
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.borderHairline,
+          },
+          shadows.card,
+        ]}
+      >
         <View style={styles.topBarRow}>
           <TouchableOpacity
             onPress={handleBack}
@@ -236,8 +247,8 @@ export const MobileTouchDrawOverlay: React.FC<MobileTouchDrawOverlayProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Exit draw mode"
           >
-            <Ionicons name="arrow-back" size={23} color={ZILLOW_BLUE} />
-            <Text style={styles.drawTitle}>Draw</Text>
+            <Ionicons name="arrow-back" size={23} color={colors.brandPrimary} />
+            <Text style={[styles.drawTitle, { color: colors.brandPrimary }]}>Draw</Text>
           </TouchableOpacity>
 
           <View style={styles.actionsGroup}>
@@ -251,7 +262,12 @@ export const MobileTouchDrawOverlay: React.FC<MobileTouchDrawOverlayProps> = ({
               accessibilityLabel="Clear drawn boundary"
               accessibilityState={{ disabled: !hasDraft }}
             >
-              <Text style={[styles.actionText, hasDraft ? styles.actionTextActive : styles.actionTextDisabled]}>
+              <Text
+                style={[
+                  styles.actionText,
+                  { color: hasDraft ? colors.brandPrimary : colors.inkMuted },
+                ]}
+              >
                 Clear
               </Text>
             </TouchableOpacity>
@@ -266,7 +282,12 @@ export const MobileTouchDrawOverlay: React.FC<MobileTouchDrawOverlayProps> = ({
               accessibilityLabel="Apply drawn boundary"
               accessibilityState={{ disabled: !hasDraft }}
             >
-              <Text style={[styles.actionText, hasDraft ? styles.actionTextActive : styles.actionTextDisabled]}>
+              <Text
+                style={[
+                  styles.actionText,
+                  { color: hasDraft ? colors.brandPrimary : colors.inkMuted },
+                ]}
+              >
                 Apply
               </Text>
             </TouchableOpacity>
@@ -292,14 +313,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 130,
-    backgroundColor: '#ffffff',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e2e8f0',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 5,
   },
   topBarRow: {
     height: 54,
@@ -317,7 +331,6 @@ const styles = StyleSheet.create({
   drawTitle: {
     fontSize: 20,
     fontWeight: '800',
-    color: ZILLOW_BLUE,
     letterSpacing: -0.3,
   },
   actionsGroup: {
@@ -333,12 +346,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     letterSpacing: -0.1,
-  },
-  actionTextActive: {
-    color: ZILLOW_BLUE,
-  },
-  actionTextDisabled: {
-    color: DISABLED_TEXT,
   },
 });
 

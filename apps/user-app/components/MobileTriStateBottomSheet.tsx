@@ -41,7 +41,12 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { ZillowDrawIcon } from './ZillowIcons';
 import { LazyShimmerImage } from './ui/LazyShimmerImage';
 import { COLORS, SPRINGS } from '../theme/tokens';
-import { getEnrichedPropertyDetails } from '../types/propertyDetails';
+import { useAppTheme } from '../theme/ThemeProvider';
+import {
+  getEnrichedPropertyDetails,
+  hasPropertyVideoTour,
+  isPropertyReraVerified,
+} from '../types/propertyDetails';
 import { triggerSelectionHaptic } from '../utils/haptics';
 
 const AnimatedFlatList = Animated.FlatList;
@@ -173,6 +178,7 @@ interface CardHeartBurstProps {
 }
 
 const CardHeartBurst = React.memo<CardHeartBurstProps>(({ isFavorite, showHalo, onDone }) => {
+  const { colors } = useAppTheme();
   const iconScale = useSharedValue(1);
   const haloScale = useSharedValue(0.85);
   const haloOpacity = useSharedValue(0);
@@ -218,13 +224,23 @@ const CardHeartBurst = React.memo<CardHeartBurstProps>(({ isFavorite, showHalo, 
   return (
     <>
       {showHalo ? (
-        <Animated.View pointerEvents="none" style={[styles.cardHeartHalo, haloStyle]} />
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.cardHeartHalo,
+            {
+              borderColor: colors.heartActive,
+              backgroundColor: 'rgba(225, 29, 72, 0.16)',
+            },
+            haloStyle,
+          ]}
+        />
       ) : null}
       <Animated.View style={iconStyle}>
         <Ionicons
           name={isFavorite ? 'heart' : 'heart-outline'}
           size={18}
-          color="#ffffff"
+          color="#FFFFFF"
         />
       </Animated.View>
     </>
@@ -242,6 +258,7 @@ interface CardHeartButtonProps {
  * Zero Reanimated shared values allocated while scrolling; mounts spring burst only on tap.
  */
 const CardHeartButton = React.memo<CardHeartButtonProps>(({ isFavorite, onPress }) => {
+  const { colors } = useAppTheme();
   const [burstState, setBurstState] = useState<{ key: number; showHalo: boolean } | null>(null);
 
   const handlePress = useCallback(
@@ -268,7 +285,10 @@ const CardHeartButton = React.memo<CardHeartButtonProps>(({ isFavorite, onPress 
       accessibilityLabel={isFavorite ? 'Remove from saved' : 'Save property'}
       style={({ pressed }) => [
         styles.cardHeartBtn,
-        isFavorite && styles.cardHeartBtnActive,
+        isFavorite && {
+          backgroundColor: colors.heartActive,
+          borderColor: colors.heartActive,
+        },
         pressed && styles.cardHeartBtnPressed,
       ]}
     >
@@ -283,7 +303,7 @@ const CardHeartButton = React.memo<CardHeartButtonProps>(({ isFavorite, onPress 
         <Ionicons
           name={isFavorite ? 'heart' : 'heart-outline'}
           size={18}
-          color="#ffffff"
+          color="#FFFFFF"
         />
       )}
     </Pressable>
@@ -314,6 +334,9 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
   onCheckAvailability,
   onToggleFavorite,
 }) => {
+  const { colors, shadows } = useAppTheme();
+  const hasVideo = useMemo(() => hasPropertyVideoTour(property), [property]);
+  const isRera = useMemo(() => isPropertyReraVerified(property), [property]);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const activePhotoIndexRef = useRef(0);
   const [loadedMaxPhotoIndex, setLoadedMaxPhotoIndex] = useState(1);
@@ -478,9 +501,18 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
   }, [property, onCheckAvailability, onSelect]);
 
   return (
-    <View style={styles.cardContainer}>
+    <View
+      style={[
+        styles.cardContainer,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.borderHairline,
+        },
+        shadows.card,
+      ]}
+    >
       {/* 1. Image Carousel Container (zero per-card GestureDetector / idle Reanimated overhead) */}
-      <View style={styles.cardImageWrapper}>
+      <View style={[styles.cardImageWrapper, { backgroundColor: colors.surfaceSubtle }]}>
         <ScrollView
           ref={photoScrollRef}
           horizontal
@@ -515,19 +547,39 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
                   onShimmerActiveChange={onShimmerActiveChange}
                 />
               ) : (
-                <View style={styles.cardImagePlaceholder} />
+                <View style={[styles.cardImagePlaceholder, { backgroundColor: colors.surfaceSubtle }]} />
               )}
             </Pressable>
           ))}
         </ScrollView>
 
         {/* Top-Left Special Badge */}
-        <View style={styles.badgeWrapper} pointerEvents="none">
-          <Ionicons name={badge.icon as any} size={12} color="#ffffff" style={{ marginRight: 4 }} />
+        <View
+          style={[
+            styles.badgeWrapper,
+            { backgroundColor: colors.glassDark, borderColor: colors.glassDarkBorder },
+          ]}
+          pointerEvents="none"
+        >
+          <Ionicons name={badge.icon as any} size={12} color="#FFFFFF" style={{ marginRight: 4 }} />
           <Text style={styles.badgeText}>{badge.label}</Text>
         </View>
 
-        {/* Top-Right Tap-Activated Brand Rose Spring Heart */}
+        {/* Bottom-Left Native Video Micro-Pill */}
+        {hasVideo && (
+          <View
+            style={[
+              styles.videoMicroBadge,
+              { backgroundColor: colors.glassDark, borderColor: colors.glassDarkBorder },
+            ]}
+            pointerEvents="none"
+          >
+            <Ionicons name="play" size={10} color="#FFFFFF" style={{ marginRight: 4 }} />
+            <Text style={styles.videoMicroBadgeText}>Video</Text>
+          </View>
+        )}
+
+        {/* Top-Right Tap-Activated Spring Heart */}
         <CardHeartButton isFavorite={isFavorite} onPress={handleFavoritePress} />
 
         {/* Bottom Airbnb-Style Expanding Pill Pagination Dots */}
@@ -551,26 +603,45 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
           unstable_pressDelay={75}
           style={({ pressed }) => (pressed ? styles.cardPressedOpacity : undefined)}
         >
-          {/* Price & Total Monthly Price Badge */}
+          {/* Price, RERA Pill & Total Monthly Price Badge */}
           <View style={styles.priceRow}>
-            <Text style={styles.priceValue}>
+            <Text style={[styles.priceValue, { color: colors.inkPrimary }]}>
               {formatPropertyPrice(property.price, listType)}
             </Text>
-            {listType === 'RENT' && (
-              <View style={styles.totalMonthlyBadge}>
-                <View style={styles.bulletDot} />
-                <Text style={styles.totalMonthlyText}>Total monthly price</Text>
-              </View>
-            )}
+            <View style={styles.priceBadgesRight}>
+              {isRera && (
+                <View
+                  style={[
+                    styles.reraMicroPill,
+                    { backgroundColor: colors.brandSoft, borderColor: colors.brandBorder },
+                  ]}
+                >
+                  <Text style={[styles.reraMicroText, { color: colors.brandPrimary }]}>RERA</Text>
+                </View>
+              )}
+              {listType === 'RENT' && (
+                <View
+                  style={[
+                    styles.totalMonthlyBadge,
+                    { backgroundColor: colors.surfaceSubtle, borderColor: colors.borderHairline },
+                  ]}
+                >
+                  <View style={[styles.bulletDot, { backgroundColor: colors.brandPrimary }]} />
+                  <Text style={[styles.totalMonthlyText, { color: colors.inkSecondary }]}>
+                    Total monthly price
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
 
           {/* Specs: 1 bd | 1 ba | 756 sqft | Apartment for rent */}
-          <Text style={styles.specsText} numberOfLines={1}>
+          <Text style={[styles.specsText, { color: colors.inkPrimary }]} numberOfLines={1}>
             {specsText}
           </Text>
 
           {/* Address */}
-          <Text style={styles.addressText} numberOfLines={1}>
+          <Text style={[styles.addressText, { color: colors.inkSecondary }]} numberOfLines={1}>
             {property.address || 'Bandra West, Mumbai'}
           </Text>
         </Pressable>
@@ -578,20 +649,23 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
         {/* Actions Row: [ 📞 ] + [ Check availability / Contact agent ] */}
         <View style={styles.actionRow}>
           <TouchableOpacity
-            style={styles.callButton}
+            style={[
+              styles.callButton,
+              { backgroundColor: colors.surfaceSubtle, borderColor: colors.borderHairline },
+            ]}
             onPress={handleCallPress}
             activeOpacity={0.8}
           >
-            <Ionicons name="call" size={18} color="#0f172a" />
+            <Ionicons name="call" size={18} color={colors.inkPrimary} />
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.availabilityButton}
+            style={[styles.availabilityButton, { backgroundColor: colors.brandPrimary }]}
             onPress={handleAvailabilityPress}
             activeOpacity={0.88}
           >
-            <Text style={styles.availabilityButtonText}>
-              {listType === 'RENT' ? 'Check availability' : 'Contact agent'}
+            <Text style={[styles.availabilityButtonText, { color: colors.brandForeground }]}>
+              {listType === 'RENT' ? 'Check availability' : 'Contact advisor'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -635,6 +709,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   hideHud = false,
 }) => {
   const insets = useSafeAreaInsets();
+  const { colors, shadows } = useAppTheme();
   const [sortOption, setSortOption] = useState<'Recommended' | 'Price: Low' | 'Price: High'>('Recommended');
   const [localSearchSaved, setLocalSearchSaved] = useState(false);
   const isSearchSaved = isSearchSavedProp !== undefined ? isSearchSavedProp : localSearchSaved;
@@ -1816,7 +1891,11 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       <Animated.View
         style={[
           styles.sheetContainer,
-          { height: fullHeight },
+          {
+            height: fullHeight,
+            backgroundColor: colors.surface,
+            borderTopColor: colors.borderHairline,
+          },
           sheetAnimatedStyle,
         ]}
       >
@@ -1835,14 +1914,21 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
           {/* Map Layer (Satellite / Standard) */}
           {onToggleMapType && (
             <TouchableOpacity
-              style={[styles.hudCircle, mapType === 'satellite' && styles.hudCircleActive]}
+              style={[
+                styles.hudCircle,
+                {
+                  backgroundColor: mapType === 'satellite' ? colors.brandPrimary : colors.surface,
+                  borderColor: mapType === 'satellite' ? colors.brandPrimary : colors.borderHairline,
+                },
+                shadows.floating,
+              ]}
               onPress={onToggleMapType}
               activeOpacity={0.85}
             >
               <Ionicons
                 name={mapType === 'satellite' ? 'earth' : 'earth-outline'}
                 size={20}
-                color={mapType === 'satellite' ? '#ffffff' : '#0f172a'}
+                color={mapType === 'satellite' ? colors.brandForeground : colors.inkPrimary}
               />
             </TouchableOpacity>
           )}
@@ -1850,22 +1936,39 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
           {/* Touch Draw Button with ZillowDrawIcon */}
           {onStartDraw && (
             <TouchableOpacity
-              style={[styles.hudCircle, isDrawingMode && styles.hudCircleActive]}
+              style={[
+                styles.hudCircle,
+                {
+                  backgroundColor: isDrawingMode ? colors.brandPrimary : colors.surface,
+                  borderColor: isDrawingMode ? colors.brandPrimary : colors.borderHairline,
+                },
+                shadows.floating,
+              ]}
               onPress={onStartDraw}
               activeOpacity={0.85}
             >
-              <ZillowDrawIcon size={22} color={isDrawingMode ? '#ffffff' : '#0f172a'} />
+              <ZillowDrawIcon
+                size={22}
+                color={isDrawingMode ? colors.brandForeground : colors.inkPrimary}
+              />
             </TouchableOpacity>
           )}
 
           {/* Recenter / My Location */}
           {onRecenter && (
             <TouchableOpacity
-              style={styles.hudCircle}
+              style={[
+                styles.hudCircle,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.borderHairline,
+                },
+                shadows.floating,
+              ]}
               onPress={onRecenter}
               activeOpacity={0.85}
             >
-              <Ionicons name="locate" size={20} color="#0f172a" />
+              <Ionicons name="locate" size={20} color={colors.inkPrimary} />
             </TouchableOpacity>
           )}
         </View>
@@ -1874,7 +1977,10 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         <TouchableOpacity
           style={[
             styles.anchoredSaveSearchPill,
-            isSearchSaved && styles.anchoredSaveSearchPillActive,
+            {
+              backgroundColor: isSearchSaved ? colors.executiveBg : colors.brandPrimary,
+            },
+            shadows.floating,
           ]}
           onPress={handleToggleSaveSearch}
           activeOpacity={0.88}
@@ -1882,10 +1988,15 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
           <Ionicons
             name={isSearchSaved ? 'checkmark-circle' : 'search'}
             size={14}
-            color="#ffffff"
+            color={isSearchSaved ? colors.executiveText : colors.brandForeground}
             style={{ marginRight: 6 }}
           />
-          <Text style={styles.anchoredSaveSearchText}>
+          <Text
+            style={[
+              styles.anchoredSaveSearchText,
+              { color: isSearchSaved ? colors.executiveText : colors.brandForeground },
+            ]}
+          >
             {isSearchSaved ? 'Saved' : 'Save search'}
           </Text>
         </TouchableOpacity>
@@ -1917,7 +2028,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
                 style={styles.grabHandleArea}
                 disabled={isFullSettled}
               >
-                <View style={styles.grabHandle} />
+                <View style={[styles.grabHandle, { backgroundColor: colors.borderHairline }]} />
               </TouchableOpacity>
             </Animated.View>
 
@@ -1940,17 +2051,21 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
                       <Ionicons
                         name="search-outline"
                         size={16}
-                        color="#006aff"
+                        color={colors.brandPrimary}
                         style={{ marginRight: 6 }}
                       />
-                      <Text style={[styles.headerTitle, styles.zoomInHeaderTitle]}>
+                      <Text style={[styles.headerTitle, { color: colors.brandPrimary }]}>
                         Zoom in to see results
                       </Text>
                     </>
                   ) : isLoading || isMapUpdating ? (
-                    <Text style={styles.headerTitle}>Loading...</Text>
+                    <Text style={[styles.headerTitle, { color: colors.inkPrimary }]}>
+                      Loading...
+                    </Text>
                   ) : (
-                    <Text style={styles.headerTitle}>{countText}</Text>
+                    <Text style={[styles.headerTitle, { color: colors.inkPrimary }]}>
+                      {countText}
+                    </Text>
                   )}
                 </TouchableOpacity>
               </Animated.View>
@@ -1968,10 +2083,15 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
                   onPress={handleSortToggle}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.zillowSortText}>
+                  <Text style={[styles.zillowSortText, { color: colors.brandPrimary }]}>
                     Sort: {sortOption}
                   </Text>
-                  <Ionicons name="swap-vertical" size={14} color="#006aff" style={{ marginLeft: 4 }} />
+                  <Ionicons
+                    name="swap-vertical"
+                    size={14}
+                    color={colors.brandPrimary}
+                    style={{ marginLeft: 4 }}
+                  />
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1982,10 +2102,10 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
                   <Ionicons
                     name={isSearchSaved ? 'checkmark-circle' : 'search'}
                     size={14}
-                    color="#006aff"
+                    color={colors.brandPrimary}
                     style={{ marginRight: 5 }}
                   />
-                  <Text style={styles.zillowSaveText}>
+                  <Text style={[styles.zillowSaveText, { color: colors.brandPrimary }]}>
                     {isSearchSaved ? 'Saved' : 'Save search'}
                   </Text>
                 </TouchableOpacity>
@@ -1995,7 +2115,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         </GestureDetector>
 
         {/* Thin Divider Border below the subheader */}
-        <View style={styles.headerDivider} />
+        <View style={[styles.headerDivider, { backgroundColor: colors.borderHairline }]} />
 
         {/* Property Cards Feed */}
         <Animated.View
@@ -2040,33 +2160,51 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
                   <View style={styles.loadingContainer}>
                     <ActivityIndicator
                       size="small"
-                      color="#0f172a"
+                      color={colors.brandPrimary}
                       style={styles.loadingSpinner}
                     />
-                    <Text style={styles.loadingTitle}>Loading properties...</Text>
+                    <Text style={[styles.loadingTitle, { color: colors.inkSecondary }]}>
+                      Loading properties...
+                    </Text>
                   </View>
                 ) : isZoomedOutTooFar ? (
                   <View style={styles.emptyContainer}>
-                    <Ionicons name="search-circle-outline" size={44} color="#006aff" style={{ marginBottom: 8 }} />
-                    <Text style={styles.emptyTitle}>Zoom in to see results</Text>
-                    <Text style={styles.emptySubtitle}>
+                    <Ionicons
+                      name="search-circle-outline"
+                      size={44}
+                      color={colors.brandPrimary}
+                      style={{ marginBottom: 8 }}
+                    />
+                    <Text style={[styles.emptyTitle, { color: colors.inkPrimary }]}>
+                      Zoom in to see results
+                    </Text>
+                    <Text style={[styles.emptySubtitle, { color: colors.inkSecondary }]}>
                       Zoom closer into a city or neighborhood to view available listings on the map.
                     </Text>
                     {onZoomInPress ? (
                       <TouchableOpacity
-                        style={styles.zoomInEmptyButton}
+                        style={[styles.zoomInEmptyButton, { backgroundColor: colors.brandPrimary }]}
                         onPress={onZoomInPress}
                         activeOpacity={0.85}
                       >
-                        <Text style={styles.zoomInEmptyButtonText}>Zoom in</Text>
+                        <Text style={[styles.zoomInEmptyButtonText, { color: colors.brandForeground }]}>
+                          Zoom in
+                        </Text>
                       </TouchableOpacity>
                     ) : null}
                   </View>
                 ) : (
                   <View style={styles.emptyContainer}>
-                    <Ionicons name="home-outline" size={40} color="#cbd5e1" style={{ marginBottom: 8 }} />
-                    <Text style={styles.emptyTitle}>No listings in this area</Text>
-                    <Text style={styles.emptySubtitle}>
+                    <Ionicons
+                      name="home-outline"
+                      size={40}
+                      color={colors.inkMuted}
+                      style={{ marginBottom: 8 }}
+                    />
+                    <Text style={[styles.emptyTitle, { color: colors.inkPrimary }]}>
+                      No listings in this area
+                    </Text>
+                    <Text style={[styles.emptySubtitle, { color: colors.inkSecondary }]}>
                       Try zooming out or moving the map to discover homes.
                     </Text>
                   </View>
@@ -2081,10 +2219,14 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     {/* GPU-only top corner cap in FULL mode: keeps sheetContainer borderRadius static (zero shadow/clip re-rasterization) */}
     <Animated.View
       pointerEvents="none"
-      style={[styles.fullTopCap, fullTopCapAnimatedStyle]}
+      style={[
+        styles.fullTopCap,
+        { backgroundColor: colors.surface },
+        fullTopCapAnimatedStyle,
+      ]}
     />
 
-    {/* When in FULL: Floating bottom pill [ 🗺️ Map ] - cleanly floating at bottom-center above safe area */}
+    {/* When in FULL: Floating bottom pill [ 🗺️ Map ] */}
     <Animated.View
       style={[
         styles.floatingMapPillWrap,
@@ -2097,13 +2239,25 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     >
       <GestureDetector gesture={mapButtonGesture}>
         <Animated.View
-          style={[styles.floatingMapPill, mapButtonPressStyle]}
+          style={[
+            styles.floatingMapPill,
+            {
+              backgroundColor: colors.executiveBg,
+              borderColor: colors.glassDarkBorder,
+            },
+            mapButtonPressStyle,
+          ]}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="Show Map"
         >
-          <Ionicons name="map" size={14.5} color="#ffffff" style={styles.floatingMapIcon} />
-          <Text style={styles.floatingMapPillText}>Map</Text>
+          <Ionicons
+            name="map"
+            size={14.5}
+            color={colors.executiveText}
+            style={styles.floatingMapIcon}
+          />
+          <Text style={[styles.floatingMapPillText, { color: colors.executiveText }]}>Map</Text>
         </Animated.View>
       </GestureDetector>
     </Animated.View>
@@ -2120,11 +2274,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#ffffff',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(0, 0, 0, 0.08)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowRadius: 14,
@@ -2142,7 +2294,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 32,
-    backgroundColor: '#ffffff',
     zIndex: 41,
   },
   mainContentContainer: {
@@ -2211,7 +2362,6 @@ const styles = StyleSheet.create({
   },
   headerDivider: {
     height: 1,
-    backgroundColor: '#f1f5f9',
     width: '100%',
   },
   zillowSortButton: {
@@ -2225,7 +2375,6 @@ const styles = StyleSheet.create({
   zillowSortText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#006aff',
     lineHeight: 20,
     includeFontPadding: false,
   },
@@ -2240,7 +2389,6 @@ const styles = StyleSheet.create({
   zillowSaveText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#006aff',
     lineHeight: 20,
     includeFontPadding: false,
   },
@@ -2264,55 +2412,25 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.14,
-    shadowRadius: 5,
-    elevation: 4,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  hudCircleActive: {
-    backgroundColor: '#0f172a',
-    borderColor: '#0f172a',
   },
   anchoredSaveSearchPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#2563eb',
     paddingHorizontal: 16,
     height: 44,
     borderRadius: 22,
-    shadowColor: '#2563eb',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 5,
-    elevation: 4,
-  },
-  anchoredSaveSearchPillActive: {
-    backgroundColor: '#059669',
   },
   anchoredSaveSearchText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#ffffff',
-  },
-  headerWrapper: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-    paddingBottom: 6,
   },
   grabHandle: {
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#cbd5e1',
   },
   headerRow: {
     flexDirection: 'row',
@@ -2322,90 +2440,13 @@ const styles = StyleSheet.create({
     height: '100%',
     width: '100%',
   },
-  headerLoadingSpinner: {
-    marginRight: 8,
-    transform: [{ scale: 0.85 }],
-  },
   headerTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
     letterSpacing: -0.2,
     textAlign: 'center',
     lineHeight: 20,
     includeFontPadding: false,
-  },
-  subHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 6,
-    paddingBottom: 6,
-  },
-  sortButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  sortButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  subHeaderRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  filterChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  filterChipActive: {
-    backgroundColor: '#2563eb',
-    borderColor: '#2563eb',
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  filterChipTextActive: {
-    color: '#ffffff',
-  },
-  saveSearchPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#eff6ff',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-  },
-  saveSearchPillActive: {
-    backgroundColor: '#2563eb',
-    borderColor: '#2563eb',
-  },
-  saveSearchText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#2563eb',
-  },
-  saveSearchTextActive: {
-    color: '#ffffff',
   },
   listContent: {
     paddingTop: 12,
@@ -2422,7 +2463,6 @@ const styles = StyleSheet.create({
   loadingTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#475569',
     letterSpacing: -0.1,
   },
   emptyContainer: {
@@ -2433,16 +2473,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
     marginBottom: 4,
   },
   emptySubtitle: {
     fontSize: 12,
-    color: '#64748b',
     textAlign: 'center',
     paddingHorizontal: 32,
   },
-  // Luxury Property Card
   cardItemWrapper: {
     width: '100%',
     alignItems: 'center',
@@ -2451,22 +2488,14 @@ const styles = StyleSheet.create({
   cardContainer: {
     width: CARD_WIDTH,
     height: CARD_ITEM_HEIGHT,
-    backgroundColor: '#ffffff',
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 4,
   },
   cardImageWrapper: {
     width: '100%',
     height: 200,
     position: 'relative',
-    backgroundColor: '#e2e8f0',
   },
   cardImageSlide: {
     width: CARD_INNER_WIDTH,
@@ -2478,24 +2507,39 @@ const styles = StyleSheet.create({
   cardImagePlaceholder: {
     width: CARD_INNER_WIDTH,
     height: 200,
-    backgroundColor: '#e2e8f0',
   },
   badgeWrapper: {
     position: 'absolute',
     top: 10,
     left: 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.78)',
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
   },
   badgeText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.2,
+  },
+  videoMicroBadge: {
+    position: 'absolute',
+    bottom: 10,
+    left: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  videoMicroBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontWeight: '700',
   },
   cardHeartBtn: {
     position: 'absolute',
@@ -2504,15 +2548,11 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    backgroundColor: 'rgba(18, 17, 16, 0.52)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.26)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  cardHeartBtnActive: {
-    backgroundColor: 'rgba(225, 29, 72, 0.92)',
-    borderColor: '#fb7185',
   },
   cardHeartBtnPressed: {
     opacity: 0.85,
@@ -2523,8 +2563,6 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 17,
     borderWidth: 2,
-    borderColor: COLORS.brandRose,
-    backgroundColor: 'rgba(225, 29, 72, 0.16)',
   },
   dotsContainer: {
     position: 'absolute',
@@ -2533,7 +2571,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: 'rgba(18, 17, 16, 0.45)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
@@ -2548,7 +2586,7 @@ const styles = StyleSheet.create({
     width: 16,
     height: 5.5,
     borderRadius: 3,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#FFFFFF',
   },
   cardBody: {
     padding: 14,
@@ -2559,19 +2597,35 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 4,
+    gap: 8,
   },
   priceValue: {
     fontSize: 20,
     lineHeight: 26,
     includeFontPadding: false,
     fontWeight: '900',
-    color: '#0f172a',
     letterSpacing: -0.3,
+  },
+  priceBadgesRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  reraMicroPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  reraMicroText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   totalMonthlyBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 12,
@@ -2580,13 +2634,11 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10b981',
     marginRight: 4,
   },
   totalMonthlyText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#475569',
   },
   specsText: {
     height: 19,
@@ -2594,7 +2646,6 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     fontSize: 13.5,
     fontWeight: '600',
-    color: '#334155',
     marginBottom: 4,
   },
   addressText: {
@@ -2603,7 +2654,6 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     fontSize: 12.5,
     fontWeight: '500',
-    color: '#64748b',
     marginBottom: 12,
   },
   actionRow: {
@@ -2617,8 +2667,6 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#f8fafc',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2626,17 +2674,10 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 44,
     borderRadius: 12,
-    backgroundColor: '#2563eb',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#2563eb',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 2,
   },
   availabilityButtonText: {
-    color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
   },
@@ -2650,7 +2691,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0f172a',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
@@ -2660,29 +2700,22 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 32,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
   },
   floatingMapIcon: {
     marginRight: 6,
   },
   floatingMapPillText: {
-    color: '#ffffff',
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
-  zoomInHeaderTitle: {
-    color: '#006aff',
-  },
   zoomInEmptyButton: {
     marginTop: 14,
-    backgroundColor: '#006aff',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 20,
   },
   zoomInEmptyButtonText: {
-    color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
   },

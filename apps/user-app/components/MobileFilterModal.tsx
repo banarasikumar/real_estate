@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useAppTheme } from '../theme/ThemeProvider';
 
 export interface MobileFilterState {
   list_type?: string;
@@ -18,6 +19,8 @@ export interface MobileFilterState {
   bathrooms?: number;
   priceRange?: string;
   isVerified?: boolean;
+  hasVideoTour?: boolean;
+  reraOnly?: boolean;
 }
 
 interface MobileFilterModalProps {
@@ -37,6 +40,7 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
   onReset,
   totalMatches,
 }) => {
+  const { colors, shadows } = useAppTheme();
   const [localFilters, setLocalFilters] = useState<MobileFilterState>(filters);
 
   React.useEffect(() => {
@@ -86,15 +90,23 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
     >
       <View style={styles.overlay}>
         <SafeAreaView style={styles.safeContainer}>
-          <View style={styles.modalCard}>
+          <View
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.borderHairline,
+              },
+            ]}
+          >
             {/* Header */}
-            <View style={styles.header}>
+            <View style={[styles.header, { borderBottomColor: colors.borderHairline }]}>
               <TouchableOpacity onPress={handleReset} style={styles.resetButton}>
-                <Text style={styles.resetText}>Reset</Text>
+                <Text style={[styles.resetText, { color: colors.brandPrimary }]}>Reset</Text>
               </TouchableOpacity>
-              <Text style={styles.headerTitle}>Filters</Text>
+              <Text style={[styles.headerTitle, { color: colors.inkPrimary }]}>Filters</Text>
               <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-                <Ionicons name="close" size={22} color="#0f172a" />
+                <Ionicons name="close" size={22} color={colors.inkPrimary} />
               </TouchableOpacity>
             </View>
 
@@ -102,18 +114,25 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
             <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
               {/* Listing Type */}
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Listing Type</Text>
-                <View style={styles.segmentedControl}>
+                <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>
+                  Listing Type
+                </Text>
+                <View style={[styles.segmentedControl, { backgroundColor: colors.surfaceSubtle }]}>
                   <TouchableOpacity
                     style={[
                       styles.segmentTab,
-                      !localFilters.list_type && styles.segmentTabActive,
+                      !localFilters.list_type && [
+                        styles.segmentTabActive,
+                        { backgroundColor: colors.surface },
+                        shadows.card,
+                      ],
                     ]}
                     onPress={() => setField('list_type', undefined)}
                   >
                     <Text
                       style={[
                         styles.segmentText,
+                        { color: !localFilters.list_type ? colors.inkPrimary : colors.inkSecondary },
                         !localFilters.list_type && styles.segmentTextActive,
                       ]}
                     >
@@ -123,13 +142,23 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
                   <TouchableOpacity
                     style={[
                       styles.segmentTab,
-                      localFilters.list_type === 'SALE' && styles.segmentTabActive,
+                      localFilters.list_type === 'SALE' && [
+                        styles.segmentTabActive,
+                        { backgroundColor: colors.surface },
+                        shadows.card,
+                      ],
                     ]}
                     onPress={() => setField('list_type', 'SALE')}
                   >
                     <Text
                       style={[
                         styles.segmentText,
+                        {
+                          color:
+                            localFilters.list_type === 'SALE'
+                              ? colors.inkPrimary
+                              : colors.inkSecondary,
+                        },
                         localFilters.list_type === 'SALE' && styles.segmentTextActive,
                       ]}
                     >
@@ -139,13 +168,23 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
                   <TouchableOpacity
                     style={[
                       styles.segmentTab,
-                      localFilters.list_type === 'RENT' && styles.segmentTabActive,
+                      localFilters.list_type === 'RENT' && [
+                        styles.segmentTabActive,
+                        { backgroundColor: colors.surface },
+                        shadows.card,
+                      ],
                     ]}
                     onPress={() => setField('list_type', 'RENT')}
                   >
                     <Text
                       style={[
                         styles.segmentText,
+                        {
+                          color:
+                            localFilters.list_type === 'RENT'
+                              ? colors.inkPrimary
+                              : colors.inkSecondary,
+                        },
                         localFilters.list_type === 'RENT' && styles.segmentTextActive,
                       ]}
                     >
@@ -157,18 +196,30 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
 
               {/* Price Range Presets */}
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Price Range</Text>
+                <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>
+                  Price Range
+                </Text>
                 <View style={styles.chipRow}>
                   {PRICE_PRESETS.map((preset) => {
                     const isSelected = localFilters.priceRange === preset.id;
                     return (
                       <TouchableOpacity
                         key={preset.id}
-                        style={[styles.chip, isSelected && styles.chipActive]}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: isSelected ? colors.brandSoft : colors.surfaceSubtle,
+                            borderColor: isSelected ? colors.brandPrimary : colors.borderHairline,
+                          },
+                        ]}
                         onPress={() => setField('priceRange', preset.id)}
                       >
                         <Text
-                          style={[styles.chipText, isSelected && styles.chipTextActive]}
+                          style={[
+                            styles.chipText,
+                            { color: isSelected ? colors.brandPrimary : colors.inkSecondary },
+                            isSelected && styles.chipTextActive,
+                          ]}
                         >
                           {preset.label}
                         </Text>
@@ -180,18 +231,33 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
 
               {/* Bedrooms */}
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Bedrooms</Text>
+                <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Bedrooms</Text>
                 <View style={styles.chipRow}>
                   <TouchableOpacity
                     style={[
                       styles.chip,
-                      localFilters.bedrooms === undefined && styles.chipActive,
+                      {
+                        backgroundColor:
+                          localFilters.bedrooms === undefined
+                            ? colors.brandSoft
+                            : colors.surfaceSubtle,
+                        borderColor:
+                          localFilters.bedrooms === undefined
+                            ? colors.brandPrimary
+                            : colors.borderHairline,
+                      },
                     ]}
                     onPress={() => setField('bedrooms', undefined)}
                   >
                     <Text
                       style={[
                         styles.chipText,
+                        {
+                          color:
+                            localFilters.bedrooms === undefined
+                              ? colors.brandPrimary
+                              : colors.inkSecondary,
+                        },
                         localFilters.bedrooms === undefined && styles.chipTextActive,
                       ]}
                     >
@@ -203,11 +269,21 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
                     return (
                       <TouchableOpacity
                         key={num}
-                        style={[styles.chip, isSelected && styles.chipActive]}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: isSelected ? colors.brandSoft : colors.surfaceSubtle,
+                            borderColor: isSelected ? colors.brandPrimary : colors.borderHairline,
+                          },
+                        ]}
                         onPress={() => setField('bedrooms', num)}
                       >
                         <Text
-                          style={[styles.chipText, isSelected && styles.chipTextActive]}
+                          style={[
+                            styles.chipText,
+                            { color: isSelected ? colors.brandPrimary : colors.inkSecondary },
+                            isSelected && styles.chipTextActive,
+                          ]}
                         >
                           {num}+
                         </Text>
@@ -219,18 +295,33 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
 
               {/* Bathrooms */}
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Bathrooms</Text>
+                <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>Bathrooms</Text>
                 <View style={styles.chipRow}>
                   <TouchableOpacity
                     style={[
                       styles.chip,
-                      localFilters.bathrooms === undefined && styles.chipActive,
+                      {
+                        backgroundColor:
+                          localFilters.bathrooms === undefined
+                            ? colors.brandSoft
+                            : colors.surfaceSubtle,
+                        borderColor:
+                          localFilters.bathrooms === undefined
+                            ? colors.brandPrimary
+                            : colors.borderHairline,
+                      },
                     ]}
                     onPress={() => setField('bathrooms', undefined)}
                   >
                     <Text
                       style={[
                         styles.chipText,
+                        {
+                          color:
+                            localFilters.bathrooms === undefined
+                              ? colors.brandPrimary
+                              : colors.inkSecondary,
+                        },
                         localFilters.bathrooms === undefined && styles.chipTextActive,
                       ]}
                     >
@@ -242,11 +333,21 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
                     return (
                       <TouchableOpacity
                         key={num}
-                        style={[styles.chip, isSelected && styles.chipActive]}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: isSelected ? colors.brandSoft : colors.surfaceSubtle,
+                            borderColor: isSelected ? colors.brandPrimary : colors.borderHairline,
+                          },
+                        ]}
                         onPress={() => setField('bathrooms', num)}
                       >
                         <Text
-                          style={[styles.chipText, isSelected && styles.chipTextActive]}
+                          style={[
+                            styles.chipText,
+                            { color: isSelected ? colors.brandPrimary : colors.inkSecondary },
+                            isSelected && styles.chipTextActive,
+                          ]}
                         >
                           {num}+
                         </Text>
@@ -258,18 +359,30 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
 
               {/* Property Type */}
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Property Type</Text>
+                <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>
+                  Property Type
+                </Text>
                 <View style={styles.chipRow}>
                   {PROPERTY_TYPES.map((type) => {
                     const isSelected = localFilters.prop_type === type.id;
                     return (
                       <TouchableOpacity
                         key={type.id}
-                        style={[styles.chip, isSelected && styles.chipActive]}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: isSelected ? colors.brandSoft : colors.surfaceSubtle,
+                            borderColor: isSelected ? colors.brandPrimary : colors.borderHairline,
+                          },
+                        ]}
                         onPress={() => setField('prop_type', type.id)}
                       >
                         <Text
-                          style={[styles.chipText, isSelected && styles.chipTextActive]}
+                          style={[
+                            styles.chipText,
+                            { color: isSelected ? colors.brandPrimary : colors.inkSecondary },
+                            isSelected && styles.chipTextActive,
+                          ]}
                         >
                           {type.label}
                         </Text>
@@ -279,31 +392,79 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
                 </View>
               </View>
 
-              {/* Verified Homes Only */}
+              {/* Media & Trust Toggles */}
               <View style={[styles.section, styles.switchSection]}>
-                <View>
-                  <Text style={styles.sectionTitle}>Verified Listings Only</Text>
-                  <Text style={styles.switchSubtitle}>
+                <View style={styles.switchTextWrap}>
+                  <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 2 }]}>
+                    Video Walkthrough Only
+                  </Text>
+                  <Text style={[styles.switchSubtitle, { color: colors.inkSecondary }]}>
+                    Homes with native owner video tours
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(localFilters.hasVideoTour)}
+                  onValueChange={(val) => setField('hasVideoTour', val ? true : undefined)}
+                  trackColor={{ false: colors.borderHairline, true: colors.brandPrimary }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              <View style={[styles.section, styles.switchSection]}>
+                <View style={styles.switchTextWrap}>
+                  <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 2 }]}>
+                    RERA Registered Only
+                  </Text>
+                  <Text style={[styles.switchSubtitle, { color: colors.inkSecondary }]}>
+                    Verified RERA registration &amp; title compliance
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(localFilters.reraOnly)}
+                  onValueChange={(val) => setField('reraOnly', val ? true : undefined)}
+                  trackColor={{ false: colors.borderHairline, true: colors.brandPrimary }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              <View style={[styles.section, styles.switchSection]}>
+                <View style={styles.switchTextWrap}>
+                  <Text style={[styles.sectionTitle, { color: colors.inkPrimary, marginBottom: 2 }]}>
+                    Verified Listings Only
+                  </Text>
+                  <Text style={[styles.switchSubtitle, { color: colors.inkSecondary }]}>
                     Properties inspected and approved by platform admins
                   </Text>
                 </View>
                 <Switch
                   value={Boolean(localFilters.isVerified)}
                   onValueChange={(val) => setField('isVerified', val ? true : undefined)}
-                  trackColor={{ false: '#e2e8f0', true: '#f43f5e' }}
-                  thumbColor="#ffffff"
+                  trackColor={{ false: colors.borderHairline, true: colors.brandPrimary }}
+                  thumbColor="#FFFFFF"
                 />
               </View>
             </ScrollView>
 
             {/* Bottom Apply Button */}
-            <View style={styles.footer}>
+            <View
+              style={[
+                styles.footer,
+                {
+                  borderTopColor: colors.borderHairline,
+                  backgroundColor: colors.surface,
+                },
+              ]}
+            >
               <TouchableOpacity
-                style={styles.applyButton}
+                style={[
+                  styles.applyButton,
+                  { backgroundColor: colors.brandPrimary },
+                  shadows.floating,
+                ]}
                 onPress={handleApply}
                 activeOpacity={0.88}
               >
-                <Text style={styles.applyButtonText}>
+                <Text style={[styles.applyButtonText, { color: colors.brandForeground }]}>
                   View {totalMatches} {totalMatches === 1 ? 'Home' : 'Homes'}
                 </Text>
               </TouchableOpacity>
@@ -318,16 +479,16 @@ export const MobileFilterModal: React.FC<MobileFilterModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    backgroundColor: 'rgba(18, 17, 16, 0.56)',
     justifyContent: 'flex-end',
   },
   safeContainer: {
     maxHeight: '88%',
   },
   modalCard: {
-    backgroundColor: '#ffffff',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    borderTopWidth: 1,
     overflow: 'hidden',
     display: 'flex',
     flexDirection: 'column',
@@ -340,12 +501,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
   },
   headerTitle: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#0f172a',
   },
   resetButton: {
     padding: 4,
@@ -353,7 +512,6 @@ const styles = StyleSheet.create({
   resetText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#e11d48',
   },
   closeButton: {
     padding: 4,
@@ -363,17 +521,15 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   section: {
-    marginBottom: 22,
+    marginBottom: 20,
   },
   sectionTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1e293b',
     marginBottom: 10,
   },
   segmentedControl: {
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
     borderRadius: 14,
     padding: 3,
   },
@@ -383,21 +539,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 11,
   },
-  segmentTabActive: {
-    backgroundColor: '#ffffff',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
-  },
+  segmentTabActive: {},
   segmentText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
   },
   segmentTextActive: {
-    color: '#0f172a',
     fontWeight: '800',
   },
   chipRow: {
@@ -409,55 +556,42 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 9,
     borderRadius: 20,
-    backgroundColor: '#f8fafc',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  chipActive: {
-    backgroundColor: '#fff1f2',
-    borderColor: '#e11d48',
   },
   chipText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#475569',
   },
   chipTextActive: {
-    color: '#e11d48',
     fontWeight: '700',
   },
   switchSection: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 6,
+    paddingVertical: 4,
+    marginBottom: 14,
+  },
+  switchTextWrap: {
+    flex: 1,
+    paddingRight: 12,
   },
   switchSubtitle: {
     fontSize: 12,
-    color: '#64748b',
-    marginTop: 2,
-    maxWidth: 240,
+    marginTop: 1,
+    maxWidth: 250,
   },
   footer: {
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    backgroundColor: '#ffffff',
   },
   applyButton: {
-    backgroundColor: '#e11d48',
     borderRadius: 16,
     paddingVertical: 15,
     alignItems: 'center',
-    shadowColor: '#e11d48',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
   },
   applyButtonText: {
-    color: '#ffffff',
     fontSize: 16,
     fontWeight: '800',
     letterSpacing: -0.2,
