@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { TabLoadingSkeleton } from './TabLoadingSkeleton';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
 export interface LazyTabScreenProps {
   /** Memoized screen component to mount lazily on Frame 2 after the shimmer paints. */
@@ -38,6 +39,7 @@ const LazyTabScreenComponent: React.FC<LazyTabScreenProps> = ({
   mountDelayMs = 0,
   fadeDuration = 140,
 }) => {
+  const { colors } = useAppTheme();
   const [shouldMountContent, setShouldMountContent] = useState(false);
   const [showSkeleton, setShowSkeleton] = useState(true);
   const skeletonOpacity = useSharedValue(1);
@@ -124,7 +126,7 @@ const LazyTabScreenComponent: React.FC<LazyTabScreenProps> = ({
   }));
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: colors.canvas }]}>
       {shouldMountContent && (
         <View style={styles.contentLayer}>
           {Component ? <Component /> : children}
@@ -149,7 +151,6 @@ export const LazyTabScreen = React.memo(LazyTabScreenComponent);
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#f8fafc',
     position: 'relative',
   },
   contentLayer: {

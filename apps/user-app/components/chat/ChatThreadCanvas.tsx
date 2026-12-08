@@ -603,7 +603,7 @@ const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbl
                 signedUrls={signedUrls}
                 isOutgoing={isUser}
                 caption={hasText ? msg.text : undefined}
-                accentColor={COLORS.brandRose}
+                accentColor={theme.outgoingBubbleBg}
                 mediaReady={true}
                 activeAudioId={activeAudioId}
                 onActivateAudio={onActivateAudio}
@@ -638,7 +638,14 @@ const MessageBubbleRow = React.memo<MessageBubbleRowProps>(function MessageBubbl
                 <Text
                   style={[
                     styles.externalStatusText,
-                    { color: msg.status === 'failed' ? '#e11d48' : theme.metaText },
+                    {
+                      color:
+                        msg.status === 'failed'
+                          ? theme.isDark
+                            ? '#F87171'
+                            : '#C53030'
+                          : theme.metaText,
+                    },
                   ]}
                 >
                   {time12h ? `${time12h} · ${getStatusText(msg)}` : getStatusText(msg)}
@@ -2171,7 +2178,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
         <View style={styles.safetyHeaderWrap}>
           {loadingEarlier ? (
             <View style={styles.earlierSpinnerWrap}>
-              <ActivityIndicator size="small" color={COLORS.brandRose} />
+              <ActivityIndicator size="small" color={theme.isDark ? '#2EC4A0' : '#0D5C4B'} />
             </View>
           ) : null}
           <TouchableOpacity
@@ -2448,7 +2455,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
               <Animated.View style={[styles.chatStageWrap, stageKeyboardStyle]}>
                 {loadingCold && messages.length === 0 ? (
                   <View style={styles.coldLoadingCenter}>
-                    <ActivityIndicator size="small" color={COLORS.brandRose} />
+                    <ActivityIndicator size="small" color={theme.isDark ? '#2EC4A0' : '#0D5C4B'} />
                   </View>
                 ) : messages.length === 0 ? (
                   <GestureDetector gesture={nativeScrollGesture}>
@@ -2639,7 +2646,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
                   onPickCamera={handlePickCamera}
                   onPickLibrary={handlePickLibrary}
                   onPickDocument={handlePickDocument}
-                  accentColor={COLORS.brandRose}
+                  accentColor={theme.outgoingBubbleBg}
                   isDark={theme.isDark}
                 />
               )}
@@ -2697,14 +2704,14 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
                     prev.filter((item) => item.localId !== localId)
                   )
                 }
-                accentColor={COLORS.brandRose}
+                accentColor={theme.outgoingBubbleBg}
               />
 
               {VoiceRecorderComponent ? (
                 <VoiceRecorderComponent
                   onCancel={() => setIsRecordingVoice(false)}
                   onSendVoiceNote={handleSendVoiceNote}
-                  accentColor={COLORS.brandRose}
+                  accentColor={theme.outgoingBubbleBg}
                 />
               ) : (
                 <View
@@ -2756,7 +2763,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
                       }
                     >
                       {processingMedia ? (
-                        <ActivityIndicator size="small" color={COLORS.brandRose} />
+                        <ActivityIndicator size="small" color={theme.isDark ? '#2EC4A0' : '#0D5C4B'} />
                       ) : (
                         <Animated.View pointerEvents="none" style={attachPlusStyle}>
                           <Ionicons

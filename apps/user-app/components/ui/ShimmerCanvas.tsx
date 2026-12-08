@@ -18,12 +18,18 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { COLORS } from '../../theme/tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
-const SHIMMER_COLORS = [
-  'rgba(248, 250, 252, 0)',
+const LIGHT_SHIMMER_COLORS = [
+  'rgba(250, 249, 246, 0)',
   'rgba(255, 255, 255, 0.78)',
-  'rgba(248, 250, 252, 0)',
+  'rgba(250, 249, 246, 0)',
+] as const;
+
+const DARK_SHIMMER_COLORS = [
+  'rgba(18, 17, 16, 0)',
+  'rgba(255, 255, 255, 0.08)',
+  'rgba(18, 17, 16, 0)',
 ] as const;
 
 export interface SkeletonBlockProps {
@@ -38,15 +44,17 @@ export const SkeletonBlock: React.FC<SkeletonBlockProps> = ({
   height,
   borderRadius = 8,
   style,
-}) => (
-  <View
-    style={[
-      styles.blockBase,
-      { width, height, borderRadius },
-      style,
-    ]}
-  />
-);
+}) => {
+  const { isDark } = useAppTheme();
+  return (
+    <View
+      style={[
+        { width, height, borderRadius, backgroundColor: isDark ? '#26231F' : '#E7E5E0' },
+        style,
+      ]}
+    />
+  );
+};
 
 export interface ShimmerCanvasProps {
   respectTopInset?: boolean;
@@ -62,6 +70,7 @@ const ShimmerCanvasComponent: React.FC<ShimmerCanvasProps> = ({
   children,
   style,
 }) => {
+  const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const sweepWidth = Math.max(windowWidth, 320);
@@ -94,7 +103,10 @@ const ShimmerCanvasComponent: React.FC<ShimmerCanvasProps> = ({
     <View
       style={[
         styles.container,
-        { paddingTop: respectTopInset ? insets.top + 12 : 12 },
+        {
+          backgroundColor: colors.canvas,
+          paddingTop: respectTopInset ? insets.top + 12 : 12,
+        },
         style,
       ]}
       accessibilityElementsHidden
@@ -107,7 +119,7 @@ const ShimmerCanvasComponent: React.FC<ShimmerCanvasProps> = ({
         style={[styles.shimmerBand, { width: sweepWidth * 0.55 }, shimmerStyle]}
       >
         <LinearGradient
-          colors={SHIMMER_COLORS}
+          colors={isDark ? DARK_SHIMMER_COLORS : LIGHT_SHIMMER_COLORS}
           start={{ x: 0, y: 0.4 }}
           end={{ x: 1, y: 0.6 }}
           style={StyleSheet.absoluteFill}
@@ -123,12 +135,8 @@ ShimmerCanvas.displayName = 'ShimmerCanvas';
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.canvas,
     paddingHorizontal: 16,
     overflow: 'hidden',
-  },
-  blockBase: {
-    backgroundColor: '#e2e8f0',
   },
   shimmerBand: {
     position: 'absolute',

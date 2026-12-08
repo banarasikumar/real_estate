@@ -151,14 +151,14 @@ const VoiceNotePlaceholder = React.memo<{
           {
             backgroundColor: isOutgoing
               ? 'rgba(255, 255, 255, 0.22)'
-              : 'rgba(225, 29, 72, 0.12)',
+              : 'rgba(13, 92, 75, 0.12)',
           },
         ]}
       >
         <Ionicons
           name="play"
           size={15}
-          color={isOutgoing ? 'rgba(255,255,255,0.85)' : '#e11d48'}
+          color={isOutgoing ? 'rgba(255,255,255,0.85)' : '#0D5C4B'}
           style={{ marginLeft: 1.5 }}
         />
       </View>
@@ -195,12 +195,12 @@ const VoiceNotePlaceholder = React.memo<{
 const getDocBadge = (fileName: string, mimeType: string) => {
   const lower = `${fileName} ${mimeType}`.toLowerCase();
   if (lower.includes('pdf')) {
-    return { label: 'PDF', bg: '#ffe4e6', text: '#be123c' };
+    return { label: 'PDF', bg: '#FEF2F2', text: '#C53030' };
   }
   if (lower.includes('xls') || lower.includes('sheet') || lower.includes('excel')) {
-    return { label: 'XLS', bg: '#dcfce7', text: '#15803d' };
+    return { label: 'XLS', bg: '#EEF7F4', text: '#0D5C4B' };
   }
-  return { label: 'DOC', bg: '#dbeafe', text: '#1d4ed8' };
+  return { label: 'DOC', bg: '#FAF5EC', text: '#855D2B' };
 };
 
 export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
@@ -208,7 +208,7 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
   signedUrls,
   isOutgoing,
   caption,
-  accentColor = '#e11d48',
+  accentColor = '#0D5C4B',
   mediaReady = true,
   activeAudioId,
   onActivateAudio,

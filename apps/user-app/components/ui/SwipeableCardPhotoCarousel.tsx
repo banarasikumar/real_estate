@@ -19,7 +19,8 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { COLORS, TIMINGS } from '../../theme/tokens';
+import { TIMINGS } from '../../theme/tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 
 const FALLBACK_LUXURY_PHOTOS = [
@@ -106,6 +107,7 @@ const SwipeableCardPhotoCarouselComponent: React.FC<SwipeableCardPhotoCarouselPr
   dotsBottomOffset = 10,
   dotsPosition = 'bottom-center',
 }) => {
+  const { colors } = useAppTheme();
   const [activeIndex, setActiveIndex] = useState(0);
   const isSwipingRef = useRef(false);
   const swipeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -226,7 +228,7 @@ const SwipeableCardPhotoCarouselComponent: React.FC<SwipeableCardPhotoCarouselPr
           width,
           height,
           borderRadius,
-          backgroundColor: showScrim ? '#0f172a' : COLORS.surfaceSubtle,
+          backgroundColor: showScrim ? '#121110' : colors.surfaceSubtle,
         },
       ]}
     >

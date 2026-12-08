@@ -19,20 +19,20 @@ import Animated, {
   useSharedValue,
   type SharedValue,
 } from 'react-native-reanimated';
-import { COLORS } from '../../theme/tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
-const MIST_COLORS_ANDROID = [
-  'rgba(255, 255, 255, 0.86)',
-  'rgba(255, 255, 255, 0.50)',
-  'rgba(255, 255, 255, 0.16)',
-  'rgba(255, 255, 255, 0)',
+const LIGHT_MIST_COLORS = [
+  'rgba(250, 249, 246, 0.86)',
+  'rgba(250, 249, 246, 0.50)',
+  'rgba(250, 249, 246, 0.16)',
+  'rgba(250, 249, 246, 0)',
 ] as const;
 
-const MIST_COLORS_IOS = [
-  'rgba(255, 255, 255, 0.78)',
-  'rgba(255, 255, 255, 0.42)',
-  'rgba(255, 255, 255, 0.12)',
-  'rgba(255, 255, 255, 0)',
+const DARK_MIST_COLORS = [
+  'rgba(18, 17, 16, 0.88)',
+  'rgba(18, 17, 16, 0.52)',
+  'rgba(18, 17, 16, 0.16)',
+  'rgba(18, 17, 16, 0)',
 ] as const;
 
 const MIST_LOCATIONS = [0, 0.36, 0.72, 1] as const;
@@ -76,6 +76,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
   onPressCollapsed,
   collapseDistance = HEADER_COLLAPSE_DISTANCE,
 }) => {
+  const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
 
@@ -236,7 +237,11 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
       >
         <Animated.View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.canvasBase, canvasBaseStyle]}
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: colors.canvas },
+            canvasBaseStyle,
+          ]}
         />
 
         <Animated.View
@@ -247,18 +252,38 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
             <>
               <BlurView
                 intensity={72}
-                tint="systemChromeMaterialLight"
+                tint={isDark ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
                 style={StyleSheet.absoluteFill}
                 pointerEvents="none"
               />
-              <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.iosVeil]} />
+              <View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(18, 17, 16, 0.68)'
+                      : 'rgba(250, 249, 246, 0.66)',
+                  },
+                ]}
+              />
             </>
           ) : (
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.androidVeil]} />
+            <View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(18, 17, 16, 0.90)'
+                    : 'rgba(250, 249, 246, 0.90)',
+                },
+              ]}
+            />
           )}
           <LinearGradient
             pointerEvents="none"
-            colors={Platform.OS === 'ios' ? MIST_COLORS_IOS : MIST_COLORS_ANDROID}
+            colors={isDark ? DARK_MIST_COLORS : LIGHT_MIST_COLORS}
             locations={MIST_LOCATIONS}
             start={{ x: 0, y: 0 }}
             end={{ x: 0, y: 1 }}
@@ -301,7 +326,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           numberOfLines={1}
           style={[
             styles.eyebrowText,
-            { top: insets.top + 11, left: leftInset, maxWidth: titleMaxWidth },
+            { top: insets.top + 11, left: leftInset, maxWidth: titleMaxWidth, color: colors.inkMuted },
             eyebrowAnimatedStyle,
           ]}
         >
@@ -320,7 +345,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           titleAnimatedStyle,
         ]}
       >
-        <Text style={styles.largeTitle} numberOfLines={1}>
+        <Text style={[styles.largeTitle, { color: colors.inkPrimary }]} numberOfLines={1}>
           {title}
         </Text>
       </Animated.View>
@@ -332,7 +357,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           numberOfLines={1}
           style={[
             styles.subtitleText,
-            { top: insets.top + 58, left: leftInset, maxWidth: titleMaxWidth },
+            { top: insets.top + 58, left: leftInset, maxWidth: titleMaxWidth, color: colors.inkMuted },
             subtitleAnimatedStyle,
           ]}
         >
@@ -377,17 +402,8 @@ const styles = StyleSheet.create({
     right: 0,
     overflow: 'visible',
   },
-  canvasBase: {
-    backgroundColor: COLORS.canvas,
-  },
   frostedLayer: {
     overflow: 'visible',
-  },
-  iosVeil: {
-    backgroundColor: 'rgba(255, 255, 255, 0.60)',
-  },
-  androidVeil: {
-    backgroundColor: 'rgba(255, 255, 255, 0.86)',
   },
   mistSkirt: {
     position: 'absolute',
@@ -412,7 +428,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.inkMuted,
     letterSpacing: 0.9,
     zIndex: 6,
   },
@@ -424,14 +439,12 @@ const styles = StyleSheet.create({
     fontSize: 30,
     lineHeight: 36,
     fontWeight: '800',
-    color: COLORS.inkPrimary,
     letterSpacing: -0.7,
   },
   subtitleText: {
     position: 'absolute',
     fontSize: 13,
     fontWeight: '500',
-    color: COLORS.inkMuted,
     zIndex: 6,
   },
   rightActionAnchor: {

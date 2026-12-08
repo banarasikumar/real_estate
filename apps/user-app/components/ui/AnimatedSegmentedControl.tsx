@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,8 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, RADII, SHADOWS, SPRINGS } from '../../theme/tokens';
+import { RADII, SPRINGS, type ShadowTokens, type ThemePalette } from '../../theme/tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 
 export interface SegmentedOption {
@@ -43,6 +44,8 @@ const AnimatedSegmentedControlComponent: React.FC<AnimatedSegmentedControlProps>
   onSelect,
   style,
 }) => {
+  const { colors, shadows, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, shadows, isDark), [colors, shadows, isDark]);
   const [trackWidth, setTrackWidth] = useState(0);
   const pillX = useSharedValue(0);
   const hasInitializedRef = useRef(false);
@@ -121,7 +124,7 @@ const AnimatedSegmentedControlComponent: React.FC<AnimatedSegmentedControlProps>
               <Ionicons
                 name={opt.icon}
                 size={14}
-                color={isActive ? COLORS.inkPrimary : COLORS.inkMuted}
+                color={isActive ? colors.inkPrimary : colors.inkMuted}
                 style={styles.icon}
               />
             ) : null}
@@ -150,69 +153,70 @@ const AnimatedSegmentedControlComponent: React.FC<AnimatedSegmentedControlProps>
 export const AnimatedSegmentedControl = React.memo(AnimatedSegmentedControlComponent);
 AnimatedSegmentedControl.displayName = 'AnimatedSegmentedControl';
 
-const styles = StyleSheet.create({
-  track: {
-    width: '100%',
-    flexDirection: 'row',
-    backgroundColor: COLORS.surfaceSubtle,
-    borderRadius: RADII.segmented,
-    padding: TRACK_PADDING,
-    position: 'relative',
-    borderWidth: 1,
-    borderColor: COLORS.borderHairline,
-  },
-  activePill: {
-    position: 'absolute',
-    top: TRACK_PADDING,
-    bottom: TRACK_PADDING,
-    left: TRACK_PADDING,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.segmented - 3,
-    ...SHADOWS.floating,
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  segmentButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 9,
-    paddingHorizontal: 6,
-    zIndex: 2,
-  },
-  icon: {
-    marginRight: 5,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.inkMuted,
-    flexShrink: 1,
-  },
-  labelActive: {
-    color: COLORS.inkPrimary,
-    fontWeight: '700',
-  },
-  countPill: {
-    marginLeft: 6,
-    backgroundColor: 'rgba(15, 23, 42, 0.08)',
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: RADII.pill,
-  },
-  countPillActive: {
-    backgroundColor: COLORS.brandRoseSoft,
-  },
-  countText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.inkMuted,
-  },
-  countTextActive: {
-    color: COLORS.brandRose,
-  },
-});
+const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boolean) =>
+  StyleSheet.create({
+    track: {
+      width: '100%',
+      flexDirection: 'row',
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: RADII.segmented,
+      padding: TRACK_PADDING,
+      position: 'relative',
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+    },
+    activePill: {
+      position: 'absolute',
+      top: TRACK_PADDING,
+      bottom: TRACK_PADDING,
+      left: TRACK_PADDING,
+      backgroundColor: colors.surface,
+      borderRadius: RADII.segmented - 3,
+      ...shadows.floating,
+      shadowOpacity: isDark ? 0.24 : 0.06,
+      shadowRadius: 6,
+      elevation: 2,
+    },
+    segmentButton: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 9,
+      paddingHorizontal: 6,
+      zIndex: 2,
+    },
+    icon: {
+      marginRight: 5,
+    },
+    label: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.inkMuted,
+      flexShrink: 1,
+    },
+    labelActive: {
+      color: colors.inkPrimary,
+      fontWeight: '700',
+    },
+    countPill: {
+      marginLeft: 6,
+      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(28, 25, 23, 0.07)',
+      paddingHorizontal: 6,
+      paddingVertical: 1.5,
+      borderRadius: RADII.pill,
+    },
+    countPillActive: {
+      backgroundColor: colors.brandSoft,
+    },
+    countText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: colors.inkMuted,
+    },
+    countTextActive: {
+      color: colors.brandPrimary,
+    },
+  });
 
 export default AnimatedSegmentedControl;

@@ -39,7 +39,8 @@ import {
   HEADER_EXPANDED_HEIGHT,
 } from '../../components/ui/FloatingCollapsibleHeader';
 import { TactilePressable } from '../../components/ui/TactilePressable';
-import { COLORS, RADII, SHADOWS } from '../../theme/tokens';
+import { RADII, type ShadowTokens, type ThemePalette } from '../../theme/tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 import { jumpToTabSync, openPropertyInstant } from '../../utils/navigation';
 import { savedSearchesStore, type SavedSearchItem } from '../../services/savedSearchesStore';
@@ -156,6 +157,8 @@ function matchesLifestyle(item: CuratedProperty, lifestyle: LifestyleFilter): bo
 const RAIL_SNAP_INTERVAL = 292 + 14;
 
 const ForYouScreenContent = React.memo(function ForYouScreenContent() {
+  const { colors, shadows, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, shadows, isDark), [colors, shadows, isDark]);
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -482,7 +485,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
         style={styles.railCardMargin}
       />
     ),
-    [savedPropertyIds, handleToggleSave, handleOpenProperty]
+    [savedPropertyIds, handleToggleSave, handleOpenProperty, styles.railCardMargin]
   );
 
   const renderTrendingItem = useCallback(
@@ -499,7 +502,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
         style={styles.railCardMargin}
       />
     ),
-    [savedPropertyIds, handleToggleSave, handleOpenProperty]
+    [savedPropertyIds, handleToggleSave, handleOpenProperty, styles.railCardMargin]
   );
 
   const keyPersonalized = useCallback((item: CuratedProperty) => `p-${item.id}`, []);
@@ -510,11 +513,11 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
     () => (
       <View style={styles.aiPill}>
         <Animated.View style={[styles.aiPulseDot, pulseDotStyle]} />
-        <Ionicons name="sparkles" size={12} color={COLORS.brandRose} style={{ marginRight: 4 }} />
+        <Ionicons name="sparkles" size={12} color={colors.brandPrimary} style={{ marginRight: 4 }} />
         <Text style={styles.aiPillText}>AI Curated</Text>
       </View>
     ),
-    [pulseDotStyle]
+    [pulseDotStyle, styles, colors.brandPrimary]
   );
 
   const handleScrollToTop = useCallback(() => {
@@ -526,7 +529,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
 
   return (
     <View style={styles.root}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       <FloatingCollapsibleHeader
         scrollY={scrollY}
@@ -550,8 +553,8 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={COLORS.brandRose}
-            colors={[COLORS.brandRose]}
+            tintColor={colors.brandPrimary}
+            colors={[colors.brandPrimary]}
             progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT}
           />
         }
@@ -580,7 +583,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                 <Ionicons
                   name={tab.icon}
                   size={14}
-                  color={isActive ? '#ffffff' : COLORS.inkMuted}
+                  color={isActive ? colors.canvas : colors.inkMuted}
                   style={{ marginRight: 6 }}
                 />
                 <Text
@@ -620,7 +623,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                 <Ionicons
                   name={tab.icon}
                   size={12.5}
-                  color={isActive ? COLORS.brandRose : COLORS.inkMuted}
+                  color={isActive ? colors.brandPrimary : colors.inkMuted}
                   style={{ marginRight: 5 }}
                 />
                 <Text
@@ -642,7 +645,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
         {hasEmptyFilter ? (
           <View style={styles.emptyFilterCard}>
             <View style={styles.emptyFilterIconWrap}>
-              <Ionicons name="options-outline" size={24} color={COLORS.brandRose} />
+              <Ionicons name="options-outline" size={24} color={colors.brandPrimary} />
             </View>
             <Text style={styles.emptyFilterTitle}>
               No residences match this filter
@@ -683,7 +686,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                     <Ionicons
                       name="map-outline"
                       size={13}
-                      color={COLORS.inkPrimary}
+                      color={colors.inkPrimary}
                       style={{ marginRight: 4 }}
                     />
                     <Text style={styles.mapLinkText}>Explore on Map</Text>
@@ -713,7 +716,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                       <Ionicons
                         name="sparkles"
                         size={16}
-                        color={COLORS.brandRose}
+                        color={colors.brandPrimary}
                         style={{ marginRight: 6 }}
                       />
                       <Text style={styles.sectionTitle}>Matched to Your Taste</Text>
@@ -728,7 +731,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                     style={styles.inlineMapAction}
                   >
                     <Text style={styles.inlineMapActionText}>Map</Text>
-                    <Ionicons name="chevron-forward" size={14} color={COLORS.brandRose} />
+                    <Ionicons name="chevron-forward" size={14} color={colors.brandPrimary} />
                   </TactilePressable>
                 </View>
 
@@ -760,7 +763,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                       <Ionicons
                         name="flame"
                         size={17}
-                        color={COLORS.brandRose}
+                        color={colors.luxuryAccent}
                         style={{ marginRight: 6 }}
                       />
                       <Text style={styles.sectionTitle}>
@@ -779,7 +782,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                     style={styles.inlineMapAction}
                   >
                     <Text style={styles.inlineMapActionText}>Map</Text>
-                    <Ionicons name="chevron-forward" size={14} color={COLORS.brandRose} />
+                    <Ionicons name="chevron-forward" size={14} color={colors.brandPrimary} />
                   </TactilePressable>
                 </View>
 
@@ -811,7 +814,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                       <Ionicons
                         name="cube-outline"
                         size={17}
-                        color={COLORS.inkPrimary}
+                        color={colors.inkPrimary}
                         style={{ marginRight: 6 }}
                       />
                       <Text style={styles.sectionTitle}>Architectural Highlights</Text>
@@ -878,7 +881,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                 style={styles.mapBannerCard}
               >
                 <View style={styles.mapBannerIcon}>
-                  <Ionicons name="compass" size={22} color="#ffffff" />
+                  <Ionicons name="compass" size={22} color="#0A221C" />
                 </View>
                 <View style={styles.mapBannerTextWrap}>
                   <Text style={styles.mapBannerTitle}>
@@ -889,7 +892,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                     {selectedCity === 'all' ? '5 luxury cities' : currentCityTab.cityName}
                   </Text>
                 </View>
-                <Ionicons name="arrow-forward-circle" size={26} color="#ffffff" />
+                <Ionicons name="arrow-forward-circle" size={26} color={colors.executiveAccent} />
               </TactilePressable>
             </View>
           </>
@@ -916,287 +919,289 @@ const ForYouScreen = React.memo(
 
 export default ForYouScreen;
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: COLORS.canvas,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 36,
-  },
+const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boolean) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+    },
+    scrollView: {
+      flex: 1,
+    },
+    scrollContent: {
+      paddingBottom: 36,
+    },
 
-  aiPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.surface,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    ...SHADOWS.floating,
-    shadowOpacity: 0.05,
-    elevation: 2,
-  },
-  aiPulseDot: {
-    width: 6.5,
-    height: 6.5,
-    borderRadius: 3.5,
-    backgroundColor: COLORS.emerald,
-    marginRight: 6,
-  },
-  aiPillText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.1,
-  },
+    aiPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      ...shadows.floating,
+      shadowOpacity: isDark ? 0.25 : 0.05,
+      elevation: 2,
+    },
+    aiPulseDot: {
+      width: 6.5,
+      height: 6.5,
+      borderRadius: 3.5,
+      backgroundColor: colors.brandPrimary,
+      marginRight: 6,
+    },
+    aiPillText: {
+      fontSize: 11.5,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      letterSpacing: -0.1,
+    },
 
-  // City Filter Strip
-  cityStrip: {
-    marginBottom: 10,
-  },
-  cityStripContent: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  cityPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8.5,
-    paddingHorizontal: 14,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-  },
-  cityPillActive: {
-    backgroundColor: COLORS.inkPrimary,
-    borderColor: COLORS.inkPrimary,
-    ...SHADOWS.floating,
-    shadowOpacity: 0.14,
-    elevation: 3,
-  },
-  cityPillInactive: {
-    backgroundColor: COLORS.surface,
-    borderColor: COLORS.borderLight,
-  },
-  cityPillText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  cityPillTextActive: {
-    color: '#ffffff',
-  },
-  cityPillTextInactive: {
-    color: COLORS.inkSecondary,
-  },
+    // City Filter Strip
+    cityStrip: {
+      marginBottom: 10,
+    },
+    cityStripContent: {
+      paddingHorizontal: 16,
+      gap: 8,
+    },
+    cityPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 8.5,
+      paddingHorizontal: 14,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+    },
+    cityPillActive: {
+      backgroundColor: colors.inkPrimary,
+      borderColor: colors.inkPrimary,
+      ...shadows.floating,
+      shadowOpacity: isDark ? 0.28 : 0.14,
+      elevation: 3,
+    },
+    cityPillInactive: {
+      backgroundColor: colors.surface,
+      borderColor: colors.borderHairline,
+    },
+    cityPillText: {
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    cityPillTextActive: {
+      color: colors.canvas,
+    },
+    cityPillTextInactive: {
+      color: colors.inkSecondary,
+    },
 
-  // Lifestyle Filter Strip
-  lifestyleStrip: {
-    marginBottom: 22,
-  },
-  lifestyleStripContent: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  lifestylePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 6.5,
-    paddingHorizontal: 12,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-  },
-  lifestylePillActive: {
-    backgroundColor: COLORS.brandRoseSoft,
-    borderColor: COLORS.brandRoseBorder,
-  },
-  lifestylePillInactive: {
-    backgroundColor: COLORS.surfaceSubtle,
-    borderColor: 'transparent',
-  },
-  lifestylePillText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
-  lifestylePillTextActive: {
-    color: COLORS.brandRose,
-    fontWeight: '700',
-  },
-  lifestylePillTextInactive: {
-    color: COLORS.inkMuted,
-  },
+    // Lifestyle Filter Strip
+    lifestyleStrip: {
+      marginBottom: 22,
+    },
+    lifestyleStripContent: {
+      paddingHorizontal: 16,
+      gap: 8,
+    },
+    lifestylePill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 6.5,
+      paddingHorizontal: 12,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+    },
+    lifestylePillActive: {
+      backgroundColor: colors.brandSoft,
+      borderColor: colors.brandBorder,
+    },
+    lifestylePillInactive: {
+      backgroundColor: colors.surfaceSubtle,
+      borderColor: 'transparent',
+    },
+    lifestylePillText: {
+      fontSize: 12.5,
+      fontWeight: '600',
+    },
+    lifestylePillTextActive: {
+      color: colors.brandPrimary,
+      fontWeight: '700',
+    },
+    lifestylePillTextInactive: {
+      color: colors.inkMuted,
+    },
 
-  // Sections
-  sectionContainer: {
-    marginBottom: 28,
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    marginBottom: 12,
-    gap: 12,
-  },
-  sectionTitleWrap: {
-    flex: 1,
-  },
-  spotlightOverline: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: COLORS.brandRose,
-    letterSpacing: 0.9,
-    marginBottom: 3,
-  },
-  sectionTitleWithIcon: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 2,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.35,
-  },
-  sectionSubtitle: {
-    fontSize: 12.5,
-    color: COLORS.inkMuted,
-    fontWeight: '500',
-    lineHeight: 17,
-  },
-  mapLinkPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: RADII.pill,
-  },
-  mapLinkText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.inkPrimary,
-  },
-  inlineMapAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 4,
-  },
-  inlineMapActionText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: COLORS.brandRose,
-    marginRight: 2,
-  },
-  heroWrap: {
-    paddingHorizontal: 16,
-    alignItems: 'center',
-  },
-  railContent: {
-    paddingHorizontal: 16,
-    paddingVertical: 2,
-  },
-  railCardMargin: {
-    marginRight: 14,
-  },
-  feedStack: {
-    paddingHorizontal: 16,
-    gap: 16,
-    alignItems: 'center',
-  },
+    // Sections
+    sectionContainer: {
+      marginBottom: 28,
+    },
+    sectionHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      marginBottom: 12,
+      gap: 12,
+    },
+    sectionTitleWrap: {
+      flex: 1,
+    },
+    spotlightOverline: {
+      fontSize: 11,
+      fontWeight: '800',
+      color: colors.brandPrimary,
+      letterSpacing: 0.9,
+      marginBottom: 3,
+    },
+    sectionTitleWithIcon: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 2,
+    },
+    sectionTitle: {
+      fontSize: 20,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      letterSpacing: -0.35,
+    },
+    sectionSubtitle: {
+      fontSize: 12.5,
+      color: colors.inkMuted,
+      fontWeight: '500',
+      lineHeight: 17,
+    },
+    mapLinkPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: RADII.pill,
+    },
+    mapLinkText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.inkPrimary,
+    },
+    inlineMapAction: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 4,
+      paddingHorizontal: 4,
+    },
+    inlineMapActionText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: colors.brandPrimary,
+      marginRight: 2,
+    },
+    heroWrap: {
+      paddingHorizontal: 16,
+      alignItems: 'center',
+    },
+    railContent: {
+      paddingHorizontal: 16,
+      paddingVertical: 2,
+    },
+    railCardMargin: {
+      marginRight: 14,
+    },
+    feedStack: {
+      paddingHorizontal: 16,
+      gap: 16,
+      alignItems: 'center',
+    },
 
-  // Empty Filter State
-  emptyFilterCard: {
-    marginHorizontal: 16,
-    marginTop: 8,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.feedCard,
-    borderWidth: 1,
-    borderColor: COLORS.borderHairline,
-    padding: 24,
-    alignItems: 'center',
-    ...SHADOWS.card,
-  },
-  emptyFilterIconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: COLORS.brandRoseSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  emptyFilterTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-    marginBottom: 6,
-  },
-  emptyFilterSubtitle: {
-    fontSize: 13.5,
-    color: COLORS.inkMuted,
-    textAlign: 'center',
-    lineHeight: 19,
-    marginBottom: 16,
-  },
-  emptyResetButton: {
-    backgroundColor: COLORS.inkPrimary,
-    paddingVertical: 11,
-    paddingHorizontal: 20,
-    borderRadius: RADII.pill,
-  },
-  emptyResetText: {
-    color: '#ffffff',
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
+    // Empty Filter State
+    emptyFilterCard: {
+      marginHorizontal: 16,
+      marginTop: 8,
+      backgroundColor: colors.surface,
+      borderRadius: RADII.feedCard,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      padding: 24,
+      alignItems: 'center',
+      ...shadows.card,
+    },
+    emptyFilterIconWrap: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      backgroundColor: colors.brandSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 12,
+    },
+    emptyFilterTitle: {
+      fontSize: 17,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      marginBottom: 6,
+    },
+    emptyFilterSubtitle: {
+      fontSize: 13.5,
+      color: colors.inkMuted,
+      textAlign: 'center',
+      lineHeight: 19,
+      marginBottom: 16,
+    },
+    emptyResetButton: {
+      backgroundColor: colors.brandPrimary,
+      paddingVertical: 11,
+      paddingHorizontal: 20,
+      borderRadius: RADII.pill,
+    },
+    emptyResetText: {
+      color: colors.brandForeground,
+      fontSize: 13.5,
+      fontWeight: '700',
+    },
 
-  // Bottom Map CTA
-  mapBannerWrap: {
-    paddingHorizontal: 16,
-    marginTop: 4,
-  },
-  mapBannerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.inkPrimary,
-    borderRadius: RADII.card,
-    padding: 16,
-    gap: 12,
-    ...SHADOWS.hero,
-    shadowOpacity: 0.14,
-  },
-  mapBannerIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: COLORS.brandRose,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mapBannerTextWrap: {
-    flex: 1,
-  },
-  mapBannerTitle: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 2,
-  },
-  mapBannerSubtitle: {
-    color: '#cbd5e1',
-    fontSize: 12,
-    lineHeight: 16,
-  },
+    // Bottom Map CTA (Executive Obsidian + Emerald accent)
+    mapBannerWrap: {
+      paddingHorizontal: 16,
+      marginTop: 4,
+    },
+    mapBannerCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.executiveBg,
+      borderWidth: 1,
+      borderColor: isDark ? colors.borderHairline : '#2E2B27',
+      borderRadius: RADII.card,
+      padding: 16,
+      gap: 12,
+      ...shadows.hero,
+    },
+    mapBannerIcon: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: colors.executiveAccent,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    mapBannerTextWrap: {
+      flex: 1,
+    },
+    mapBannerTitle: {
+      color: colors.executiveText,
+      fontSize: 15,
+      fontWeight: '700',
+      marginBottom: 2,
+    },
+    mapBannerSubtitle: {
+      color: 'rgba(245, 244, 240, 0.72)',
+      fontSize: 12,
+      lineHeight: 16,
+    },
 
-  bottomSpacer: {
-    height: 24,
-  },
-});
+    bottomSpacer: {
+      height: 24,
+    },
+  });

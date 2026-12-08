@@ -26,6 +26,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { PremiumTabBar } from '../../components/navigation/PremiumTabBar';
 import { PersistentChatOverlay } from '../../components/chat/PersistentChatOverlay';
 import { useIsTabBarHidden } from '../../services/tabBarVisibilityStore';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
 const INITIAL_SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -48,6 +49,7 @@ const HEADER_TITLES: Record<string, string> = {
 const ProfileHeaderRight = React.memo(function ProfileHeaderRight() {
   const router = useRouter();
   const { unreadNotificationsCount } = useNotification();
+  const { colors } = useAppTheme();
 
   return (
     <TouchableOpacity
@@ -55,12 +57,20 @@ const ProfileHeaderRight = React.memo(function ProfileHeaderRight() {
       activeOpacity={0.75}
       accessibilityRole="button"
       accessibilityLabel="Notifications"
-      style={styles.bellButton}
+      style={[
+        styles.bellButton,
+        { backgroundColor: colors.surfaceSubtle, borderColor: colors.borderHairline },
+      ]}
     >
-      <Ionicons name="notifications-outline" size={20} color="#0f172a" />
+      <Ionicons name="notifications-outline" size={20} color={colors.inkPrimary} />
       {unreadNotificationsCount > 0 && (
-        <View style={styles.bellBadge}>
-          <Text style={styles.bellBadgeText}>
+        <View
+          style={[
+            styles.bellBadge,
+            { backgroundColor: colors.brandPrimary, borderColor: colors.surface },
+          ]}
+        >
+          <Text style={[styles.bellBadgeText, { color: colors.brandForeground }]}>
             {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
           </Text>
         </View>
@@ -79,11 +89,21 @@ const TabScreenHeader = React.memo<TabScreenHeaderProps>(function TabScreenHeade
   showNotificationBell = false,
 }) {
   const insets = useSafeAreaInsets();
+  const { colors } = useAppTheme();
 
   return (
-    <View style={[styles.headerContainer, { paddingTop: insets.top }]}>
+    <View
+      style={[
+        styles.headerContainer,
+        {
+          paddingTop: insets.top,
+          backgroundColor: colors.surface,
+          borderBottomColor: colors.borderHairline,
+        },
+      ]}
+    >
       <View style={styles.headerRow}>
-        <Text style={styles.headerTitle} numberOfLines={1}>
+        <Text style={[styles.headerTitle, { color: colors.inkPrimary }]} numberOfLines={1}>
           {title}
         </Text>
         {showNotificationBell ? <ProfileHeaderRight /> : null}
@@ -93,6 +113,7 @@ const TabScreenHeader = React.memo<TabScreenHeaderProps>(function TabScreenHeade
 });
 
 export default function TabsLayout() {
+  const { colors } = useAppTheme();
   const isTabBarHidden = useIsTabBarHidden();
   const { state, navigation, NavigationContent } = useTabsWithTriggers({
     triggers: TAB_TRIGGERS,
@@ -183,7 +204,7 @@ export default function TabsLayout() {
           importantForAccessibility={isFocused ? 'auto' : 'no-hide-descendants'}
           style={[
             StyleSheet.absoluteFill,
-            styles.sceneBase,
+            { backgroundColor: colors.canvas },
             isFocused ? styles.sceneActive : styles.sceneInactive,
           ]}
         >
@@ -197,16 +218,16 @@ export default function TabsLayout() {
         </View>
       );
     },
-    []
+    [colors.canvas]
   );
 
   return (
-    <View style={styles.tabsRoot}>
+    <View style={[styles.tabsRoot, { backgroundColor: colors.canvas }]}>
       <Animated.View style={[styles.tabsContentLayer, inboxParallaxStyle]}>
         <NavigationContent>
           <TabSlot
             detachInactiveScreens={false}
-            style={styles.tabSlot}
+            style={[styles.tabSlot, { backgroundColor: colors.canvas }]}
             renderFn={renderKeepAliveTab}
           />
           {!isTabBarHidden && (
@@ -229,7 +250,6 @@ const styles = StyleSheet.create({
   tabsRoot: {
     flex: 1,
     overflow: 'hidden',
-    backgroundColor: '#f8fafc',
   },
   tabsContentLayer: {
     flex: 1,
@@ -238,10 +258,6 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
     overflow: 'hidden',
-    backgroundColor: '#f8fafc',
-  },
-  sceneBase: {
-    backgroundColor: '#f8fafc',
   },
   sceneActive: {
     opacity: 1,
@@ -257,9 +273,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerContainer: {
-    backgroundColor: '#ffffff',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#f1f5f9',
   },
   headerRow: {
     height: 52,
@@ -271,22 +285,18 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontWeight: '700',
     fontSize: 18,
-    color: '#0f172a',
   },
   bellButton: {
     marginRight: 0,
     padding: 6,
     borderRadius: 20,
-    backgroundColor: '#f8fafc',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     position: 'relative',
   },
   bellBadge: {
     position: 'absolute',
     top: -2,
     right: -2,
-    backgroundColor: '#e11d48',
     borderRadius: 9,
     minWidth: 17,
     height: 17,
@@ -294,10 +304,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: '#ffffff',
   },
   bellBadgeText: {
-    color: '#ffffff',
     fontSize: 9,
     fontWeight: '700',
   },

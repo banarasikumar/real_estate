@@ -75,7 +75,8 @@ import {
   unblockUserId,
   unhideThreadId,
 } from '../../utils/localPersistence';
-import { COLORS, RADII, SHADOWS } from '../../theme/tokens';
+import { RADII, type ShadowTokens, type ThemePalette } from '../../theme/tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
 import { formatINRCompact } from '../../utils/currency';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
 import { jumpToTabSync } from '../../utils/navigation';
@@ -183,6 +184,9 @@ interface ResidenceCardProps {
   currentUserId: string;
   unreadCount: number;
   onOpenThread: (item: Conversation) => void;
+  colors: ThemePalette;
+  isDark: boolean;
+  styles: ReturnType<typeof createStyles>;
 }
 
 const ResidenceCard = React.memo(function ResidenceCard({
@@ -190,6 +194,9 @@ const ResidenceCard = React.memo(function ResidenceCard({
   currentUserId,
   unreadCount,
   onOpenThread,
+  colors,
+  isDark,
+  styles,
 }: ResidenceCardProps) {
   const isBuyer = item.buyer_id === currentUserId;
   const other = isBuyer ? item.owner : item.buyer;
@@ -283,14 +290,16 @@ const ResidenceCard = React.memo(function ResidenceCard({
     [pressHighlight, pressScale, handlePress]
   );
 
-  const restingBorder = isUnread ? COLORS.brandRoseBorder : 'rgba(15, 23, 42, 0.08)';
-  const pressedBorder = isUnread ? COLORS.brandRoseBorder : 'rgba(15, 23, 42, 0.16)';
+  const restingBorder = isUnread ? colors.brandBorder : colors.borderHairline;
+  const pressedBorder = isUnread ? colors.brandBorder : colors.inkSubtle;
+  const restingBg = colors.surface;
+  const pressedBg = colors.surfaceSubtle;
 
   const cardPressAnimStyle = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(
       pressHighlight.value,
       [0, 1],
-      ['#ffffff', '#eef2f6']
+      [restingBg, pressedBg]
     ),
     borderColor: interpolateColor(
       pressHighlight.value,
@@ -298,7 +307,7 @@ const ResidenceCard = React.memo(function ResidenceCard({
       [restingBorder, pressedBorder]
     ),
     transform: [{ scale: pressScale.value }],
-  }), [restingBorder, pressedBorder]);
+  }), [restingBorder, pressedBorder, restingBg, pressedBg, isDark]);
 
   return (
     <View style={styles.threadCardSlot}>
@@ -369,7 +378,7 @@ const ResidenceCard = React.memo(function ResidenceCard({
               <Ionicons
                 name={mediaMeta.icon}
                 size={13.5}
-                color={isUnread ? COLORS.inkPrimary : COLORS.inkMuted}
+                color={isUnread ? colors.inkPrimary : colors.inkMuted}
                 style={{ marginRight: 5 }}
               />
             ) : null}
@@ -397,6 +406,8 @@ const ResidenceCard = React.memo(function ResidenceCard({
 });
 
 const MessagesScreenContent = React.memo(function MessagesScreenContent() {
+  const { colors, shadows, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, shadows, isDark), [colors, shadows, isDark]);
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -591,9 +602,12 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
         currentUserId={user?.id || ''}
         unreadCount={unreadCounts[item.id] || 0}
         onOpenThread={handleOpenThread}
+        colors={colors}
+        isDark={isDark}
+        styles={styles}
       />
     ),
-    [user?.id, unreadCounts, handleOpenThread]
+    [user?.id, unreadCounts, handleOpenThread, colors, isDark, styles]
   );
 
   const inboxContentContainerStyle = useMemo(
@@ -605,7 +619,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
         paddingHorizontal: 16,
       },
     ],
-    [insets.top, insets.bottom]
+    [insets.top, insets.bottom, styles.scrollContent]
   );
 
   // ---------------------------------------------------------------------------
@@ -614,7 +628,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   if (!user) {
     return (
       <View style={styles.root}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
         <FloatingCollapsibleHeader
           scrollY={scrollY}
@@ -656,7 +670,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
                 <View style={styles.previewOutgoingRow}>
                   <LinearGradient
-                    colors={['#fb7185', '#e11d48', '#be123c']}
+                    colors={['#167963', '#0D5C4B', '#084235']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={styles.previewOutgoingBubble}
@@ -669,7 +683,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                       <Ionicons
                         name="checkmark-done"
                         size={14}
-                        color="#38bdf8"
+                        color="#5CE0BE"
                         style={{ marginLeft: 4 }}
                       />
                     </View>
@@ -688,7 +702,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                     <Ionicons
                       name="shield-checkmark-outline"
                       size={17}
-                      color={COLORS.emerald}
+                      color={colors.brandPrimary}
                     />
                   </View>
                   <Text style={styles.guestFeatureText}>
@@ -698,7 +712,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
                 <View style={styles.guestFeatureRow}>
                   <View style={[styles.guestFeatureIcon, styles.guestFeatureIconRose]}>
-                    <Ionicons name="images-outline" size={17} color={COLORS.brandRose} />
+                    <Ionicons name="images-outline" size={17} color={colors.brandPrimary} />
                   </View>
                   <Text style={styles.guestFeatureText}>
                     Share photos, voice notes & floor-plan PDFs
@@ -710,7 +724,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                     <Ionicons
                       name="checkmark-done-outline"
                       size={17}
-                      color={COLORS.inkPrimary}
+                      color={colors.inkPrimary}
                     />
                   </View>
                   <Text style={styles.guestFeatureText}>
@@ -727,7 +741,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                 <Ionicons
                   name="log-in-outline"
                   size={18}
-                  color="#ffffff"
+                  color={colors.brandForeground}
                   style={{ marginRight: 8 }}
                 />
                 <Text style={styles.guestPrimaryBtnText}>Sign In to Message</Text>
@@ -768,7 +782,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   return (
     <View style={styles.root}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       <FloatingCollapsibleHeader
         scrollY={scrollY}
@@ -787,7 +801,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
             accessibilityRole="button"
             accessibilityLabel="Messages options"
           >
-            <Ionicons name="ellipsis-vertical" size={18} color={COLORS.inkPrimary} />
+            <Ionicons name="ellipsis-vertical" size={18} color={colors.inkPrimary} />
             {manageCount > 0 && <View style={styles.headerMenuDot} />}
           </TouchableOpacity>
         }
@@ -814,8 +828,8 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={COLORS.brandRose}
-            colors={[COLORS.brandRose]}
+            tintColor={colors.brandPrimary}
+            colors={[colors.brandPrimary]}
             progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT + 4}
           />
         }
@@ -826,13 +840,13 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
               <Ionicons
                 name="search-outline"
                 size={17}
-                color={searchFocused ? COLORS.inkPrimary : COLORS.inkMuted}
+                color={searchFocused ? colors.inkPrimary : colors.inkMuted}
                 style={{ marginRight: 8 }}
               />
               <TextInput
                 style={styles.searchInput}
                 placeholder="Search residences, owners, or messages..."
-                placeholderTextColor={COLORS.inkSubtle}
+                placeholderTextColor={colors.inkSubtle}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 onFocus={() => setSearchFocused(true)}
@@ -848,7 +862,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                   accessibilityRole="button"
                   accessibilityLabel="Clear search"
                 >
-                  <Ionicons name="close-circle" size={17} color={COLORS.inkSubtle} />
+                  <Ionicons name="close-circle" size={17} color={colors.inkSubtle} />
                 </TouchableOpacity>
               )}
             </View>
@@ -912,7 +926,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                       : 'chatbubbles-outline'
                   }
                   size={30}
-                  color={COLORS.brandRose}
+                  color={colors.brandPrimary}
                 />
               </View>
               <Text style={styles.emptyTitle}>
@@ -940,7 +954,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                   <Ionicons
                     name="compass-outline"
                     size={16}
-                    color="#ffffff"
+                    color={colors.brandForeground}
                     style={{ marginRight: 6 }}
                   />
                   <Text style={styles.emptyCtaText}>Explore Residences</Text>
@@ -971,7 +985,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
             {Platform.OS === 'ios' && (
               <BlurView
                 intensity={88}
-                tint="systemChromeMaterialLight"
+                tint={isDark ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
                 style={StyleSheet.absoluteFill}
                 pointerEvents="none"
               />
@@ -990,8 +1004,8 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                     handleMarkAllRead();
                   }}
                 >
-                  <View style={[styles.menuIconCircle, { backgroundColor: '#ecfdf5' }]}>
-                    <Ionicons name="checkmark-done" size={18} color={COLORS.emerald} />
+                  <View style={[styles.menuIconCircle, { backgroundColor: colors.brandSoft }]}>
+                    <Ionicons name="checkmark-done" size={18} color={colors.brandPrimary} />
                   </View>
                   <Text style={styles.menuRowText}>Mark all as read</Text>
                 </TouchableOpacity>
@@ -1006,8 +1020,8 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                     setInboxMenuView('manage');
                   }}
                 >
-                  <View style={[styles.menuIconCircle, { backgroundColor: '#f1f5f9' }]}>
-                    <Ionicons name="eye-off-outline" size={18} color={COLORS.inkSecondary} />
+                  <View style={[styles.menuIconCircle, { backgroundColor: colors.surfaceSubtle }]}>
+                    <Ionicons name="eye-off-outline" size={18} color={colors.inkSecondary} />
                   </View>
                   <Text style={styles.menuRowText}>Hidden & Blocked Chats</Text>
                   {manageCount > 0 && (
@@ -1015,7 +1029,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                       <Text style={styles.menuCountText}>{manageCount}</Text>
                     </View>
                   )}
-                  <Ionicons name="chevron-forward" size={16} color={COLORS.inkSubtle} />
+                  <Ionicons name="chevron-forward" size={16} color={colors.inkSubtle} />
                 </TouchableOpacity>
 
                 <View style={styles.menuDivider} />
@@ -1028,11 +1042,11 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                     setInboxMenuView('safety');
                   }}
                 >
-                  <View style={[styles.menuIconCircle, { backgroundColor: '#fffbeb' }]}>
-                    <Ionicons name="shield-checkmark-outline" size={18} color="#d97706" />
+                  <View style={[styles.menuIconCircle, { backgroundColor: colors.luxurySoft }]}>
+                    <Ionicons name="shield-checkmark-outline" size={18} color={colors.luxuryAccent} />
                   </View>
                   <Text style={styles.menuRowText}>Safety Guidelines</Text>
-                  <Ionicons name="chevron-forward" size={16} color={COLORS.inkSubtle} />
+                  <Ionicons name="chevron-forward" size={16} color={colors.inkSubtle} />
                 </TouchableOpacity>
               </View>
             ) : inboxMenuView === 'manage' ? (
@@ -1046,7 +1060,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                       setInboxMenuView('menu');
                     }}
                   >
-                    <Ionicons name="arrow-back" size={18} color={COLORS.inkPrimary} />
+                    <Ionicons name="arrow-back" size={18} color={colors.inkPrimary} />
                   </TouchableOpacity>
                   <Text style={styles.subTitle}>Hidden & Blocked</Text>
                   <View style={{ width: 34 }} />
@@ -1066,7 +1080,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                           <Ionicons
                             name="chatbubble-outline"
                             size={16}
-                            color={COLORS.inkMuted}
+                            color={colors.inkMuted}
                           />
                           <Text style={styles.manageRowLabel} numberOfLines={1}>
                             {label}
@@ -1087,7 +1101,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
                     {blockedIds.map((bid) => (
                       <View key={bid} style={styles.manageRow}>
-                        <Ionicons name="ban-outline" size={16} color="#be123c" />
+                        <Ionicons name="ban-outline" size={16} color={colors.danger} />
                         <Text style={styles.manageRowLabel} numberOfLines={1}>
                           Blocked Contact ({bid.slice(0, 6)}…)
                         </Text>
@@ -1117,7 +1131,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                       setInboxMenuView('menu');
                     }}
                   >
-                    <Ionicons name="arrow-back" size={18} color={COLORS.inkPrimary} />
+                    <Ionicons name="arrow-back" size={18} color={colors.inkPrimary} />
                   </TouchableOpacity>
                   <Text style={styles.subTitle}>Safety Guidelines</Text>
                   <View style={{ width: 34 }} />
@@ -1127,7 +1141,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                   {INBOX_SAFETY_TIPS.map((tip) => (
                     <View key={tip.title} style={styles.safetyTipRow}>
                       <View style={styles.safetyTipIcon}>
-                        <Ionicons name={tip.icon} size={16} color="#b45309" />
+                        <Ionicons name={tip.icon} size={16} color={colors.luxuryAccent} />
                       </View>
                       <View style={styles.safetyTipTextCol}>
                         <Text style={styles.safetyTipTitle}>{tip.title}</Text>
@@ -1162,606 +1176,601 @@ const MessagesScreen = React.memo(
 
 export default MessagesScreen;
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: '#faf9f7',
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-  },
-  contentColumn: {
-    width: '100%',
-    maxWidth: 640,
-    alignSelf: 'center',
-  },
+const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boolean) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+    },
+    scrollView: {
+      flex: 1,
+    },
+    scrollContent: {
+      paddingHorizontal: 16,
+    },
+    contentColumn: {
+      width: '100%',
+      maxWidth: 640,
+      alignSelf: 'center',
+    },
 
-  // Header ⋮ Menu Button
-  headerMenuBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(15, 23, 42, 0.055)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  headerMenuDot: {
-    position: 'absolute',
-    top: 7,
-    right: 7,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: COLORS.brandRose,
-  },
+    // Header ⋮ Menu Button
+    headerMenuBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+      position: 'relative',
+    },
+    headerMenuDot: {
+      position: 'absolute',
+      top: 7,
+      right: 7,
+      width: 7,
+      height: 7,
+      borderRadius: 3.5,
+      backgroundColor: colors.brandPrimary,
+    },
 
-  // Slim Search Pill & Filter Pills
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.07)',
-    paddingHorizontal: 14,
-    height: 42,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
-    elevation: 1,
-  },
-  searchBoxFocused: {
-    borderColor: COLORS.inkPrimary,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14.5,
-    fontWeight: '400',
-    color: COLORS.inkPrimary,
-    paddingVertical: 0,
-  },
-  filterPillsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 12,
-    marginBottom: 14,
-  },
-  filterPill: {
-    height: 32,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.07)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterPillActive: {
-    backgroundColor: COLORS.inkPrimary,
-    borderColor: COLORS.inkPrimary,
-  },
-  filterPillText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  filterPillTextActive: {
-    color: '#ffffff',
-    fontWeight: '700',
-  },
+    // Slim Search Pill & Filter Pills
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      paddingHorizontal: 14,
+      height: 42,
+      ...shadows.floating,
+      shadowOpacity: isDark ? 0.22 : 0.03,
+      shadowRadius: 6,
+      elevation: 1,
+    },
+    searchBoxFocused: {
+      borderColor: colors.inkPrimary,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 14.5,
+      fontWeight: '400',
+      color: colors.inkPrimary,
+      paddingVertical: 0,
+    },
+    filterPillsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginTop: 12,
+      marginBottom: 14,
+    },
+    filterPill: {
+      height: 32,
+      paddingHorizontal: 14,
+      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    filterPillActive: {
+      backgroundColor: colors.inkPrimary,
+      borderColor: colors.inkPrimary,
+    },
+    filterPillText: {
+      fontSize: 12.5,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
+    filterPillTextActive: {
+      color: colors.canvas,
+      fontWeight: '700',
+    },
 
-  // Elevated Airbnb Residence Cards
-  threadCardSlot: {
-    width: '100%',
-    maxWidth: 640,
-    alignSelf: 'center',
-    marginBottom: 12,
-  },
-  threadsStack: {
-    width: '100%',
-    gap: 12,
-  },
-  residenceCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
-    padding: 13,
-    borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.08)',
-  },
-  residenceCardUnread: {
-    borderColor: COLORS.brandRoseBorder,
-  },
-  residenceThumb: {
-    width: 64,
-    height: 64,
-    borderRadius: 15,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  residenceBody: {
-    flex: 1,
-    marginLeft: 13,
-    justifyContent: 'center',
-  },
-  residenceTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  residenceTitle: {
-    flex: 1,
-    fontSize: 15.5,
-    fontWeight: '600',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.15,
-  },
-  residenceTitleUnread: {
-    fontWeight: '700',
-  },
-  timeText: {
-    fontSize: 11.5,
-    fontWeight: '500',
-    color: COLORS.inkSubtle,
-  },
-  timeTextUnread: {
-    color: COLORS.brandRose,
-    fontWeight: '600',
-  },
-  personMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-    gap: 6,
-  },
-  inlinePersonAvatar: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  personNameText: {
-    flexShrink: 1,
-    fontSize: 12.5,
-    fontWeight: '500',
-    color: COLORS.inkSecondary,
-  },
-  roleBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 6,
-  },
-  roleBadgeOwner: {
-    backgroundColor: '#ecfdf5',
-  },
-  roleBadgeBuyer: {
-    backgroundColor: '#f1f5f9',
-  },
-  roleBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  roleBadgeOwnerText: {
-    color: COLORS.emerald,
-  },
-  roleBadgeBuyerText: {
-    color: COLORS.inkMuted,
-  },
-  priceBadge: {
-    backgroundColor: '#fff1f2',
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 6,
-  },
-  priceBadgeText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: COLORS.brandRose,
-  },
-  previewRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 5,
-    gap: 8,
-  },
-  previewTextCluster: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  previewText: {
-    flex: 1,
-    fontSize: 13.5,
-    fontWeight: '400',
-    color: COLORS.inkMuted,
-  },
-  previewTextUnread: {
-    fontWeight: '600',
-    color: COLORS.inkPrimary,
-  },
-  unreadPill: {
-    backgroundColor: COLORS.brandRose,
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  unreadPillText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '700',
-  },
+    // Elevated Residence Cards
+    threadCardSlot: {
+      width: '100%',
+      maxWidth: 640,
+      alignSelf: 'center',
+      marginBottom: 12,
+    },
+    threadsStack: {
+      width: '100%',
+      gap: 12,
+    },
+    residenceCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: 20,
+      padding: 13,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+    },
+    residenceCardUnread: {
+      borderColor: colors.brandBorder,
+    },
+    residenceThumb: {
+      width: 64,
+      height: 64,
+      borderRadius: 15,
+      backgroundColor: colors.surfaceSubtle,
+    },
+    residenceBody: {
+      flex: 1,
+      marginLeft: 13,
+      justifyContent: 'center',
+    },
+    residenceTopRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    residenceTitle: {
+      flex: 1,
+      fontSize: 15.5,
+      fontWeight: '600',
+      color: colors.inkPrimary,
+      letterSpacing: -0.15,
+    },
+    residenceTitleUnread: {
+      fontWeight: '700',
+    },
+    timeText: {
+      fontSize: 11.5,
+      fontWeight: '500',
+      color: colors.inkSubtle,
+    },
+    timeTextUnread: {
+      color: colors.brandPrimary,
+      fontWeight: '600',
+    },
+    personMetaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginTop: 4,
+      gap: 6,
+    },
+    inlinePersonAvatar: {
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: colors.surfaceSubtle,
+    },
+    personNameText: {
+      flexShrink: 1,
+      fontSize: 12.5,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    roleBadge: {
+      paddingHorizontal: 6,
+      paddingVertical: 1.5,
+      borderRadius: 6,
+    },
+    roleBadgeOwner: {
+      backgroundColor: colors.brandSoft,
+    },
+    roleBadgeBuyer: {
+      backgroundColor: colors.surfaceSubtle,
+    },
+    roleBadgeText: {
+      fontSize: 10,
+      fontWeight: '700',
+    },
+    roleBadgeOwnerText: {
+      color: colors.brandPrimary,
+    },
+    roleBadgeBuyerText: {
+      color: colors.inkMuted,
+    },
+    priceBadge: {
+      backgroundColor: colors.brandSoft,
+      paddingHorizontal: 6,
+      paddingVertical: 1.5,
+      borderRadius: 6,
+    },
+    priceBadgeText: {
+      fontSize: 10.5,
+      fontWeight: '700',
+      color: colors.brandPrimary,
+    },
+    previewRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 5,
+      gap: 8,
+    },
+    previewTextCluster: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    previewText: {
+      flex: 1,
+      fontSize: 13.5,
+      fontWeight: '400',
+      color: colors.inkMuted,
+    },
+    previewTextUnread: {
+      fontWeight: '600',
+      color: colors.inkPrimary,
+    },
+    unreadPill: {
+      backgroundColor: colors.brandPrimary,
+      minWidth: 20,
+      height: 20,
+      borderRadius: 10,
+      paddingHorizontal: 6,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    unreadPillText: {
+      color: colors.brandForeground,
+      fontSize: 11,
+      fontWeight: '700',
+    },
 
-  // Guest Concierge Showcase
-  guestShowcaseCard: {
-    width: '100%',
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.hero,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 20,
-    ...SHADOWS.card,
-    shadowOpacity: 0.04,
-    elevation: 2,
-  },
-  previewStage: {
-    backgroundColor: COLORS.canvas,
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
-    gap: 10,
-  },
-  previewAdvisorRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  previewAvatar: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  previewIncomingBubble: {
-    flex: 1,
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-  },
-  previewIncomingText: {
-    fontSize: 12.5,
-    lineHeight: 17,
-    color: COLORS.inkPrimary,
-    fontWeight: '500',
-  },
-  previewOutgoingRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-  },
-  previewOutgoingBubble: {
-    maxWidth: '84%',
-    borderRadius: 16,
-    borderBottomRightRadius: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  previewOutgoingText: {
-    fontSize: 12.5,
-    lineHeight: 17,
-    color: '#ffffff',
-    fontWeight: '500',
-  },
-  previewTickRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    marginTop: 4,
-  },
-  previewTickTime: {
-    fontSize: 10,
-    color: 'rgba(255, 255, 255, 0.72)',
-  },
-  guestTitle: {
-    fontSize: 21,
-    fontWeight: '800',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.4,
-    marginBottom: 6,
-  },
-  guestSubtitle: {
-    fontSize: 13.5,
-    color: COLORS.inkMuted,
-    lineHeight: 19,
-    marginBottom: 18,
-  },
-  guestFeaturesList: {
-    gap: 12,
-    marginBottom: 22,
-  },
-  guestFeatureRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  guestFeatureIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: COLORS.surfaceSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  guestFeatureIconRose: {
-    backgroundColor: COLORS.brandRoseSoft,
-  },
-  guestFeatureText: {
-    flex: 1,
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: COLORS.inkSecondary,
-  },
-  guestPrimaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.brandRose,
-    borderRadius: RADII.pill,
-    height: 50,
-    ...SHADOWS.floating,
-    shadowColor: COLORS.brandRose,
-    shadowOpacity: 0.22,
-  },
-  guestPrimaryBtnText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  guestSecondaryLink: {
-    alignItems: 'center',
-    paddingVertical: 12,
-    marginTop: 4,
-  },
-  guestSecondaryText: {
-    fontSize: 13.5,
-    color: COLORS.inkMuted,
-    fontWeight: '500',
-  },
-  guestSecondaryHighlight: {
-    color: COLORS.inkPrimary,
-    fontWeight: '700',
-  },
+    // Guest Concierge Showcase
+    guestShowcaseCard: {
+      width: '100%',
+      backgroundColor: colors.surface,
+      borderRadius: RADII.hero,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      padding: 20,
+      ...shadows.card,
+    },
+    previewStage: {
+      backgroundColor: colors.canvas,
+      borderRadius: 18,
+      padding: 14,
+      marginBottom: 20,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      gap: 10,
+    },
+    previewAdvisorRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: 8,
+    },
+    previewAvatar: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceSubtle,
+    },
+    previewIncomingBubble: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderBottomLeftRadius: 4,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+    },
+    previewIncomingText: {
+      fontSize: 12.5,
+      lineHeight: 17,
+      color: colors.inkPrimary,
+      fontWeight: '500',
+    },
+    previewOutgoingRow: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+    },
+    previewOutgoingBubble: {
+      maxWidth: '84%',
+      borderRadius: 16,
+      borderBottomRightRadius: 4,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+    },
+    previewOutgoingText: {
+      fontSize: 12.5,
+      lineHeight: 17,
+      color: '#ffffff',
+      fontWeight: '500',
+    },
+    previewTickRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      marginTop: 4,
+    },
+    previewTickTime: {
+      fontSize: 10,
+      color: 'rgba(255, 255, 255, 0.72)',
+    },
+    guestTitle: {
+      fontSize: 21,
+      fontWeight: '800',
+      color: colors.inkPrimary,
+      letterSpacing: -0.4,
+      marginBottom: 6,
+    },
+    guestSubtitle: {
+      fontSize: 13.5,
+      color: colors.inkMuted,
+      lineHeight: 19,
+      marginBottom: 18,
+    },
+    guestFeaturesList: {
+      gap: 12,
+      marginBottom: 22,
+    },
+    guestFeatureRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    guestFeatureIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    guestFeatureIconRose: {
+      backgroundColor: colors.brandSoft,
+    },
+    guestFeatureText: {
+      flex: 1,
+      fontSize: 13.5,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
+    guestPrimaryBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.brandPrimary,
+      borderRadius: RADII.pill,
+      height: 50,
+      ...shadows.floating,
+    },
+    guestPrimaryBtnText: {
+      color: colors.brandForeground,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    guestSecondaryLink: {
+      alignItems: 'center',
+      paddingVertical: 12,
+      marginTop: 4,
+    },
+    guestSecondaryText: {
+      fontSize: 13.5,
+      color: colors.inkMuted,
+      fontWeight: '500',
+    },
+    guestSecondaryHighlight: {
+      color: colors.inkPrimary,
+      fontWeight: '700',
+    },
 
-  // Empty Inbox Card
-  emptyCard: {
-    width: '100%',
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.feedCard,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 28,
-    alignItems: 'center',
-  },
-  emptyIconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: COLORS.brandRoseSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-    marginBottom: 6,
-  },
-  emptySubtitle: {
-    fontSize: 13.5,
-    color: COLORS.inkMuted,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  emptyCtaBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.inkPrimary,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: RADII.pill,
-    marginTop: 18,
-  },
-  emptyCtaText: {
-    color: '#ffffff',
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
+    // Empty Inbox Card
+    emptyCard: {
+      width: '100%',
+      backgroundColor: colors.surface,
+      borderRadius: RADII.feedCard,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      padding: 28,
+      alignItems: 'center',
+    },
+    emptyIconCircle: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      backgroundColor: colors.brandSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 14,
+    },
+    emptyTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      marginBottom: 6,
+    },
+    emptySubtitle: {
+      fontSize: 13.5,
+      color: colors.inkMuted,
+      textAlign: 'center',
+      lineHeight: 20,
+    },
+    emptyCtaBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.brandPrimary,
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderRadius: RADII.pill,
+      marginTop: 18,
+    },
+    emptyCtaText: {
+      color: colors.brandForeground,
+      fontSize: 13.5,
+      fontWeight: '700',
+    },
 
-  // Inbox Options Modal
-  menuBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.32)',
-    justifyContent: 'flex-end',
-    paddingHorizontal: 14,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 18,
-  },
-  menuSheetCard: {
-    width: '100%',
-    maxWidth: 460,
-    alignSelf: 'center',
-    borderRadius: 26,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor:
-      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.08)',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.16,
-    shadowRadius: 24,
-    elevation: 14,
-  },
-  menuGlassVeil: {
-    backgroundColor:
-      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.84)' : 'rgba(255, 255, 255, 0.98)',
-  },
-  menuBody: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 18,
-  },
-  menuHandle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#cbd5e1',
-    alignSelf: 'center',
-    marginBottom: 12,
-  },
-  menuRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    gap: 12,
-  },
-  menuIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuRowText: {
-    flex: 1,
-    fontSize: 14.5,
-    fontWeight: '600',
-    color: COLORS.inkPrimary,
-  },
-  menuCountBadge: {
-    backgroundColor: COLORS.brandRoseSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  menuCountText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: COLORS.brandRose,
-  },
-  menuDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: COLORS.borderSubtle,
-    marginLeft: 48,
-  },
-  subHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  subBackBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.surfaceSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  subTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-  },
-  manageEmptyText: {
-    fontSize: 13.5,
-    color: COLORS.inkMuted,
-    textAlign: 'center',
-    paddingVertical: 22,
-  },
-  manageScroll: {
-    maxHeight: 260,
-  },
-  manageRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    gap: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.borderSubtle,
-  },
-  manageRowLabel: {
-    flex: 1,
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: COLORS.inkPrimary,
-  },
-  restoreBtn: {
-    backgroundColor: COLORS.brandRoseSoft,
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    borderRadius: 12,
-  },
-  restoreBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.brandRose,
-  },
-  safetyTipsStack: {
-    gap: 12,
-    marginBottom: 16,
-  },
-  safetyTipRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  safetyTipIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#fffbeb',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  safetyTipTextCol: {
-    flex: 1,
-  },
-  safetyTipTitle: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-  },
-  safetyTipDesc: {
-    fontSize: 12,
-    lineHeight: 17,
-    color: COLORS.inkMuted,
-    marginTop: 2,
-  },
-  safetyCloseBtn: {
-    backgroundColor: COLORS.inkPrimary,
-    borderRadius: RADII.pill,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  safetyCloseText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-});
+    // Inbox Options Modal
+    menuBackdrop: {
+      flex: 1,
+      backgroundColor: isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(28, 25, 23, 0.34)',
+      justifyContent: 'flex-end',
+      paddingHorizontal: 14,
+      paddingBottom: Platform.OS === 'ios' ? 28 : 18,
+    },
+    menuSheetCard: {
+      width: '100%',
+      maxWidth: 460,
+      alignSelf: 'center',
+      borderRadius: 26,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      ...shadows.hero,
+    },
+    menuGlassVeil: {
+      backgroundColor:
+        Platform.OS === 'ios'
+          ? isDark
+            ? 'rgba(24, 22, 20, 0.84)'
+            : 'rgba(255, 255, 255, 0.84)'
+          : colors.surface,
+    },
+    menuBody: {
+      paddingHorizontal: 16,
+      paddingTop: 10,
+      paddingBottom: 18,
+    },
+    menuHandle: {
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.borderHairline,
+      alignSelf: 'center',
+      marginBottom: 12,
+    },
+    menuRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 12,
+      gap: 12,
+    },
+    menuIconCircle: {
+      width: 36,
+      height: 36,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    menuRowText: {
+      flex: 1,
+      fontSize: 14.5,
+      fontWeight: '600',
+      color: colors.inkPrimary,
+    },
+    menuCountBadge: {
+      backgroundColor: colors.brandSoft,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 10,
+    },
+    menuCountText: {
+      fontSize: 11.5,
+      fontWeight: '700',
+      color: colors.brandPrimary,
+    },
+    menuDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.borderHairline,
+      marginLeft: 48,
+    },
+    subHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+    },
+    subBackBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    subTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+    },
+    manageEmptyText: {
+      fontSize: 13.5,
+      color: colors.inkMuted,
+      textAlign: 'center',
+      paddingVertical: 22,
+    },
+    manageScroll: {
+      maxHeight: 260,
+    },
+    manageRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 10,
+      gap: 10,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.borderHairline,
+    },
+    manageRowLabel: {
+      flex: 1,
+      fontSize: 13.5,
+      fontWeight: '600',
+      color: colors.inkPrimary,
+    },
+    restoreBtn: {
+      backgroundColor: colors.brandSoft,
+      paddingHorizontal: 11,
+      paddingVertical: 5,
+      borderRadius: 12,
+    },
+    restoreBtnText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: colors.brandPrimary,
+    },
+    safetyTipsStack: {
+      gap: 12,
+      marginBottom: 16,
+    },
+    safetyTipRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 10,
+    },
+    safetyTipIcon: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: colors.luxurySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    safetyTipTextCol: {
+      flex: 1,
+    },
+    safetyTipTitle: {
+      fontSize: 13.5,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+    },
+    safetyTipDesc: {
+      fontSize: 12,
+      lineHeight: 17,
+      color: colors.inkMuted,
+      marginTop: 2,
+    },
+    safetyCloseBtn: {
+      backgroundColor: colors.brandPrimary,
+      borderRadius: RADII.pill,
+      height: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    safetyCloseText: {
+      color: colors.brandForeground,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+  });

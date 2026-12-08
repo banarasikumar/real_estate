@@ -1,13 +1,16 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { ShimmerCanvas, SkeletonBlock } from '../ui/ShimmerCanvas';
-import { COLORS, RADII } from '../../theme/tokens';
+import { RADII } from '../../theme/tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
 /**
  * Pixel-matched skeleton for the For You flagship screen.
  * Mirrors header + City strip + Lifestyle strip + 420px Hero Spotlight + Horizontal Rail peek.
  */
 export const ForYouSkeleton = React.memo(function ForYouSkeleton() {
+  const { colors } = useAppTheme();
+
   return (
     <ShimmerCanvas respectTopInset={true}>
       {/* Editorial Header (matches HEADER_EXPANDED_HEIGHT = 86px) */}
@@ -61,7 +64,12 @@ export const ForYouSkeleton = React.memo(function ForYouSkeleton() {
       </View>
 
       <View style={styles.railRow}>
-        <View style={styles.railCard}>
+        <View
+          style={[
+            styles.railCard,
+            { backgroundColor: colors.surface, borderColor: colors.borderHairline },
+          ]}
+        >
           <SkeletonBlock width="100%" height={184} borderRadius={0} />
           <View style={styles.railBody}>
             <SkeletonBlock width="48%" height={20} borderRadius={6} style={{ marginBottom: 8 }} />
@@ -69,7 +77,12 @@ export const ForYouSkeleton = React.memo(function ForYouSkeleton() {
             <SkeletonBlock width="62%" height={12} borderRadius={6} />
           </View>
         </View>
-        <View style={[styles.railCard, { opacity: 0.7 }]}>
+        <View
+          style={[
+            styles.railCard,
+            { backgroundColor: colors.surface, borderColor: colors.borderHairline, opacity: 0.7 },
+          ]}
+        >
           <SkeletonBlock width="100%" height={184} borderRadius={0} />
           <View style={styles.railBody}>
             <SkeletonBlock width="52%" height={20} borderRadius={6} style={{ marginBottom: 8 }} />
@@ -86,6 +99,8 @@ export const ForYouSkeleton = React.memo(function ForYouSkeleton() {
  * Mirrors header + segmented switcher + filter/sort row + 2 full-width luxury home cards.
  */
 export const SavedSkeleton = React.memo(function SavedSkeleton() {
+  const { colors } = useAppTheme();
+
   return (
     <ShimmerCanvas respectTopInset={true}>
       {/* Editorial Header (matches HEADER_EXPANDED_HEIGHT = 86px) */}
@@ -117,7 +132,13 @@ export const SavedSkeleton = React.memo(function SavedSkeleton() {
 
       {/* 2 Full-Width Saved Home Card Placeholders */}
       {[0, 1].map((idx) => (
-        <View key={idx} style={styles.savedCard}>
+        <View
+          key={idx}
+          style={[
+            styles.savedCard,
+            { backgroundColor: colors.surface, borderColor: colors.borderHairline },
+          ]}
+        >
           <SkeletonBlock width="100%" height={216} borderRadius={0} />
           <View style={styles.savedCardBody}>
             <SkeletonBlock width="42%" height={22} borderRadius={6} style={{ marginBottom: 8 }} />
@@ -132,11 +153,13 @@ export const SavedSkeleton = React.memo(function SavedSkeleton() {
 });
 
 /**
- * Pixel-matched skeleton for the Airbnb Concierge Residence Card Messages inbox.
+ * Pixel-matched skeleton for the Concierge Residence Card Messages inbox.
  */
 export const MessagesSkeleton = React.memo(function MessagesSkeleton() {
+  const { colors } = useAppTheme();
+
   return (
-    <ShimmerCanvas respectTopInset={true} style={styles.messagesCanvas}>
+    <ShimmerCanvas respectTopInset={true} style={{ backgroundColor: colors.canvas }}>
       {/* Editorial Header (matches HEADER_EXPANDED_HEIGHT = 86px) */}
       <View style={styles.headerRow}>
         <View>
@@ -160,9 +183,15 @@ export const MessagesSkeleton = React.memo(function MessagesSkeleton() {
         <SkeletonBlock width={82} height={32} borderRadius={16} />
       </View>
 
-      {/* 4 Elevated Airbnb Residence Card Placeholders */}
+      {/* 4 Elevated Residence Card Placeholders */}
       {[0, 1, 2, 3].map((idx) => (
-        <View key={idx} style={styles.residenceSkeletonCard}>
+        <View
+          key={idx}
+          style={[
+            styles.residenceSkeletonCard,
+            { backgroundColor: colors.surface, borderColor: colors.borderHairline },
+          ]}
+        >
           <SkeletonBlock
             width={64}
             height={64}
@@ -176,6 +205,102 @@ export const MessagesSkeleton = React.memo(function MessagesSkeleton() {
             </View>
             <SkeletonBlock width="68%" height={12} borderRadius={5} style={{ marginBottom: 7 }} />
             <SkeletonBlock width="84%" height={12} borderRadius={6} />
+          </View>
+        </View>
+      ))}
+    </ShimmerCanvas>
+  );
+});
+
+/**
+ * Pixel-matched skeleton for the Profile screen.
+ */
+export const ProfileSkeleton = React.memo(function ProfileSkeleton() {
+  const { colors } = useAppTheme();
+
+  return (
+    <ShimmerCanvas respectTopInset={false}>
+      <View
+        style={[
+          styles.profileCard,
+          { backgroundColor: colors.surface, borderColor: colors.borderHairline },
+        ]}
+      >
+        <SkeletonBlock width={60} height={60} borderRadius={30} style={{ marginRight: 16 }} />
+        <View style={{ flex: 1, gap: 7 }}>
+          <SkeletonBlock width="52%" height={18} borderRadius={6} />
+          <SkeletonBlock width="76%" height={12} borderRadius={5} />
+          <SkeletonBlock width={132} height={22} borderRadius={11} />
+        </View>
+      </View>
+
+      <SkeletonBlock
+        width="100%"
+        height={110}
+        borderRadius={16}
+        style={{ marginBottom: 20 }}
+      />
+
+      {[0, 1].map((section) => (
+        <View key={section} style={{ marginBottom: 20 }}>
+          <SkeletonBlock width={110} height={12} borderRadius={5} style={{ marginBottom: 8 }} />
+          <View
+            style={[
+              styles.menuGroupSkeleton,
+              { backgroundColor: colors.surface, borderColor: colors.borderHairline },
+            ]}
+          >
+            {[0, 1, 2].map((row) => (
+              <View key={row} style={styles.menuRowSkeleton}>
+                <SkeletonBlock width={36} height={36} borderRadius={10} style={{ marginRight: 12 }} />
+                <SkeletonBlock width={row === 1 ? '62%' : '48%'} height={14} borderRadius={6} />
+              </View>
+            ))}
+          </View>
+        </View>
+      ))}
+    </ShimmerCanvas>
+  );
+});
+
+/**
+ * Pixel-matched skeleton for the Enquiries screen.
+ */
+export const EnquiriesSkeleton = React.memo(function EnquiriesSkeleton() {
+  const { colors } = useAppTheme();
+
+  return (
+    <ShimmerCanvas respectTopInset={false}>
+      <View style={[styles.pillRow, { marginBottom: 16 }]}>
+        <SkeletonBlock width={64} height={32} borderRadius={16} />
+        <SkeletonBlock width={94} height={32} borderRadius={16} />
+        <SkeletonBlock width={84} height={32} borderRadius={16} />
+        <SkeletonBlock width={98} height={32} borderRadius={16} />
+      </View>
+
+      {[0, 1, 2].map((idx) => (
+        <View
+          key={idx}
+          style={[
+            styles.enquiryCardSkeleton,
+            { backgroundColor: colors.surface, borderColor: colors.borderHairline },
+          ]}
+        >
+          <View style={styles.enquiryHeadSkeleton}>
+            <SkeletonBlock width={56} height={56} borderRadius={10} style={{ marginRight: 12 }} />
+            <View style={{ flex: 1, gap: 6 }}>
+              <SkeletonBlock width="78%" height={15} borderRadius={6} />
+              <SkeletonBlock width="58%" height={11} borderRadius={5} />
+              <SkeletonBlock width="34%" height={14} borderRadius={5} />
+            </View>
+          </View>
+
+          <SkeletonBlock width="100%" height={34} borderRadius={8} style={{ marginBottom: 12 }} />
+          <SkeletonBlock width="100%" height={60} borderRadius={10} style={{ marginBottom: 12 }} />
+
+          <View style={styles.enquiryFooterSkeleton}>
+            <SkeletonBlock width="46%" height={38} borderRadius={10} />
+            <SkeletonBlock width="50%" height={38} borderRadius={10} />
           </View>
         </View>
       ))}
@@ -214,10 +339,8 @@ const styles = StyleSheet.create({
   railCard: {
     width: 292,
     borderRadius: RADII.card,
-    backgroundColor: COLORS.surface,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
   },
   railBody: {
     padding: 14,
@@ -235,17 +358,12 @@ const styles = StyleSheet.create({
   savedCard: {
     width: '100%',
     borderRadius: RADII.feedCard,
-    backgroundColor: COLORS.surface,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
     marginBottom: 16,
   },
   savedCardBody: {
     padding: 16,
-  },
-  messagesCanvas: {
-    backgroundColor: '#faf9f7',
   },
   messagesFilterRow: {
     flexDirection: 'row',
@@ -255,12 +373,10 @@ const styles = StyleSheet.create({
   residenceSkeletonCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
     borderRadius: 20,
     padding: 13,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
   },
   threadSkeletonBody: {
     flex: 1,
@@ -270,6 +386,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 7,
+  },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 16,
+  },
+  menuGroupSkeleton: {
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 4,
+  },
+  menuRowSkeleton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+  },
+  enquiryCardSkeleton: {
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1,
+  },
+  enquiryHeadSkeleton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  enquiryFooterSkeleton: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
 });
 

@@ -11,11 +11,18 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
-const SHIMMER_COLORS = [
-  'rgba(248, 250, 252, 0)',
+const LIGHT_SHIMMER_COLORS = [
+  'rgba(250, 249, 246, 0)',
   'rgba(255, 255, 255, 0.72)',
-  'rgba(248, 250, 252, 0)',
+  'rgba(250, 249, 246, 0)',
+] as const;
+
+const DARK_SHIMMER_COLORS = [
+  'rgba(18, 17, 16, 0)',
+  'rgba(255, 255, 255, 0.08)',
+  'rgba(18, 17, 16, 0)',
 ] as const;
 
 export interface TabLoadingSkeletonProps {
@@ -29,6 +36,7 @@ export interface TabLoadingSkeletonProps {
  */
 export const TabLoadingSkeleton = React.memo<TabLoadingSkeletonProps>(
   ({ respectTopInset = false }) => {
+    const { colors, isDark } = useAppTheme();
     const insets = useSafeAreaInsets();
     const { width: windowWidth } = useWindowDimensions();
     const sweepWidth = Math.max(windowWidth, 320);
@@ -59,11 +67,16 @@ export const TabLoadingSkeleton = React.memo<TabLoadingSkeletonProps>(
       ],
     }));
 
+    const boneColor = isDark ? '#26231F' : '#E7E5E0';
+
     return (
       <View
         style={[
           styles.container,
-          { paddingTop: respectTopInset ? insets.top + 14 : 16 },
+          {
+            backgroundColor: colors.canvas,
+            paddingTop: respectTopInset ? insets.top + 14 : 16,
+          },
         ]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
@@ -71,33 +84,39 @@ export const TabLoadingSkeleton = React.memo<TabLoadingSkeletonProps>(
         {respectTopInset && (
           <View style={styles.headerRow}>
             <View>
-              <View style={[styles.blockBase, styles.headerOverline]} />
-              <View style={[styles.blockBase, styles.headerTitle]} />
+              <View style={[{ backgroundColor: boneColor }, styles.headerOverline]} />
+              <View style={[{ backgroundColor: boneColor }, styles.headerTitle]} />
             </View>
-            <View style={[styles.blockBase, styles.headerChip]} />
+            <View style={[{ backgroundColor: boneColor }, styles.headerChip]} />
           </View>
         )}
 
         <View style={styles.pillStrip}>
-          <View style={[styles.blockBase, styles.pillShort]} />
-          <View style={[styles.blockBase, styles.pillMedium]} />
-          <View style={[styles.blockBase, styles.pillNarrow]} />
+          <View style={[{ backgroundColor: boneColor }, styles.pillShort]} />
+          <View style={[{ backgroundColor: boneColor }, styles.pillMedium]} />
+          <View style={[{ backgroundColor: boneColor }, styles.pillNarrow]} />
         </View>
 
         <View style={styles.heroCardWrap}>
-          <View style={[styles.blockBase, styles.heroBlock]} />
-          <View style={[styles.blockBase, styles.heroTitleBar]} />
-          <View style={[styles.blockBase, styles.heroSubtitleBar]} />
+          <View style={[{ backgroundColor: boneColor }, styles.heroBlock]} />
+          <View style={[{ backgroundColor: boneColor }, styles.heroTitleBar]} />
+          <View style={[{ backgroundColor: boneColor }, styles.heroSubtitleBar]} />
         </View>
 
         <View style={styles.secondaryList}>
           {[0, 1].map((idx) => (
-            <View key={idx} style={styles.secondaryCard}>
-              <View style={[styles.blockBase, styles.secondaryThumb]} />
+            <View
+              key={idx}
+              style={[
+                styles.secondaryCard,
+                { backgroundColor: colors.surface, borderColor: colors.borderHairline },
+              ]}
+            >
+              <View style={[{ backgroundColor: boneColor }, styles.secondaryThumb]} />
               <View style={styles.secondaryLines}>
-                <View style={[styles.blockBase, styles.secondaryLinePrimary]} />
-                <View style={[styles.blockBase, styles.secondaryLineSecondary]} />
-                <View style={[styles.blockBase, styles.secondaryLineTertiary]} />
+                <View style={[{ backgroundColor: boneColor }, styles.secondaryLinePrimary]} />
+                <View style={[{ backgroundColor: boneColor }, styles.secondaryLineSecondary]} />
+                <View style={[{ backgroundColor: boneColor }, styles.secondaryLineTertiary]} />
               </View>
             </View>
           ))}
@@ -108,7 +127,7 @@ export const TabLoadingSkeleton = React.memo<TabLoadingSkeletonProps>(
           style={[styles.shimmerBand, { width: sweepWidth * 0.55 }, shimmerStyle]}
         >
           <LinearGradient
-            colors={SHIMMER_COLORS}
+            colors={isDark ? DARK_SHIMMER_COLORS : LIGHT_SHIMMER_COLORS}
             start={{ x: 0, y: 0.4 }}
             end={{ x: 1, y: 0.6 }}
             style={StyleSheet.absoluteFill}
@@ -124,7 +143,6 @@ TabLoadingSkeleton.displayName = 'TabLoadingSkeleton';
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
     paddingHorizontal: 16,
     overflow: 'hidden',
   },
@@ -133,9 +151,6 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     left: 0,
-  },
-  blockBase: {
-    backgroundColor: '#e2e8f0',
   },
   headerRow: {
     flexDirection: 'row',
@@ -205,11 +220,9 @@ const styles = StyleSheet.create({
   secondaryCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
   },
   secondaryThumb: {
     width: 64,

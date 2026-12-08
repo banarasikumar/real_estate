@@ -368,40 +368,40 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
 
       let iconName = 'notifications';
-      let iconColor = '#0284c7';
-      let iconBg = '#f0f9ff';
+      let iconColor = '#57534E';
+      let iconBg = '#F4F2ED';
       let badgeText = 'Notice';
 
       switch (notification.type) {
         case 'NEW_MATCH':
           iconName = 'sparkles';
-          iconColor = '#059669';
-          iconBg = '#ecfdf5';
+          iconColor = '#0D5C4B';
+          iconBg = '#EEF7F4';
           badgeText = 'Match';
           break;
         case 'PRICE_DROP':
           iconName = 'trending-down';
-          iconColor = '#e11d48';
-          iconBg = '#fff1f2';
+          iconColor = '#C53030';
+          iconBg = '#FEF2F2';
           badgeText = 'Price Drop';
           break;
         case 'TOUR_REQUEST':
           iconName = 'calendar';
-          iconColor = '#d97706';
-          iconBg = '#fef3c7';
+          iconColor = '#855D2B';
+          iconBg = '#FAF5EC';
           badgeText = 'Tour';
           break;
         case 'MESSAGE':
           iconName = 'chatbubble-ellipses';
-          iconColor = '#2563eb';
-          iconBg = '#eff6ff';
+          iconColor = '#0D5C4B';
+          iconBg = '#EEF7F4';
           badgeText = 'Message';
           break;
         case 'SYSTEM':
         default:
           iconName = 'notifications';
-          iconColor = '#475569';
-          iconBg = '#f1f5f9';
+          iconColor = '#57534E';
+          iconBg = '#F4F2ED';
           badgeText = 'Notice';
           break;
       }

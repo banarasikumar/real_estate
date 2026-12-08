@@ -24,10 +24,8 @@ import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotification } from '../../context/NotificationContext';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
-const ACTIVE_COLOR = '#e11d48';
-const INACTIVE_COLOR = '#475569';
-const PRESS_WASH_COLOR = 'rgba(225, 29, 72, 0.07)';
 const INDICATOR_HEIGHT = 3;
 const SWIPE_CANCEL_THRESHOLD_PX = 12;
 const TAB_HIT_SLOP = { top: 4, bottom: 4 };
@@ -118,6 +116,11 @@ interface AnimatedTabItemProps {
   iconSize: number;
   isCompactWidth: boolean;
   badge: number | undefined;
+  activeColor: string;
+  inactiveColor: string;
+  pressWashColor: string;
+  badgeTextColor: string;
+  badgeBorderColor: string;
   activeIndexShared: SharedValue<number>;
   slotWidthShared: SharedValue<number>;
   indicatorWidthShared: SharedValue<number>;
@@ -138,6 +141,11 @@ const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
     iconSize,
     isCompactWidth,
     badge,
+    activeColor,
+    inactiveColor,
+    pressWashColor,
+    badgeTextColor,
+    badgeBorderColor,
     activeIndexShared,
     slotWidthShared,
     indicatorWidthShared,
@@ -237,7 +245,7 @@ const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
       transform: [{ scale: iconScale.value }, { translateY: iconTranslateY.value }],
     }));
 
-    const currentTintColor = focused ? ACTIVE_COLOR : INACTIVE_COLOR;
+    const currentTintColor = focused ? activeColor : inactiveColor;
     const badgeText = formatBadgeText(badge);
     const computedA11yLabel = badgeText ? `${label}, ${badgeText} unread` : label;
 
@@ -251,7 +259,14 @@ const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
           testID={`tab-${routeName}`}
           style={[styles.tabButton, { minHeight: isCompactWidth ? 50 : 52 }]}
         >
-          <Animated.View pointerEvents="none" style={[styles.pressHighlight, pressWashStyle]} />
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.pressHighlight,
+              { backgroundColor: pressWashColor },
+              pressWashStyle,
+            ]}
+          />
           <Animated.View style={[styles.tabContentWrap, itemPressStyle]}>
             <Animated.View style={[styles.iconContainer, iconAnimatedStyle]}>
               <Ionicons
@@ -260,8 +275,16 @@ const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
                 color={currentTintColor}
               />
               {badgeText !== null && (
-                <View style={[styles.badge, { backgroundColor: ACTIVE_COLOR }]}>
-                  <Text style={styles.badgeText} maxFontSizeMultiplier={1.1}>
+                <View
+                  style={[
+                    styles.badge,
+                    { backgroundColor: activeColor, borderColor: badgeBorderColor },
+                  ]}
+                >
+                  <Text
+                    style={[styles.badgeText, { color: badgeTextColor }]}
+                    maxFontSizeMultiplier={1.1}
+                  >
                     {badgeText}
                   </Text>
                 </View>
@@ -295,8 +318,15 @@ AnimatedTabItem.displayName = 'AnimatedTabItem';
  * Gesture.Tap handling, single-spring icon elevation, and swipe-safe release activation.
  */
 export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarProps) {
+  const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { unreadMessagesCount, unreadNotificationsCount } = useNotification();
+
+  const activeColor = colors.brandPrimary;
+  const inactiveColor = colors.inkSecondary;
+  const pressWashColor = isDark ? 'rgba(46, 196, 160, 0.12)' : 'rgba(13, 92, 75, 0.08)';
+  const badgeTextColor = colors.brandForeground;
+  const badgeBorderColor = colors.surface;
   const { width: windowWidth } = useWindowDimensions();
   const isCompactWidth = windowWidth < 375;
   const baseIconSize = isCompactWidth ? 22 : 24;
@@ -419,16 +449,41 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
       : 16;
 
   return (
-    <View style={[styles.outerContainer, { paddingBottom: bottomPadding }]}>
+    <View
+      style={[
+        styles.outerContainer,
+        {
+          paddingBottom: bottomPadding,
+          backgroundColor:
+            Platform.OS === 'ios'
+              ? isDark
+                ? 'rgba(18, 17, 16, 0.78)'
+                : 'rgba(255, 255, 255, 0.78)'
+              : colors.surface,
+          borderTopColor: colors.borderHairline,
+          shadowColor: isDark ? '#000000' : '#1C1917',
+        },
+      ]}
+    >
       {Platform.OS === 'ios' && (
         <>
           <BlurView
             intensity={88}
-            tint="systemChromeMaterialLight"
+            tint={isDark ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.iosVeil]} />
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: isDark
+                  ? 'rgba(18, 17, 16, 0.64)'
+                  : 'rgba(250, 249, 246, 0.68)',
+              },
+            ]}
+          />
         </>
       )}
 
@@ -444,7 +499,7 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
               styles.topIndicator,
               {
                 width: indicatorWidth,
-                backgroundColor: ACTIVE_COLOR,
+                backgroundColor: activeColor,
               },
               indicatorAnimatedStyle,
             ]}
@@ -475,6 +530,11 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
                 iconSize={baseIconSize + tab.iconSizeDelta}
                 isCompactWidth={isCompactWidth}
                 badge={badge}
+                activeColor={activeColor}
+                inactiveColor={inactiveColor}
+                pressWashColor={pressWashColor}
+                badgeTextColor={badgeTextColor}
+                badgeBorderColor={badgeBorderColor}
                 activeIndexShared={activeIndexShared}
                 slotWidthShared={slotWidthShared}
                 indicatorWidthShared={indicatorWidthShared}
@@ -494,17 +554,11 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
 const styles = StyleSheet.create({
   outerContainer: {
     width: '100%',
-    backgroundColor: Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.72)' : '#ffffff',
     borderTopWidth: Platform.OS === 'ios' ? StyleSheet.hairlineWidth : 1,
-    borderTopColor: Platform.OS === 'ios' ? 'rgba(15, 23, 42, 0.08)' : '#e2e8f0',
-    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.07,
     shadowRadius: 12,
     elevation: 14,
-  },
-  iosVeil: {
-    backgroundColor: 'rgba(255, 255, 255, 0.68)',
   },
   innerInset: {
     width: '100%',
@@ -540,7 +594,6 @@ const styles = StyleSheet.create({
     left: 4,
     right: 4,
     borderRadius: 14,
-    backgroundColor: PRESS_WASH_COLOR,
   },
   tabContentWrap: {
     alignItems: 'center',
@@ -562,12 +615,10 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     paddingHorizontal: 4,
     borderWidth: 1.5,
-    borderColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
   },
   badgeText: {
-    color: '#ffffff',
     fontSize: 10,
     fontWeight: '800',
     includeFontPadding: false,

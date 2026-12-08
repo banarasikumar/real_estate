@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotification, BannerParams } from '../context/NotificationContext';
+import { useAppTheme } from '../theme/ThemeProvider';
+import type { ShadowTokens, ThemePalette } from '../theme/tokens';
 
 export type { BannerParams };
 
@@ -21,6 +23,8 @@ export interface InAppNotificationBannerProps {
 }
 
 export const InAppNotificationBanner: React.FC<InAppNotificationBannerProps> = (props) => {
+  const { colors, shadows, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, shadows, isDark), [colors, shadows, isDark]);
   const context = useNotification();
   const insets = useSafeAreaInsets();
 
@@ -74,7 +78,11 @@ export const InAppNotificationBanner: React.FC<InAppNotificationBannerProps> = (
   };
 
   const senderInitial = (bannerData?.title || 'O').charAt(0).toUpperCase();
-  const themeColor = bannerData?.iconColor || '#e11d48';
+  const themeColor = bannerData?.iconColor || colors.brandPrimary;
+  const resolvedIconBg =
+    isDark && bannerData?.iconBg && /^#[efEF]/i.test(bannerData.iconBg)
+      ? colors.surfaceSubtle
+      : bannerData?.iconBg || colors.brandSoft;
 
   return (
     <Animated.View
@@ -104,7 +112,7 @@ export const InAppNotificationBanner: React.FC<InAppNotificationBannerProps> = (
             <View
               style={[
                 styles.iconSquircle,
-                bannerData.iconBg ? { backgroundColor: bannerData.iconBg } : null,
+                { backgroundColor: resolvedIconBg },
                 bannerData.iconColor ? { borderColor: `${bannerData.iconColor}33` } : null,
               ]}
             >
@@ -130,7 +138,7 @@ export const InAppNotificationBanner: React.FC<InAppNotificationBannerProps> = (
             <View
               style={[
                 styles.badge,
-                bannerData?.iconBg ? { backgroundColor: bannerData.iconBg } : null,
+                { backgroundColor: resolvedIconBg },
                 bannerData?.iconColor ? { borderColor: `${bannerData.iconColor}33` } : null,
               ]}
             >
@@ -165,130 +173,128 @@ export const InAppNotificationBanner: React.FC<InAppNotificationBannerProps> = (
           onPress={handleDismiss}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Ionicons name="close" size={16} color="#94a3b8" />
+          <Ionicons name="close" size={16} color={colors.inkMuted} />
         </TouchableOpacity>
       </TouchableOpacity>
     </Animated.View>
   );
 };
 
-const styles = StyleSheet.create({
-  overlay: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
-    zIndex: 99999,
-  },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: '#ffe4e6',
-    overflow: 'hidden',
-    shadowColor: '#e11d48',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  accentStripe: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 4,
-    backgroundColor: '#e11d48',
-  },
-  avatarContainer: {
-    marginLeft: 6,
-    marginRight: 12,
-  },
-  avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#f1f5f9',
-  },
-  initialsCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#fff1f2',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#fecdd3',
-  },
-  iconSquircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: '#fff1f2',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#fecdd3',
-  },
-  initialsText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#e11d48',
-  },
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    marginRight: 8,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 2,
-  },
-  title: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0f172a',
-    flex: 1,
-    marginRight: 6,
-  },
-  badge: {
-    backgroundColor: '#fff1f2',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#fecdd3',
-  },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#e11d48',
-  },
-  propertyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 3,
-  },
-  propertyTitle: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#e11d48',
-    flex: 1,
-  },
-  body: {
-    fontSize: 13,
-    color: '#475569',
-  },
-  closeButton: {
-    padding: 6,
-    borderRadius: 12,
-    backgroundColor: '#f8fafc',
-  },
-});
+const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boolean) =>
+  StyleSheet.create({
+    overlay: {
+      position: 'absolute',
+      left: 14,
+      right: 14,
+      zIndex: 99999,
+    },
+    card: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      paddingVertical: 12,
+      paddingHorizontal: 12,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      overflow: 'hidden',
+      ...shadows.floating,
+      shadowColor: isDark ? '#000000' : '#1C1917',
+    },
+    accentStripe: {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      bottom: 0,
+      width: 4,
+      backgroundColor: colors.brandPrimary,
+    },
+    avatarContainer: {
+      marginLeft: 6,
+      marginRight: 12,
+    },
+    avatar: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: colors.surfaceSubtle,
+    },
+    initialsCircle: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: colors.brandSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.brandBorder,
+    },
+    iconSquircle: {
+      width: 42,
+      height: 42,
+      borderRadius: 12,
+      backgroundColor: colors.brandSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.brandBorder,
+    },
+    initialsText: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.brandPrimary,
+    },
+    content: {
+      flex: 1,
+      justifyContent: 'center',
+      marginRight: 8,
+    },
+    titleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 2,
+    },
+    title: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      flex: 1,
+      marginRight: 6,
+    },
+    badge: {
+      backgroundColor: colors.brandSoft,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: colors.brandBorder,
+    },
+    badgeText: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: colors.brandPrimary,
+    },
+    propertyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 3,
+    },
+    propertyTitle: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: colors.brandPrimary,
+      flex: 1,
+    },
+    body: {
+      fontSize: 13,
+      color: colors.inkSecondary,
+    },
+    closeButton: {
+      padding: 6,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceSubtle,
+    },
+  });
 
 export default InAppNotificationBanner;

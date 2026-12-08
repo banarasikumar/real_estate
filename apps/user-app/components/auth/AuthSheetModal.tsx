@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   View,
@@ -15,7 +15,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import { signInWithEmail, signUpWithEmail } from '@repo/api';
 import { AnimatedSegmentedControl } from '../ui/AnimatedSegmentedControl';
-import { COLORS, RADII, SHADOWS } from '../../theme/tokens';
+import { RADII, type ShadowTokens, type ThemePalette } from '../../theme/tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
 
 export interface AuthSheetModalProps {
@@ -40,6 +41,9 @@ export const AuthSheetModal: React.FC<AuthSheetModalProps> = ({
   initialMode = 'login',
   onAuthenticated,
 }) => {
+  const { colors, shadows, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, shadows, isDark), [colors, shadows, isDark]);
+
   const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -141,7 +145,7 @@ export const AuthSheetModal: React.FC<AuthSheetModalProps> = ({
             <View style={styles.topBar}>
               <View style={styles.brandRow}>
                 <View style={styles.brandBadge}>
-                  <Ionicons name="home" size={16} color={COLORS.brandRose} />
+                  <Ionicons name="home" size={16} color={colors.brandPrimary} />
                 </View>
                 <View>
                   <Text style={styles.title}>
@@ -166,7 +170,7 @@ export const AuthSheetModal: React.FC<AuthSheetModalProps> = ({
                 accessibilityLabel="Close authentication sheet"
                 style={styles.closeBtn}
               >
-                <Ionicons name="close" size={20} color={COLORS.inkPrimary} />
+                <Ionicons name="close" size={20} color={colors.inkPrimary} />
               </TouchableOpacity>
             </View>
 
@@ -202,7 +206,7 @@ export const AuthSheetModal: React.FC<AuthSheetModalProps> = ({
                     }
                     size={18}
                     color={
-                      feedback.type === 'error' ? COLORS.brandRose : COLORS.emerald
+                      feedback.type === 'error' ? colors.danger : colors.success
                     }
                     style={{ marginRight: 8, marginTop: 1 }}
                   />
@@ -232,14 +236,14 @@ export const AuthSheetModal: React.FC<AuthSheetModalProps> = ({
                     name="mail-outline"
                     size={18}
                     color={
-                      focusedField === 'email' ? COLORS.inkPrimary : COLORS.inkMuted
+                      focusedField === 'email' ? colors.inkPrimary : colors.inkMuted
                     }
                     style={styles.inputIcon}
                   />
                   <TextInput
                     style={styles.input}
                     placeholder="name@example.com"
-                    placeholderTextColor={COLORS.inkSubtle}
+                    placeholderTextColor={colors.inkSubtle}
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="email-address"
@@ -267,7 +271,7 @@ export const AuthSheetModal: React.FC<AuthSheetModalProps> = ({
                     name="lock-closed-outline"
                     size={18}
                     color={
-                      focusedField === 'password' ? COLORS.inkPrimary : COLORS.inkMuted
+                      focusedField === 'password' ? colors.inkPrimary : colors.inkMuted
                     }
                     style={styles.inputIcon}
                   />
@@ -276,7 +280,7 @@ export const AuthSheetModal: React.FC<AuthSheetModalProps> = ({
                     placeholder={
                       isSignUp ? 'Create a password (min 6 chars)' : 'Enter password'
                     }
-                    placeholderTextColor={COLORS.inkSubtle}
+                    placeholderTextColor={colors.inkSubtle}
                     secureTextEntry={!showPassword}
                     value={password}
                     onChangeText={(text) => {
@@ -299,7 +303,7 @@ export const AuthSheetModal: React.FC<AuthSheetModalProps> = ({
                     <Ionicons
                       name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                       size={18}
-                      color={COLORS.inkMuted}
+                      color={colors.inkMuted}
                     />
                   </TouchableOpacity>
                 </View>
@@ -325,7 +329,7 @@ export const AuthSheetModal: React.FC<AuthSheetModalProps> = ({
                   <Ionicons
                     name="arrow-forward"
                     size={16}
-                    color="#ffffff"
+                    color={colors.brandForeground}
                     style={{ marginLeft: 6 }}
                   />
                 )}
@@ -335,7 +339,7 @@ export const AuthSheetModal: React.FC<AuthSheetModalProps> = ({
                 <Ionicons
                   name="shield-checkmark-outline"
                   size={14}
-                  color={COLORS.emerald}
+                  color={colors.success}
                   style={{ marginRight: 6 }}
                 />
                 <Text style={styles.securityNoteText}>
@@ -350,165 +354,166 @@ export const AuthSheetModal: React.FC<AuthSheetModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
-  root: {
-    flex: 1,
-    backgroundColor: COLORS.surface,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderSubtle,
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    marginRight: 12,
-  },
-  brandBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: COLORS.brandRoseSoft,
-    borderWidth: 1,
-    borderColor: COLORS.brandRoseBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  title: {
-    fontSize: 19,
-    fontWeight: '800',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.35,
-  },
-  subtitle: {
-    fontSize: 12.5,
-    fontWeight: '500',
-    color: COLORS.inkMuted,
-    marginTop: 1,
-  },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.surfaceSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  body: {
-    padding: 20,
-    paddingBottom: 36,
-  },
-  switcherWrap: {
-    marginBottom: 20,
-  },
-  feedbackBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-    marginBottom: 16,
-  },
-  feedbackError: {
-    backgroundColor: COLORS.brandRoseSoft,
-    borderColor: COLORS.brandRoseBorder,
-  },
-  feedbackSuccess: {
-    backgroundColor: COLORS.emeraldSoft,
-    borderColor: COLORS.emeraldBorder,
-  },
-  feedbackText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    lineHeight: 18,
-  },
-  feedbackErrorText: {
-    color: COLORS.brandRoseDark,
-  },
-  feedbackSuccessText: {
-    color: '#065f46',
-  },
-  fieldGroup: {
-    marginBottom: 16,
-  },
-  fieldLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: COLORS.inkSecondary,
-    marginBottom: 7,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.canvas,
-    borderWidth: 1.5,
-    borderColor: COLORS.borderLight,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    height: 50,
-  },
-  inputRowFocused: {
-    backgroundColor: COLORS.surface,
-    borderColor: COLORS.inkPrimary,
-  },
-  inputIcon: {
-    marginRight: 10,
-  },
-  input: {
-    flex: 1,
-    fontSize: 14.5,
-    fontWeight: '500',
-    color: COLORS.inkPrimary,
-  },
-  eyeBtn: {
-    padding: 4,
-    marginLeft: 6,
-  },
-  submitBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.brandRose,
-    borderRadius: RADII.pill,
-    height: 52,
-    marginTop: 8,
-    ...SHADOWS.floating,
-    shadowColor: COLORS.brandRose,
-    shadowOpacity: 0.24,
-  },
-  submitBtnDisabled: {
-    opacity: 0.65,
-  },
-  submitBtnText: {
-    color: '#ffffff',
-    fontSize: 15.5,
-    fontWeight: '700',
-    letterSpacing: -0.1,
-  },
-  securityNote: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 18,
-  },
-  securityNoteText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: COLORS.inkMuted,
-  },
-});
+const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boolean) =>
+  StyleSheet.create({
+    flex: {
+      flex: 1,
+    },
+    root: {
+      flex: 1,
+      backgroundColor: colors.surface,
+    },
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingTop: 14,
+      paddingBottom: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderHairline,
+    },
+    brandRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flex: 1,
+      marginRight: 12,
+    },
+    brandBadge: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: colors.brandSoft,
+      borderWidth: 1,
+      borderColor: colors.brandBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 12,
+    },
+    title: {
+      fontSize: 19,
+      fontWeight: '800',
+      color: colors.inkPrimary,
+      letterSpacing: -0.35,
+    },
+    subtitle: {
+      fontSize: 12.5,
+      fontWeight: '500',
+      color: colors.inkMuted,
+      marginTop: 1,
+    },
+    closeBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    body: {
+      padding: 20,
+      paddingBottom: 36,
+    },
+    switcherWrap: {
+      marginBottom: 20,
+    },
+    feedbackBanner: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderWidth: 1,
+      marginBottom: 16,
+    },
+    feedbackError: {
+      backgroundColor: colors.dangerSoft,
+      borderColor: colors.dangerBorder,
+    },
+    feedbackSuccess: {
+      backgroundColor: colors.successSoft,
+      borderColor: colors.successBorder,
+    },
+    feedbackText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: '600',
+      lineHeight: 18,
+    },
+    feedbackErrorText: {
+      color: colors.danger,
+    },
+    feedbackSuccessText: {
+      color: colors.success,
+    },
+    fieldGroup: {
+      marginBottom: 16,
+    },
+    fieldLabel: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: colors.inkSecondary,
+      marginBottom: 7,
+    },
+    inputRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.canvas,
+      borderWidth: 1.5,
+      borderColor: colors.borderHairline,
+      borderRadius: 14,
+      paddingHorizontal: 14,
+      height: 50,
+    },
+    inputRowFocused: {
+      backgroundColor: colors.surface,
+      borderColor: colors.inkPrimary,
+    },
+    inputIcon: {
+      marginRight: 10,
+    },
+    input: {
+      flex: 1,
+      fontSize: 14.5,
+      fontWeight: '500',
+      color: colors.inkPrimary,
+    },
+    eyeBtn: {
+      padding: 4,
+      marginLeft: 6,
+    },
+    submitBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.brandPrimary,
+      borderRadius: RADII.pill,
+      height: 52,
+      marginTop: 8,
+      ...shadows.floating,
+      shadowColor: isDark ? '#000000' : colors.brandPrimary,
+      shadowOpacity: isDark ? 0.32 : 0.22,
+    },
+    submitBtnDisabled: {
+      opacity: 0.65,
+    },
+    submitBtnText: {
+      color: colors.brandForeground,
+      fontSize: 15.5,
+      fontWeight: '700',
+      letterSpacing: -0.1,
+    },
+    securityNote: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 18,
+    },
+    securityNoteText: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkMuted,
+    },
+  });
 
 export default AuthSheetModal;

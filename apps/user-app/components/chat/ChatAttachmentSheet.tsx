@@ -118,16 +118,16 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
               style={[
                 styles.iconWell,
                 {
-                  backgroundColor: isDark ? 'rgba(225, 29, 72, 0.18)' : '#fff1f2',
+                  backgroundColor: isDark ? 'rgba(46, 196, 160, 0.18)' : '#EEF7F4',
                 },
               ]}
             >
-              <Ionicons name="camera" size={20} color={accentColor} />
+              <Ionicons name="camera" size={20} color={isDark ? '#2EC4A0' : '#0D5C4B'} />
             </View>
             <Text
               style={[
                 styles.tileLabel,
-                { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
+                { color: isDark ? '#F5F4F0' : COLORS.inkPrimary },
               ]}
             >
               Camera
@@ -148,16 +148,16 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
               style={[
                 styles.iconWell,
                 {
-                  backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : '#ecfdf5',
+                  backgroundColor: isDark ? 'rgba(46, 196, 160, 0.18)' : '#EEF7F4',
                 },
               ]}
             >
-              <Ionicons name="images" size={20} color="#059669" />
+              <Ionicons name="images" size={20} color={isDark ? '#2EC4A0' : '#0D5C4B'} />
             </View>
             <Text
               style={[
                 styles.tileLabel,
-                { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
+                { color: isDark ? '#F5F4F0' : COLORS.inkPrimary },
               ]}
             >
               Photos
@@ -178,16 +178,16 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
               style={[
                 styles.iconWell,
                 {
-                  backgroundColor: isDark ? 'rgba(59, 130, 246, 0.18)' : '#eff6ff',
+                  backgroundColor: isDark ? 'rgba(214, 176, 116, 0.18)' : '#FAF5EC',
                 },
               ]}
             >
-              <Ionicons name="document-text" size={20} color="#2563eb" />
+              <Ionicons name="document-text" size={20} color={isDark ? '#D6B074' : '#855D2B'} />
             </View>
             <Text
               style={[
                 styles.tileLabel,
-                { color: isDark ? '#f1f5f9' : COLORS.inkPrimary },
+                { color: isDark ? '#F5F4F0' : COLORS.inkPrimary },
               ]}
             >
               Document

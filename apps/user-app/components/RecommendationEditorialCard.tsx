@@ -9,7 +9,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, RADII, SHADOWS } from '../theme/tokens';
+import { RADII, type ShadowTokens, type ThemePalette } from '../theme/tokens';
+import { useAppTheme } from '../theme/ThemeProvider';
 import {
   formatINRCompact,
   formatINRFull,
@@ -76,6 +77,8 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
   style,
   velocityBadge,
 }) => {
+  const { colors, shadows, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, shadows, isDark), [colors, shadows, isDark]);
   const { width: windowWidth } = useWindowDimensions();
   const cardVariant: EditorialCardVariant = variant ?? (isTopPick ? 'hero' : 'rail');
 
@@ -145,7 +148,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
               <Ionicons
                 name="sparkles"
                 size={12}
-                color="#34d399"
+                color="#2EC4A0"
                 style={styles.pillIcon}
               />
               <Text style={styles.heroMatchText}>{score}% Match</Text>
@@ -166,7 +169,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
               </View>
               {isVerified && (
                 <View style={styles.heroVerifiedPill}>
-                  <Ionicons name="shield-checkmark" size={12} color="#38bdf8" />
+                  <Ionicons name="shield-checkmark" size={12} color="#2EC4A0" />
                 </View>
               )}
               {onSaveToggle && (
@@ -226,7 +229,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
                   <Ionicons
                     name="sparkles-outline"
                     size={13}
-                    color="#fb7185"
+                    color="#D6B074"
                     style={styles.insightIcon}
                   />
                   <Text style={styles.heroInsightText} numberOfLines={1}>
@@ -260,7 +263,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
               <Ionicons
                 name={cleanVelocity ? 'flame' : 'sparkles'}
                 size={11}
-                color={cleanVelocity ? '#fb7185' : '#34d399'}
+                color={cleanVelocity ? '#D6B074' : '#2EC4A0'}
                 style={styles.pillIcon}
               />
               <Text style={styles.glassMatchText} numberOfLines={1}>
@@ -311,7 +314,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
               <Ionicons
                 name="location-sharp"
                 size={13}
-                color={COLORS.inkMuted}
+                color={colors.inkMuted}
                 style={styles.addressIcon}
               />
               <Text style={styles.lightAddressText} numberOfLines={1}>
@@ -336,7 +339,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
               <Ionicons
                 name="sparkles-outline"
                 size={13}
-                color={COLORS.brandRose}
+                color={colors.brandPrimary}
                 style={styles.insightIcon}
               />
               <Text style={styles.lightInsightText} numberOfLines={1}>
@@ -389,7 +392,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
                   : 'sparkles'
               }
               size={11}
-              color={isVelocityTrending ? '#ffffff' : '#34d399'}
+              color={isVelocityTrending ? '#ffffff' : '#2EC4A0'}
               style={styles.pillIcon}
             />
             <Text style={styles.glassMatchText} numberOfLines={1}>
@@ -437,7 +440,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
             <Ionicons
               name="location-sharp"
               size={12}
-              color={COLORS.inkMuted}
+              color={colors.inkMuted}
               style={styles.addressIcon}
             />
             <Text style={styles.lightAddressText} numberOfLines={1}>
@@ -457,7 +460,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
             <Ionicons
               name="sparkles-outline"
               size={12}
-              color={COLORS.brandRose}
+              color={colors.brandPrimary}
               style={styles.insightIcon}
             />
             <Text style={styles.lightInsightText} numberOfLines={1}>
@@ -475,330 +478,331 @@ export const RecommendationEditorialCard = React.memo(
 );
 RecommendationEditorialCard.displayName = 'RecommendationEditorialCard';
 
-const styles = StyleSheet.create({
-  pillIcon: {
-    marginRight: 4,
-  },
-  addressIcon: {
-    marginRight: 4,
-  },
-  insightIcon: {
-    marginRight: 6,
-  },
+const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boolean) =>
+  StyleSheet.create({
+    pillIcon: {
+      marginRight: 4,
+    },
+    addressIcon: {
+      marginRight: 4,
+    },
+    insightIcon: {
+      marginRight: 6,
+    },
 
-  // Hero Variant
-  heroOuter: {
-    borderRadius: RADII.hero,
-    ...SHADOWS.hero,
-  },
-  heroMatchPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-    paddingVertical: 6,
-    paddingHorizontal: 11,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(52, 211, 153, 0.4)',
-  },
-  heroMatchText: {
-    color: '#ecfdf5',
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  topRightRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  heroCityPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.glassDark,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: COLORS.glassDarkBorder,
-    maxWidth: 110,
-  },
-  heroCityText: {
-    color: '#f8fafc',
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  heroVerifiedPill: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: COLORS.glassDark,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.38)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroBottomInner: {
-    paddingHorizontal: 18,
-    paddingBottom: 18,
-  },
-  heroPriceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
-  },
-  heroPriceText: {
-    color: '#ffffff',
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -0.6,
-  },
-  heroSqftRatePill: {
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 0.5,
-    borderColor: 'rgba(255, 255, 255, 0.26)',
-  },
-  heroSqftRateText: {
-    color: '#f1f5f9',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  heroTitleText: {
-    color: '#ffffff',
-    fontSize: 19,
-    fontWeight: '700',
-    lineHeight: 24,
-    letterSpacing: -0.25,
-    marginBottom: 4,
-  },
-  heroAddressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  heroAddressText: {
-    color: '#cbd5e1',
-    fontSize: 12.5,
-    fontWeight: '500',
-    flex: 1,
-  },
-  heroSpecsText: {
-    color: '#e2e8f0',
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 10,
-  },
-  heroInsightBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 11,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  heroInsightText: {
-    color: '#f8fafc',
-    fontSize: 12,
-    fontWeight: '500',
-    flex: 1,
-  },
+    // Hero Variant
+    heroOuter: {
+      borderRadius: RADII.hero,
+      ...shadows.hero,
+    },
+    heroMatchPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'rgba(18, 17, 16, 0.74)',
+      paddingVertical: 6,
+      paddingHorizontal: 11,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: 'rgba(46, 196, 160, 0.42)',
+    },
+    heroMatchText: {
+      color: '#EEF7F4',
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.2,
+    },
+    topRightRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    heroCityPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.glassDark,
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: colors.glassDarkBorder,
+      maxWidth: 110,
+    },
+    heroCityText: {
+      color: '#FAF9F6',
+      fontSize: 11.5,
+      fontWeight: '600',
+    },
+    heroVerifiedPill: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: colors.glassDark,
+      borderWidth: 1,
+      borderColor: 'rgba(46, 196, 160, 0.42)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    heroBottomInner: {
+      paddingHorizontal: 18,
+      paddingBottom: 18,
+    },
+    heroPriceRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 4,
+    },
+    heroPriceText: {
+      color: '#ffffff',
+      fontSize: 28,
+      fontWeight: '800',
+      letterSpacing: -0.6,
+    },
+    heroSqftRatePill: {
+      backgroundColor: 'rgba(255, 255, 255, 0.16)',
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 8,
+      borderWidth: 0.5,
+      borderColor: 'rgba(255, 255, 255, 0.26)',
+    },
+    heroSqftRateText: {
+      color: '#F5F4F0',
+      fontSize: 11,
+      fontWeight: '600',
+    },
+    heroTitleText: {
+      color: '#ffffff',
+      fontSize: 19,
+      fontWeight: '700',
+      lineHeight: 24,
+      letterSpacing: -0.25,
+      marginBottom: 4,
+    },
+    heroAddressRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 6,
+    },
+    heroAddressText: {
+      color: '#D6D3CD',
+      fontSize: 12.5,
+      fontWeight: '500',
+      flex: 1,
+    },
+    heroSpecsText: {
+      color: '#E7E5E0',
+      fontSize: 12,
+      fontWeight: '600',
+      marginBottom: 10,
+    },
+    heroInsightBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'rgba(255, 255, 255, 0.14)',
+      borderRadius: 12,
+      paddingVertical: 8,
+      paddingHorizontal: 11,
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.2)',
+    },
+    heroInsightText: {
+      color: '#FAF9F6',
+      fontSize: 12,
+      fontWeight: '500',
+      flex: 1,
+    },
 
-  // Rail Variant (Airbnb-Elevated Light)
-  railCard: {
-    width: RAIL_CARD_WIDTH,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.card,
-    borderWidth: 1,
-    borderColor: COLORS.borderHairline,
-    overflow: 'hidden',
-    ...SHADOWS.card,
-  },
-  railMediaWrap: {
-    width: '100%',
-    height: RAIL_IMAGE_HEIGHT,
-    position: 'relative',
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  railImage: {
-    width: '100%',
-    height: '100%',
-  },
-  railTopOverlay: {
-    position: 'absolute',
-    top: 11,
-    left: 11,
-    right: 11,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  glassMatchBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-    paddingVertical: 5,
-    paddingHorizontal: 9,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-    maxWidth: 196,
-  },
-  velocityRosePill: {
-    backgroundColor: 'rgba(225, 29, 72, 0.92)',
-    borderColor: 'rgba(254, 205, 211, 0.45)',
-  },
-  glassMatchText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.15,
-  },
-  photoCountBadge: {
-    position: 'absolute',
-    bottom: 10,
-    right: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.66)',
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: RADII.pill,
-  },
-  photoCountText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  railBody: {
-    padding: 14,
-  },
-  lightPriceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
-  railPriceText: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.4,
-  },
-  listTag: {
-    backgroundColor: COLORS.surfaceSubtle,
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: 6,
-  },
-  listTagText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: COLORS.inkSecondary,
-    letterSpacing: 0.4,
-  },
-  railTitleText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.15,
-    marginBottom: 3,
-  },
-  lightAddressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  lightAddressText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '500',
-    color: COLORS.inkMuted,
-  },
-  lightSpecsText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: COLORS.inkSecondary,
-    marginBottom: 10,
-  },
-  lightInsightRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.canvas,
-    borderRadius: 10,
-    paddingVertical: 7,
-    paddingHorizontal: 9,
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
-  },
-  lightInsightText: {
-    flex: 1,
-    fontSize: 11.5,
-    fontWeight: '500',
-    color: COLORS.inkSecondary,
-  },
+    // Rail Variant
+    railCard: {
+      width: RAIL_CARD_WIDTH,
+      backgroundColor: colors.surface,
+      borderRadius: RADII.card,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      overflow: 'hidden',
+      ...shadows.card,
+    },
+    railMediaWrap: {
+      width: '100%',
+      height: RAIL_IMAGE_HEIGHT,
+      position: 'relative',
+      backgroundColor: colors.surfaceSubtle,
+    },
+    railImage: {
+      width: '100%',
+      height: '100%',
+    },
+    railTopOverlay: {
+      position: 'absolute',
+      top: 11,
+      left: 11,
+      right: 11,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    glassMatchBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'rgba(18, 17, 16, 0.74)',
+      paddingVertical: 5,
+      paddingHorizontal: 9,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.22)',
+      maxWidth: 196,
+    },
+    velocityRosePill: {
+      backgroundColor: isDark ? 'rgba(13, 92, 75, 0.92)' : 'rgba(133, 93, 43, 0.92)',
+      borderColor: 'rgba(214, 176, 116, 0.5)',
+    },
+    glassMatchText: {
+      color: '#ffffff',
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 0.15,
+    },
+    photoCountBadge: {
+      position: 'absolute',
+      bottom: 10,
+      right: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'rgba(18, 17, 16, 0.68)',
+      paddingHorizontal: 8,
+      paddingVertical: 3.5,
+      borderRadius: RADII.pill,
+    },
+    photoCountText: {
+      color: '#ffffff',
+      fontSize: 11,
+      fontWeight: '700',
+    },
+    railBody: {
+      padding: 14,
+    },
+    lightPriceRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 4,
+    },
+    railPriceText: {
+      fontSize: 20,
+      fontWeight: '800',
+      color: colors.inkPrimary,
+      letterSpacing: -0.4,
+    },
+    listTag: {
+      backgroundColor: colors.surfaceSubtle,
+      paddingHorizontal: 7,
+      paddingVertical: 2.5,
+      borderRadius: 6,
+    },
+    listTagText: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: colors.inkSecondary,
+      letterSpacing: 0.4,
+    },
+    railTitleText: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      letterSpacing: -0.15,
+      marginBottom: 3,
+    },
+    lightAddressRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 6,
+    },
+    lightAddressText: {
+      flex: 1,
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkMuted,
+    },
+    lightSpecsText: {
+      fontSize: 12.5,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+      marginBottom: 10,
+    },
+    lightInsightRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.canvas,
+      borderRadius: 10,
+      paddingVertical: 7,
+      paddingHorizontal: 9,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+    },
+    lightInsightText: {
+      flex: 1,
+      fontSize: 11.5,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
 
-  // Feed Variant (Full-Width Vertical Multi-Photo)
-  feedCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.feedCard,
-    borderWidth: 1,
-    borderColor: COLORS.borderHairline,
-    overflow: 'hidden',
-    ...SHADOWS.card,
-  },
-  feedBody: {
-    padding: 16,
-  },
-  feedPriceText: {
-    fontSize: 21,
-    fontWeight: '800',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.45,
-  },
-  rightTagCluster: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  feedRateText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: COLORS.inkMuted,
-  },
-  feedTitleText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.2,
-    marginBottom: 4,
-  },
-  feedSpecsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  propTypeChip: {
-    backgroundColor: COLORS.brandRoseSoft,
-    borderWidth: 1,
-    borderColor: COLORS.brandRoseBorder,
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 6,
-  },
-  propTypeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: COLORS.brandRose,
-    letterSpacing: 0.3,
-  },
-});
+    // Feed Variant (Full-Width Vertical Multi-Photo)
+    feedCard: {
+      backgroundColor: colors.surface,
+      borderRadius: RADII.feedCard,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      overflow: 'hidden',
+      ...shadows.card,
+    },
+    feedBody: {
+      padding: 16,
+    },
+    feedPriceText: {
+      fontSize: 21,
+      fontWeight: '800',
+      color: colors.inkPrimary,
+      letterSpacing: -0.45,
+    },
+    rightTagCluster: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    feedRateText: {
+      fontSize: 11.5,
+      fontWeight: '600',
+      color: colors.inkMuted,
+    },
+    feedTitleText: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      letterSpacing: -0.2,
+      marginBottom: 4,
+    },
+    feedSpecsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+    },
+    propTypeChip: {
+      backgroundColor: colors.brandSoft,
+      borderWidth: 1,
+      borderColor: colors.brandBorder,
+      paddingHorizontal: 8,
+      paddingVertical: 2.5,
+      borderRadius: 6,
+    },
+    propTypeText: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: colors.brandPrimary,
+      letterSpacing: 0.3,
+    },
+  });
 
 export default RecommendationEditorialCard;

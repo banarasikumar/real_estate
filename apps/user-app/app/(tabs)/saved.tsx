@@ -41,7 +41,8 @@ import {
   SwipeableCardPhotoCarousel,
   extractCardPhotos,
 } from '../../components/ui/SwipeableCardPhotoCarousel';
-import { COLORS, RADII, SHADOWS, SPRINGS } from '../../theme/tokens';
+import { RADII, SPRINGS, type ShadowTokens, type ThemePalette } from '../../theme/tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
 import {
   formatINRCompact,
   formatINRFull,
@@ -166,6 +167,8 @@ function formatPriceRangeLabel(range?: string): string {
 }
 
 const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() {
+  const { colors, shadows, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, shadows, isDark), [colors, shadows, isDark]);
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -427,13 +430,13 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
         <Ionicons
           name="map-outline"
           size={14}
-          color={COLORS.inkPrimary}
+          color={colors.inkPrimary}
           style={{ marginRight: 5 }}
         />
         <Text style={styles.mapHeaderText}>Map</Text>
       </TactilePressable>
     ),
-    [handleGoToMap]
+    [handleGoToMap, styles, colors.inkPrimary]
   );
 
   const renderHomeCard = (item: SavedPropertyItem) => {
@@ -445,10 +448,10 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
     const badge = item.statusBadge;
     const badgeBg =
       badge?.type === 'price_drop'
-        ? 'rgba(225, 29, 72, 0.92)'
+        ? 'rgba(197, 48, 48, 0.92)'
         : badge?.type === 'new'
-          ? 'rgba(5, 150, 105, 0.92)'
-          : 'rgba(217, 119, 6, 0.92)';
+          ? 'rgba(13, 92, 75, 0.92)'
+          : 'rgba(133, 93, 43, 0.92)';
 
     const scanParts: string[] = [];
     if (item.bedrooms) scanParts.push(`${item.bedrooms} bd`);
@@ -550,7 +553,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
               <Ionicons
                 name="location-sharp"
                 size={13}
-                color={COLORS.inkMuted}
+                color={colors.inkMuted}
                 style={{ marginRight: 4 }}
               />
               <Text style={styles.addressText} numberOfLines={1}>
@@ -586,7 +589,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
             <Ionicons
               name={hasPolygon ? 'shapes-outline' : 'search'}
               size={18}
-              color={hasPolygon ? COLORS.brandRose : COLORS.inkPrimary}
+              color={hasPolygon ? colors.brandPrimary : colors.inkPrimary}
             />
           </View>
 
@@ -606,7 +609,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
             accessibilityLabel={`Edit ${item.name}`}
             style={styles.searchEditBtn}
           >
-            <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.inkMuted} />
+            <Ionicons name="ellipsis-horizontal" size={18} color={colors.inkMuted} />
           </TactilePressable>
         </View>
 
@@ -616,8 +619,8 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
               <Svg width={13} height={13} viewBox="0 0 24 24" style={{ marginRight: 4 }}>
                 <Polygon
                   points="4,6 18,3 21,17 12,21 3,15"
-                  fill="rgba(225, 29, 72, 0.16)"
-                  stroke={COLORS.brandRose}
+                  fill={isDark ? 'rgba(46, 196, 160, 0.18)' : 'rgba(13, 92, 75, 0.14)'}
+                  stroke={colors.brandPrimary}
                   strokeWidth="2"
                 />
               </Svg>
@@ -632,7 +635,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
               <Ionicons
                 name="pricetag-outline"
                 size={12}
-                color={COLORS.inkSecondary}
+                color={colors.inkSecondary}
                 style={{ marginRight: 4 }}
               />
               <Text style={styles.criteriaPillText}>
@@ -646,7 +649,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
               <Ionicons
                 name="business-outline"
                 size={12}
-                color={COLORS.inkSecondary}
+                color={colors.inkSecondary}
                 style={{ marginRight: 4 }}
               />
               <Text style={styles.criteriaPillText}>{filterObj.prop_type}</Text>
@@ -658,7 +661,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
               <Ionicons
                 name="bed-outline"
                 size={12}
-                color={COLORS.inkSecondary}
+                color={colors.inkSecondary}
                 style={{ marginRight: 4 }}
               />
               <Text style={styles.criteriaPillText}>{filterObj.bedrooms}+ Beds</Text>
@@ -670,7 +673,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
               <Ionicons
                 name="cash-outline"
                 size={12}
-                color={COLORS.inkSecondary}
+                color={colors.inkSecondary}
                 style={{ marginRight: 4 }}
               />
               <Text style={styles.criteriaPillText}>
@@ -687,7 +690,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
                 <Ionicons
                   name="sparkles"
                   size={12}
-                  color={COLORS.emerald}
+                  color={colors.brandPrimary}
                   style={{ marginRight: 4 }}
                 />
                 <Text style={styles.matchGlowText}>
@@ -706,7 +709,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
                       : 'flash'
                 }
                 size={12.5}
-                color={freq === 'NEVER' ? COLORS.inkSubtle : COLORS.brandRose}
+                color={freq === 'NEVER' ? colors.inkSubtle : colors.brandPrimary}
                 style={{ marginRight: 4 }}
               />
               <Text style={styles.freqText}>
@@ -729,7 +732,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
             <Ionicons
               name="map-outline"
               size={14}
-              color="#ffffff"
+              color={colors.brandForeground}
               style={{ marginRight: 5 }}
             />
             <Text style={styles.runMapButtonText}>Run on Map</Text>
@@ -750,7 +753,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
 
   return (
     <View style={styles.root}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       <FloatingCollapsibleHeader
         scrollY={scrollY}
@@ -777,8 +780,8 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={COLORS.brandRose}
-            colors={[COLORS.brandRose]}
+            tintColor={colors.brandPrimary}
+            colors={[colors.brandPrimary]}
             progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT + 4}
           />
         }
@@ -843,7 +846,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
                 <Ionicons
                   name="swap-vertical-outline"
                   size={13}
-                  color={COLORS.inkSecondary}
+                  color={colors.inkSecondary}
                   style={{ marginRight: 5 }}
                 />
                 <Text style={styles.sortPillText}>{SORT_LABELS[sortMode]}</Text>
@@ -860,7 +863,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
             ) : (
               <View style={styles.emptyStateCard}>
                 <View style={styles.emptyIconBubble}>
-                  <Ionicons name="heart-outline" size={32} color={COLORS.brandRose} />
+                  <Ionicons name="heart-outline" size={32} color={colors.heartActive} />
                 </View>
                 <Text style={styles.emptyTitle}>No Saved Homes Yet</Text>
                 <Text style={styles.emptySubtitle}>
@@ -874,7 +877,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
                   <Ionicons
                     name="compass-outline"
                     size={17}
-                    color="#ffffff"
+                    color={colors.brandForeground}
                     style={{ marginRight: 6 }}
                   />
                   <Text style={styles.emptyActionText}>Explore Homes on Map</Text>
@@ -888,7 +891,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
           ) : (
             <View style={styles.emptyStateCard}>
               <View style={styles.emptyIconBubble}>
-                <Ionicons name="notifications-off-outline" size={32} color={COLORS.brandRose} />
+                <Ionicons name="notifications-off-outline" size={32} color={colors.brandPrimary} />
               </View>
               <Text style={styles.emptyTitle}>No Saved Searches</Text>
               <Text style={styles.emptySubtitle}>
@@ -902,7 +905,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
                 <Ionicons
                   name="shapes-outline"
                   size={17}
-                  color="#ffffff"
+                  color={colors.brandForeground}
                   style={{ marginRight: 6 }}
                 />
                 <Text style={styles.emptyActionText}>Draw & Save on Map</Text>
@@ -969,430 +972,433 @@ const SavedPortalScreen = React.memo(
 
 export default SavedPortalScreen;
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: COLORS.canvas,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-  },
-  contentColumn: {
-    width: '100%',
-    maxWidth: 600,
-    alignSelf: 'center',
-  },
-  mapHeaderPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 6.5,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    ...SHADOWS.floating,
-    shadowOpacity: 0.05,
-    elevation: 2,
-  },
-  mapHeaderText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-  },
+const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boolean) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+    },
+    scrollView: {
+      flex: 1,
+    },
+    scrollContent: {
+      paddingHorizontal: 16,
+    },
+    contentColumn: {
+      width: '100%',
+      maxWidth: 600,
+      alignSelf: 'center',
+    },
+    mapHeaderPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      paddingHorizontal: 12,
+      paddingVertical: 6.5,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      ...shadows.floating,
+      shadowOpacity: isDark ? 0.25 : 0.05,
+      elevation: 2,
+    },
+    mapHeaderText: {
+      fontSize: 12.5,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+    },
 
-  segmentedWrap: {
-    width: '100%',
-    marginBottom: 12,
-  },
-  filterStrip: {
-    marginBottom: 16,
-  },
-  filterStripContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 2,
-  },
-  subFilterPill: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-  },
-  subFilterPillActive: {
-    backgroundColor: COLORS.inkPrimary,
-    borderColor: COLORS.inkPrimary,
-  },
-  subFilterPillText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: COLORS.inkSecondary,
-  },
-  subFilterPillTextActive: {
-    color: '#ffffff',
-  },
-  filterDivider: {
-    width: 1,
-    height: 18,
-    backgroundColor: COLORS.borderLight,
-    marginHorizontal: 2,
-  },
-  sortPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADII.pill,
-  },
-  sortPillText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: COLORS.inkSecondary,
-  },
+    segmentedWrap: {
+      width: '100%',
+      marginBottom: 12,
+    },
+    filterStrip: {
+      marginBottom: 16,
+    },
+    filterStripContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingVertical: 2,
+    },
+    subFilterPill: {
+      paddingHorizontal: 13,
+      paddingVertical: 7,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+    },
+    subFilterPillActive: {
+      backgroundColor: colors.inkPrimary,
+      borderColor: colors.inkPrimary,
+    },
+    subFilterPillText: {
+      fontSize: 12.5,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
+    subFilterPillTextActive: {
+      color: colors.canvas,
+    },
+    filterDivider: {
+      width: 1,
+      height: 18,
+      backgroundColor: colors.borderHairline,
+      marginHorizontal: 2,
+    },
+    sortPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: RADII.pill,
+    },
+    sortPillText: {
+      fontSize: 12.5,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
 
-  cardsList: {
-    width: '100%',
-    gap: 16,
-  },
+    cardsList: {
+      width: '100%',
+      gap: 16,
+    },
 
-  // Saved Home Card
-  luxuryCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.feedCard,
-    borderWidth: 1,
-    borderColor: COLORS.borderHairline,
-    overflow: 'hidden',
-    ...SHADOWS.card,
-  },
-  typeGlassBadge: {
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  typeGlassText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  statusGlassBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADII.pill,
-    maxWidth: 196,
-  },
-  statusGlassText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  cardTopActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  shareCircleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(15, 23, 42, 0.46)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.28)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardBody: {
-    padding: 16,
-  },
-  priceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-    gap: 10,
-  },
-  priceMain: {
-    fontSize: 21,
-    fontWeight: '800',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.45,
-    flexShrink: 1,
-  },
-  propTypeBadge: {
-    backgroundColor: COLORS.brandRoseSoft,
-    borderWidth: 1,
-    borderColor: COLORS.brandRoseBorder,
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 6,
-  },
-  propTypeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: COLORS.brandRose,
-    letterSpacing: 0.3,
-  },
-  propertyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.2,
-    marginBottom: 4,
-  },
-  addressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  addressText: {
-    flex: 1,
-    fontSize: 12.5,
-    fontWeight: '500',
-    color: COLORS.inkMuted,
-  },
-  scanLineText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: COLORS.inkSecondary,
-  },
+    // Saved Home Card
+    luxuryCard: {
+      backgroundColor: colors.surface,
+      borderRadius: RADII.feedCard,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      overflow: 'hidden',
+      ...shadows.card,
+    },
+    typeGlassBadge: {
+      backgroundColor: 'rgba(18, 17, 16, 0.72)',
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.2)',
+    },
+    typeGlassText: {
+      color: '#ffffff',
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 0.2,
+    },
+    statusGlassBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: RADII.pill,
+      maxWidth: 196,
+    },
+    statusGlassText: {
+      color: '#ffffff',
+      fontSize: 11,
+      fontWeight: '700',
+    },
+    cardTopActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    shareCircleBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: 'rgba(18, 17, 16, 0.56)',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.28)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    cardBody: {
+      padding: 16,
+    },
+    priceRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 4,
+      gap: 10,
+    },
+    priceMain: {
+      fontSize: 21,
+      fontWeight: '800',
+      color: colors.inkPrimary,
+      letterSpacing: -0.45,
+      flexShrink: 1,
+    },
+    propTypeBadge: {
+      backgroundColor: colors.brandSoft,
+      borderWidth: 1,
+      borderColor: colors.brandBorder,
+      paddingHorizontal: 8,
+      paddingVertical: 2.5,
+      borderRadius: 6,
+    },
+    propTypeText: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: colors.brandPrimary,
+      letterSpacing: 0.3,
+    },
+    propertyTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      letterSpacing: -0.2,
+      marginBottom: 4,
+    },
+    addressRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 8,
+    },
+    addressText: {
+      flex: 1,
+      fontSize: 12.5,
+      fontWeight: '500',
+      color: colors.inkMuted,
+    },
+    scanLineText: {
+      fontSize: 12.5,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
 
-  // Saved Search Card
-  searchCard: {
-    width: '100%',
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.card,
-    borderWidth: 1,
-    borderColor: COLORS.borderHairline,
-    padding: 16,
-    ...SHADOWS.card,
-  },
-  searchCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  searchIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: COLORS.surfaceSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  searchIconWrapBoundary: {
-    backgroundColor: COLORS.brandRoseSoft,
-  },
-  searchTitleWrap: {
-    flex: 1,
-    marginRight: 8,
-  },
-  searchName: {
-    fontSize: 15.5,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-    marginBottom: 2,
-  },
-  searchDate: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: COLORS.inkMuted,
-  },
-  searchEditBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.canvas,
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchPillsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-    marginBottom: 14,
-  },
-  boundaryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.brandRoseSoft,
-    borderWidth: 1,
-    borderColor: COLORS.brandRoseBorder,
-    paddingHorizontal: 9,
-    paddingVertical: 4.5,
-    borderRadius: 8,
-  },
-  boundaryPillText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: COLORS.brandRoseDark,
-  },
-  criteriaPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.canvas,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    paddingHorizontal: 9,
-    paddingVertical: 4.5,
-    borderRadius: 8,
-  },
-  criteriaPillText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: COLORS.inkSecondary,
-  },
-  searchStatusBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.borderSubtle,
-    gap: 10,
-  },
-  statusLeftCol: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 10,
-    flex: 1,
-  },
-  matchGlowBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.emeraldSoft,
-    borderWidth: 1,
-    borderColor: COLORS.emeraldBorder,
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: RADII.pill,
-  },
-  matchGlowText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: COLORS.emerald,
-  },
-  freqIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  freqText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.inkMuted,
-  },
-  runMapButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.inkPrimary,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: RADII.pill,
-  },
-  runMapButtonText: {
-    color: '#ffffff',
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
+    // Saved Search Card
+    searchCard: {
+      width: '100%',
+      backgroundColor: colors.surface,
+      borderRadius: RADII.card,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      padding: 16,
+      ...shadows.card,
+    },
+    searchCardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    searchIconWrap: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 12,
+    },
+    searchIconWrapBoundary: {
+      backgroundColor: colors.brandSoft,
+    },
+    searchTitleWrap: {
+      flex: 1,
+      marginRight: 8,
+    },
+    searchName: {
+      fontSize: 15.5,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      marginBottom: 2,
+    },
+    searchDate: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkMuted,
+    },
+    searchEditBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.canvas,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    searchPillsRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 7,
+      marginBottom: 14,
+    },
+    boundaryPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.brandSoft,
+      borderWidth: 1,
+      borderColor: colors.brandBorder,
+      paddingHorizontal: 9,
+      paddingVertical: 4.5,
+      borderRadius: 8,
+    },
+    boundaryPillText: {
+      fontSize: 11.5,
+      fontWeight: '700',
+      color: colors.brandPrimary,
+    },
+    criteriaPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.canvas,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      paddingHorizontal: 9,
+      paddingVertical: 4.5,
+      borderRadius: 8,
+    },
+    criteriaPillText: {
+      fontSize: 11.5,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
+    searchStatusBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderHairline,
+      gap: 10,
+    },
+    statusLeftCol: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 10,
+      flex: 1,
+    },
+    matchGlowBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.brandSoft,
+      borderWidth: 1,
+      borderColor: colors.brandBorder,
+      paddingHorizontal: 8,
+      paddingVertical: 3.5,
+      borderRadius: RADII.pill,
+    },
+    matchGlowText: {
+      fontSize: 11.5,
+      fontWeight: '700',
+      color: colors.brandPrimary,
+    },
+    freqIndicator: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    freqText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.inkMuted,
+    },
+    runMapButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.brandPrimary,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: RADII.pill,
+    },
+    runMapButtonText: {
+      color: colors.brandForeground,
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
 
-  // Empty State
-  emptyStateCard: {
-    width: '100%',
-    marginTop: 8,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.feedCard,
-    borderWidth: 1,
-    borderColor: COLORS.borderHairline,
-    padding: 28,
-    alignItems: 'center',
-    ...SHADOWS.card,
-  },
-  emptyIconBubble: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: COLORS.brandRoseSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-    marginBottom: 6,
-  },
-  emptySubtitle: {
-    fontSize: 13.5,
-    color: COLORS.inkMuted,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  emptyActionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.inkPrimary,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: RADII.pill,
-  },
-  emptyActionText: {
-    color: '#ffffff',
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
+    // Empty State
+    emptyStateCard: {
+      width: '100%',
+      marginTop: 8,
+      backgroundColor: colors.surface,
+      borderRadius: RADII.feedCard,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      padding: 28,
+      alignItems: 'center',
+      ...shadows.card,
+    },
+    emptyIconBubble: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      backgroundColor: colors.brandSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 14,
+    },
+    emptyTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      marginBottom: 6,
+    },
+    emptySubtitle: {
+      fontSize: 13.5,
+      color: colors.inkMuted,
+      textAlign: 'center',
+      lineHeight: 20,
+      marginBottom: 20,
+    },
+    emptyActionButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.brandPrimary,
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderRadius: RADII.pill,
+    },
+    emptyActionText: {
+      color: colors.brandForeground,
+      fontSize: 13.5,
+      fontWeight: '700',
+    },
 
-  // Floating Undo Banner
-  undoBanner: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: COLORS.inkPrimary,
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    ...SHADOWS.hero,
-    zIndex: 40,
-  },
-  undoTextWrap: {
-    flex: 1,
-    marginRight: 12,
-  },
-  undoTitle: {
-    color: '#ffffff',
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
-  undoButton: {
-    backgroundColor: COLORS.brandRose,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: RADII.pill,
-  },
-  undoButtonText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-});
+    // Floating Undo Banner
+    undoBanner: {
+      position: 'absolute',
+      left: 16,
+      right: 16,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.executiveBg,
+      borderWidth: 1,
+      borderColor: isDark ? colors.borderHairline : '#2E2B27',
+      borderRadius: 16,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      ...shadows.hero,
+      zIndex: 40,
+    },
+    undoTextWrap: {
+      flex: 1,
+      marginRight: 12,
+    },
+    undoTitle: {
+      color: colors.executiveText,
+      fontSize: 13.5,
+      fontWeight: '600',
+    },
+    undoButton: {
+      backgroundColor: colors.executiveAccent,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: RADII.pill,
+    },
+    undoButtonText: {
+      color: '#0A221C',
+      fontSize: 13,
+      fontWeight: '700',
+    },
+  });

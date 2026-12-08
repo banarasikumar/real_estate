@@ -10,7 +10,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SPRINGS } from '../../theme/tokens';
+import { SPRINGS } from '../../theme/tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 
 export interface SpringHeartButtonProps {
@@ -22,7 +23,7 @@ export interface SpringHeartButtonProps {
 }
 
 /**
- * UI-thread Reanimated favorite toggle with spring burst and Brand Rose halo ring.
+ * UI-thread Reanimated favorite toggle with spring burst and Heart Active halo ring.
  */
 const SpringHeartButtonComponent: React.FC<SpringHeartButtonProps> = ({
   isSaved,
@@ -31,6 +32,7 @@ const SpringHeartButtonComponent: React.FC<SpringHeartButtonProps> = ({
   size = 36,
   accessibilityLabel,
 }) => {
+  const { colors, isDark } = useAppTheme();
   const iconScale = useSharedValue(1);
   const haloScale = useSharedValue(0.85);
   const haloOpacity = useSharedValue(0);
@@ -84,25 +86,29 @@ const SpringHeartButtonComponent: React.FC<SpringHeartButtonProps> = ({
   const isGlass = variant === 'glass';
   const containerBg = isGlass
     ? isSaved
-      ? 'rgba(225, 29, 72, 0.92)'
-      : 'rgba(15, 23, 42, 0.46)'
+      ? colors.heartActive
+      : colors.glassDark
     : isSaved
-      ? COLORS.brandRoseSoft
-      : COLORS.surfaceSubtle;
+      ? isDark
+        ? 'rgba(244, 63, 94, 0.18)'
+        : 'rgba(225, 29, 72, 0.10)'
+      : colors.surfaceSubtle;
 
   const containerBorder = isGlass
     ? isSaved
-      ? '#fb7185'
-      : 'rgba(255, 255, 255, 0.28)'
+      ? colors.heartActive
+      : colors.glassDarkBorder
     : isSaved
-      ? COLORS.brandRoseBorder
-      : COLORS.borderLight;
+      ? isDark
+        ? 'rgba(244, 63, 94, 0.42)'
+        : 'rgba(225, 29, 72, 0.28)'
+      : colors.borderHairline;
 
   const iconColor = isGlass
-    ? '#ffffff'
+    ? '#FFFFFF'
     : isSaved
-      ? COLORS.brandRose
-      : COLORS.inkSecondary;
+      ? colors.heartActive
+      : colors.inkSecondary;
 
   return (
     <TouchableOpacity
@@ -123,7 +129,15 @@ const SpringHeartButtonComponent: React.FC<SpringHeartButtonProps> = ({
         pointerEvents="none"
         style={[
           styles.haloRing,
-          { width: size, height: size, borderRadius: size / 2 },
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            borderColor: colors.heartActive,
+            backgroundColor: isDark
+              ? 'rgba(244, 63, 94, 0.18)'
+              : 'rgba(225, 29, 72, 0.14)',
+          },
           haloAnimatedStyle,
         ]}
       />
@@ -163,8 +177,6 @@ const styles = StyleSheet.create({
   haloRing: {
     position: 'absolute',
     borderWidth: 2,
-    borderColor: COLORS.brandRose,
-    backgroundColor: 'rgba(225, 29, 72, 0.14)',
   },
   circle: {
     alignItems: 'center',

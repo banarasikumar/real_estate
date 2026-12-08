@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   View,
@@ -13,7 +13,8 @@ import {
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { CHAT_THEME_LIST, type ChatThemeId } from './chatThemes';
-import { COLORS, RADII } from '../../theme/tokens';
+import { RADII, type ThemePalette } from '../../theme/tokens';
+import { useAppTheme } from '../../theme/ThemeProvider';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 
 const REPORT_REASONS = [
@@ -49,6 +50,8 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
   onBlockUser,
   onDeleteChat,
 }) => {
+  const { colors, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [view, setView] = useState<'menu' | 'report'>('menu');
   const [selectedReason, setSelectedReason] = useState<string>(REPORT_REASONS[0]);
   const [reportNote, setReportNote] = useState('');
@@ -80,7 +83,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
           {Platform.OS === 'ios' && (
             <BlurView
               intensity={90}
-              tint="systemChromeMaterialLight"
+              tint={isDark ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
               style={StyleSheet.absoluteFill}
               pointerEvents="none"
             />
@@ -110,7 +113,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                   accessibilityRole="button"
                   accessibilityLabel="Close chat settings"
                 >
-                  <Ionicons name="close" size={16} color={COLORS.inkSecondary} />
+                  <Ionicons name="close" size={16} color={colors.inkSecondary} />
                 </TouchableOpacity>
               </View>
 
@@ -151,7 +154,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                               backgroundColor: item.headerSolid,
                               borderBottomColor: item.isDark
                                 ? 'rgba(255,255,255,0.10)'
-                                : 'rgba(15,23,42,0.08)',
+                                : 'rgba(28,25,23,0.08)',
                             },
                           ]}
                         >
@@ -161,7 +164,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                               {
                                 backgroundColor: item.isDark
                                   ? 'rgba(255,255,255,0.34)'
-                                  : 'rgba(15,23,42,0.22)',
+                                  : 'rgba(28,25,23,0.22)',
                               },
                             ]}
                           />
@@ -171,7 +174,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                               {
                                 backgroundColor: item.isDark
                                   ? 'rgba(255,255,255,0.24)'
-                                  : 'rgba(15,23,42,0.14)',
+                                  : 'rgba(28,25,23,0.14)',
                               },
                             ]}
                           />
@@ -204,7 +207,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
 
                         {isActive && (
                           <View style={styles.miniCheckBadge}>
-                            <Ionicons name="checkmark" size={11} color="#ffffff" />
+                            <Ionicons name="checkmark" size={11} color={colors.brandForeground} />
                           </View>
                         )}
                       </View>
@@ -254,11 +257,11 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                         onViewProperty();
                       }}
                     >
-                      <View style={[styles.actionIcon, { backgroundColor: '#fff1f2' }]}>
-                        <Ionicons name="home-outline" size={17} color={COLORS.brandRose} />
+                      <View style={[styles.actionIcon, { backgroundColor: colors.brandSoft }]}>
+                        <Ionicons name="home-outline" size={17} color={colors.brandPrimary} />
                       </View>
                       <Text style={styles.actionText}>View Property Details</Text>
-                      <Ionicons name="chevron-forward" size={16} color={COLORS.inkSubtle} />
+                      <Ionicons name="chevron-forward" size={16} color={colors.inkSubtle} />
                     </TouchableOpacity>
                     <View style={styles.rowDivider} />
                   </>
@@ -272,11 +275,11 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                     setView('report');
                   }}
                 >
-                  <View style={[styles.actionIcon, { backgroundColor: '#fffbeb' }]}>
-                    <Ionicons name="flag-outline" size={17} color="#d97706" />
+                  <View style={[styles.actionIcon, { backgroundColor: colors.luxurySoft }]}>
+                    <Ionicons name="flag-outline" size={17} color={colors.luxuryAccent} />
                   </View>
                   <Text style={styles.actionText}>Report User / Listing</Text>
-                  <Ionicons name="chevron-forward" size={16} color={COLORS.inkSubtle} />
+                  <Ionicons name="chevron-forward" size={16} color={colors.inkSubtle} />
                 </TouchableOpacity>
 
                 <View style={styles.rowDivider} />
@@ -290,8 +293,8 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                     onBlockUser();
                   }}
                 >
-                  <View style={[styles.actionIcon, { backgroundColor: '#eef2f6' }]}>
-                    <Ionicons name="ban-outline" size={17} color={COLORS.inkSecondary} />
+                  <View style={[styles.actionIcon, { backgroundColor: colors.surfaceSubtle }]}>
+                    <Ionicons name="ban-outline" size={17} color={colors.inkSecondary} />
                   </View>
                   <Text style={styles.actionText}>Block {otherName}</Text>
                 </TouchableOpacity>
@@ -307,8 +310,8 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                     onDeleteChat();
                   }}
                 >
-                  <View style={[styles.actionIcon, { backgroundColor: '#ffe4e6' }]}>
-                    <Ionicons name="trash-outline" size={17} color="#be123c" />
+                  <View style={[styles.actionIcon, { backgroundColor: colors.dangerSoft }]}>
+                    <Ionicons name="trash-outline" size={17} color={colors.danger} />
                   </View>
                   <Text style={styles.actionTextDanger}>Delete Chat</Text>
                 </TouchableOpacity>
@@ -326,7 +329,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                     setView('menu');
                   }}
                 >
-                  <Ionicons name="arrow-back" size={19} color={COLORS.inkPrimary} />
+                  <Ionicons name="arrow-back" size={19} color={colors.inkPrimary} />
                 </TouchableOpacity>
                 <Text style={styles.reportTitle}>Report Conversation</Text>
                 <View style={{ width: 34 }} />
@@ -362,7 +365,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                 <TextInput
                   style={styles.noteInput}
                   placeholder="Add brief details (optional)..."
-                  placeholderTextColor={COLORS.inkSubtle}
+                  placeholderTextColor={colors.inkSubtle}
                   value={reportNote}
                   onChangeText={setReportNote}
                   multiline
@@ -393,335 +396,339 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
 
 export default ChatOptionsModal;
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.34)',
-    justifyContent: 'flex-end',
-    paddingHorizontal: 14,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 18,
-  },
-  sheetCard: {
-    width: '100%',
-    maxWidth: 460,
-    alignSelf: 'center',
-    borderRadius: 28,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor:
-      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.08)',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.16,
-    shadowRadius: 26,
-    elevation: 14,
-  },
-  glassVeil: {
-    backgroundColor:
-      Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.88)' : '#ffffff',
-  },
-  cardBody: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 18,
-  },
-  handleBar: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#cbd5e1',
-    alignSelf: 'center',
-    marginBottom: 12,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  headerTextCol: {
-    flex: 1,
-    marginRight: 10,
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: COLORS.inkPrimary,
-    letterSpacing: -0.3,
-  },
-  headerSubtitle: {
-    fontSize: 12.5,
-    fontWeight: '500',
-    color: COLORS.inkMuted,
-    marginTop: 1,
-  },
-  closeCircleBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(15, 23, 42, 0.06)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  sectionOverline: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.7,
-    textTransform: 'uppercase',
-    color: COLORS.inkMuted,
-  },
-  sectionCaption: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: COLORS.inkSubtle,
-  },
-  themeCardsRow: {
-    flexDirection: 'row',
-    gap: 9,
-    marginBottom: 16,
-  },
-  themeTile: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  miniPreviewCard: {
-    width: '100%',
-    height: 84,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.12)',
-    overflow: 'hidden',
-    position: 'relative',
-    marginBottom: 6,
-  },
-  miniPreviewCardActive: {
-    borderWidth: 2,
-    borderColor: COLORS.brandRose,
-  },
-  miniHeaderBar: {
-    height: 15,
-    paddingHorizontal: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  miniHeaderDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  miniHeaderLine: {
-    flex: 1,
-    height: 4,
-    borderRadius: 2,
-    maxWidth: 32,
-  },
-  miniChatStage: {
-    flex: 1,
-    paddingHorizontal: 6,
-    paddingVertical: 7,
-    justifyContent: 'center',
-    gap: 5,
-  },
-  miniIncomingBubble: {
-    width: '64%',
-    height: 11,
-    borderRadius: 5.5,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignSelf: 'flex-start',
-  },
-  miniOutgoingBubbleWide: {
-    width: '56%',
-    height: 11,
-    borderRadius: 5.5,
-    alignSelf: 'flex-end',
-  },
-  miniOutgoingBubbleShort: {
-    width: '38%',
-    height: 10,
-    borderRadius: 5,
-    alignSelf: 'flex-end',
-  },
-  miniCheckBadge: {
-    position: 'absolute',
-    bottom: 5,
-    right: 5,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: COLORS.brandRose,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#ffffff',
-  },
-  themeName: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: COLORS.inkSecondary,
-    textAlign: 'center',
-  },
-  themeNameActive: {
-    color: COLORS.inkPrimary,
-    fontWeight: '800',
-  },
-  defaultBadgeSlot: {
-    height: 19,
-    marginTop: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  defaultBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 99,
-    backgroundColor: '#f1f5f9',
-  },
-  defaultBadgeActive: {
-    backgroundColor: '#fff1f2',
-  },
-  defaultBadgeText: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    color: COLORS.inkMuted,
-  },
-  defaultBadgeTextActive: {
-    color: COLORS.brandRose,
-  },
-  actionsGroupCard: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
-    overflow: 'hidden',
-  },
-  rowDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(15, 23, 42, 0.07)',
-    marginLeft: 58,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 12.5,
-    gap: 12,
-  },
-  actionIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionText: {
-    flex: 1,
-    fontSize: 14.5,
-    fontWeight: '600',
-    color: COLORS.inkPrimary,
-  },
-  actionTextDanger: {
-    flex: 1,
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: '#be123c',
-  },
+const createStyles = (colors: ThemePalette, isDark: boolean) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(28, 25, 23, 0.34)',
+      justifyContent: 'flex-end',
+      paddingHorizontal: 14,
+      paddingBottom: Platform.OS === 'ios' ? 28 : 18,
+    },
+    sheetCard: {
+      width: '100%',
+      maxWidth: 460,
+      alignSelf: 'center',
+      borderRadius: 28,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      shadowColor: isDark ? '#000000' : '#1C1917',
+      shadowOffset: { width: 0, height: 12 },
+      shadowOpacity: isDark ? 0.36 : 0.16,
+      shadowRadius: 26,
+      elevation: 14,
+    },
+    glassVeil: {
+      backgroundColor:
+        Platform.OS === 'ios'
+          ? isDark
+            ? 'rgba(24, 22, 20, 0.88)'
+            : 'rgba(255, 255, 255, 0.88)'
+          : colors.surface,
+    },
+    cardBody: {
+      paddingHorizontal: 16,
+      paddingTop: 10,
+      paddingBottom: 18,
+    },
+    handleBar: {
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.borderHairline,
+      alignSelf: 'center',
+      marginBottom: 12,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+    },
+    headerTextCol: {
+      flex: 1,
+      marginRight: 10,
+    },
+    headerTitle: {
+      fontSize: 17,
+      fontWeight: '800',
+      color: colors.inkPrimary,
+      letterSpacing: -0.3,
+    },
+    headerSubtitle: {
+      fontSize: 12.5,
+      fontWeight: '500',
+      color: colors.inkMuted,
+      marginTop: 1,
+    },
+    closeCircleBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    sectionHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 10,
+    },
+    sectionOverline: {
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 0.7,
+      textTransform: 'uppercase',
+      color: colors.inkMuted,
+    },
+    sectionCaption: {
+      fontSize: 11,
+      fontWeight: '500',
+      color: colors.inkSubtle,
+    },
+    themeCardsRow: {
+      flexDirection: 'row',
+      gap: 9,
+      marginBottom: 16,
+    },
+    themeTile: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    miniPreviewCard: {
+      width: '100%',
+      height: 84,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      overflow: 'hidden',
+      position: 'relative',
+      marginBottom: 6,
+    },
+    miniPreviewCardActive: {
+      borderWidth: 2,
+      borderColor: colors.brandPrimary,
+    },
+    miniHeaderBar: {
+      height: 15,
+      paddingHorizontal: 6,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    miniHeaderDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    miniHeaderLine: {
+      flex: 1,
+      height: 4,
+      borderRadius: 2,
+      maxWidth: 32,
+    },
+    miniChatStage: {
+      flex: 1,
+      paddingHorizontal: 6,
+      paddingVertical: 7,
+      justifyContent: 'center',
+      gap: 5,
+    },
+    miniIncomingBubble: {
+      width: '64%',
+      height: 11,
+      borderRadius: 5.5,
+      borderWidth: StyleSheet.hairlineWidth,
+      alignSelf: 'flex-start',
+    },
+    miniOutgoingBubbleWide: {
+      width: '56%',
+      height: 11,
+      borderRadius: 5.5,
+      alignSelf: 'flex-end',
+    },
+    miniOutgoingBubbleShort: {
+      width: '38%',
+      height: 10,
+      borderRadius: 5,
+      alignSelf: 'flex-end',
+    },
+    miniCheckBadge: {
+      position: 'absolute',
+      bottom: 5,
+      right: 5,
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: colors.brandPrimary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1.5,
+      borderColor: colors.surface,
+    },
+    themeName: {
+      fontSize: 11.5,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+      textAlign: 'center',
+    },
+    themeNameActive: {
+      color: colors.inkPrimary,
+      fontWeight: '800',
+    },
+    defaultBadgeSlot: {
+      height: 19,
+      marginTop: 3,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    defaultBadge: {
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: 99,
+      backgroundColor: colors.surfaceSubtle,
+    },
+    defaultBadgeActive: {
+      backgroundColor: colors.brandSoft,
+    },
+    defaultBadgeText: {
+      fontSize: 9.5,
+      fontWeight: '700',
+      color: colors.inkMuted,
+    },
+    defaultBadgeTextActive: {
+      color: colors.brandPrimary,
+    },
+    actionsGroupCard: {
+      backgroundColor: colors.canvas,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      overflow: 'hidden',
+    },
+    rowDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.borderHairline,
+      marginLeft: 58,
+    },
+    actionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 14,
+      paddingVertical: 12.5,
+      gap: 12,
+    },
+    actionIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    actionText: {
+      flex: 1,
+      fontSize: 14.5,
+      fontWeight: '600',
+      color: colors.inkPrimary,
+    },
+    actionTextDanger: {
+      flex: 1,
+      fontSize: 14.5,
+      fontWeight: '700',
+      color: colors.danger,
+    },
 
-  // Report sub-view
-  reportHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  reportBackBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.surfaceSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reportTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: COLORS.inkPrimary,
-  },
-  reportScroll: {
-    maxHeight: 300,
-    marginBottom: 14,
-  },
-  reasonRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    gap: 10,
-    marginBottom: 4,
-  },
-  reasonRowSelected: {
-    backgroundColor: '#fff1f2',
-    borderColor: '#fecdd3',
-  },
-  radioOuter: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: COLORS.inkSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioOuterActive: {
-    borderColor: COLORS.brandRose,
-  },
-  radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: COLORS.brandRose,
-  },
-  reasonText: {
-    flex: 1,
-    fontSize: 13.5,
-    fontWeight: '500',
-    color: COLORS.inkSecondary,
-  },
-  reasonTextSelected: {
-    color: COLORS.inkPrimary,
-    fontWeight: '700',
-  },
-  noteInput: {
-    marginTop: 8,
-    backgroundColor: COLORS.surfaceSubtle,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    minHeight: 68,
-    fontSize: 13.5,
-    color: COLORS.inkPrimary,
-    textAlignVertical: 'top',
-  },
-  submitBtn: {
-    backgroundColor: COLORS.inkPrimary,
-    borderRadius: RADII.pill,
-    height: 46,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submitBtnText: {
-    color: '#ffffff',
-    fontSize: 14.5,
-    fontWeight: '700',
-  },
-});
+    // Report sub-view
+    reportHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 12,
+    },
+    reportBackBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    reportTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+    },
+    reportScroll: {
+      maxHeight: 300,
+      marginBottom: 14,
+    },
+    reasonRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: 'transparent',
+      gap: 10,
+      marginBottom: 4,
+    },
+    reasonRowSelected: {
+      backgroundColor: colors.brandSoft,
+      borderColor: colors.brandBorder,
+    },
+    radioOuter: {
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      borderWidth: 1.5,
+      borderColor: colors.inkSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    radioOuterActive: {
+      borderColor: colors.brandPrimary,
+    },
+    radioInner: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: colors.brandPrimary,
+    },
+    reasonText: {
+      flex: 1,
+      fontSize: 13.5,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    reasonTextSelected: {
+      color: colors.inkPrimary,
+      fontWeight: '700',
+    },
+    noteInput: {
+      marginTop: 8,
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 14,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      minHeight: 68,
+      fontSize: 13.5,
+      color: colors.inkPrimary,
+      textAlignVertical: 'top',
+    },
+    submitBtn: {
+      backgroundColor: colors.brandPrimary,
+      borderRadius: RADII.pill,
+      height: 46,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    submitBtnText: {
+      color: colors.brandForeground,
+      fontSize: 14.5,
+      fontWeight: '700',
+    },
+  });

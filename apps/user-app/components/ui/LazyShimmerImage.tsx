@@ -18,16 +18,24 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
+import { useAppTheme } from '../../theme/ThemeProvider';
+
 const MAX_CACHED_IMAGE_URIS = 500;
 const LOADED_IMAGE_URIS = new Set<string>();
 
 const SHIMMER_GRACE_MS = 60;
 const IMAGE_FADE_IN_MS = 120;
 
-const SHIMMER_COLORS = [
-  'rgba(226, 232, 240, 0)',
+const LIGHT_SHIMMER_COLORS = [
+  'rgba(231, 229, 224, 0)',
   'rgba(255, 255, 255, 0.78)',
-  'rgba(226, 232, 240, 0)',
+  'rgba(231, 229, 224, 0)',
+] as const;
+
+const DARK_SHIMMER_COLORS = [
+  'rgba(34, 32, 29, 0)',
+  'rgba(255, 255, 255, 0.12)',
+  'rgba(34, 32, 29, 0)',
 ] as const;
 
 export function markImageUriLoaded(uri: string): void {
@@ -51,6 +59,7 @@ interface ShimmerBandOverlayProps {
 }
 
 const ShimmerBandOverlay = React.memo<ShimmerBandOverlayProps>(({ width, shimmerProgress }) => {
+  const { isDark } = useAppTheme();
   const sweepWidth = Math.max(width, 200);
   const bandWidth = sweepWidth * 0.55;
 
@@ -69,7 +78,10 @@ const ShimmerBandOverlay = React.memo<ShimmerBandOverlayProps>(({ width, shimmer
   return (
     <View
       pointerEvents="none"
-      style={styles.shimmerBackdrop}
+      style={[
+        styles.shimmerBackdrop,
+        { backgroundColor: isDark ? '#22201D' : '#E7E5E0' },
+      ]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -78,7 +90,7 @@ const ShimmerBandOverlay = React.memo<ShimmerBandOverlayProps>(({ width, shimmer
         style={[styles.shimmerBand, { width: bandWidth }, shimmerBandStyle]}
       >
         <LinearGradient
-          colors={SHIMMER_COLORS}
+          colors={isDark ? DARK_SHIMMER_COLORS : LIGHT_SHIMMER_COLORS}
           start={{ x: 0, y: 0.35 }}
           end={{ x: 1, y: 0.65 }}
           style={StyleSheet.absoluteFill}
@@ -111,6 +123,7 @@ const UncachedLazyShimmerImage = React.memo<LazyShimmerImageProps>(
     resizeMode = 'cover',
     style,
   }) => {
+    const { isDark } = useAppTheme();
     const [phase, setPhase] = useState<LoadPhase>(() =>
       LOADED_IMAGE_URIS.has(uri) ? 'loaded' : 'grace'
     );
@@ -230,7 +243,12 @@ const UncachedLazyShimmerImage = React.memo<LazyShimmerImageProps>(
     const showShimmerOverlay = phase === 'shimmering' || phase === 'fading';
 
     return (
-      <View style={[styles.container, { width, height }]}>
+      <View
+        style={[
+          styles.container,
+          { width, height, backgroundColor: isDark ? '#22201D' : '#E7E5E0' },
+        ]}
+      >
         {showShimmerOverlay ? (
           <ShimmerBandOverlay width={width} shimmerProgress={shimmerProgress} />
         ) : null}
@@ -279,7 +297,6 @@ LazyShimmerImage.displayName = 'LazyShimmerImage';
 const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
-    backgroundColor: '#e2e8f0',
     position: 'relative',
   },
   shimmerBackdrop: {
@@ -288,7 +305,6 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: '#e2e8f0',
     overflow: 'hidden',
   },
   shimmerBand: {
