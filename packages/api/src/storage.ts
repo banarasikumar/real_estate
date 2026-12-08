@@ -524,3 +524,168 @@ export const deletePropertyStorageFolder = async (
   }
 };
 
+// ---------------------------------------------------------------------------
+// Property Walkthrough Video & 360° Panorama Helpers (Wave M0)
+// ---------------------------------------------------------------------------
+
+export const PROPERTY_VIDEOS_BUCKET = 'property_videos';
+
+export const PROPERTY_VIDEO_LIMITS = {
+  MAX_BYTES: 50 * 1024 * 1024, // 50 MB
+  MAX_DURATION_SEC: 90,
+} as const;
+
+export const ALLOWED_PROPERTY_VIDEO_MIME_TYPES = [
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+] as const;
+
+const VIDEO_MIME_TO_EXT: Record<string, string> = {
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+};
+
+const ALLOWED_VIRTUAL_TOUR_HOST_SUFFIXES = [
+  'matterport.com',
+  'kuula.co',
+  'cloudpano.com',
+  'scaniverse.com',
+  'poly.cam',
+  'youtube.com',
+  'youtu.be',
+  'vimeo.com',
+  'zillow.com',
+] as const;
+
+export const validatePropertyVideo = (
+  mimeType: string,
+  sizeBytes?: number | null,
+  durationSec?: number | null
+): { valid: boolean; error?: string } => {
+  const normalized = normalizeMimeType(mimeType || 'video/mp4');
+  if (!ALLOWED_PROPERTY_VIDEO_MIME_TYPES.includes(normalized as any)) {
+    return {
+      valid: false,
+      error: `Unsupported video format (${normalized}). Please upload MP4, MOV, or WebM.`,
+    };
+  }
+  if (typeof sizeBytes === 'number' && sizeBytes > PROPERTY_VIDEO_LIMITS.MAX_BYTES) {
+    return {
+      valid: false,
+      error: `Video exceeds the ${formatFileSize(PROPERTY_VIDEO_LIMITS.MAX_BYTES)} limit.`,
+    };
+  }
+  if (typeof durationSec === 'number' && durationSec > PROPERTY_VIDEO_LIMITS.MAX_DURATION_SEC) {
+    return {
+      valid: false,
+      error: `Walkthrough videos cannot exceed ${PROPERTY_VIDEO_LIMITS.MAX_DURATION_SEC} seconds.`,
+    };
+  }
+  return { valid: true };
+};
+
+export interface UploadPropertyVideoInput {
+  propertyId: string;
+  body: ArrayBuffer | Uint8Array | Blob | string;
+  mimeType?: string;
+  sizeBytes?: number | null;
+  durationSec?: number | null;
+}
+
+export const uploadPropertyVideo = async (
+  input: UploadPropertyVideoInput
+): Promise<{ success: boolean; url?: string; error?: any }> => {
+  try {
+    if (!input.propertyId) {
+      return { success: false, error: 'Property ID is required' };
+    }
+    const normalizedMime = normalizeMimeType(input.mimeType || 'video/mp4');
+    const validation = validatePropertyVideo(
+      normalizedMime,
+      input.sizeBytes,
+      input.durationSec
+    );
+    if (!validation.valid) {
+      return { success: false, error: validation.error };
+    }
+
+    const ext = VIDEO_MIME_TO_EXT[normalizedMime] || 'mp4';
+    const uniqueId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const storagePath = `${input.propertyId}/${uniqueId}.${ext}`;
+    const payload = await resolveUploadBody(input.body);
+
+    const { error } = await supabase.storage
+      .from(PROPERTY_VIDEOS_BUCKET)
+      .upload(storagePath, payload, {
+        contentType: normalizedMime,
+        upsert: true,
+      });
+
+    if (error) {
+      console.error('Error uploading property video:', error);
+      return { success: false, error };
+    }
+
+    const { data: publicUrlData } = supabase.storage
+      .from(PROPERTY_VIDEOS_BUCKET)
+      .getPublicUrl(storagePath);
+
+    return { success: true, url: publicUrlData.publicUrl };
+  } catch (err) {
+    console.error('Unexpected error uploading property video:', err);
+    return { success: false, error: err };
+  }
+};
+
+export const deletePropertyVideoFromStorage = async (
+  url: string
+): Promise<{ success: boolean; error?: any }> => {
+  try {
+    if (!url) return { success: true };
+    const bucket = PROPERTY_VIDEOS_BUCKET;
+    let filePath = url;
+    if (filePath.includes(`/${bucket}/`)) {
+      filePath = filePath.split(`/${bucket}/`)[1];
+    } else if (filePath.includes(`${bucket}/`)) {
+      filePath = filePath.split(`${bucket}/`)[1];
+    } else if (filePath.includes('/')) {
+      const parts = filePath.split('/');
+      if (parts.length >= 2) {
+        filePath = `${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
+      }
+    }
+    filePath = decodeURIComponent(filePath.split('?')[0].split('#')[0]);
+    const { error } = await supabase.storage.from(bucket).remove([filePath]);
+    if (error) {
+      console.error('Error deleting property video from storage:', error);
+      return { success: false, error };
+    }
+    return { success: true };
+  } catch (err) {
+    console.error('Unexpected error deleting property video:', err);
+    return { success: false, error: err };
+  }
+};
+
+/**
+ * Validates optional external 3D / VR walkthrough URLs (Matterport, Kuula,
+ * CloudPano, Scaniverse, Polycam, YouTube 360, Vimeo, Zillow 3D) over HTTPS.
+ */
+export const isValidVirtualTourUrl = (rawUrl?: string | null): boolean => {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return ALLOWED_VIRTUAL_TOUR_HOST_SUFFIXES.some(
+      (suffix) => host === suffix || host.endsWith(`.${suffix}`)
+    );
+  } catch {
+    return false;
+  }
+};
+

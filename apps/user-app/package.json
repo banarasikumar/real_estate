@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
+    "@real-estate/theme": "*",
     "@real-estate/types": "*",
     "@real-estate/ui": "*",
     "@repo/api": "*",

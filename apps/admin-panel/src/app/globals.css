@@ -1,1 +1,14 @@
 @import "tailwindcss";
+@import "../../../../packages/theme/styles/tokens.css";
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    @apply bg-[#FAF9F6] text-[#1C1917] antialiased;
+  }
+  .dark body {
+    @apply bg-[#121110] text-[#F5F4F0];
+  }
+}

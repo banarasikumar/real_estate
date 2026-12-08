@@ -118,3 +118,145 @@ export function estimateMonthlyPayment(
 
   return Math.round(monthlyPI + monthlyTax + monthlyIns + monthlyMaintenance);
 }
+
+// ---------------------------------------------------------------------------
+// NRI Display Currency Conversion & Indian State Stamp Duty Estimator
+// ---------------------------------------------------------------------------
+
+export type DisplayCurrency = 'INR' | 'USD' | 'AED';
+
+export const DISPLAY_CURRENCY_OPTIONS: readonly {
+  code: DisplayCurrency;
+  symbol: string;
+  label: string;
+}[] = [
+  { code: 'INR', symbol: '₹', label: '₹ INR' },
+  { code: 'USD', symbol: '$', label: 'US$' },
+  { code: 'AED', symbol: 'AED ', label: 'AED' },
+];
+
+export const INR_PER_UNIT: Record<DisplayCurrency, number> = {
+  INR: 1,
+  USD: 84.5,
+  AED: 23.0,
+};
+
+/**
+ * Formats an INR base price into INR, USD, or AED for NRI comparison pills
+ * while keeping INR as the exact primary system of record.
+ */
+export function formatPriceInCurrency(
+  priceINR?: number | null,
+  currency: DisplayCurrency = 'INR',
+  listType?: string,
+  compact: boolean = false
+): string {
+  if (currency === 'INR') {
+    return compact ? formatINRCompact(priceINR, listType) : formatINRFull(priceINR, listType);
+  }
+  if (priceINR === undefined || priceINR === null || Number.isNaN(priceINR) || priceINR <= 0) {
+    return '--';
+  }
+  const suffix = listType === 'RENT' ? '/mo' : '';
+  const converted = priceINR / INR_PER_UNIT[currency];
+  const prefix = currency === 'USD' ? 'US$' : 'AED ';
+
+  if (compact) {
+    if (converted >= 1_000_000) {
+      return `${prefix}${Number((converted / 1_000_000).toFixed(2))}M${suffix}`;
+    }
+    if (converted >= 1_000) {
+      return `${prefix}${Math.round(converted / 1_000)}K${suffix}`;
+    }
+  }
+  return `${prefix}${Math.round(converted).toLocaleString('en-US')}${suffix}`;
+}
+
+export function formatPerSqftInCurrency(
+  priceINR?: number | null,
+  areaSqft?: number | null,
+  currency: DisplayCurrency = 'INR',
+  listType?: string
+): string | null {
+  if (currency === 'INR') {
+    return formatINRPerSqft(priceINR, areaSqft, listType);
+  }
+  if (!priceINR || !areaSqft || priceINR <= 0 || areaSqft <= 0) {
+    return null;
+  }
+  const convertedRate = priceINR / areaSqft / INR_PER_UNIT[currency];
+  const prefix = currency === 'USD' ? 'US$' : 'AED ';
+  const suffix = listType === 'RENT' ? '/sq.ft./mo' : '/sq.ft.';
+  return `${prefix}${Math.round(convertedRate).toLocaleString('en-US')}${suffix}`;
+}
+
+export interface IndianClosingCostEstimate {
+  stateLabel: string;
+  stampDutyRatePct: number;
+  stampDutyAmount: number;
+  registrationRatePct: number;
+  registrationFee: number;
+  legalAndGstNote: string;
+  totalClosingCost: number;
+  totalAllInCost: number;
+}
+
+/**
+ * Estimates Indian state Stamp Duty & Registration charges by city/state,
+ * including female-buyer rebate rules where applicable.
+ */
+export function estimateIndianClosingCosts(
+  priceINR: number,
+  stateOrCity?: string,
+  isFemaleBuyer: boolean = false
+): IndianClosingCostEstimate {
+  const safePrice = Math.max(0, priceINR || 0);
+  const loc = (stateOrCity || '').toLowerCase();
+
+  let stateLabel = 'India Standard';
+  let stampDutyRatePct = 5.0;
+  let registrationRatePct = 1.0;
+  let registrationCap: number | null = null;
+
+  if (loc.includes('mumbai') || loc.includes('maharashtra') || loc.includes('pune')) {
+    stateLabel = 'Maharashtra';
+    stampDutyRatePct = isFemaleBuyer ? 5.0 : 6.0;
+    registrationRatePct = 1.0;
+    registrationCap = 30000;
+  } else if (loc.includes('bangalore') || loc.includes('bengaluru') || loc.includes('karnataka')) {
+    stateLabel = 'Karnataka';
+    stampDutyRatePct = 5.0;
+    registrationRatePct = 1.0;
+  } else if (loc.includes('delhi') || loc.includes('ncr') || loc.includes('gurgaon') || loc.includes('gurugram')) {
+    stateLabel = 'Delhi NCR';
+    stampDutyRatePct = isFemaleBuyer ? 4.0 : 6.0;
+    registrationRatePct = 1.0;
+  } else if (loc.includes('goa')) {
+    stateLabel = 'Goa';
+    stampDutyRatePct = 4.5;
+    registrationRatePct = 3.0;
+  } else if (loc.includes('ranchi') || loc.includes('jharkhand')) {
+    stateLabel = 'Jharkhand';
+    stampDutyRatePct = 4.0;
+    registrationRatePct = 3.0;
+  }
+
+  const stampDutyAmount = Math.round(safePrice * (stampDutyRatePct / 100));
+  const rawReg = Math.round(safePrice * (registrationRatePct / 100));
+  const registrationFee = registrationCap !== null ? Math.min(rawReg, registrationCap) : rawReg;
+  const totalClosingCost = stampDutyAmount + registrationFee;
+
+  return {
+    stateLabel,
+    stampDutyRatePct,
+    stampDutyAmount,
+    registrationRatePct,
+    registrationFee,
+    legalAndGstNote:
+      registrationCap !== null
+        ? `Includes ₹${registrationCap.toLocaleString('en-IN')} state registration cap (Resale GST exempt)`
+        : 'Resale ready-to-move properties are GST exempt (under-construction 5% GST)',
+    totalClosingCost,
+    totalAllInCost: safePrice + totalClosingCost,
+  };
+}

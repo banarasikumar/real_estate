@@ -7,38 +7,51 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NotificationProvider } from '../context/NotificationContext';
 import { InAppNotificationBanner } from '../components/InAppNotificationBanner';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { ThemeProvider, useAppTheme } from '../theme/ThemeProvider';
 
 LogBox.ignoreLogs(['SafeAreaView has been deprecated']);
+
+function RootStackNavigator() {
+  const { colors, isDark } = useAppTheme();
+
+  return (
+    <>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="property/[id]"
+          options={{
+            headerShown: false,
+            animation: 'none',
+            contentStyle: { backgroundColor: colors.surface },
+          }}
+        />
+        <Stack.Screen
+          name="chat/[id]"
+          options={{
+            headerShown: false,
+            animation: 'slide_from_right',
+            contentStyle: { backgroundColor: isDark ? colors.canvas : '#faf7f2' },
+          }}
+        />
+        <Stack.Screen name="notifications" options={{ headerShown: false }} />
+      </Stack>
+      <InAppNotificationBanner />
+    </>
+  );
+}
 
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <AuthProvider>
-          <NotificationProvider>
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="property/[id]"
-                options={{
-                  headerShown: false,
-                  animation: 'none',
-                  contentStyle: { backgroundColor: '#ffffff' },
-                }}
-              />
-              <Stack.Screen
-                name="chat/[id]"
-                options={{
-                  headerShown: false,
-                  animation: 'slide_from_right',
-                  contentStyle: { backgroundColor: '#faf7f2' },
-                }}
-              />
-              <Stack.Screen name="notifications" options={{ headerShown: false }} />
-            </Stack>
-            <InAppNotificationBanner />
-          </NotificationProvider>
-        </AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <NotificationProvider>
+              <RootStackNavigator />
+            </NotificationProvider>
+          </AuthProvider>
+        </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

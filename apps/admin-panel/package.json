@@ -10,6 +10,7 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
+    "@real-estate/theme": "*",
     "@real-estate/types": "*",
     "@real-estate/ui": "*",
     "@repo/api": "*",

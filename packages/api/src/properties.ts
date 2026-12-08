@@ -1,5 +1,13 @@
 import { supabase } from './client';
-import { Property, SavedSearch, AvailabilityStatus, ComplexUnit, UnitAvailability } from './database.types';
+import {
+  Property,
+  SavedSearch,
+  AvailabilityStatus,
+  ComplexUnit,
+  UnitAvailability,
+  MediaType,
+  PropertyMediaKind,
+} from './database.types';
 import { deletePropertyStorageFolder } from './storage';
 
 export interface SearchBounds {
@@ -295,7 +303,7 @@ export const getPropertyById = async (id: string) => {
   try {
     const { data, error } = await supabase
       .from('properties')
-      .select('*, property_media(id, url, is_featured, display_order)')
+      .select('*, property_media(*)')
       .eq('id', id)
       .single();
 
@@ -762,13 +770,40 @@ export const createProperty = async (propertyData: Partial<import('./database.ty
 };
 
 
-export const addPropertyMedia = async (propertyId: string, url: string, isFeatured: boolean = false, displayOrder: number = 0) => {
+export interface AddPropertyMediaOptions {
+  type?: MediaType;
+  media_kind?: PropertyMediaKind;
+  thumbnail_url?: string | null;
+  room_category?: string | null;
+  duration_sec?: number | null;
+  caption?: string | null;
+}
+
+export const addPropertyMedia = async (
+  propertyId: string,
+  url: string,
+  isFeatured: boolean = false,
+  displayOrder: number = 0,
+  options?: AddPropertyMediaOptions
+) => {
   try {
+    const row: Record<string, any> = {
+      property_id: propertyId,
+      url,
+      type: options?.type ?? (options?.media_kind === 'VIDEO' ? 'VIDEO' : 'IMAGE'),
+      is_featured: isFeatured,
+      display_order: displayOrder,
+    };
+
+    if (options?.media_kind !== undefined) row.media_kind = options.media_kind;
+    if (options?.thumbnail_url !== undefined) row.thumbnail_url = options.thumbnail_url;
+    if (options?.room_category !== undefined) row.room_category = options.room_category;
+    if (options?.duration_sec !== undefined) row.duration_sec = options.duration_sec;
+    if (options?.caption !== undefined) row.caption = options.caption;
+
     const { data, error } = await supabase
       .from('property_media')
-      .insert([
-        { property_id: propertyId, url, type: 'IMAGE', is_featured: isFeatured, display_order: displayOrder },
-      ])
+      .insert([row])
       .select()
       .single();
 

@@ -1,9 +1,13 @@
 import { File, Paths } from 'expo-file-system';
 import type { ChatMessage, Conversation } from '@repo/api';
+import type { ThemePreference } from '@real-estate/theme';
 import type { ChatThemeId } from '../components/chat/chatThemes';
 
 const AUTH_SESSION_FILE = 'supabase-auth-session.json';
 const CHAT_PREFS_FILE = 'concierge-chat-prefs.json';
+const APP_PREFS_FILE = 'app-ui-prefs.json';
+const RECENTLY_VIEWED_FILE = 'recently-viewed-properties.json';
+const MAX_RECENTLY_VIEWED = 12;
 const CHAT_CACHE_DIR = 'chat-cache';
 const CHAT_LRU_FILE = 'chat-cache/lru-order.json';
 const MAX_PERSISTED_INBOX_CONVS = 40;
@@ -334,4 +338,60 @@ export function savePersistedThreadMessages(
   const nextLru = { order };
   memoryCache.set(CHAT_LRU_FILE, nextLru);
   scheduleAsyncJsonWrite(CHAT_LRU_FILE, nextLru, 500);
+}
+
+// ---------------------------------------------------------------------------
+// App UI Theme Preference & Recently Viewed Property Snapshot Store
+// ---------------------------------------------------------------------------
+
+const VALID_THEME_PREFS: readonly ThemePreference[] = ['light', 'dark', 'system'];
+
+export function getAppThemePreference(): ThemePreference {
+  const store = readJsonStore(APP_PREFS_FILE);
+  const saved = store.themePreference;
+  if (typeof saved === 'string' && VALID_THEME_PREFS.includes(saved as ThemePreference)) {
+    return saved as ThemePreference;
+  }
+  return 'light';
+}
+
+export function setAppThemePreference(themePreference: ThemePreference): void {
+  const store = readJsonStore(APP_PREFS_FILE);
+  writeJsonStore(APP_PREFS_FILE, { ...store, themePreference });
+}
+
+export interface RecentlyViewedProperty {
+  id: string;
+  title: string;
+  price: number;
+  list_type: 'SALE' | 'RENT' | string;
+  prop_type?: string;
+  bedrooms?: number;
+  bathrooms?: number;
+  area_sqft?: number;
+  address?: string;
+  city?: string;
+  imageUrl?: string;
+  viewedAt: number;
+}
+
+export function getRecentlyViewedProperties(): RecentlyViewedProperty[] {
+  const store = readJsonStore(RECENTLY_VIEWED_FILE);
+  return Array.isArray(store.items) ? (store.items as RecentlyViewedProperty[]) : [];
+}
+
+export function recordRecentlyViewedProperty(
+  item: Omit<RecentlyViewedProperty, 'viewedAt'>
+): RecentlyViewedProperty[] {
+  if (!item?.id) return getRecentlyViewedProperties();
+  const current = getRecentlyViewedProperties();
+  const entry: RecentlyViewedProperty = {
+    ...item,
+    viewedAt: Date.now(),
+  };
+  const next = [entry, ...current.filter((p) => p.id !== item.id)].slice(0, MAX_RECENTLY_VIEWED);
+  const payload = { items: next };
+  memoryCache.set(RECENTLY_VIEWED_FILE, payload as unknown as Record<string, unknown>);
+  scheduleAsyncJsonWrite(RECENTLY_VIEWED_FILE, payload, 200);
+  return next;
 }

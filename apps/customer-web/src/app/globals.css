@@ -1,30 +1,6 @@
 @import "tailwindcss";
 @source "../../../../packages/ui/src";
-
-@layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 346 87% 43%; /* Rose 600 */
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 221.2 83.2% 53.3%; /* Blue 600 */
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 346 87% 43%;
-    --radius: 0.75rem;
-  }
-}
+@import "../../../../packages/theme/styles/tokens.css";
 
 @layer base {
   * {
@@ -32,7 +8,10 @@
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-white text-slate-900 antialiased;
+    @apply bg-[#FAF9F6] text-[#1C1917] antialiased;
+  }
+  .dark body {
+    @apply bg-[#121110] text-[#F5F4F0];
   }
 }
 

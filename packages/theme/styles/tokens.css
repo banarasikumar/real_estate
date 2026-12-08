@@ -1,0 +1,94 @@
+:root {
+  --re-canvas: #FAF9F6;
+  --re-surface: #FFFFFF;
+  --re-surface-subtle: #F4F2ED;
+  --re-border-hairline: #E7E5E0;
+
+  --re-ink-primary: #1C1917;
+  --re-ink-secondary: #57534E;
+  --re-ink-muted: #78716C;
+  --re-ink-subtle: #A8A29E;
+
+  --re-brand-primary: #0D5C4B;
+  --re-brand-pressed: #084235;
+  --re-brand-foreground: #FFFFFF;
+  --re-brand-soft: #EEF7F4;
+  --re-brand-border: #CBE5DC;
+
+  --re-luxury-accent: #855D2B;
+  --re-luxury-soft: #FAF5EC;
+  --re-luxury-border: #E9D9BF;
+
+  --re-heart-active: #E11D48;
+  --re-warning: #B45309;
+  --re-danger: #C53030;
+  --re-executive-bg: #1C1917;
+
+  --background: #FAF9F6;
+  --foreground: #1C1917;
+  --card: #FFFFFF;
+  --card-foreground: #1C1917;
+  --popover: #FFFFFF;
+  --popover-foreground: #1C1917;
+  --primary: #0D5C4B;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F4F2ED;
+  --secondary-foreground: #1C1917;
+  --muted: #F4F2ED;
+  --muted-foreground: #57534E;
+  --accent: #EEF7F4;
+  --accent-foreground: #0D5C4B;
+  --destructive: #C53030;
+  --destructive-foreground: #FFFFFF;
+  --border: #E7E5E0;
+  --input: #E7E5E0;
+  --ring: #0D5C4B;
+  --radius: 0.875rem;
+}
+
+.dark {
+  --re-canvas: #121110;
+  --re-surface: #181614;
+  --re-surface-subtle: #22201D;
+  --re-border-hairline: #2E2B27;
+
+  --re-ink-primary: #F5F4F0;
+  --re-ink-secondary: #A8A29E;
+  --re-ink-muted: #78716C;
+  --re-ink-subtle: #57534E;
+
+  --re-brand-primary: #2EC4A0;
+  --re-brand-pressed: #22A686;
+  --re-brand-foreground: #0A221C;
+  --re-brand-soft: #132A24;
+  --re-brand-border: #1F4B3F;
+
+  --re-luxury-accent: #D6B074;
+  --re-luxury-soft: #282117;
+  --re-luxury-border: #473923;
+
+  --re-heart-active: #F43F5E;
+  --re-warning: #F59E0B;
+  --re-danger: #F87171;
+  --re-executive-bg: #1C1A18;
+
+  --background: #121110;
+  --foreground: #F5F4F0;
+  --card: #181614;
+  --card-foreground: #F5F4F0;
+  --popover: #181614;
+  --popover-foreground: #F5F4F0;
+  --primary: #2EC4A0;
+  --primary-foreground: #0A221C;
+  --secondary: #22201D;
+  --secondary-foreground: #F5F4F0;
+  --muted: #22201D;
+  --muted-foreground: #A8A29E;
+  --accent: #132A24;
+  --accent-foreground: #2EC4A0;
+  --destructive: #F87171;
+  --destructive-foreground: #121110;
+  --border: #2E2B27;
+  --input: #2E2B27;
+  --ring: #2EC4A0;
+}
