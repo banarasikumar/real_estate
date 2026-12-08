@@ -1,5 +1,9 @@
 import type { ViewStyle } from 'react-native';
 import {
+  VELVET_ROSE_LIGHT,
+  VELVET_ROSE_DARK,
+  VELVET_ROSE_TONAL_RAMP,
+  VELVET_ROSE_MAP_PINS,
   IMPERIAL_EMERALD_LIGHT,
   IMPERIAL_EMERALD_DARK,
   THEME_PALETTES,
@@ -11,10 +15,16 @@ import {
   type ThemeMode,
   type ThemePreference,
   type ThemePalette,
+  type BrandTonalRamp,
   type EmeraldTonalRamp,
+  type MapPinTokens,
 } from '@real-estate/theme';
 
 export {
+  VELVET_ROSE_LIGHT,
+  VELVET_ROSE_DARK,
+  VELVET_ROSE_TONAL_RAMP,
+  VELVET_ROSE_MAP_PINS,
   IMPERIAL_EMERALD_LIGHT,
   IMPERIAL_EMERALD_DARK,
   THEME_PALETTES,
@@ -24,29 +34,36 @@ export {
   SPRINGS,
   TIMINGS,
 };
-export type { ThemeMode, ThemePreference, ThemePalette, EmeraldTonalRamp };
+export type {
+  ThemeMode,
+  ThemePreference,
+  ThemePalette,
+  BrandTonalRamp,
+  EmeraldTonalRamp,
+  MapPinTokens,
+};
 
 /**
- * Shared design tokens for user-app (Imperial Emerald & Warm Limestone).
+ * Shared design tokens for user-app (Velvet Rose & Warm Vanilla).
  * Backward-compatible color aliases map cleanly onto the unified Light palette
  * while new/upgraded screens consume `useAppTheme()` for Light + Dark reactivity.
  */
 export const COLORS = {
-  ...IMPERIAL_EMERALD_LIGHT,
+  ...VELVET_ROSE_LIGHT,
 
-  // Backward-compatible aliases during Wave M0 -> M3 migration
-  brandRose: IMPERIAL_EMERALD_LIGHT.brandPrimary,
-  brandRoseSoft: IMPERIAL_EMERALD_LIGHT.brandSoft,
-  brandRoseBorder: IMPERIAL_EMERALD_LIGHT.brandBorder,
-  brandRoseDark: IMPERIAL_EMERALD_LIGHT.brandPressed,
+  brandRose: VELVET_ROSE_LIGHT.brandPrimary,
+  brandRoseSoft: VELVET_ROSE_LIGHT.brandSoft,
+  brandRoseBorder: VELVET_ROSE_LIGHT.brandBorder,
+  brandRoseDark: VELVET_ROSE_LIGHT.brandPressed,
 
-  emerald: IMPERIAL_EMERALD_LIGHT.brandPrimary,
-  emeraldSoft: IMPERIAL_EMERALD_LIGHT.brandSoft,
-  emeraldBorder: IMPERIAL_EMERALD_LIGHT.brandBorder,
+  // Keep emerald alias mapped to Deep Pine semantic trust/verified tokens
+  emerald: VELVET_ROSE_LIGHT.success,
+  emeraldSoft: VELVET_ROSE_LIGHT.successSoft,
+  emeraldBorder: VELVET_ROSE_LIGHT.successBorder,
 
-  amber: IMPERIAL_EMERALD_LIGHT.warning,
-  amberSoft: IMPERIAL_EMERALD_LIGHT.luxurySoft,
-  amberBorder: IMPERIAL_EMERALD_LIGHT.luxuryBorder,
+  amber: VELVET_ROSE_LIGHT.warning,
+  amberSoft: VELVET_ROSE_LIGHT.luxurySoft,
+  amberBorder: VELVET_ROSE_LIGHT.luxuryBorder,
 } as const;
 
 export const TYPOGRAPHY = {
@@ -73,7 +90,7 @@ export const TYPOGRAPHY = {
 export type ShadowTokens = Record<'card' | 'hero' | 'floating', ViewStyle>;
 
 export function getShadows(mode: ThemeMode = 'light'): ShadowTokens {
-  const shadowColor = mode === 'dark' ? '#000000' : '#1C1917';
+  const shadowColor = mode === 'dark' ? '#000000' : '#1B1618';
   const opacityScale = mode === 'dark' ? 1.8 : 1;
 
   return {

@@ -22,8 +22,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --shadow-card: 0 2px 12px rgba(28, 25, 23, 0.06);
-  --shadow-floating: 0 12px 32px rgba(28, 25, 23, 0.14);
+  --shadow-card: 0 2px 12px rgba(27, 22, 24, 0.06);
+  --shadow-floating: 0 12px 32px rgba(27, 22, 24, 0.14);
 }
 
 @layer base {
@@ -36,7 +36,7 @@
     @apply antialiased;
   }
   .dark body {
-    background-color: #121110;
-    color: #F5F4F0;
+    background-color: #120F11;
+    color: #FDF9FA;
   }
 }

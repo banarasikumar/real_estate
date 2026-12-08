@@ -240,7 +240,7 @@ export default function OwnerDashboardScreen() {
           </View>
         </View>
 
-        {/* Monochrome Emerald + Bronze KPI Metric Widgets */}
+        {/* Velvet Rose + Champagne Gold KPI Metric Widgets */}
         <View style={styles.kpiGrid}>
           {/* Card 1: Views */}
           <View style={styles.kpiCard}>
@@ -473,9 +473,9 @@ const styles = StyleSheet.create({
   liveBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#132A24',
+    backgroundColor: '#351722',
     borderWidth: 1,
-    borderColor: '#1F4B3F',
+    borderColor: '#5E2538',
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 10,

@@ -81,7 +81,7 @@ const WebVoiceNotePlayer: React.FC<WebVoiceNotePlayerProps> = ({
   return (
     <div
       className={`flex items-center gap-2.5 min-w-[230px] max-w-[300px] py-1 ${
-        isOutgoing ? "text-white dark:text-[#0A221C]" : "text-[#1C1917] dark:text-[#F5F4F0]"
+        isOutgoing ? "text-white dark:text-white" : "text-[#1B1618] dark:text-[#FDF9FA]"
       }`}
     >
       {src && (
@@ -112,8 +112,8 @@ const WebVoiceNotePlayer: React.FC<WebVoiceNotePlayerProps> = ({
         disabled={!src}
         className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 transition-transform active:scale-95 ${
           isOutgoing
-            ? "bg-white dark:bg-[#0A221C] text-[#0D5C4B] dark:text-[#2EC4A0] shadow-sm"
-            : "bg-[#0D5C4B] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C] shadow-sm"
+            ? "bg-white dark:bg-white text-[#D61F4C] dark:text-[#F43F68] shadow-sm"
+            : "bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white shadow-sm"
         } disabled:opacity-40`}
       >
         {playing ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
@@ -136,11 +136,11 @@ const WebVoiceNotePlayer: React.FC<WebVoiceNotePlayerProps> = ({
                   className={`w-[2.5px] rounded-full transition-colors ${
                     isOutgoing
                       ? active
-                        ? "bg-white dark:bg-[#0A221C]"
-                        : "bg-white/40 dark:bg-[#0A221C]/35"
+                        ? "bg-white dark:bg-white"
+                        : "bg-white/40 dark:bg-white/40"
                       : active
-                      ? "bg-[#0D5C4B] dark:bg-[#2EC4A0]"
-                      : "bg-[#E7E5E0] dark:bg-[#2E2B27]"
+                      ? "bg-[#D61F4C] dark:bg-[#F43F68]"
+                      : "bg-[#EAE2DA] dark:bg-[#3A2F35]"
                   }`}
                   style={{ height: `${Math.max(18, Math.round(val * 100))}%` }}
                 />
@@ -152,7 +152,7 @@ const WebVoiceNotePlayer: React.FC<WebVoiceNotePlayerProps> = ({
         <div className="flex items-center justify-between mt-0.5">
           <span
             className={`text-[10px] tabular-nums ${
-              isOutgoing ? "text-white/80 dark:text-[#0A221C]/80" : "text-[#78716C] dark:text-[#A8A29E]"
+              isOutgoing ? "text-white/80 dark:text-white/85" : "text-[#83777C] dark:text-[#B8A7AE]"
             }`}
           >
             {playing ? formatDurationMs(positionMs) : formatDurationMs(durationMs)}
@@ -162,8 +162,8 @@ const WebVoiceNotePlayer: React.FC<WebVoiceNotePlayerProps> = ({
             onClick={cycleSpeed}
             className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full transition-colors ${
               isOutgoing
-                ? "bg-white/20 dark:bg-black/15 text-white dark:text-[#0A221C] hover:bg-white/30"
-                : "bg-[#F4F2ED] dark:bg-[#22201D] text-[#57534E] dark:text-[#A8A29E] hover:bg-[#E7E5E0] dark:hover:bg-[#2E2B27]"
+                ? "bg-white/20 dark:bg-black/15 text-white dark:text-white hover:bg-white/30"
+                : "bg-[#F5EFEA] dark:bg-[#261F23] text-[#6D6266] dark:text-[#B8A7AE] hover:bg-[#EAE2DA] dark:hover:bg-[#3A2F35]"
             }`}
           >
             {SPEEDS[speedIdx]}x
@@ -190,18 +190,18 @@ const getDocBadge = (fileName: string, mimeType: string) => {
   if (lower.includes("pdf")) {
     return {
       label: "PDF",
-      cls: "bg-red-50 text-[#C53030] border-red-200 dark:bg-red-950/40 dark:text-[#F87171] dark:border-red-900/50",
+      cls: "bg-red-50 text-[#B91C1C] border-red-200 dark:bg-red-950/40 dark:text-[#F87171] dark:border-red-900/50",
     };
   }
   if (lower.includes("xls") || lower.includes("sheet") || lower.includes("excel")) {
     return {
       label: "XLS",
-      cls: "bg-[#EEF7F4] text-[#0D5C4B] border-[#CBE5DC] dark:bg-[#132A24] dark:text-[#2EC4A0] dark:border-[#1F4B3F]",
+      cls: "bg-[#FFF0F3] text-[#D61F4C] border-[#F7C6D2] dark:bg-[#351722] dark:text-[#F43F68] dark:border-[#5E2538]",
     };
   }
   return {
     label: "DOC",
-    cls: "bg-[#FAF5EC] text-[#855D2B] border-[#E9D9BF] dark:bg-[#282117] dark:text-[#D6B074] dark:border-[#473923]",
+    cls: "bg-[#FBF4E8] text-[#B5813C] border-[#EDD9BC] dark:bg-[#2E2316] dark:text-[#E0B06A] dark:border-[#4D3A22]",
   };
 };
 
@@ -312,8 +312,8 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
             key={doc.id}
             className={`flex items-center gap-2.5 p-2.5 rounded-xl border min-w-[220px] max-w-[290px] ${
               isOutgoing
-                ? "bg-white/15 dark:bg-black/15 border-white/25 dark:border-black/15 text-white dark:text-[#0A221C]"
-                : "bg-[#FAF9F6] dark:bg-[#22201D] border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0]"
+                ? "bg-white/15 dark:bg-black/15 border-white/25 dark:border-black/15 text-white dark:text-white"
+                : "bg-[#FDFBF7] dark:bg-[#261F23] border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA]"
             }`}
           >
             <div
@@ -325,7 +325,7 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
               <p className="text-xs font-semibold truncate">{doc.file_name}</p>
               <p
                 className={`text-[10px] ${
-                  isOutgoing ? "text-white/80 dark:text-[#0A221C]/75" : "text-[#78716C] dark:text-[#A8A29E]"
+                  isOutgoing ? "text-white/80 dark:text-white/80" : "text-[#83777C] dark:text-[#B8A7AE]"
                 }`}
               >
                 {formatFileSize(doc.size_bytes)}
@@ -339,8 +339,8 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
                   title="Preview PDF"
                   className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                     isOutgoing
-                      ? "hover:bg-white/20 text-white dark:text-[#0A221C]"
-                      : "hover:bg-[#E7E5E0] dark:hover:bg-[#2E2B27] text-[#57534E] dark:text-[#A8A29E]"
+                      ? "hover:bg-white/20 text-white dark:text-white"
+                      : "hover:bg-[#EAE2DA] dark:hover:bg-[#3A2F35] text-[#6D6266] dark:text-[#B8A7AE]"
                   }`}
                 >
                   <Eye className="w-4 h-4" />
@@ -355,8 +355,8 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
                   title="Download file"
                   className={`p-1.5 rounded-lg transition-colors ${
                     isOutgoing
-                      ? "hover:bg-white/20 text-white dark:text-[#0A221C]"
-                      : "hover:bg-[#E7E5E0] dark:hover:bg-[#2E2B27] text-[#57534E] dark:text-[#A8A29E]"
+                      ? "hover:bg-white/20 text-white dark:text-white"
+                      : "hover:bg-[#EAE2DA] dark:hover:bg-[#3A2F35] text-[#6D6266] dark:text-[#B8A7AE]"
                   }`}
                 >
                   <Download className="w-4 h-4" />

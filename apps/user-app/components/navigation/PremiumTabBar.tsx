@@ -324,7 +324,7 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
 
   const activeColor = colors.brandPrimary;
   const inactiveColor = colors.inkSecondary;
-  const pressWashColor = isDark ? 'rgba(46, 196, 160, 0.12)' : 'rgba(13, 92, 75, 0.08)';
+  const pressWashColor = isDark ? 'rgba(244, 63, 104, 0.12)' : 'rgba(214, 31, 76, 0.08)';
   const badgeTextColor = colors.brandForeground;
   const badgeBorderColor = colors.surface;
   const { width: windowWidth } = useWindowDimensions();

@@ -201,7 +201,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     },
     countPill: {
       marginLeft: 6,
-      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(28, 25, 23, 0.07)',
+      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(27, 22, 24, 0.07)',
       paddingHorizontal: 6,
       paddingVertical: 1.5,
       borderRadius: RADII.pill,

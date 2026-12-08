@@ -271,7 +271,7 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
         </View>
 
         <View style={styles.emeraldBadge}>
-          <Ionicons name="trending-up" size={14} color={OWNER_COLORS.brandPrimary} style={styles.badgeIcon} />
+          <Ionicons name="trending-up" size={14} color={OWNER_COLORS.success} style={styles.badgeIcon} />
           <Text style={styles.emeraldBadgeText}>+28.4% vs last period</Text>
         </View>
       </View>
@@ -280,7 +280,7 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
       <View style={styles.svgWrapper} {...panResponder.panHandlers}>
         <Svg width={containerWidth} height={chartHeight}>
           <Defs>
-            {/* Luscious Imperial Emerald gradient under the curve */}
+            {/* Luscious Velvet Rose gradient under the curve */}
             <LinearGradient id="emeraldGradient" x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0%" stopColor={OWNER_COLORS.brandPrimary} stopOpacity="0.35" />
               <Stop offset="65%" stopColor={OWNER_COLORS.brandPrimary} stopOpacity="0.08" />
@@ -567,9 +567,9 @@ const styles = StyleSheet.create({
   emeraldBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: OWNER_COLORS.brandSoft,
+    backgroundColor: OWNER_COLORS.successSoft,
     borderWidth: 1,
-    borderColor: OWNER_COLORS.brandBorder,
+    borderColor: OWNER_COLORS.successBorder,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 16,
@@ -580,7 +580,7 @@ const styles = StyleSheet.create({
   emeraldBadgeText: {
     fontSize: 12,
     fontWeight: '700',
-    color: OWNER_COLORS.brandPrimary,
+    color: OWNER_COLORS.success,
   },
   svgWrapper: {
     position: 'relative',

@@ -6,7 +6,7 @@ import { BottomNav } from "../components/BottomNav";
 import { WebThemeProvider } from "../components/WebThemeProvider";
 
 export const metadata = {
-  title: "Real Estate MVP | Imperial Emerald Luxury Homes",
+  title: "Real Estate MVP | Velvet Rose Luxury Homes",
   description: "Discover RERA-verified luxury residences, villas, and rentals with transparent pricing.",
 };
 
@@ -67,7 +67,7 @@ export default function RootLayout({
         />
       </head>
       <body
-        className="min-h-screen bg-[#FAF9F6] dark:bg-[#121110] text-[#1C1917] dark:text-[#F5F4F0] flex flex-col transition-colors duration-200"
+        className="min-h-screen bg-[#FDFBF7] dark:bg-[#120F11] text-[#1B1618] dark:text-[#FDF9FA] flex flex-col transition-colors duration-200"
         suppressHydrationWarning
       >
         <WebThemeProvider>
@@ -80,17 +80,17 @@ export default function RootLayout({
 
             {/* Footer */}
             <footer
-              className="bg-white dark:bg-[#181614] border-t border-[#E7E5E0] dark:border-[#2E2B27] py-8 mt-auto hidden md:block transition-colors duration-200"
+              className="bg-white dark:bg-[#1C171A] border-t border-[#EAE2DA] dark:border-[#3A2F35] py-8 mt-auto hidden md:block transition-colors duration-200"
               suppressHydrationWarning
             >
               <div
-                className="container mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-[#57534E] dark:text-[#A8A29E]"
+                className="container mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-[#6D6266] dark:text-[#B8A7AE]"
                 suppressHydrationWarning
               >
                 <span>
-                  &copy; {new Date().getFullYear()} Real Estate App MVP. Crafted in Warm Limestone &amp; Imperial Emerald.
+                  &copy; {new Date().getFullYear()} Real Estate App MVP. Crafted in Warm Vanilla &amp; Velvet Rose.
                 </span>
-                <span className="text-xs text-[#78716C] dark:text-[#A8A29E]">
+                <span className="text-xs text-[#83777C] dark:text-[#B8A7AE]">
                   Zero Buyer Brokerage &middot; RERA Verified Listings
                 </span>
               </div>

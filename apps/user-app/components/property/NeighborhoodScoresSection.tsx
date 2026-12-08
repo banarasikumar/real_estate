@@ -229,9 +229,9 @@ export const NeighborhoodScoresSection: React.FC<NeighborhoodScoresSectionProps>
               Nearby Rated Schools
             </Text>
           </View>
-          <View style={[styles.verifiedSchoolBadge, { backgroundColor: colors.brandSoft }]}>
-            <Ionicons name="shield-checkmark" size={12} color={colors.brandPrimary} />
-            <Text style={[styles.verifiedSchoolBadgeText, { color: colors.brandPrimary }]}>
+          <View style={[styles.verifiedSchoolBadge, { backgroundColor: colors.successSoft }]}>
+            <Ionicons name="shield-checkmark" size={12} color={colors.success} />
+            <Text style={[styles.verifiedSchoolBadgeText, { color: colors.success }]}>
               Verified Proximity
             </Text>
           </View>

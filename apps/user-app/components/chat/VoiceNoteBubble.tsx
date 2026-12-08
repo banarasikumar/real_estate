@@ -26,7 +26,7 @@ export const VoiceNoteBubble: React.FC<VoiceNoteBubbleProps> = ({
   attachment,
   signedUrl,
   isOutgoing,
-  accentColor = '#0D5C4B',
+  accentColor = '#D61F4C',
   activeAudioId,
   onActivateAudio,
 }) => {

@@ -49,11 +49,11 @@ export const ReraVerificationModal = React.memo<ReraVerificationModalProps>(
             </View>
 
             <View style={styles.headerRow}>
-              <View style={[styles.shieldBox, { backgroundColor: colors.brandSoft }]}>
+              <View style={[styles.shieldBox, { backgroundColor: colors.successSoft }]}>
                 <MaterialCommunityIcons
                   name="shield-check"
                   size={22}
-                  color={colors.brandPrimary}
+                  color={colors.success}
                 />
               </View>
               <View style={{ flex: 1 }}>

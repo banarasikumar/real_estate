@@ -50,7 +50,7 @@ export const PropertyAdvisorTrustCard = React.memo<PropertyAdvisorTrustCardProps
                 style={[
                   styles.verifiedDot,
                   {
-                    backgroundColor: colors.brandPrimary,
+                    backgroundColor: colors.success,
                     borderColor: colors.surface,
                   },
                 ]}

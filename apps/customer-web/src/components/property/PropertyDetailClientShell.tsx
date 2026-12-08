@@ -233,7 +233,7 @@ export default function PropertyDetailClientShell({
       </div>
 
       {/* 2. STICKY 3-TAB SECTION NAV */}
-      <div className="sticky top-16 z-30 mt-6 bg-white/95 dark:bg-[#181614]/95 backdrop-blur-xl border-y border-[#E7E5E0] dark:border-[#2E2B27] shadow-xs transition-colors duration-200">
+      <div className="sticky top-16 z-30 mt-6 bg-white/95 dark:bg-[#1C171A]/95 backdrop-blur-xl border-y border-[#EAE2DA] dark:border-[#3A2F35] shadow-xs transition-colors duration-200">
         <div className="container mx-auto px-4 max-w-7xl h-14 flex items-center justify-between gap-4">
           <nav className="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar" aria-label="Property sections">
             {[
@@ -249,13 +249,13 @@ export default function PropertyDetailClientShell({
                   onClick={() => scrollToSection(item.id)}
                   className={`relative px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     active
-                      ? 'text-[#0D5C4B] dark:text-[#2EC4A0]'
-                      : 'text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F4F0]'
+                      ? 'text-[#D61F4C] dark:text-[#F43F68]'
+                      : 'text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA]'
                   }`}
                 >
                   {item.label}
                   {active && (
-                    <span className="absolute bottom-0 left-3 right-3 h-0.5 rounded-full bg-[#0D5C4B] dark:bg-[#2EC4A0]" />
+                    <span className="absolute bottom-0 left-3 right-3 h-0.5 rounded-full bg-[#D61F4C] dark:bg-[#F43F68]" />
                   )}
                 </button>
               );
@@ -264,10 +264,10 @@ export default function PropertyDetailClientShell({
 
           {/* Right Compact Currency Switcher + Price */}
           <div className="hidden md:flex items-center gap-3">
-            <span className="text-sm font-extrabold text-[#1C1917] dark:text-[#F5F4F0] tabular-nums">
+            <span className="text-sm font-extrabold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
               {formattedHeadlinePrice}
             </span>
-            <div className="inline-flex p-0.5 rounded-full bg-[#F4F2ED] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27]">
+            <div className="inline-flex p-0.5 rounded-full bg-[#F5EFEA] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35]">
               {(['INR', 'USD', 'AED'] as DisplayCurrency[]).map((cur) => (
                 <button
                   key={cur}
@@ -275,8 +275,8 @@ export default function PropertyDetailClientShell({
                   onClick={() => setDisplayCurrency(cur)}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
                     displayCurrency === cur
-                      ? 'bg-[#0D5C4B] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C]'
-                      : 'text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F4F0]'
+                      ? 'bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white'
+                      : 'text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA]'
                   }`}
                 >
                   {cur === 'INR' ? '₹ INR' : cur === 'USD' ? 'US$' : 'AED'}
@@ -295,11 +295,11 @@ export default function PropertyDetailClientShell({
             {/* SECTION 1: OVERVIEW & COST */}
             <section id="section-overview" className="space-y-8 scroll-mt-36">
               {/* Primary Identity & Price Card */}
-              <div className="bg-white dark:bg-[#181614] p-6 sm:p-8 rounded-3xl shadow-card border border-[#E7E5E0] dark:border-[#2E2B27]">
+              <div className="bg-white dark:bg-[#1C171A] p-6 sm:p-8 rounded-3xl shadow-card border border-[#EAE2DA] dark:border-[#3A2F35]">
                 {/* Badges Row + Mobile NRI Switcher */}
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] border border-[#CBE5DC] dark:border-[#1F4B3F]">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] border border-[#F7C6D2] dark:border-[#5E2538]">
                       {property.isRent ? 'For Rent' : 'For Sale'}
                     </span>
 
@@ -307,7 +307,7 @@ export default function PropertyDetailClientShell({
                       <button
                         type="button"
                         onClick={() => setIsReraModalOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FAF5EC] dark:bg-[#282117] text-[#855D2B] dark:text-[#D6B074] border border-[#E9D9BF] dark:border-[#473923] hover:opacity-90 transition-opacity cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FBF4E8] dark:bg-[#2E2316] text-[#B5813C] dark:text-[#E0B06A] border border-[#EDD9BC] dark:border-[#4D3A22] hover:opacity-90 transition-opacity cursor-pointer"
                       >
                         <ShieldCheck className="w-3.5 h-3.5" />
                         <span>
@@ -316,13 +316,13 @@ export default function PropertyDetailClientShell({
                       </button>
                     )}
 
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#F4F2ED] dark:bg-[#22201D] text-[#57534E] dark:text-[#A8A29E] border border-[#E7E5E0] dark:border-[#2E2B27]">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#F5EFEA] dark:bg-[#261F23] text-[#6D6266] dark:text-[#B8A7AE] border border-[#EAE2DA] dark:border-[#3A2F35]">
                       Zero Buyer Brokerage
                     </span>
                   </div>
 
                   {/* Mobile / Card Currency Switcher */}
-                  <div className="inline-flex p-0.5 rounded-full bg-[#F4F2ED] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27]">
+                  <div className="inline-flex p-0.5 rounded-full bg-[#F5EFEA] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35]">
                     {(['INR', 'USD', 'AED'] as DisplayCurrency[]).map((cur) => (
                       <button
                         key={cur}
@@ -330,8 +330,8 @@ export default function PropertyDetailClientShell({
                         onClick={() => setDisplayCurrency(cur)}
                         className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
                           displayCurrency === cur
-                            ? 'bg-[#0D5C4B] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C]'
-                            : 'text-[#57534E] dark:text-[#A8A29E]'
+                            ? 'bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white'
+                            : 'text-[#6D6266] dark:text-[#B8A7AE]'
                         }`}
                       >
                         {cur === 'INR' ? '₹' : cur === 'USD' ? 'US$' : 'AED'}
@@ -343,21 +343,21 @@ export default function PropertyDetailClientShell({
                 {/* Title, Address & Headline Price */}
                 <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-5">
                   <div className="flex-1 min-w-0">
-                    <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#1C1917] dark:text-[#F5F4F0] tracking-tight leading-tight">
+                    <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#1B1618] dark:text-[#FDF9FA] tracking-tight leading-tight">
                       {property.title}
                     </h1>
-                    <p className="flex items-center text-[#57534E] dark:text-[#A8A29E] text-base mt-2">
-                      <MapPin className="w-4 h-4 mr-1.5 text-[#0D5C4B] dark:text-[#2EC4A0] flex-shrink-0" />
+                    <p className="flex items-center text-[#6D6266] dark:text-[#B8A7AE] text-base mt-2">
+                      <MapPin className="w-4 h-4 mr-1.5 text-[#D61F4C] dark:text-[#F43F68] flex-shrink-0" />
                       <span>{property.address}</span>
                     </p>
                   </div>
 
                   <div className="flex flex-col md:items-end gap-2">
-                    <div className="text-3xl md:text-4xl font-extrabold text-[#1C1917] dark:text-[#F5F4F0] tabular-nums">
+                    <div className="text-3xl md:text-4xl font-extrabold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
                       {formattedHeadlinePrice}
                     </div>
                     {formattedPerSqft && (
-                      <span className="text-xs font-semibold text-[#57534E] dark:text-[#A8A29E] tabular-nums">
+                      <span className="text-xs font-semibold text-[#6D6266] dark:text-[#B8A7AE] tabular-nums">
                         {formattedPerSqft}
                       </span>
                     )}
@@ -365,9 +365,9 @@ export default function PropertyDetailClientShell({
                       <button
                         type="button"
                         onClick={handleCopyShare}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] hover:bg-[#F4F2ED] dark:hover:bg-[#2E2B27] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#3A2F35] transition-colors cursor-pointer"
                       >
-                        {copiedShare ? <Check className="w-4 h-4 text-[#0D5C4B] dark:text-[#2EC4A0]" /> : <Share2 className="w-4 h-4" />}
+                        {copiedShare ? <Check className="w-4 h-4 text-[#D61F4C] dark:text-[#F43F68]" /> : <Share2 className="w-4 h-4" />}
                         <span>{copiedShare ? 'Link Copied' : 'Share'}</span>
                       </button>
                       <SavePropertyButton propertyId={property.id} />
@@ -376,99 +376,99 @@ export default function PropertyDetailClientShell({
                 </div>
 
                 {/* Calm Monochrome Spec Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-7 pt-6 border-t border-[#E7E5E0] dark:border-[#2E2B27]">
-                  <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27]">
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#181614] text-[#0D5C4B] dark:text-[#2EC4A0] border border-[#E7E5E0] dark:border-[#2E2B27]">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-7 pt-6 border-t border-[#EAE2DA] dark:border-[#3A2F35]">
+                  <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35]">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#1C171A] text-[#D61F4C] dark:text-[#F43F68] border border-[#EAE2DA] dark:border-[#3A2F35]">
                       <Bed className="w-5 h-5" />
                     </div>
                     <div>
-                      <p className="text-lg font-extrabold text-[#1C1917] dark:text-[#F5F4F0] tabular-nums">
+                      <p className="text-lg font-extrabold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
                         {property.bedrooms ?? '—'}
                       </p>
-                      <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">Bedrooms</p>
+                      <p className="text-xs text-[#83777C] dark:text-[#B8A7AE]">Bedrooms</p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27]">
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#181614] text-[#0D5C4B] dark:text-[#2EC4A0] border border-[#E7E5E0] dark:border-[#2E2B27]">
+                  <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35]">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#1C171A] text-[#D61F4C] dark:text-[#F43F68] border border-[#EAE2DA] dark:border-[#3A2F35]">
                       <Bath className="w-5 h-5" />
                     </div>
                     <div>
-                      <p className="text-lg font-extrabold text-[#1C1917] dark:text-[#F5F4F0] tabular-nums">
+                      <p className="text-lg font-extrabold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
                         {property.bathrooms ?? '—'}
                       </p>
-                      <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">Bathrooms</p>
+                      <p className="text-xs text-[#83777C] dark:text-[#B8A7AE]">Bathrooms</p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27]">
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#181614] text-[#0D5C4B] dark:text-[#2EC4A0] border border-[#E7E5E0] dark:border-[#2E2B27]">
+                  <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35]">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#1C171A] text-[#D61F4C] dark:text-[#F43F68] border border-[#EAE2DA] dark:border-[#3A2F35]">
                       <Square className="w-5 h-5" />
                     </div>
                     <div>
-                      <p className="text-lg font-extrabold text-[#1C1917] dark:text-[#F5F4F0] tabular-nums">
+                      <p className="text-lg font-extrabold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
                         {property.areaSqft ? property.areaSqft.toLocaleString('en-IN') : '—'}
                       </p>
-                      <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">Built-up Sq.Ft.</p>
+                      <p className="text-xs text-[#83777C] dark:text-[#B8A7AE]">Built-up Sq.Ft.</p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27]">
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#181614] text-[#855D2B] dark:text-[#D6B074] border border-[#E7E5E0] dark:border-[#2E2B27]">
+                  <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35]">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#1C171A] text-[#B5813C] dark:text-[#E0B06A] border border-[#EAE2DA] dark:border-[#3A2F35]">
                       <Compass className="w-5 h-5" />
                     </div>
                     <div>
-                      <p className="text-sm font-extrabold text-[#1C1917] dark:text-[#F5F4F0] truncate">
+                      <p className="text-sm font-extrabold text-[#1B1618] dark:text-[#FDF9FA] truncate">
                         {property.facing || 'East / Vaastu'}
                       </p>
-                      <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">Orientation</p>
+                      <p className="text-xs text-[#83777C] dark:text-[#B8A7AE]">Orientation</p>
                     </div>
                   </div>
                 </div>
               </div>
 
               {/* About + Key Facts */}
-              <div className="bg-white dark:bg-[#181614] p-6 sm:p-8 rounded-3xl shadow-card border border-[#E7E5E0] dark:border-[#2E2B27]">
-                <h2 className="text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#F5F4F0] mb-3">
+              <div className="bg-white dark:bg-[#1C171A] p-6 sm:p-8 rounded-3xl shadow-card border border-[#EAE2DA] dark:border-[#3A2F35]">
+                <h2 className="text-xl sm:text-2xl font-bold text-[#1B1618] dark:text-[#FDF9FA] mb-3">
                   About this Residence
                 </h2>
-                <p className="text-[#57534E] dark:text-[#A8A29E] leading-relaxed text-base whitespace-pre-line">
+                <p className="text-[#6D6266] dark:text-[#B8A7AE] leading-relaxed text-base whitespace-pre-line">
                   {property.description}
                 </p>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-7 pt-6 border-t border-[#E7E5E0] dark:border-[#2E2B27]">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-7 pt-6 border-t border-[#EAE2DA] dark:border-[#3A2F35]">
                   <div className="flex items-center gap-3">
-                    <Home className="w-4 h-4 text-[#0D5C4B] dark:text-[#2EC4A0] flex-shrink-0" />
+                    <Home className="w-4 h-4 text-[#D61F4C] dark:text-[#F43F68] flex-shrink-0" />
                     <div>
-                      <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">Type</p>
-                      <p className="text-sm font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                      <p className="text-xs text-[#83777C] dark:text-[#B8A7AE]">Type</p>
+                      <p className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA]">
                         {property.propType}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <KeyRound className="w-4 h-4 text-[#0D5C4B] dark:text-[#2EC4A0] flex-shrink-0" />
+                    <KeyRound className="w-4 h-4 text-[#D61F4C] dark:text-[#F43F68] flex-shrink-0" />
                     <div>
-                      <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">Possession</p>
-                      <p className="text-sm font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                      <p className="text-xs text-[#83777C] dark:text-[#B8A7AE]">Possession</p>
+                      <p className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA]">
                         {property.possessionStatus || 'Ready to Move'}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <Sparkles className="w-4 h-4 text-[#855D2B] dark:text-[#D6B074] flex-shrink-0" />
+                    <Sparkles className="w-4 h-4 text-[#B5813C] dark:text-[#E0B06A] flex-shrink-0" />
                     <div>
-                      <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">Furnishing</p>
-                      <p className="text-sm font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                      <p className="text-xs text-[#83777C] dark:text-[#B8A7AE]">Furnishing</p>
+                      <p className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA]">
                         {property.furnishing ? property.furnishing.replace(/_/g, ' ') : 'Designer Semi-Furnished'}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <Building2 className="w-4 h-4 text-[#0D5C4B] dark:text-[#2EC4A0] flex-shrink-0" />
+                    <Building2 className="w-4 h-4 text-[#D61F4C] dark:text-[#F43F68] flex-shrink-0" />
                     <div>
-                      <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">Carpet Area</p>
-                      <p className="text-sm font-bold text-[#1C1917] dark:text-[#F5F4F0] tabular-nums">
+                      <p className="text-xs text-[#83777C] dark:text-[#B8A7AE]">Carpet Area</p>
+                      <p className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
                         {property.carpetAreaSqft
                           ? `${property.carpetAreaSqft.toLocaleString('en-IN')} sq.ft.`
                           : property.areaSqft
@@ -478,22 +478,22 @@ export default function PropertyDetailClientShell({
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <Calendar className="w-4 h-4 text-[#0D5C4B] dark:text-[#2EC4A0] flex-shrink-0" />
+                    <Calendar className="w-4 h-4 text-[#D61F4C] dark:text-[#F43F68] flex-shrink-0" />
                     <div>
-                      <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">Built / Tenure</p>
-                      <p className="text-sm font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                      <p className="text-xs text-[#83777C] dark:text-[#B8A7AE]">Built / Tenure</p>
+                      <p className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA]">
                         {property.ownershipType || (property.builtYear ? `${property.builtYear} Build` : 'Freehold Title')}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <ShieldCheck className="w-4 h-4 text-[#855D2B] dark:text-[#D6B074] flex-shrink-0" />
+                    <ShieldCheck className="w-4 h-4 text-[#B5813C] dark:text-[#E0B06A] flex-shrink-0" />
                     <div>
-                      <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">RERA Status</p>
+                      <p className="text-xs text-[#83777C] dark:text-[#B8A7AE]">RERA Status</p>
                       <button
                         type="button"
                         onClick={() => setIsReraModalOpen(true)}
-                        className="text-sm font-bold text-[#0D5C4B] dark:text-[#2EC4A0] hover:underline cursor-pointer"
+                        className="text-sm font-bold text-[#D61F4C] dark:text-[#F43F68] hover:underline cursor-pointer"
                       >
                         {property.reraId ? 'Inspect Reg.' : 'Verified Check'}
                       </button>
@@ -511,18 +511,18 @@ export default function PropertyDetailClientShell({
               />
 
               {/* Valuation & 5-Year Price History */}
-              <div className="bg-white dark:bg-[#181614] p-6 sm:p-8 rounded-3xl shadow-card border border-[#E7E5E0] dark:border-[#2E2B27] space-y-6">
+              <div className="bg-white dark:bg-[#1C171A] p-6 sm:p-8 rounded-3xl shadow-card border border-[#EAE2DA] dark:border-[#3A2F35] space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0D5C4B] dark:text-[#2EC4A0] mb-1">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D61F4C] dark:text-[#F43F68] mb-1">
                       <TrendingUp className="w-4 h-4" />
                       <span>Micro-Market Valuation Trend</span>
                     </div>
-                    <h3 className="text-xl font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                    <h3 className="text-xl font-bold text-[#1B1618] dark:text-[#FDF9FA]">
                       5-Year Precinct Appreciation Estimate
                     </h3>
                   </div>
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] border border-[#CBE5DC] dark:border-[#1F4B3F]">
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] border border-[#F7C6D2] dark:border-[#5E2538]">
                     +7.8% Est. Annual CAGR
                   </span>
                 </div>
@@ -534,27 +534,27 @@ export default function PropertyDetailClientShell({
                     const isLatest = idx === valuationBars.length - 1;
                     return (
                       <div key={bar.year} className="flex flex-col items-center gap-2 h-full justify-end">
-                        <span className="text-[11px] font-bold text-[#57534E] dark:text-[#A8A29E] tabular-nums">
+                        <span className="text-[11px] font-bold text-[#6D6266] dark:text-[#B8A7AE] tabular-nums">
                           {formatPriceInCurrency(estVal, displayCurrency, property.isRent)}
                         </span>
-                        <div className="w-full max-w-[52px] h-28 flex items-end bg-[#F4F2ED] dark:bg-[#22201D] rounded-xl overflow-hidden p-1">
+                        <div className="w-full max-w-[52px] h-28 flex items-end bg-[#F5EFEA] dark:bg-[#261F23] rounded-xl overflow-hidden p-1">
                           <div
                             className={`w-full rounded-lg transition-all duration-500 ${
                               isLatest
-                                ? 'bg-[#0D5C4B] dark:bg-[#2EC4A0]'
-                                : 'bg-[#0D5C4B]/45 dark:bg-[#2EC4A0]/45'
+                                ? 'bg-[#D61F4C] dark:bg-[#F43F68]'
+                                : 'bg-[#D61F4C]/45 dark:bg-[#F43F68]/45'
                             }`}
                             style={{ height: `${heightPct}%` }}
                           />
                         </div>
-                        <span className="text-xs font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                        <span className="text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA]">
                           {bar.year}
                         </span>
                       </div>
                     );
                   })}
                 </div>
-                <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">
+                <p className="text-xs text-[#83777C] dark:text-[#B8A7AE]">
                   Indicative benchmark curve derived from prevailing prime locality transaction indices. Verify official ready-reckoner circle rates before execution.
                 </p>
               </div>
@@ -563,13 +563,13 @@ export default function PropertyDetailClientShell({
             {/* SECTION 2: PROPERTY AMENITIES & ADVISOR TRUST */}
             <section id="section-property" className="space-y-8 scroll-mt-36">
               {/* Calm Monochrome Amenities */}
-              <div className="bg-white dark:bg-[#181614] p-6 sm:p-8 rounded-3xl shadow-card border border-[#E7E5E0] dark:border-[#2E2B27] space-y-5">
+              <div className="bg-white dark:bg-[#1C171A] p-6 sm:p-8 rounded-3xl shadow-card border border-[#EAE2DA] dark:border-[#3A2F35] space-y-5">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                    <h2 className="text-xl sm:text-2xl font-bold text-[#1B1618] dark:text-[#FDF9FA]">
                       Building Features &amp; Privileges
                     </h2>
-                    <p className="text-sm text-[#57534E] dark:text-[#A8A29E] mt-0.5">
+                    <p className="text-sm text-[#6D6266] dark:text-[#B8A7AE] mt-0.5">
                       Architectural comforts, security infrastructure, and lifestyle inclusions.
                     </p>
                   </div>
@@ -578,12 +578,12 @@ export default function PropertyDetailClientShell({
                   {DEFAULT_AMENITIES.map((amenity) => (
                     <div
                       key={amenity}
-                      className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27]"
+                      className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35]"
                     >
-                      <span className="w-7 h-7 rounded-xl bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] flex items-center justify-center flex-shrink-0">
+                      <span className="w-7 h-7 rounded-xl bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] flex items-center justify-center flex-shrink-0">
                         <Check className="w-4 h-4" />
                       </span>
-                      <span className="text-sm font-medium text-[#1C1917] dark:text-[#F5F4F0]">
+                      <span className="text-sm font-medium text-[#1B1618] dark:text-[#FDF9FA]">
                         {amenity}
                       </span>
                     </div>
@@ -592,24 +592,24 @@ export default function PropertyDetailClientShell({
               </div>
 
               {/* Verified Advisor Trust Card */}
-              <div className="bg-[#1C1917] text-[#F5F4F0] p-6 sm:p-8 rounded-3xl border border-[#2E2B27] shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+              <div className="bg-[#1B1618] text-[#FDF9FA] p-6 sm:p-8 rounded-3xl border border-[#3A2F35] shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                 <div className="flex items-start gap-4">
                   <img
                     src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&q=85"
                     alt="Verified Property Advisor"
-                    className="w-16 h-16 rounded-2xl object-cover ring-2 ring-[#D6B074]/60 flex-shrink-0"
+                    className="w-16 h-16 rounded-2xl object-cover ring-2 ring-[#E0B06A]/60 flex-shrink-0"
                   />
                   <div>
                     <div className="flex flex-wrap items-center gap-2 mb-1">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#D6B074]">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#E0B06A]">
                         Dedicated Listing Advisor
                       </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#132A24] text-[#2EC4A0] border border-[#1F4B3F]">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#351722] text-[#F43F68] border border-[#5E2538]">
                         <Clock className="w-3 h-3" /> Responds in &lt; 15m
                       </span>
                     </div>
                     <h3 className="text-xl font-bold text-white">Ananya Deshmukh</h3>
-                    <p className="text-xs text-[#A8A29E] mt-0.5">
+                    <p className="text-xs text-[#B0A4A9] mt-0.5">
                       Senior Advisor · Imperial Estates • Zero Buyer Brokerage Certified
                     </p>
                   </div>
@@ -619,7 +619,7 @@ export default function PropertyDetailClientShell({
                   type="button"
                   onClick={handleMessageAdvisor}
                   disabled={chatLoading}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#2EC4A0] hover:bg-[#22A686] text-[#0A221C] font-bold text-sm transition-all cursor-pointer flex-shrink-0 disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#F43F68] hover:bg-[#D61F4C] text-white font-bold text-sm transition-all cursor-pointer flex-shrink-0 disabled:opacity-60"
                 >
                   <MessageSquare className="w-4 h-4" />
                   <span>{chatLoading ? 'Opening Chat...' : 'Message Advisor'}</span>
@@ -641,16 +641,16 @@ export default function PropertyDetailClientShell({
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="text-xl font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                      <h3 className="text-xl font-bold text-[#1B1618] dark:text-[#FDF9FA]">
                         Similar Verified Residences
                       </h3>
-                      <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
+                      <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE]">
                         Curated alternatives with comparable luxury specifications.
                       </p>
                     </div>
                     <Link
                       href="/search"
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#0D5C4B] dark:text-[#2EC4A0] hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#D61F4C] dark:text-[#F43F68] hover:underline"
                     >
                       Explore all <ChevronRight className="w-4 h-4" />
                     </Link>
@@ -661,16 +661,16 @@ export default function PropertyDetailClientShell({
                       <Link
                         key={sim.id}
                         href={`/property/${sim.id}`}
-                        className="group bg-white dark:bg-[#181614] rounded-2xl border border-[#E7E5E0] dark:border-[#2E2B27] overflow-hidden shadow-card hover:shadow-floating transition-all flex flex-col"
+                        className="group bg-white dark:bg-[#1C171A] rounded-2xl border border-[#EAE2DA] dark:border-[#3A2F35] overflow-hidden shadow-card hover:shadow-floating transition-all flex flex-col"
                       >
-                        <div className="relative aspect-[16/10] bg-[#F4F2ED] dark:bg-[#22201D] overflow-hidden">
+                        <div className="relative aspect-[16/10] bg-[#F5EFEA] dark:bg-[#261F23] overflow-hidden">
                           <SafeImage
                             src={sim.imageUrl}
                             alt={sim.title}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           />
                           {sim.isVerified && (
-                            <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#FAF5EC] text-[#855D2B] border border-[#E9D9BF]">
+                            <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#FBF4E8] text-[#B5813C] border border-[#EDD9BC]">
                               <ShieldCheck className="w-3 h-3" /> Verified
                             </span>
                           )}
@@ -678,19 +678,19 @@ export default function PropertyDetailClientShell({
                         <div className="p-4 flex-1 flex flex-col justify-between">
                           <div>
                             <div className="flex items-baseline justify-between gap-2">
-                              <span className="text-lg font-extrabold text-[#1C1917] dark:text-[#F5F4F0] tabular-nums">
+                              <span className="text-lg font-extrabold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
                                 {formatPriceInCurrency(sim.numericPrice, displayCurrency, sim.isRent)}
                               </span>
-                              <ArrowUpRight className="w-4 h-4 text-[#0D5C4B] dark:text-[#2EC4A0] opacity-0 group-hover:opacity-100 transition-opacity" />
+                              <ArrowUpRight className="w-4 h-4 text-[#D61F4C] dark:text-[#F43F68] opacity-0 group-hover:opacity-100 transition-opacity" />
                             </div>
-                            <h4 className="text-sm font-bold text-[#1C1917] dark:text-[#F5F4F0] line-clamp-1 mt-1 group-hover:text-[#0D5C4B] dark:group-hover:text-[#2EC4A0]">
+                            <h4 className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA] line-clamp-1 mt-1 group-hover:text-[#D61F4C] dark:group-hover:text-[#F43F68]">
                               {sim.title}
                             </h4>
-                            <p className="text-xs text-[#57534E] dark:text-[#A8A29E] line-clamp-1 mt-0.5">
+                            <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE] line-clamp-1 mt-0.5">
                               {sim.address}
                             </p>
                           </div>
-                          <div className="flex items-center gap-3 text-xs text-[#57534E] dark:text-[#A8A29E] mt-3 pt-3 border-t border-[#E7E5E0] dark:border-[#2E2B27]">
+                          <div className="flex items-center gap-3 text-xs text-[#6D6266] dark:text-[#B8A7AE] mt-3 pt-3 border-t border-[#EAE2DA] dark:border-[#3A2F35]">
                             <span>{sim.bedrooms ?? '—'} bd</span>
                             <span>•</span>
                             <span>{sim.bathrooms ?? '—'} ba</span>
@@ -733,19 +733,19 @@ export default function PropertyDetailClientShell({
           onClick={() => setIsReraModalOpen(false)}
         >
           <div
-            className="w-full max-w-md bg-white dark:bg-[#181614] rounded-3xl border border-[#E7E5E0] dark:border-[#2E2B27] shadow-2xl p-6 space-y-5"
+            className="w-full max-w-md bg-white dark:bg-[#1C171A] rounded-3xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-2xl p-6 space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#FAF5EC] dark:bg-[#282117] border border-[#E9D9BF] dark:border-[#473923] flex items-center justify-center text-[#855D2B] dark:text-[#D6B074]">
+                <div className="w-11 h-11 rounded-2xl bg-[#FBF4E8] dark:bg-[#2E2316] border border-[#EDD9BC] dark:border-[#4D3A22] flex items-center justify-center text-[#B5813C] dark:text-[#E0B06A]">
                   <ShieldCheck className="w-6 h-6" />
                 </div>
                 <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#855D2B] dark:text-[#D6B074]">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#B5813C] dark:text-[#E0B06A]">
                     Regulatory Compliance
                   </span>
-                  <h3 className="text-lg font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                  <h3 className="text-lg font-bold text-[#1B1618] dark:text-[#FDF9FA]">
                     RERA &amp; Title Verification
                   </h3>
                 </div>
@@ -753,45 +753,45 @@ export default function PropertyDetailClientShell({
               <button
                 type="button"
                 onClick={() => setIsReraModalOpen(false)}
-                className="p-2 rounded-xl text-[#78716C] hover:text-[#1C1917] dark:hover:text-[#F5F4F0] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] cursor-pointer"
+                className="p-2 rounded-xl text-[#83777C] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23] cursor-pointer"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] space-y-3 text-sm">
+            <div className="p-4 rounded-2xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] space-y-3 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#57534E] dark:text-[#A8A29E]">Registration ID</span>
+                <span className="text-[#6D6266] dark:text-[#B8A7AE]">Registration ID</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                  <span className="font-mono font-bold text-[#1B1618] dark:text-[#FDF9FA]">
                     {property.reraId || 'P51900048291 (Owner Verified)'}
                   </span>
                   {property.reraId && (
                     <button
                       type="button"
                       onClick={handleCopyRera}
-                      className="p-1.5 rounded-lg bg-white dark:bg-[#181614] border border-[#E7E5E0] dark:border-[#2E2B27] cursor-pointer"
+                      className="p-1.5 rounded-lg bg-white dark:bg-[#1C171A] border border-[#EAE2DA] dark:border-[#3A2F35] cursor-pointer"
                       title="Copy RERA ID"
                     >
                       {copiedRera ? (
-                        <Check className="w-3.5 h-3.5 text-[#0D5C4B] dark:text-[#2EC4A0]" />
+                        <Check className="w-3.5 h-3.5 text-[#1A6B54] dark:text-[#34D399]" />
                       ) : (
-                        <Copy className="w-3.5 h-3.5 text-[#57534E] dark:text-[#A8A29E]" />
+                        <Copy className="w-3.5 h-3.5 text-[#6D6266] dark:text-[#B8A7AE]" />
                       )}
                     </button>
                   )}
                 </div>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#57534E] dark:text-[#A8A29E]">Ownership Check</span>
-                <span className="font-semibold text-[#0D5C4B] dark:text-[#2EC4A0]">
+                <span className="text-[#6D6266] dark:text-[#B8A7AE]">Ownership Check</span>
+                <span className="font-semibold text-[#1A6B54] dark:text-[#34D399]">
                   Document &amp; Deed Verified
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#57534E] dark:text-[#A8A29E]">Buyer Protection</span>
-                <span className="font-semibold text-[#1C1917] dark:text-[#F5F4F0]">
+                <span className="text-[#6D6266] dark:text-[#B8A7AE]">Buyer Protection</span>
+                <span className="font-semibold text-[#1B1618] dark:text-[#FDF9FA]">
                   Zero Buyer Brokerage
                 </span>
               </div>
@@ -800,7 +800,7 @@ export default function PropertyDetailClientShell({
             <button
               type="button"
               onClick={() => setIsReraModalOpen(false)}
-              className="w-full py-3 rounded-xl bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] font-bold text-sm cursor-pointer"
+              className="w-full py-3 rounded-xl bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white font-bold text-sm cursor-pointer"
             >
               Done
             </button>

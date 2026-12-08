@@ -1201,9 +1201,9 @@ const styles = StyleSheet.create({
   },
   chatCardPressOverlay: {
     borderRadius: 16,
-    backgroundColor: 'rgba(28, 25, 23, 0.065)',
+    backgroundColor: 'rgba(27, 22, 24, 0.065)',
     borderWidth: 1,
-    borderColor: 'rgba(28, 25, 23, 0.14)',
+    borderColor: 'rgba(27, 22, 24, 0.14)',
   },
   avatarWrapper: {
     position: 'relative',

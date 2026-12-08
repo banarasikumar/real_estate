@@ -50,7 +50,7 @@ const NEAR_LIMIT_WARNING_THRESHOLD_MS =
 export const VoiceNoteRecorderBar: React.FC<VoiceNoteRecorderBarProps> = ({
   onCancel,
   onSendVoiceNote,
-  accentColor = '#0D5C4B',
+  accentColor = '#D61F4C',
 }) => {
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
@@ -484,15 +484,15 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#F4F2ED',
+    backgroundColor: '#F5EFEA',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: 'transparent',
   },
   pauseButtonPaused: {
-    backgroundColor: '#EEF7F4',
-    borderColor: '#CBE5DC',
+    backgroundColor: '#FFF0F3',
+    borderColor: '#F7C6D2',
   },
   sendButton: {
     width: 38,
@@ -500,7 +500,7 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#0D5C4B',
+    shadowColor: '#D61F4C',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 5,

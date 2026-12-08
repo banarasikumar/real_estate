@@ -47,81 +47,81 @@ export interface ThemePalette {
   glassLightBorder: string;
 }
 
-export const IMPERIAL_EMERALD_LIGHT: ThemePalette = {
-  canvas: '#FAF9F6',
+export const VELVET_ROSE_LIGHT: ThemePalette = {
+  canvas: '#FDFBF7',
   surface: '#FFFFFF',
-  surfaceSubtle: '#F4F2ED',
-  surfaceWarm: '#FAF9F6',
+  surfaceSubtle: '#F5EFEA',
+  surfaceWarm: '#FDFBF7',
 
-  borderHairline: '#E7E5E0',
-  borderLight: '#E7E5E0',
-  borderSubtle: '#F4F2ED',
+  borderHairline: '#EAE2DA',
+  borderLight: '#EAE2DA',
+  borderSubtle: '#F5EFEA',
 
-  inkPrimary: '#1C1917',
-  inkSecondary: '#57534E',
-  inkMuted: '#78716C',
-  inkSubtle: '#A8A29E',
+  inkPrimary: '#1B1618',
+  inkSecondary: '#6D6266',
+  inkMuted: '#83777C',
+  inkSubtle: '#B0A4A9',
 
-  brandPrimary: '#0D5C4B',
-  brandPressed: '#084235',
+  brandPrimary: '#D61F4C',
+  brandPressed: '#AC143B',
   brandForeground: '#FFFFFF',
-  brandSoft: '#EEF7F4',
-  brandBorder: '#CBE5DC',
+  brandSoft: '#FFF0F3',
+  brandBorder: '#F7C6D2',
 
-  luxuryAccent: '#855D2B',
-  luxurySoft: '#FAF5EC',
-  luxuryBorder: '#E9D9BF',
+  luxuryAccent: '#B5813C',
+  luxurySoft: '#FBF4E8',
+  luxuryBorder: '#EDD9BC',
 
-  heartActive: '#E11D48',
-  success: '#0D5C4B',
-  successSoft: '#EEF7F4',
-  successBorder: '#CBE5DC',
+  heartActive: '#D61F4C',
+  success: '#1A6B54',
+  successSoft: '#EDF7F3',
+  successBorder: '#C5E5D9',
   warning: '#B45309',
   warningSoft: '#FFFBEB',
   warningBorder: '#FDE68A',
-  danger: '#C53030',
+  danger: '#B91C1C',
   dangerSoft: '#FEF2F2',
   dangerBorder: '#FECACA',
 
-  executiveBg: '#1C1917',
-  executiveText: '#F5F4F0',
-  executiveAccent: '#2EC4A0',
+  executiveBg: '#1B1618',
+  executiveText: '#FDF9FA',
+  executiveAccent: '#F43F68',
 
-  glassDark: 'rgba(28, 25, 23, 0.68)',
+  glassDark: 'rgba(27, 22, 24, 0.72)',
   glassDarkBorder: 'rgba(255, 255, 255, 0.22)',
-  glassLight: 'rgba(255, 255, 255, 0.88)',
-  glassLightBorder: 'rgba(28, 25, 23, 0.10)',
+  glassLight: 'rgba(253, 251, 247, 0.90)',
+  glassLightBorder: 'rgba(27, 22, 24, 0.10)',
 } as const;
 
-export const IMPERIAL_EMERALD_DARK: ThemePalette = {
-  canvas: '#121110',
-  surface: '#181614',
-  surfaceSubtle: '#22201D',
-  surfaceWarm: '#1C1A18',
+export const VELVET_ROSE_DARK: ThemePalette = {
+  canvas: '#120F11',
+  surface: '#1C171A',
+  surfaceSubtle: '#261F23',
+  surfaceWarm: '#211A1E',
 
-  borderHairline: '#2E2B27',
-  borderLight: '#2E2B27',
-  borderSubtle: '#22201D',
+  borderHairline: '#3A2F35',
+  borderLight: '#3A2F35',
+  borderSubtle: '#261F23',
 
-  inkPrimary: '#F5F4F0',
-  inkSecondary: '#A8A29E',
-  inkMuted: '#78716C',
-  inkSubtle: '#57534E',
+  inkPrimary: '#FDF9FA',
+  inkSecondary: '#B8A7AE',
+  inkMuted: '#8E7C84',
+  inkSubtle: '#63545B',
 
-  brandPrimary: '#2EC4A0',
-  brandPressed: '#22A686',
-  brandForeground: '#0A221C',
-  brandSoft: '#132A24',
-  brandBorder: '#1F4B3F',
+  brandPrimary: '#F43F68',
+  brandPressed: '#D61F4C',
+  brandForeground: '#FFFFFF',
+  brandSoft: '#351722',
+  brandBorder: '#5E2538',
 
-  luxuryAccent: '#D6B074',
-  luxurySoft: '#282117',
-  luxuryBorder: '#473923',
+  luxuryAccent: '#E0B06A',
+  luxurySoft: '#2E2316',
+  luxuryBorder: '#4D3A22',
 
-  heartActive: '#F43F5E',
-  success: '#2EC4A0',
-  successSoft: '#132A24',
-  successBorder: '#1F4B3F',
+  heartActive: '#F43F68',
+  success: '#34D399',
+  successSoft: '#122B24',
+  successBorder: '#235244',
   warning: '#F59E0B',
   warningSoft: '#2B2111',
   warningBorder: '#573F18',
@@ -129,22 +129,26 @@ export const IMPERIAL_EMERALD_DARK: ThemePalette = {
   dangerSoft: '#2C1515',
   dangerBorder: '#5C2323',
 
-  executiveBg: '#1C1A18',
-  executiveText: '#F5F4F0',
-  executiveAccent: '#2EC4A0',
+  executiveBg: '#211A1E',
+  executiveText: '#FDF9FA',
+  executiveAccent: '#F43F68',
 
-  glassDark: 'rgba(18, 17, 16, 0.78)',
+  glassDark: 'rgba(18, 15, 17, 0.80)',
   glassDarkBorder: 'rgba(255, 255, 255, 0.14)',
-  glassLight: 'rgba(24, 22, 20, 0.86)',
+  glassLight: 'rgba(28, 23, 26, 0.88)',
   glassLightBorder: 'rgba(255, 255, 255, 0.12)',
 } as const;
 
+// Backwards-compatible aliases
+export const IMPERIAL_EMERALD_LIGHT: ThemePalette = VELVET_ROSE_LIGHT;
+export const IMPERIAL_EMERALD_DARK: ThemePalette = VELVET_ROSE_DARK;
+
 export const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
-  light: IMPERIAL_EMERALD_LIGHT,
-  dark: IMPERIAL_EMERALD_DARK,
+  light: VELVET_ROSE_LIGHT,
+  dark: VELVET_ROSE_DARK,
 } as const;
 
-export interface EmeraldTonalRamp {
+export interface BrandTonalRamp {
   top: string;
   high: string;
   mid: string;
@@ -152,22 +156,26 @@ export interface EmeraldTonalRamp {
   track: string;
 }
 
-export const EMERALD_TONAL_RAMP: Record<ThemeMode, EmeraldTonalRamp> = {
+export type EmeraldTonalRamp = BrandTonalRamp;
+
+export const VELVET_ROSE_TONAL_RAMP: Record<ThemeMode, BrandTonalRamp> = {
   light: {
-    top: '#084235',
-    high: '#0D5C4B',
-    mid: '#1E7D68',
-    low: '#4B9E8B',
-    track: '#E7E5E0',
+    top: '#9E1238',
+    high: '#D61F4C',
+    mid: '#B84A67',
+    low: '#D9869B',
+    track: '#EAE2DA',
   },
   dark: {
-    top: '#5CE0BE',
-    high: '#2EC4A0',
-    mid: '#1E9B7D',
-    low: '#166F5A',
-    track: '#2E2B27',
+    top: '#F43F68',
+    high: '#D61F4C',
+    mid: '#A82247',
+    low: '#781D38',
+    track: '#3A2F35',
   },
 } as const;
+
+export const EMERALD_TONAL_RAMP: Record<ThemeMode, BrandTonalRamp> = VELVET_ROSE_TONAL_RAMP;
 
 export interface MapPinTokens {
   pillBg: string;
@@ -190,45 +198,47 @@ export interface MapPinTokens {
   viewedBorder: string;
 }
 
-export const IMPERIAL_EMERALD_MAP_PINS: Record<ThemeMode, MapPinTokens> = {
+export const VELVET_ROSE_MAP_PINS: Record<ThemeMode, MapPinTokens> = {
   light: {
-    pillBg: '#FFFFFF',
-    pillText: '#1C1917',
-    pillSubText: '#57534E',
-    pillBorder: 'rgba(28, 25, 23, 0.16)',
-    dotBg: '#1C1917',
+    pillBg: '#D61F4C',
+    pillText: '#FFFFFF',
+    pillSubText: 'rgba(255, 255, 255, 0.92)',
+    pillBorder: '#FFFFFF',
+    dotBg: '#D61F4C',
     dotText: '#FFFFFF',
     dotBorder: '#FFFFFF',
-    clusterBg: '#1C1917',
+    clusterBg: '#D61F4C',
     clusterText: '#FFFFFF',
     clusterBorder: '#FFFFFF',
-    selectedBg: '#0D5C4B',
+    selectedBg: '#1B1618',
     selectedText: '#FFFFFF',
     selectedSubText: 'rgba(255, 255, 255, 0.90)',
     selectedBorder: '#FFFFFF',
-    viewedBg: '#F4F2ED',
-    viewedText: '#57534E',
-    viewedSubText: '#78716C',
-    viewedBorder: 'rgba(28, 25, 23, 0.18)',
+    viewedBg: '#7A4352',
+    viewedText: '#FFFFFF',
+    viewedSubText: 'rgba(255, 255, 255, 0.86)',
+    viewedBorder: '#FFFFFF',
   },
   dark: {
-    pillBg: '#242321',
-    pillText: '#F5F4F0',
-    pillSubText: '#A8A29E',
-    pillBorder: 'rgba(255, 255, 255, 0.26)',
-    dotBg: '#F5F4F0',
-    dotText: '#1C1917',
-    dotBorder: '#1C1917',
-    clusterBg: '#242321',
-    clusterText: '#F5F4F0',
-    clusterBorder: 'rgba(255, 255, 255, 0.30)',
-    selectedBg: '#2EC4A0',
-    selectedText: '#0A221C',
-    selectedSubText: 'rgba(10, 34, 28, 0.85)',
-    selectedBorder: '#FFFFFF',
-    viewedBg: '#1A1816',
-    viewedText: '#A8A29E',
-    viewedSubText: '#78716C',
-    viewedBorder: 'rgba(255, 255, 255, 0.16)',
+    pillBg: '#F43F68',
+    pillText: '#FFFFFF',
+    pillSubText: 'rgba(255, 255, 255, 0.92)',
+    pillBorder: '#FFFFFF',
+    dotBg: '#F43F68',
+    dotText: '#FFFFFF',
+    dotBorder: '#FFFFFF',
+    clusterBg: '#F43F68',
+    clusterText: '#FFFFFF',
+    clusterBorder: '#FFFFFF',
+    selectedBg: '#FDFBF7',
+    selectedText: '#1B1618',
+    selectedSubText: '#6D6266',
+    selectedBorder: '#F43F68',
+    viewedBg: '#4A2532',
+    viewedText: '#F2DCE3',
+    viewedSubText: '#C9AEBA',
+    viewedBorder: 'rgba(255, 255, 255, 0.40)',
   },
 } as const;
+
+export const IMPERIAL_EMERALD_MAP_PINS: Record<ThemeMode, MapPinTokens> = VELVET_ROSE_MAP_PINS;

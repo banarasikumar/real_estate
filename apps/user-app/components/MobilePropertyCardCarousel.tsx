@@ -536,10 +536,10 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
                     <View
                       style={[
                         styles.reraMicroPill,
-                        { backgroundColor: colors.brandSoft, borderColor: colors.brandBorder },
+                        { backgroundColor: colors.successSoft, borderColor: colors.successBorder },
                       ]}
                     >
-                      <Text style={[styles.reraMicroText, { color: colors.brandPrimary }]}>RERA</Text>
+                      <Text style={[styles.reraMicroText, { color: colors.success }]}>RERA</Text>
                     </View>
                   )}
                 </View>
@@ -616,7 +616,7 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
               </Text>
             </Pressable>
 
-            {/* Action Row: Call + Imperial Emerald CTA */}
+            {/* Action Row: Call + Velvet Rose CTA */}
             <View style={styles.actionRow}>
               <TouchableOpacity
                 style={[
@@ -665,10 +665,10 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
                   <View
                     style={[
                       styles.reraMicroPill,
-                      { backgroundColor: colors.brandSoft, borderColor: colors.brandBorder },
+                      { backgroundColor: colors.successSoft, borderColor: colors.successBorder },
                     ]}
                   >
-                    <Text style={[styles.reraMicroText, { color: colors.brandPrimary }]}>RERA</Text>
+                    <Text style={[styles.reraMicroText, { color: colors.success }]}>RERA</Text>
                   </View>
                 )}
               </View>

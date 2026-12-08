@@ -448,7 +448,7 @@ export function MapboxView({
               type: "fill",
               source: sourceId,
               paint: {
-                "fill-color": "#0D5C4B",
+                "fill-color": "#D61F4C",
                 "fill-opacity": 0.14,
               },
             });
@@ -460,7 +460,7 @@ export function MapboxView({
               type: "line",
               source: sourceId,
               paint: {
-                "line-color": isDarkRef.current ? "#2EC4A0" : "#0D5C4B",
+                "line-color": isDarkRef.current ? "#F43F68" : "#D61F4C",
                 "line-width": 2.5,
                 "line-dasharray": [2, 1],
               },
@@ -675,7 +675,7 @@ export function MapboxView({
     configureStandardStyle(map, isDark);
     if (map.getLayer("drawn-boundary-line")) {
       try {
-        map.setPaintProperty("drawn-boundary-line", "line-color", isDark ? "#2EC4A0" : "#0D5C4B");
+        map.setPaintProperty("drawn-boundary-line", "line-color", isDark ? "#F43F68" : "#D61F4C");
       } catch {}
     }
   }, [isDark]);
@@ -929,7 +929,7 @@ export function MapboxView({
     [restoreCameraAfterDraw]
   );
 
-  // Update or Create Price Pill Markers using Airbnb Porcelain Pins + Imperial Emerald Active
+  // Update or Create Price Pill Markers using Solid Velvet Rose Pins + Velvet Espresso Active
   useEffect(() => {
     if (!mapInstanceRef.current) return;
     const map = mapInstanceRef.current;
@@ -954,7 +954,7 @@ export function MapboxView({
         const pillBtn = document.createElement("button");
         pillBtn.type = "button";
         pillBtn.className =
-          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-white text-[#1C1917] border border-[#1C1917]/15 shadow-[0_3px_10px_rgba(28,25,23,0.22)]";
+          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#D61F4C] text-white border-2 border-white shadow-[0_3px_10px_rgba(27,22,24,0.28)]";
 
         const textSpan = document.createElement("span");
         textSpan.innerText = property.pricePill;
@@ -962,7 +962,7 @@ export function MapboxView({
 
         const pointerCaret = document.createElement("div");
         pointerCaret.className =
-          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 transition-colors duration-200 bg-white border-r border-b border-[#1C1917]/15";
+          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 transition-colors duration-200 bg-[#D61F4C]";
         pillBtn.appendChild(pointerCaret);
 
         el.appendChild(pillBtn);
@@ -1002,28 +1002,28 @@ export function MapboxView({
 
       if (isHighlighted) {
         markerItem.pillBtn.className = useDarkNightPin
-          ? "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-4 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 scale-110 shadow-[0_8px_22px_rgba(0,0,0,0.55)] bg-[#2EC4A0] text-[#0A221C] border-2 border-white"
-          : "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-4 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 scale-110 shadow-[0_8px_22px_rgba(13,92,75,0.42)] bg-[#0D5C4B] text-white border-2 border-white";
+          ? "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-4 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 scale-110 shadow-[0_8px_22px_rgba(0,0,0,0.55)] bg-[#FDFBF7] text-[#1B1618] border-2 border-[#F43F68]"
+          : "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-4 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 scale-110 shadow-[0_8px_22px_rgba(27,22,24,0.45)] bg-[#1B1618] text-white border-2 border-white";
         markerItem.pointerCaret.className = useDarkNightPin
-          ? "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#2EC4A0]"
-          : "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#0D5C4B]";
+          ? "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#FDFBF7]"
+          : "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#1B1618]";
       } else if (isViewed) {
         markerItem.pillBtn.className = useDarkNightPin
-          ? "relative inline-flex items-center justify-center font-bold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#1A1816] text-[#A8A29E] border border-white/20 shadow-sm hover:scale-105"
-          : "relative inline-flex items-center justify-center font-bold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#F4F2ED] text-[#57534E] border border-[#1C1917]/15 shadow-sm hover:scale-105";
+          ? "relative inline-flex items-center justify-center font-bold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#4A2532] text-[#F2DCE3] border border-white/35 shadow-sm hover:scale-105"
+          : "relative inline-flex items-center justify-center font-bold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#7A4352] text-white border-2 border-white shadow-sm hover:scale-105";
         markerItem.pointerCaret.className = useDarkNightPin
-          ? "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#1A1816] border-r border-b border-white/20"
-          : "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#F4F2ED] border-r border-b border-[#1C1917]/15";
+          ? "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#4A2532]"
+          : "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#7A4352]";
       } else if (useDarkNightPin) {
         markerItem.pillBtn.className =
-          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#242321] text-[#F5F4F0] border border-white/25 shadow-[0_4px_14px_rgba(0,0,0,0.55)] hover:scale-105 hover:bg-[#2E2C29]";
+          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#F43F68] text-white border-2 border-white shadow-[0_4px_14px_rgba(0,0,0,0.55)] hover:scale-105 hover:bg-[#D61F4C]";
         markerItem.pointerCaret.className =
-          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#242321] border-r border-b border-white/25";
+          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#F43F68]";
       } else {
         markerItem.pillBtn.className =
-          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-white text-[#1C1917] border border-[#1C1917]/15 shadow-[0_3px_10px_rgba(28,25,23,0.22)] hover:scale-105 hover:bg-[#FAF9F6] hover:shadow-[0_6px_16px_rgba(28,25,23,0.28)]";
+          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#D61F4C] text-white border-2 border-white shadow-[0_3px_10px_rgba(27,22,24,0.28)] hover:scale-105 hover:bg-[#AC143B] hover:shadow-[0_6px_16px_rgba(214,31,76,0.35)]";
         markerItem.pointerCaret.className =
-          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-white border-r border-b border-[#1C1917]/15";
+          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#D61F4C]";
       }
     });
   }, [
@@ -1056,24 +1056,24 @@ export function MapboxView({
   if (!tokenConfigured) {
     return (
       <div
-        className={`relative w-full h-full bg-[#F4F2ED] dark:bg-[#121110] flex items-center justify-center p-6 select-none ${className}`}
+        className={`relative w-full h-full bg-[#F5EFEA] dark:bg-[#120F11] flex items-center justify-center p-6 select-none ${className}`}
       >
-        <div className="max-w-md w-full bg-white dark:bg-[#181614] rounded-2xl p-6 shadow-xl border border-[#E7E5E0] dark:border-[#2E2B27] text-center flex flex-col items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-[#EEF7F4] dark:bg-[#132A24] flex items-center justify-center text-[#0D5C4B] dark:text-[#2EC4A0]">
+        <div className="max-w-md w-full bg-white dark:bg-[#1C171A] rounded-2xl p-6 shadow-xl border border-[#EAE2DA] dark:border-[#3A2F35] text-center flex flex-col items-center gap-4">
+          <div className="w-12 h-12 rounded-full bg-[#FFF0F3] dark:bg-[#351722] flex items-center justify-center text-[#D61F4C] dark:text-[#F43F68]">
             <MapPin className="w-6 h-6" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-[#1C1917] dark:text-[#F5F4F0] mb-1">
+            <h3 className="text-base font-bold text-[#1B1618] dark:text-[#FDF9FA] mb-1">
               Map temporarily unavailable. Please check back shortly.
             </h3>
-            <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
+            <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE]">
               We encountered an issue loading map services. Please check back shortly.
             </p>
           </div>
           <button
             type="button"
             onClick={handleRetryToken}
-            className="px-5 py-2.5 bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer"
+            className="px-5 py-2.5 bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer"
           >
             Retry
           </button>
@@ -1085,7 +1085,7 @@ export function MapboxView({
   return (
     <div
       ref={mapContainerRef}
-      className={`relative w-full h-full bg-[#F4F2ED] dark:bg-[#121110] overflow-hidden select-none ${className}`}
+      className={`relative w-full h-full bg-[#F5EFEA] dark:bg-[#120F11] overflow-hidden select-none ${className}`}
     >
       {isDrawingMode && (
         <svg
@@ -1099,7 +1099,7 @@ export function MapboxView({
           {screenPoints.length > 1 && (
             <polyline
               points={screenPoints.map((p) => `${p.x},${p.y}`).join(" ")}
-              stroke={isDark ? "#2EC4A0" : "#0D5C4B"}
+              stroke={isDark ? "#F43F68" : "#D61F4C"}
               strokeWidth="3"
               fill="none"
               strokeLinecap="round"

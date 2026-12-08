@@ -88,8 +88,8 @@ const ProfileScreenContent = React.memo(function ProfileScreenContent() {
     preference === 'system'
       ? `Following system (${isDark ? 'Dark' : 'Light'})`
       : isDark
-        ? 'Warm Obsidian · Dark'
-        : 'Warm Limestone · Light';
+        ? 'Velvet Obsidian · Dark'
+        : 'Warm Vanilla · Light';
 
   return (
     <SafeAreaView style={styles.container}>
@@ -164,7 +164,7 @@ const ProfileScreenContent = React.memo(function ProfileScreenContent() {
             <Ionicons
               name="swap-horizontal"
               size={16}
-              color="#0A221C"
+              color="#FFFFFF"
               style={{ marginLeft: 6 }}
             />
           </TouchableOpacity>
@@ -379,7 +379,7 @@ const ProfileScreenContent = React.memo(function ProfileScreenContent() {
           )}
         </View>
 
-        <Text style={styles.versionText}>Real Estate Concierge · Imperial Emerald Edition</Text>
+        <Text style={styles.versionText}>Real Estate Concierge · Velvet Rose Edition</Text>
       </ScrollView>
 
       <AuthSheetModal
@@ -503,7 +503,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       borderRadius: 16,
       padding: 16,
       borderWidth: 1,
-      borderColor: isDark ? colors.borderHairline : '#2E2B27',
+      borderColor: isDark ? colors.borderHairline : '#3A2F35',
       marginBottom: 20,
       ...shadows.card,
     },
@@ -516,9 +516,9 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       width: 42,
       height: 42,
       borderRadius: 21,
-      backgroundColor: 'rgba(46, 196, 160, 0.14)',
+      backgroundColor: 'rgba(244, 63, 104, 0.14)',
       borderWidth: 1,
-      borderColor: 'rgba(46, 196, 160, 0.30)',
+      borderColor: 'rgba(244, 63, 104, 0.30)',
       alignItems: 'center',
       justifyContent: 'center',
       marginRight: 12,
@@ -548,7 +548,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     switchOwnerButtonText: {
       fontSize: 13,
       fontWeight: '700',
-      color: '#0A221C',
+      color: '#FFFFFF',
     },
     section: {
       marginBottom: 20,

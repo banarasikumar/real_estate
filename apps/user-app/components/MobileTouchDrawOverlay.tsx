@@ -161,8 +161,8 @@ export const MobileTouchDrawOverlay: React.FC<MobileTouchDrawOverlayProps> = ({
       : insets.top;
 
   const strokeColor = colors.brandPrimary;
-  const draftFill = isDark ? 'rgba(46, 196, 160, 0.20)' : 'rgba(13, 92, 75, 0.16)';
-  const liveFill = isDark ? 'rgba(46, 196, 160, 0.13)' : 'rgba(13, 92, 75, 0.10)';
+  const draftFill = isDark ? 'rgba(244, 63, 104, 0.20)' : 'rgba(214, 31, 76, 0.16)';
+  const liveFill = isDark ? 'rgba(244, 63, 104, 0.13)' : 'rgba(214, 31, 76, 0.10)';
 
   return (
     <View style={styles.overlayContainer} pointerEvents="box-none">

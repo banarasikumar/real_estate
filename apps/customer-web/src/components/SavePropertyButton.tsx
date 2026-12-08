@@ -51,13 +51,13 @@ export default function SavePropertyButton({ propertyId, compact = false }: Save
       aria-label={isSaved ? "Remove from saved properties" : "Save property"}
       className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold border transition-all cursor-pointer backdrop-blur-md active:scale-95 ${
         compact ? "p-2.5" : "px-4 py-2 text-sm"
-      } bg-white/90 dark:bg-[#181614]/90 border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] shadow-xs`}
+      } bg-white/90 dark:bg-[#1C171A]/90 border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23] shadow-xs`}
     >
       <Heart
         className={`w-4 h-4 transition-colors ${
           isSaved
-            ? "fill-[#E11D48] text-[#E11D48] dark:fill-[#F43F5E] dark:text-[#F43F5E]"
-            : "text-[#57534E] dark:text-[#A8A29E]"
+            ? "fill-[#D61F4C] text-[#D61F4C] dark:fill-[#F43F68] dark:text-[#F43F68]"
+            : "text-[#6D6266] dark:text-[#B8A7AE]"
         }`}
       />
       {!compact && <span>{isSaved ? "Saved" : "Save"}</span>}

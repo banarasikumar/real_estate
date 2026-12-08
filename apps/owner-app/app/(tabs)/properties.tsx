@@ -228,9 +228,9 @@ export default function PropertiesScreen() {
 
     if (status === 'PUBLISHED') {
       return (
-        <View style={[styles.statusBadge, { backgroundColor: OWNER_COLORS.brandSoft }]}>
-          <Ionicons name="checkmark-circle" size={12} color={OWNER_COLORS.brandPrimary} />
-          <Text style={[styles.statusBadgeText, { color: OWNER_COLORS.brandPrimary }]}>
+        <View style={[styles.statusBadge, { backgroundColor: OWNER_COLORS.successSoft }]}>
+          <Ionicons name="checkmark-circle" size={12} color={OWNER_COLORS.success} />
+          <Text style={[styles.statusBadgeText, { color: OWNER_COLORS.success }]}>
             Approved · Live
           </Text>
         </View>

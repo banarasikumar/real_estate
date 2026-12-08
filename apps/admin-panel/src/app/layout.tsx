@@ -55,7 +55,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-screen bg-[#FAF9F6] text-[#1C1917] antialiased" suppressHydrationWarning>
+      <body className="min-h-screen bg-[#FDFBF7] text-[#1B1618] antialiased" suppressHydrationWarning>
         <AuthProvider>
           <AdminAuthGuard>{children}</AdminAuthGuard>
         </AuthProvider>

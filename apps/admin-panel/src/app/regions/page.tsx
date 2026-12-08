@@ -9,9 +9,9 @@ const CityBoundaryManager = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-full h-full min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center bg-[#121110] text-[#F5F4F0] gap-3">
-        <div className="w-10 h-10 border-3 border-[#2EC4A0]/30 border-t-[#2EC4A0] rounded-full animate-spin" />
-        <p className="text-xs font-semibold text-[#A8A29E] tracking-wide uppercase">
+      <div className="w-full h-full min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center bg-[#120F11] text-[#FDF9FA] gap-3">
+        <div className="w-10 h-10 border-3 border-[#F43F68]/30 border-t-[#F43F68] rounded-full animate-spin" />
+        <p className="text-xs font-semibold text-[#B0A4A9] tracking-wide uppercase">
           Initializing iOS GIS Polygon Engine...
         </p>
       </div>

@@ -270,7 +270,7 @@ function isPointInPolygon(point: [number, number], polygon: Array<[number, numbe
 function MiniPolygonPreview({ polygon }: { polygon: Array<[number, number]> }) {
   if (!polygon || polygon.length < 3) {
     return (
-      <div className="w-14 h-14 rounded-2xl bg-[#F4F2ED] dark:bg-[#22201D] flex items-center justify-center text-[#78716C] shrink-0 border border-[#E7E5E0] dark:border-[#2E2B27]">
+      <div className="w-14 h-14 rounded-2xl bg-[#F5EFEA] dark:bg-[#261F23] flex items-center justify-center text-[#83777C] shrink-0 border border-[#EAE2DA] dark:border-[#3A2F35]">
         <MapPin className="w-5 h-5 opacity-40" />
       </div>
     );
@@ -296,12 +296,12 @@ function MiniPolygonPreview({ polygon }: { polygon: Array<[number, number]> }) {
       width={svgSize}
       height={svgSize}
       viewBox={`0 0 ${svgSize} ${svgSize}`}
-      className="rounded-2xl bg-[#EEF7F4] dark:bg-[#132A24] border border-[#CBE5DC] dark:border-[#1F4B3F] p-1 shrink-0 transition-transform group-hover:scale-105"
+      className="rounded-2xl bg-[#FFF0F3] dark:bg-[#351722] border border-[#F7C6D2] dark:border-[#5E2538] p-1 shrink-0 transition-transform group-hover:scale-105"
     >
       <polygon
         points={pointsStr}
-        fill="rgba(13, 92, 75, 0.16)"
-        stroke="#0D5C4B"
+        fill="rgba(214, 31, 76, 0.16)"
+        stroke="#D61F4C"
         strokeWidth="2"
         strokeLinejoin="round"
       />
@@ -523,7 +523,7 @@ export default function CityBoundaryManager() {
         type: "fill",
         source: "boundary-polygon-src",
         paint: {
-          "fill-color": "#0D5C4B",
+          "fill-color": "#D61F4C",
           "fill-opacity": 0.20,
         },
       });
@@ -545,7 +545,7 @@ export default function CityBoundaryManager() {
         type: "line",
         source: "boundary-line-src",
         paint: {
-          "line-color": "#2EC4A0",
+          "line-color": "#F43F68",
           "line-width": 8,
           "line-blur": 4,
           "line-opacity": 0.45,
@@ -558,7 +558,7 @@ export default function CityBoundaryManager() {
         type: "line",
         source: "boundary-line-src",
         paint: {
-          "line-color": "#084235",
+          "line-color": "#AC143B",
           "line-width": 3,
           "line-opacity": 0.95,
         },
@@ -585,11 +585,11 @@ export default function CityBoundaryManager() {
         // Glowing start point with pulsating ring
         el.innerHTML = `
           <div class="relative flex items-center justify-center">
-            <span class="absolute w-8 h-8 rounded-full bg-[#2EC4A0]/40 animate-ping"></span>
-            <div class="w-6 h-6 rounded-full bg-[#0D5C4B] border-2 border-white shadow-lg flex items-center justify-center text-white text-[10px] font-black">
+            <span class="absolute w-8 h-8 rounded-full bg-[#F43F68]/40 animate-ping"></span>
+            <div class="w-6 h-6 rounded-full bg-[#D61F4C] border-2 border-white shadow-lg flex items-center justify-center text-white text-[10px] font-black">
               1
             </div>
-            <div class="absolute -top-7 px-2 py-0.5 rounded-full bg-[#1C1917]/95 backdrop-blur-md text-[#F5F4F0] text-[9px] font-bold tracking-tight whitespace-nowrap shadow-md opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+            <div class="absolute -top-7 px-2 py-0.5 rounded-full bg-[#1B1618]/95 backdrop-blur-md text-[#FDF9FA] text-[9px] font-bold tracking-tight whitespace-nowrap shadow-md opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
               Start (Click to Close)
             </div>
           </div>
@@ -598,10 +598,10 @@ export default function CityBoundaryManager() {
         // Regular vertex point
         el.innerHTML = `
           <div class="relative flex items-center justify-center">
-            <div class="w-4 h-4 rounded-full bg-white border-2 border-[#0D5C4B] shadow-md hover:scale-125 transition-transform flex items-center justify-center">
-              <div class="w-1.5 h-1.5 rounded-full bg-[#0D5C4B]"></div>
+            <div class="w-4 h-4 rounded-full bg-white border-2 border-[#D61F4C] shadow-md hover:scale-125 transition-transform flex items-center justify-center">
+              <div class="w-1.5 h-1.5 rounded-full bg-[#D61F4C]"></div>
             </div>
-            <div class="absolute -top-6 px-1.5 py-0.5 rounded-full bg-[#1C1917]/95 text-[#F5F4F0] text-[9px] font-semibold whitespace-nowrap shadow-md opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+            <div class="absolute -top-6 px-1.5 py-0.5 rounded-full bg-[#1B1618]/95 text-[#FDF9FA] text-[9px] font-semibold whitespace-nowrap shadow-md opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
               #${idx + 1}
             </div>
           </div>
@@ -657,14 +657,14 @@ export default function CityBoundaryManager() {
       pinEl.className = "relative flex items-center justify-center cursor-pointer select-none";
       pinEl.innerHTML = `
         <div class="relative flex flex-col items-center">
-          <span class="absolute w-10 h-10 rounded-full bg-[#855D2B]/30 animate-ping -top-1"></span>
-          <div class="w-8 h-8 rounded-2xl bg-[#855D2B] border-2 border-white shadow-2xl flex items-center justify-center text-white">
+          <span class="absolute w-10 h-10 rounded-full bg-[#B5813C]/30 animate-ping -top-1"></span>
+          <div class="w-8 h-8 rounded-2xl bg-[#B5813C] border-2 border-white shadow-2xl flex items-center justify-center text-white">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
             </svg>
           </div>
-          <div class="w-1.5 h-1.5 rounded-full bg-[#855D2B] mt-0.5"></div>
+          <div class="w-1.5 h-1.5 rounded-full bg-[#B5813C] mt-0.5"></div>
         </div>
       `;
 
@@ -1029,12 +1029,12 @@ export default function CityBoundaryManager() {
   }, [regions, searchQuery]);
 
   return (
-    <div className="relative w-full h-full min-h-[calc(100vh-4rem)] flex overflow-hidden bg-[#121110] font-sans select-none">
+    <div className="relative w-full h-full min-h-[calc(100vh-4rem)] flex overflow-hidden bg-[#120F11] font-sans select-none">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 animate-bounce">
-          <div className="px-5 py-2.5 rounded-full bg-[#1C1917]/95 text-[#F5F4F0] text-xs font-semibold backdrop-blur-xl border border-[#2E2B27] shadow-2xl flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[#2EC4A0]" />
+          <div className="px-5 py-2.5 rounded-full bg-[#1B1618]/95 text-[#FDF9FA] text-xs font-semibold backdrop-blur-xl border border-[#3A2F35] shadow-2xl flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#F43F68]" />
             <span>{toastMessage}</span>
           </div>
         </div>
@@ -1045,14 +1045,14 @@ export default function CityBoundaryManager() {
         <div ref={mapContainerRef} className="w-full h-full" />
 
         {/* --- FLOATING EXECUTIVE PILL HUD (TOP CENTER) --- */}
-        <div className="absolute top-6 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center gap-2 p-1.5 rounded-full bg-[#FFFFFF]/90 dark:bg-[#1C1917]/90 backdrop-blur-2xl border border-[#E7E5E0] dark:border-[#2E2B27] shadow-2xl shadow-black/20 text-[#1C1917] dark:text-[#F5F4F0] transition-all">
+        <div className="absolute top-6 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center gap-2 p-1.5 rounded-full bg-[#FFFFFF]/90 dark:bg-[#1B1618]/90 backdrop-blur-2xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-2xl shadow-black/20 text-[#1B1618] dark:text-[#FDF9FA] transition-all">
           {/* Interaction Modes */}
           <button
             onClick={() => setInteractionMode("pan")}
             className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
               mode === "pan"
-                ? "bg-[#1C1917] text-[#F5F4F0] dark:bg-[#F5F4F0] dark:text-[#1C1917] shadow-md"
-                : "text-[#57534E] dark:text-[#A8A29E] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D]"
+                ? "bg-[#1B1618] text-[#FDF9FA] dark:bg-[#FDF9FA] dark:text-[#1B1618] shadow-md"
+                : "text-[#6D6266] dark:text-[#B8A7AE] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]"
             }`}
             title="Pan & Explore Map"
           >
@@ -1064,8 +1064,8 @@ export default function CityBoundaryManager() {
             onClick={() => setInteractionMode("draw")}
             className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
               mode === "draw"
-                ? "bg-[#0D5C4B] text-white shadow-md shadow-[#0D5C4B]/30 ring-2 ring-[#2EC4A0]/50"
-                : "text-[#57534E] dark:text-[#A8A29E] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D]"
+                ? "bg-[#D61F4C] text-white shadow-md shadow-[#D61F4C]/30 ring-2 ring-[#F43F68]/50"
+                : "text-[#6D6266] dark:text-[#B8A7AE] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]"
             }`}
             title="Click on map to add vertices"
           >
@@ -1077,8 +1077,8 @@ export default function CityBoundaryManager() {
             onClick={() => setInteractionMode("test-pin")}
             className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
               mode === "test-pin"
-                ? "bg-[#855D2B] text-white shadow-md shadow-[#855D2B]/30 ring-2 ring-[#D6B074]/50"
-                : "text-[#57534E] dark:text-[#A8A29E] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D]"
+                ? "bg-[#B5813C] text-white shadow-md shadow-[#B5813C]/30 ring-2 ring-[#E0B06A]/50"
+                : "text-[#6D6266] dark:text-[#B8A7AE] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]"
             }`}
             title="Click to drop test pin and check jurisdiction"
           >
@@ -1086,7 +1086,7 @@ export default function CityBoundaryManager() {
             <span>Test Pin</span>
           </button>
 
-          <div className="w-px h-5 bg-[#E7E5E0] dark:bg-[#2E2B27] mx-1" />
+          <div className="w-px h-5 bg-[#EAE2DA] dark:bg-[#3A2F35] mx-1" />
 
           {/* Action Buttons */}
           <button
@@ -1094,8 +1094,8 @@ export default function CityBoundaryManager() {
             disabled={isClosed || vertices.length < 3}
             className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
               isClosed || vertices.length < 3
-                ? "opacity-40 cursor-not-allowed text-[#A8A29E]"
-                : "text-[#0D5C4B] dark:text-[#2EC4A0] hover:bg-[#EEF7F4] dark:hover:bg-[#132A24] cursor-pointer"
+                ? "opacity-40 cursor-not-allowed text-[#B0A4A9]"
+                : "text-[#D61F4C] dark:text-[#F43F68] hover:bg-[#FFF0F3] dark:hover:bg-[#351722] cursor-pointer"
             }`}
             title="Close boundary polygon"
           >
@@ -1108,8 +1108,8 @@ export default function CityBoundaryManager() {
             disabled={vertices.length === 0}
             className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
               vertices.length === 0
-                ? "opacity-40 cursor-not-allowed text-[#A8A29E]"
-                : "text-[#57534E] dark:text-[#A8A29E] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] cursor-pointer"
+                ? "opacity-40 cursor-not-allowed text-[#B0A4A9]"
+                : "text-[#6D6266] dark:text-[#B8A7AE] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23] cursor-pointer"
             }`}
             title="Undo last vertex point"
           >
@@ -1122,8 +1122,8 @@ export default function CityBoundaryManager() {
             disabled={vertices.length === 0}
             className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
               vertices.length === 0
-                ? "opacity-40 cursor-not-allowed text-[#A8A29E]"
-                : "text-[#C53030] dark:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#3A1616] cursor-pointer"
+                ? "opacity-40 cursor-not-allowed text-[#B0A4A9]"
+                : "text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#3A1616] cursor-pointer"
             }`}
             title="Clear current polygon vertices"
           >
@@ -1131,12 +1131,12 @@ export default function CityBoundaryManager() {
             <span className="hidden sm:inline">Clear</span>
           </button>
 
-          <div className="w-px h-5 bg-[#E7E5E0] dark:bg-[#2E2B27] mx-1" />
+          <div className="w-px h-5 bg-[#EAE2DA] dark:bg-[#3A2F35] mx-1" />
 
           {/* Save Button */}
           <button
             onClick={openNewRegionModal}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-[#0D5C4B] hover:bg-[#084235] text-white shadow-md shadow-[#0D5C4B]/30 transition cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-[#D61F4C] hover:bg-[#AC143B] text-white shadow-md shadow-[#D61F4C]/30 transition cursor-pointer"
             title="Save boundary as a municipal region"
           >
             <Save className="w-3.5 h-3.5" />
@@ -1147,15 +1147,15 @@ export default function CityBoundaryManager() {
         {/* --- MAP CONTROLS PILL (TOP LEFT) --- */}
         <div className="absolute top-6 left-6 z-20 flex items-center gap-2">
           {/* Style Switcher Segmented Control */}
-          <div className="flex items-center p-1 rounded-2xl bg-[#FFFFFF]/90 dark:bg-[#1C1917]/90 backdrop-blur-2xl border border-[#E7E5E0] dark:border-[#2E2B27] shadow-xl text-[#1C1917] dark:text-[#F5F4F0]">
+          <div className="flex items-center p-1 rounded-2xl bg-[#FFFFFF]/90 dark:bg-[#1B1618]/90 backdrop-blur-2xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-xl text-[#1B1618] dark:text-[#FDF9FA]">
             {MAP_STYLES.map((st) => (
               <button
                 key={st.id}
                 onClick={() => handleStyleChange(st.id)}
                 className={`px-3 py-1 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   currentStyle === st.id
-                    ? "bg-[#1C1917] text-[#F5F4F0] dark:bg-[#F5F4F0] dark:text-[#1C1917] shadow-sm"
-                    : "text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F4F0]"
+                    ? "bg-[#1B1618] text-[#FDF9FA] dark:bg-[#FDF9FA] dark:text-[#1B1618] shadow-sm"
+                    : "text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA]"
                 }`}
               >
                 {st.name}
@@ -1168,8 +1168,8 @@ export default function CityBoundaryManager() {
             onClick={toggle3DView}
             className={`px-3 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-1.5 backdrop-blur-2xl border shadow-xl cursor-pointer ${
               is3DActive
-                ? "bg-[#855D2B] text-white border-[#D6B074]/50 shadow-[#855D2B]/30"
-                : "bg-[#FFFFFF]/90 dark:bg-[#1C1917]/90 text-[#1C1917] dark:text-[#F5F4F0] border-[#E7E5E0] dark:border-[#2E2B27] hover:bg-[#FFFFFF]"
+                ? "bg-[#B5813C] text-white border-[#E0B06A]/50 shadow-[#B5813C]/30"
+                : "bg-[#FFFFFF]/90 dark:bg-[#1B1618]/90 text-[#1B1618] dark:text-[#FDF9FA] border-[#EAE2DA] dark:border-[#3A2F35] hover:bg-[#FFFFFF]"
             }`}
             title="Toggle 3D Cinematic Perspective"
           >
@@ -1179,23 +1179,23 @@ export default function CityBoundaryManager() {
         </div>
 
         {/* --- REAL-TIME GIS ANALYTICS OVERLAY (BOTTOM LEFT) --- */}
-        <div className="absolute bottom-6 left-6 z-20 w-84 max-w-[calc(100vw-3rem)] p-4 rounded-3xl bg-[#FFFFFF]/90 dark:bg-[#1C1917]/90 backdrop-blur-2xl border border-[#E7E5E0] dark:border-[#2E2B27] shadow-2xl shadow-black/30 text-[#1C1917] dark:text-[#F5F4F0] transition-all">
-          <div className="flex items-center justify-between pb-3 border-b border-[#E7E5E0] dark:border-[#2E2B27]">
+        <div className="absolute bottom-6 left-6 z-20 w-84 max-w-[calc(100vw-3rem)] p-4 rounded-3xl bg-[#FFFFFF]/90 dark:bg-[#1B1618]/90 backdrop-blur-2xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-2xl shadow-black/30 text-[#1B1618] dark:text-[#FDF9FA] transition-all">
+          <div className="flex items-center justify-between pb-3 border-b border-[#EAE2DA] dark:border-[#3A2F35]">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-xl bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] flex items-center justify-center">
+              <div className="w-7 h-7 rounded-xl bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] flex items-center justify-center">
                 <Globe className="w-4 h-4" />
               </div>
-              <span className="text-xs font-bold tracking-tight uppercase text-[#78716C] dark:text-[#A8A29E]">
+              <span className="text-xs font-bold tracking-tight uppercase text-[#83777C] dark:text-[#B8A7AE]">
                 GIS Analytics
               </span>
             </div>
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${
                 isClosed
-                  ? "bg-[#EEF7F4] text-[#0D5C4B] dark:bg-[#132A24] dark:text-[#2EC4A0] border border-[#CBE5DC] dark:border-[#1F4B3F]"
+                  ? "bg-[#FFF0F3] text-[#D61F4C] dark:bg-[#351722] dark:text-[#F43F68] border border-[#F7C6D2] dark:border-[#5E2538]"
                   : vertices.length > 0
-                  ? "bg-[#FAF5EC] text-[#855D2B] dark:bg-[#282117] dark:text-[#D6B074] border border-[#E9D9BF] dark:border-[#473923]"
-                  : "bg-[#F4F2ED] text-[#57534E] dark:bg-[#22201D] dark:text-[#A8A29E]"
+                  ? "bg-[#FBF4E8] text-[#B5813C] dark:bg-[#2E2316] dark:text-[#E0B06A] border border-[#EDD9BC] dark:border-[#4D3A22]"
+                  : "bg-[#F5EFEA] text-[#6D6266] dark:bg-[#261F23] dark:text-[#B8A7AE]"
               }`}
             >
               {isClosed
@@ -1208,44 +1208,44 @@ export default function CityBoundaryManager() {
 
           <div className="grid grid-cols-2 gap-3 mt-3">
             {/* Perimeter */}
-            <div className="p-2.5 rounded-2xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27]">
-              <p className="text-[10px] font-semibold text-[#78716C] dark:text-[#A8A29E] uppercase tracking-wider">
+            <div className="p-2.5 rounded-2xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35]">
+              <p className="text-[10px] font-semibold text-[#83777C] dark:text-[#B8A7AE] uppercase tracking-wider">
                 Perimeter
               </p>
-              <p className="text-sm font-black text-[#1C1917] dark:text-[#F5F4F0] mt-0.5">
-                {analytics.perimeterKm} <span className="text-[11px] font-normal text-[#78716C]">km</span>
+              <p className="text-sm font-black text-[#1B1618] dark:text-[#FDF9FA] mt-0.5">
+                {analytics.perimeterKm} <span className="text-[11px] font-normal text-[#83777C]">km</span>
               </p>
-              <p className="text-[10px] text-[#78716C]">
+              <p className="text-[10px] text-[#83777C]">
                 {analytics.perimeterMi} mi
               </p>
             </div>
 
             {/* Enclosed Area */}
-            <div className="p-2.5 rounded-2xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27]">
-              <p className="text-[10px] font-semibold text-[#78716C] dark:text-[#A8A29E] uppercase tracking-wider">
+            <div className="p-2.5 rounded-2xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35]">
+              <p className="text-[10px] font-semibold text-[#83777C] dark:text-[#B8A7AE] uppercase tracking-wider">
                 Enclosed Area
               </p>
-              <p className="text-sm font-black text-[#1C1917] dark:text-[#F5F4F0] mt-0.5">
-                {analytics.areaSqKm} <span className="text-[11px] font-normal text-[#78716C]">km²</span>
+              <p className="text-sm font-black text-[#1B1618] dark:text-[#FDF9FA] mt-0.5">
+                {analytics.areaSqKm} <span className="text-[11px] font-normal text-[#83777C]">km²</span>
               </p>
-              <p className="text-[10px] text-[#78716C]">
+              <p className="text-[10px] text-[#83777C]">
                 {analytics.areaSqMi} mi² ({analytics.areaAcres} ac)
               </p>
             </div>
           </div>
 
           {/* Vertex Count & Centroid Info */}
-          <div className="mt-3 pt-2.5 border-t border-[#E7E5E0] dark:border-[#2E2B27] flex items-center justify-between text-xs">
+          <div className="mt-3 pt-2.5 border-t border-[#EAE2DA] dark:border-[#3A2F35] flex items-center justify-between text-xs">
             <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#2EC4A0] animate-pulse" />
-              <span className="font-semibold text-[#57534E] dark:text-[#D6D3D1]">
+              <span className="w-2 h-2 rounded-full bg-[#F43F68] animate-pulse" />
+              <span className="font-semibold text-[#6D6266] dark:text-[#D6D3D1]">
                 {analytics.totalVertices} Vertices
               </span>
             </div>
             <button
               onClick={handleFlyToCentroid}
               disabled={vertices.length === 0}
-              className="flex items-center gap-1 text-[11px] font-bold text-[#0D5C4B] dark:text-[#2EC4A0] hover:underline cursor-pointer disabled:opacity-40"
+              className="flex items-center gap-1 text-[11px] font-bold text-[#D61F4C] dark:text-[#F43F68] hover:underline cursor-pointer disabled:opacity-40"
             >
               <Compass className="w-3.5 h-3.5" />
               <span>Fly to Centroid</span>
@@ -1255,26 +1255,26 @@ export default function CityBoundaryManager() {
 
         {/* --- TEST COORDINATE HUD (POINT-IN-POLYGON) --- */}
         {testCoords && (
-          <div className="absolute top-20 left-6 z-20 w-84 p-4 rounded-3xl bg-[#FFFFFF]/90 dark:bg-[#1C1917]/90 backdrop-blur-2xl border border-[#E7E5E0] dark:border-[#2E2B27] shadow-2xl text-[#1C1917] dark:text-[#F5F4F0] animate-fade-in">
-            <div className="flex items-center justify-between pb-2 border-b border-[#E7E5E0] dark:border-[#2E2B27]">
+          <div className="absolute top-20 left-6 z-20 w-84 p-4 rounded-3xl bg-[#FFFFFF]/90 dark:bg-[#1B1618]/90 backdrop-blur-2xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-2xl text-[#1B1618] dark:text-[#FDF9FA] animate-fade-in">
+            <div className="flex items-center justify-between pb-2 border-b border-[#EAE2DA] dark:border-[#3A2F35]">
               <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-lg bg-[#FAF5EC] dark:bg-[#282117] text-[#855D2B] dark:text-[#D6B074] flex items-center justify-center">
+                <div className="w-6 h-6 rounded-lg bg-[#FBF4E8] dark:bg-[#2E2316] text-[#B5813C] dark:text-[#E0B06A] flex items-center justify-center">
                   <Crosshair className="w-3.5 h-3.5" />
                 </div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#78716C] dark:text-[#A8A29E]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#83777C] dark:text-[#B8A7AE]">
                   Ray-Cast Test Pin
                 </span>
               </div>
               <button
                 onClick={() => setTestCoords(null)}
-                className="text-[#78716C] hover:text-[#1C1917] dark:hover:text-[#F5F4F0] transition cursor-pointer"
+                className="text-[#83777C] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="mt-2 text-xs space-y-1">
-              <div className="flex justify-between text-[#78716C]">
+              <div className="flex justify-between text-[#83777C]">
                 <span>Lat: {testCoords[1].toFixed(5)}</span>
                 <span>Lng: {testCoords[0].toFixed(5)}</span>
               </div>
@@ -1283,8 +1283,8 @@ export default function CityBoundaryManager() {
                 <div
                   className={`mt-2 p-3 rounded-2xl flex items-center gap-2.5 font-bold ${
                     testPinResult.isInside
-                      ? "bg-[#EEF7F4] text-[#0D5C4B] dark:bg-[#132A24] dark:text-[#2EC4A0] border border-[#CBE5DC] dark:border-[#1F4B3F]"
-                      : "bg-[#FEF2F2] text-[#C53030] dark:bg-[#3A1616] dark:text-[#FCA5A5] border border-[#FECACA] dark:border-[#7F1D1D]"
+                      ? "bg-[#FFF0F3] text-[#D61F4C] dark:bg-[#351722] dark:text-[#F43F68] border border-[#F7C6D2] dark:border-[#5E2538]"
+                      : "bg-[#FEF2F2] text-[#B91C1C] dark:bg-[#3A1616] dark:text-[#FCA5A5] border border-[#FECACA] dark:border-[#7F1D1D]"
                   }`}
                 >
                   {testPinResult.isInside ? (
@@ -1310,15 +1310,15 @@ export default function CityBoundaryManager() {
                   )}
                 </div>
               ) : (
-                <p className="text-[11px] text-[#855D2B] mt-2">
+                <p className="text-[11px] text-[#B5813C] mt-2">
                   Need at least 3 vertices to compute ray-casting enclosure.
                 </p>
               )}
 
               {testPinResult && (
-                <div className="pt-2 text-[10px] text-[#78716C] dark:text-[#A8A29E] flex justify-between">
+                <div className="pt-2 text-[10px] text-[#83777C] dark:text-[#B8A7AE] flex justify-between">
                   <span>Distance to Centroid:</span>
-                  <span className="font-semibold text-[#1C1917] dark:text-[#F5F4F0]">
+                  <span className="font-semibold text-[#1B1618] dark:text-[#FDF9FA]">
                     {testPinResult.distanceToCentroidKm} km ({testPinResult.distanceToCentroidMi} mi)
                   </span>
                 </div>
@@ -1330,7 +1330,7 @@ export default function CityBoundaryManager() {
         {/* Drawer Collapse / Expand Button */}
         <button
           onClick={() => setIsDrawerOpen((prev) => !prev)}
-          className="absolute top-6 right-6 z-20 p-2.5 rounded-2xl bg-[#FFFFFF]/90 dark:bg-[#1C1917]/90 backdrop-blur-2xl border border-[#E7E5E0] dark:border-[#2E2B27] shadow-xl text-[#1C1917] dark:text-[#F5F4F0] hover:scale-105 transition cursor-pointer"
+          className="absolute top-6 right-6 z-20 p-2.5 rounded-2xl bg-[#FFFFFF]/90 dark:bg-[#1B1618]/90 backdrop-blur-2xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-xl text-[#1B1618] dark:text-[#FDF9FA] hover:scale-105 transition cursor-pointer"
           title={isDrawerOpen ? "Collapse Drawer" : "Open Region Drawer"}
         >
           {isDrawerOpen ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
@@ -1339,25 +1339,25 @@ export default function CityBoundaryManager() {
 
       {/* --- REGION MANAGEMENT SIDEBAR / FLOATING DRAWER --- */}
       <aside
-        className={`relative z-20 flex flex-col h-full bg-[#FFFFFF]/95 dark:bg-[#1C1917]/95 backdrop-blur-2xl border-l border-[#E7E5E0] dark:border-[#2E2B27] transition-all duration-300 ease-in-out shadow-2xl ${
+        className={`relative z-20 flex flex-col h-full bg-[#FFFFFF]/95 dark:bg-[#1B1618]/95 backdrop-blur-2xl border-l border-[#EAE2DA] dark:border-[#3A2F35] transition-all duration-300 ease-in-out shadow-2xl ${
           isDrawerOpen ? "w-96" : "w-0 opacity-0 overflow-hidden"
         }`}
       >
         {/* Drawer Header */}
-        <div className="p-5 border-b border-[#E7E5E0] dark:border-[#2E2B27] shrink-0">
+        <div className="p-5 border-b border-[#EAE2DA] dark:border-[#3A2F35] shrink-0">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-black text-[#1C1917] dark:text-[#F5F4F0] tracking-tight">
+              <h2 className="text-base font-black text-[#1B1618] dark:text-[#FDF9FA] tracking-tight">
                 Search Regions
               </h2>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] border border-[#CBE5DC] dark:border-[#1F4B3F]">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] border border-[#F7C6D2] dark:border-[#5E2538]">
                 {regions.length}
               </span>
             </div>
 
             <button
               onClick={openNewRegionModal}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0D5C4B] hover:bg-[#084235] text-white shadow-md shadow-[#0D5C4B]/20 transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#D61F4C] hover:bg-[#AC143B] text-white shadow-md shadow-[#D61F4C]/20 transition cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add</span>
@@ -1366,13 +1366,13 @@ export default function CityBoundaryManager() {
 
           {/* Search Filter Input */}
           <div className="relative">
-            <Search className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#83777C] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search region, city, state..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] placeholder-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#0D5C4B]"
+              className="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] placeholder-[#B0A4A9] focus:outline-none focus:ring-2 focus:ring-[#D61F4C]"
             />
           </div>
         </div>
@@ -1380,17 +1380,17 @@ export default function CityBoundaryManager() {
         {/* Region List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {isLoadingRegions ? (
-            <div className="flex flex-col items-center justify-center py-16 text-[#78716C] gap-3">
-              <div className="w-8 h-8 border-2 border-[#CBE5DC] border-t-[#0D5C4B] rounded-full animate-spin" />
+            <div className="flex flex-col items-center justify-center py-16 text-[#83777C] gap-3">
+              <div className="w-8 h-8 border-2 border-[#F7C6D2] border-t-[#D61F4C] rounded-full animate-spin" />
               <p className="text-xs font-medium">Loading municipal search regions...</p>
             </div>
           ) : filteredRegions.length === 0 ? (
-            <div className="text-center py-12 text-[#78716C] space-y-2">
+            <div className="text-center py-12 text-[#83777C] space-y-2">
               <MapPin className="w-8 h-8 mx-auto opacity-30" />
               <p className="text-xs font-medium">No search regions found.</p>
               <button
                 onClick={openNewRegionModal}
-                className="text-xs font-bold text-[#0D5C4B] dark:text-[#2EC4A0] hover:underline"
+                className="text-xs font-bold text-[#D61F4C] dark:text-[#F43F68] hover:underline"
               >
                 Create your first city boundary
               </button>
@@ -1408,8 +1408,8 @@ export default function CityBoundaryManager() {
                   onClick={() => handleSelectRegion(region)}
                   className={`group relative p-3 rounded-2xl border transition-all cursor-pointer ${
                     isSelected
-                      ? "bg-[#EEF7F4] dark:bg-[#132A24] border-[#0D5C4B] dark:border-[#2EC4A0] shadow-md ring-1 ring-[#0D5C4B]/20"
-                      : "bg-[#FFFFFF] dark:bg-[#22201D] border-[#E7E5E0] dark:border-[#2E2B27] hover:border-[#0D5C4B]/40 hover:shadow-sm"
+                      ? "bg-[#FFF0F3] dark:bg-[#351722] border-[#D61F4C] dark:border-[#F43F68] shadow-md ring-1 ring-[#D61F4C]/20"
+                      : "bg-[#FFFFFF] dark:bg-[#261F23] border-[#EAE2DA] dark:border-[#3A2F35] hover:border-[#D61F4C]/40 hover:shadow-sm"
                   }`}
                 >
                   <div className="flex items-start gap-3">
@@ -1418,7 +1418,7 @@ export default function CityBoundaryManager() {
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-1">
-                        <h3 className="text-xs font-black text-[#1C1917] dark:text-[#F5F4F0] truncate">
+                        <h3 className="text-xs font-black text-[#1B1618] dark:text-[#FDF9FA] truncate">
                           {region.name}
                         </h3>
 
@@ -1429,7 +1429,7 @@ export default function CityBoundaryManager() {
                           aria-checked={region.is_active}
                           onClick={(e) => handleToggleActive(region, e)}
                           className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            region.is_active ? "bg-[#0D5C4B]" : "bg-[#E7E5E0] dark:bg-[#2E2B27]"
+                            region.is_active ? "bg-[#1A6B54]" : "bg-[#EAE2DA] dark:bg-[#3A2F35]"
                           }`}
                           title={region.is_active ? "Region is Active" : "Region is Inactive"}
                         >
@@ -1441,12 +1441,12 @@ export default function CityBoundaryManager() {
                         </button>
                       </div>
 
-                      <p className="text-[11px] text-[#57534E] dark:text-[#A8A29E] mt-0.5 truncate">
+                      <p className="text-[11px] text-[#6D6266] dark:text-[#B8A7AE] mt-0.5 truncate">
                         {region.city}
                         {region.state ? `, ${region.state}` : ""}
                       </p>
 
-                      <div className="flex items-center gap-2 mt-2 text-[10px] text-[#78716C] font-medium">
+                      <div className="flex items-center gap-2 mt-2 text-[10px] text-[#83777C] font-medium">
                         <span>{poly.length} Vertices</span>
                         <span>•</span>
                         <span>Zoom: {region.zoom}</span>
@@ -1455,21 +1455,21 @@ export default function CityBoundaryManager() {
                   </div>
 
                   {/* Actions on hover / active */}
-                  <div className="mt-2.5 pt-2 border-t border-[#E7E5E0] dark:border-[#2E2B27] flex items-center justify-between text-[11px]">
-                    <span className="text-[10px] text-[#78716C] font-mono">
+                  <div className="mt-2.5 pt-2 border-t border-[#EAE2DA] dark:border-[#3A2F35] flex items-center justify-between text-[11px]">
+                    <span className="text-[10px] text-[#83777C] font-mono">
                       /{region.slug}
                     </span>
 
                     <div className="flex items-center gap-2">
                       <button
                         onClick={(e) => openEditRegionModal(region, e)}
-                        className="font-bold text-[#57534E] hover:text-[#0D5C4B] dark:hover:text-[#2EC4A0] transition"
+                        className="font-bold text-[#6D6266] hover:text-[#D61F4C] dark:hover:text-[#F43F68] transition"
                       >
                         Edit
                       </button>
                       <button
                         onClick={(e) => handleDeleteRegion(region.id, region.name, e)}
-                        className="font-bold text-[#78716C] hover:text-[#C53030] dark:hover:text-[#FCA5A5] transition"
+                        className="font-bold text-[#83777C] hover:text-[#B91C1C] dark:hover:text-[#FCA5A5] transition"
                       >
                         Delete
                       </button>
@@ -1485,22 +1485,22 @@ export default function CityBoundaryManager() {
       {/* --- FORMSHEET MODAL (ADD / EDIT REGION) --- */}
       {isFormSheetOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
-          <div className="w-full sm:max-w-md bg-[#FFFFFF] dark:bg-[#1C1917] rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] animate-slide-up">
+          <div className="w-full sm:max-w-md bg-[#FFFFFF] dark:bg-[#1B1618] rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] animate-slide-up">
             {/* Grabber Bar Handle */}
-            <div className="w-12 h-1.5 bg-[#E7E5E0] dark:bg-[#2E2B27] rounded-full mx-auto mb-4" />
+            <div className="w-12 h-1.5 bg-[#EAE2DA] dark:bg-[#3A2F35] rounded-full mx-auto mb-4" />
 
-            <div className="flex items-center justify-between pb-3 border-b border-[#E7E5E0] dark:border-[#2E2B27]">
+            <div className="flex items-center justify-between pb-3 border-b border-[#EAE2DA] dark:border-[#3A2F35]">
               <div>
                 <h3 className="text-base font-black tracking-tight">
                   {editingRegion ? "Edit Search Region" : "Add New Search Region"}
                 </h3>
-                <p className="text-[11px] text-[#78716C]">
+                <p className="text-[11px] text-[#83777C]">
                   Save boundary polygon to Supabase search_regions
                 </p>
               </div>
               <button
                 onClick={() => setIsFormSheetOpen(false)}
-                className="p-1 rounded-full text-[#78716C] hover:text-[#1C1917] dark:hover:text-[#F5F4F0]"
+                className="p-1 rounded-full text-[#83777C] hover:text-[#1B1618] dark:hover:text-[#FDF9FA]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1508,7 +1508,7 @@ export default function CityBoundaryManager() {
 
             <form onSubmit={handleSaveRegion} className="mt-4 space-y-3.5">
               <div>
-                <label className="block text-[11px] font-bold text-[#57534E] dark:text-[#D6D3D1] uppercase tracking-wider mb-1">
+                <label className="block text-[11px] font-bold text-[#6D6266] dark:text-[#D6D3D1] uppercase tracking-wider mb-1">
                   Region Display Name *
                 </label>
                 <input
@@ -1517,13 +1517,13 @@ export default function CityBoundaryManager() {
                   placeholder="e.g. San Francisco Bay Core"
                   value={formName}
                   onChange={(e) => handleNameChange(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] focus:ring-2 focus:ring-[#0D5C4B] outline-none"
+                  className="w-full px-3 py-2 rounded-xl text-xs bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] focus:ring-2 focus:ring-[#D61F4C] outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#57534E] dark:text-[#D6D3D1] uppercase tracking-wider mb-1">
+                  <label className="block text-[11px] font-bold text-[#6D6266] dark:text-[#D6D3D1] uppercase tracking-wider mb-1">
                     City *
                   </label>
                   <input
@@ -1532,12 +1532,12 @@ export default function CityBoundaryManager() {
                     placeholder="e.g. San Francisco"
                     value={formCity}
                     onChange={(e) => setFormCity(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] focus:ring-2 focus:ring-[#0D5C4B] outline-none"
+                    className="w-full px-3 py-2 rounded-xl text-xs bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] focus:ring-2 focus:ring-[#D61F4C] outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-[#57534E] dark:text-[#D6D3D1] uppercase tracking-wider mb-1">
+                  <label className="block text-[11px] font-bold text-[#6D6266] dark:text-[#D6D3D1] uppercase tracking-wider mb-1">
                     State / Province
                   </label>
                   <input
@@ -1545,13 +1545,13 @@ export default function CityBoundaryManager() {
                     placeholder="e.g. California"
                     value={formState}
                     onChange={(e) => setFormState(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] focus:ring-2 focus:ring-[#0D5C4B] outline-none"
+                    className="w-full px-3 py-2 rounded-xl text-xs bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] focus:ring-2 focus:ring-[#D61F4C] outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-[#57534E] dark:text-[#D6D3D1] uppercase tracking-wider mb-1">
+                <label className="block text-[11px] font-bold text-[#6D6266] dark:text-[#D6D3D1] uppercase tracking-wider mb-1">
                   URL Slug *
                 </label>
                 <input
@@ -1560,16 +1560,16 @@ export default function CityBoundaryManager() {
                   placeholder="e.g. san-francisco-bay-core"
                   value={formSlug}
                   onChange={(e) => setFormSlug(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] focus:ring-2 focus:ring-[#0D5C4B] outline-none font-mono"
+                  className="w-full px-3 py-2 rounded-xl text-xs bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] focus:ring-2 focus:ring-[#D61F4C] outline-none font-mono"
                 />
               </div>
 
               <div>
                 <div className="flex justify-between items-center mb-1">
-                  <label className="text-[11px] font-bold text-[#57534E] dark:text-[#D6D3D1] uppercase tracking-wider">
+                  <label className="text-[11px] font-bold text-[#6D6266] dark:text-[#D6D3D1] uppercase tracking-wider">
                     Default Zoom Level
                   </label>
-                  <span className="text-xs font-black text-[#0D5C4B] dark:text-[#2EC4A0]">
+                  <span className="text-xs font-black text-[#D61F4C] dark:text-[#F43F68]">
                     {formZoom}x
                   </span>
                 </div>
@@ -1580,17 +1580,17 @@ export default function CityBoundaryManager() {
                   step="0.5"
                   value={formZoom}
                   onChange={(e) => setFormZoom(parseFloat(e.target.value))}
-                  className="w-full accent-[#0D5C4B] cursor-pointer"
+                  className="w-full accent-[#D61F4C] cursor-pointer"
                 />
               </div>
 
               {/* Boundary Summary Card */}
-              <div className="p-3 rounded-2xl bg-[#EEF7F4] dark:bg-[#132A24] border border-[#CBE5DC] dark:border-[#1F4B3F] text-xs">
-                <div className="flex items-center gap-1.5 font-bold text-[#0D5C4B] dark:text-[#2EC4A0] mb-1">
+              <div className="p-3 rounded-2xl bg-[#FFF0F3] dark:bg-[#351722] border border-[#F7C6D2] dark:border-[#5E2538] text-xs">
+                <div className="flex items-center gap-1.5 font-bold text-[#D61F4C] dark:text-[#F43F68] mb-1">
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Bound to Current Polygon</span>
                 </div>
-                <p className="text-[11px] text-[#57534E] dark:text-[#D6D3D1]">
+                <p className="text-[11px] text-[#6D6266] dark:text-[#D6D3D1]">
                   {vertices.length} vertices • {analytics.areaSqKm} km² • Perimeter {analytics.perimeterKm} km
                 </p>
               </div>
@@ -1599,14 +1599,14 @@ export default function CityBoundaryManager() {
                 <button
                   type="button"
                   onClick={() => setIsFormSheetOpen(false)}
-                  className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-[#F4F2ED] dark:bg-[#22201D] text-[#57534E] dark:text-[#D6D3D1] hover:bg-[#E7E5E0] transition cursor-pointer"
+                  className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-[#F5EFEA] dark:bg-[#261F23] text-[#6D6266] dark:text-[#D6D3D1] hover:bg-[#EAE2DA] transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-[#0D5C4B] hover:bg-[#084235] text-white shadow-lg shadow-[#0D5C4B]/30 transition cursor-pointer disabled:opacity-50"
+                  className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-[#D61F4C] hover:bg-[#AC143B] text-white shadow-lg shadow-[#D61F4C]/30 transition cursor-pointer disabled:opacity-50"
                 >
                   {isSaving ? "Saving..." : editingRegion ? "Update Region" : "Save Region"}
                 </button>

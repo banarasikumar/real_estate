@@ -85,9 +85,9 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
   // Loading spinner
   if (checking) {
     return (
-      <div className="h-screen w-full flex flex-col items-center justify-center bg-[#121110] text-[#F5F4F0] gap-3">
-        <div className="w-10 h-10 border-3 border-[#2EC4A0]/30 border-t-[#2EC4A0] rounded-full animate-spin" />
-        <p className="text-xs font-medium text-[#A8A29E]">Verifying administrator authorization...</p>
+      <div className="h-screen w-full flex flex-col items-center justify-center bg-[#120F11] text-[#FDF9FA] gap-3">
+        <div className="w-10 h-10 border-3 border-[#F43F68]/30 border-t-[#F43F68] rounded-full animate-spin" />
+        <p className="text-xs font-medium text-[#B0A4A9]">Verifying administrator authorization...</p>
       </div>
     );
   }
@@ -95,19 +95,19 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
   // Access Denied: User logged in, but not an admin
   if (role && role !== "SUPER_ADMIN" && role !== "ADMIN") {
     return (
-      <div className="h-screen w-full flex items-center justify-center bg-[#121110] p-4">
-        <div className="max-w-md w-full bg-[#1C1917] border border-[#2E2B27] rounded-3xl p-8 text-center shadow-2xl">
+      <div className="h-screen w-full flex items-center justify-center bg-[#120F11] p-4">
+        <div className="max-w-md w-full bg-[#1B1618] border border-[#3A2F35] rounded-3xl p-8 text-center shadow-2xl">
           <div className="w-16 h-16 rounded-2xl bg-[#3A1616] border border-[#7F1D1D] text-[#FCA5A5] flex items-center justify-center mx-auto mb-4">
             <ShieldAlert className="w-8 h-8" />
           </div>
-          <h2 className="text-xl font-bold text-[#F5F4F0] mb-2">Access Restricted</h2>
-          <p className="text-sm text-[#A8A29E] mb-6">
+          <h2 className="text-xl font-bold text-[#FDF9FA] mb-2">Access Restricted</h2>
+          <p className="text-sm text-[#B0A4A9] mb-6">
             Your account ({session?.user?.email}) is registered as a regular{" "}
-            <span className="font-semibold text-[#F5F4F0]">{role}</span> and does not have administrator privileges.
+            <span className="font-semibold text-[#FDF9FA]">{role}</span> and does not have administrator privileges.
           </p>
           <button
             onClick={handleLogout}
-            className="w-full py-3 bg-[#C53030] hover:bg-[#9B2C2C] text-white text-sm font-bold rounded-xl transition cursor-pointer"
+            className="w-full py-3 bg-[#B91C1C] hover:bg-[#9B2C2C] text-white text-sm font-bold rounded-xl transition cursor-pointer"
           >
             Sign Out & Switch Account
           </button>
@@ -119,18 +119,18 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
   const isSuperAdmin = role === "SUPER_ADMIN";
 
   return (
-    <div className="flex h-screen bg-[#FAF9F6] text-[#1C1917] overflow-hidden">
+    <div className="flex h-screen bg-[#FDFBF7] text-[#1B1618] overflow-hidden">
       {/* Sidebar */}
-      <aside className="w-64 bg-[#1C1917] text-[#F5F4F0] border-r border-[#2E2B27] flex flex-col flex-shrink-0">
-        <div className="h-16 flex items-center gap-3 px-6 border-b border-[#2E2B27]">
-          <div className="w-8 h-8 rounded-xl bg-[#0D5C4B] border border-[#2EC4A0]/30 flex items-center justify-center text-white">
+      <aside className="w-64 bg-[#1B1618] text-[#FDF9FA] border-r border-[#3A2F35] flex flex-col flex-shrink-0">
+        <div className="h-16 flex items-center gap-3 px-6 border-b border-[#3A2F35]">
+          <div className="w-8 h-8 rounded-xl bg-[#D61F4C] border border-[#F43F68]/30 flex items-center justify-center text-white">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div className="flex flex-col">
-            <span className="text-sm font-black tracking-tight text-[#F5F4F0] leading-none">
+            <span className="text-sm font-black tracking-tight text-[#FDF9FA] leading-none">
               RealEstate Admin
             </span>
-            <span className="text-[10px] text-[#A8A29E] uppercase tracking-widest mt-1">
+            <span className="text-[10px] text-[#B0A4A9] uppercase tracking-widest mt-1">
               Control Center
             </span>
           </div>
@@ -142,8 +142,8 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
             href="/"
             className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition ${
               pathname === "/"
-                ? "bg-[#0D5C4B] text-white shadow-md shadow-[#0D5C4B]/25"
-                : "text-[#A8A29E] hover:text-[#F5F4F0] hover:bg-[#22201D]"
+                ? "bg-[#D61F4C] text-white shadow-md shadow-[#D61F4C]/25"
+                : "text-[#B0A4A9] hover:text-[#FDF9FA] hover:bg-[#261F23]"
             }`}
           >
             <LayoutDashboard className="w-4 h-4" />
@@ -154,8 +154,8 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
             href="/properties"
             className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition ${
               pathname.startsWith("/properties")
-                ? "bg-[#0D5C4B] text-white shadow-md shadow-[#0D5C4B]/25"
-                : "text-[#A8A29E] hover:text-[#F5F4F0] hover:bg-[#22201D]"
+                ? "bg-[#D61F4C] text-white shadow-md shadow-[#D61F4C]/25"
+                : "text-[#B0A4A9] hover:text-[#FDF9FA] hover:bg-[#261F23]"
             }`}
           >
             <CheckCheck className="w-4 h-4" />
@@ -166,8 +166,8 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
             href="/regions"
             className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition ${
               pathname.startsWith("/regions")
-                ? "bg-[#0D5C4B] text-white shadow-md shadow-[#0D5C4B]/25"
-                : "text-[#A8A29E] hover:text-[#F5F4F0] hover:bg-[#22201D]"
+                ? "bg-[#D61F4C] text-white shadow-md shadow-[#D61F4C]/25"
+                : "text-[#B0A4A9] hover:text-[#FDF9FA] hover:bg-[#261F23]"
             }`}
           >
             <Map className="w-4 h-4" />
@@ -180,8 +180,8 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
               href="/users"
               className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition ${
                 pathname === "/users"
-                  ? "bg-[#0D5C4B] text-white shadow-md shadow-[#0D5C4B]/25"
-                  : "text-[#A8A29E] hover:text-[#F5F4F0] hover:bg-[#22201D]"
+                  ? "bg-[#D61F4C] text-white shadow-md shadow-[#D61F4C]/25"
+                  : "text-[#B0A4A9] hover:text-[#FDF9FA] hover:bg-[#261F23]"
               }`}
             >
               <Users className="w-4 h-4" />
@@ -191,27 +191,27 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
         </nav>
 
         {/* Sidebar Footer User Info */}
-        <div className="p-4 border-t border-[#2E2B27] bg-[#121110]">
+        <div className="p-4 border-t border-[#3A2F35] bg-[#120F11]">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2.5 overflow-hidden">
               <div
                 className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs border ${
                   isSuperAdmin
-                    ? "bg-[#282117] text-[#D6B074] border-[#473923]"
-                    : "bg-[#132A24] text-[#2EC4A0] border-[#1F4B3F]"
+                    ? "bg-[#2E2316] text-[#E0B06A] border-[#4D3A22]"
+                    : "bg-[#351722] text-[#F43F68] border-[#5E2538]"
                 }`}
               >
                 {profileName ? profileName.charAt(0).toUpperCase() : "A"}
               </div>
               <div className="truncate">
-                <p className="text-xs font-bold text-[#F5F4F0] truncate">{profileName}</p>
+                <p className="text-xs font-bold text-[#FDF9FA] truncate">{profileName}</p>
                 <div className="flex items-center gap-1">
                   <span
                     className={`inline-block w-1.5 h-1.5 rounded-full ${
-                      isSuperAdmin ? "bg-[#D6B074]" : "bg-[#2EC4A0]"
+                      isSuperAdmin ? "bg-[#E0B06A]" : "bg-[#F43F68]"
                     }`}
                   />
-                  <p className="text-[10px] font-semibold text-[#A8A29E] uppercase tracking-wider">
+                  <p className="text-[10px] font-semibold text-[#B0A4A9] uppercase tracking-wider">
                     {isSuperAdmin ? "Super Admin" : "Admin"}
                   </p>
                 </div>
@@ -221,7 +221,7 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
 
           <button
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold bg-[#22201D] hover:bg-[#2E2B27] text-[#D6D3D1] hover:text-[#F5F4F0] transition cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold bg-[#261F23] hover:bg-[#3A2F35] text-[#D6D3D1] hover:text-[#FDF9FA] transition cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
@@ -230,11 +230,11 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col overflow-hidden bg-[#FAF9F6]">
+      <main className="flex-1 flex flex-col overflow-hidden bg-[#FDFBF7]">
         {/* Top Header */}
-        <header className="h-16 bg-[#FFFFFF] border-b border-[#E7E5E0] flex items-center justify-between px-8 shadow-xs">
+        <header className="h-16 bg-[#FFFFFF] border-b border-[#EAE2DA] flex items-center justify-between px-8 shadow-xs">
           <div className="flex items-center gap-3">
-            <h1 className="text-lg font-bold text-[#1C1917]">
+            <h1 className="text-lg font-bold text-[#1B1618]">
               {pathname === "/"
                 ? "Overview & Approvals"
                 : pathname === "/users"
@@ -246,8 +246,8 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
             <span
               className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
                 isSuperAdmin
-                  ? "bg-[#FAF5EC] text-[#855D2B] border-[#E9D9BF]"
-                  : "bg-[#EEF7F4] text-[#0D5C4B] border-[#CBE5DC]"
+                  ? "bg-[#FBF4E8] text-[#B5813C] border-[#EDD9BC]"
+                  : "bg-[#FFF0F3] text-[#D61F4C] border-[#F7C6D2]"
               }`}
             >
               {isSuperAdmin ? "Super Admin Access" : "Admin Access"}
@@ -256,12 +256,12 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-4">
             <div className="text-right hidden sm:block">
-              <p className="text-xs font-bold text-[#1C1917]">{session?.user?.email}</p>
-              <p className="text-[10px] text-[#78716C]">Active Session</p>
+              <p className="text-xs font-bold text-[#1B1618]">{session?.user?.email}</p>
+              <p className="text-[10px] text-[#83777C]">Active Session</p>
             </div>
             <button
               onClick={handleLogout}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#57534E] hover:text-[#1C1917] hover:bg-[#F4F2ED] rounded-lg transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#6D6266] hover:text-[#1B1618] hover:bg-[#F5EFEA] rounded-lg transition cursor-pointer"
               title="Sign Out"
             >
               <LogOut className="w-3.5 h-3.5" />

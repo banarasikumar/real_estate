@@ -321,13 +321,13 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
                         style={[
                           styles.reraVerifiedBadge,
                           {
-                            backgroundColor: colors.brandSoft,
-                            borderColor: colors.brandBorder,
+                            backgroundColor: colors.successSoft,
+                            borderColor: colors.successBorder,
                           },
                         ]}
                       >
-                        <Ionicons name="shield-checkmark" size={12} color={colors.brandPrimary} />
-                        <Text style={[styles.reraVerifiedText, { color: colors.brandPrimary }]}>
+                        <Ionicons name="shield-checkmark" size={12} color={colors.success} />
+                        <Text style={[styles.reraVerifiedText, { color: colors.success }]}>
                           RERA Verified
                         </Text>
                       </View>

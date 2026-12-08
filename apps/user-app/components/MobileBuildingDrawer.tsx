@@ -273,18 +273,18 @@ export const MobileBuildingDrawer: React.FC<MobileBuildingDrawerProps> = ({
                   style={[
                     styles.verifiedBuildingBadge,
                     {
-                      backgroundColor: colors.brandSoft,
-                      borderColor: colors.brandBorder,
+                      backgroundColor: colors.successSoft,
+                      borderColor: colors.successBorder,
                     },
                   ]}
                 >
                   <Ionicons
                     name="shield-checkmark"
                     size={14}
-                    color={colors.brandPrimary}
+                    color={colors.success}
                     style={{ marginRight: 4 }}
                   />
-                  <Text style={[styles.verifiedBuildingText, { color: colors.brandPrimary }]}>
+                  <Text style={[styles.verifiedBuildingText, { color: colors.success }]}>
                     Verified
                   </Text>
                 </View>

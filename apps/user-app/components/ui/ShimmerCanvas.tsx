@@ -49,7 +49,7 @@ export const SkeletonBlock: React.FC<SkeletonBlockProps> = ({
   return (
     <View
       style={[
-        { width, height, borderRadius, backgroundColor: isDark ? '#26231F' : '#E7E5E0' },
+        { width, height, borderRadius, backgroundColor: isDark ? '#261F23' : '#EAE2DA' },
         style,
       ]}
     />

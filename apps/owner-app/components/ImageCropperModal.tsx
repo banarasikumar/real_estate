@@ -1224,12 +1224,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   sliderValueBadge: {
-    backgroundColor: 'rgba(46, 196, 160, 0.15)',
+    backgroundColor: 'rgba(244, 63, 104, 0.15)',
     paddingHorizontal: 10,
     paddingVertical: 2,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(46, 196, 160, 0.35)',
+    borderColor: 'rgba(244, 63, 104, 0.35)',
   },
   sliderValueBadgeText: {
     color: OWNER_COLORS.executiveAccent,

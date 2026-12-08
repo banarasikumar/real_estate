@@ -1,10 +1,10 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import {
-  EMERALD_TONAL_RAMP,
+  VELVET_ROSE_TONAL_RAMP,
   THEME_PALETTES,
   getShadows,
-  type EmeraldTonalRamp,
+  type BrandTonalRamp,
   type ShadowTokens,
   type ThemeMode,
   type ThemePalette,
@@ -21,7 +21,7 @@ export interface AppThemeContextValue {
   setPreference: (next: ThemePreference) => void;
   colors: ThemePalette;
   shadows: ShadowTokens;
-  tonalRamp: EmeraldTonalRamp;
+  tonalRamp: BrandTonalRamp;
   isDark: boolean;
 }
 
@@ -31,14 +31,14 @@ const DEFAULT_VALUE: AppThemeContextValue = {
   setPreference: () => {},
   colors: THEME_PALETTES.light,
   shadows: getShadows('light'),
-  tonalRamp: EMERALD_TONAL_RAMP.light,
+  tonalRamp: VELVET_ROSE_TONAL_RAMP.light,
   isDark: false,
 };
 
 const AppThemeContext = createContext<AppThemeContextValue>(DEFAULT_VALUE);
 
 /**
- * Provides Imperial Emerald & Warm Limestone Light/Dark tokens with synchronous
+ * Provides Velvet Rose & Warm Vanilla Light/Dark tokens with synchronous
  * disk preference hydration (zero startup theme flash).
  */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -64,7 +64,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setPreference,
       colors: THEME_PALETTES[mode],
       shadows: getShadows(mode),
-      tonalRamp: EMERALD_TONAL_RAMP[mode],
+      tonalRamp: VELVET_ROSE_TONAL_RAMP[mode],
       isDark: mode === 'dark',
     }),
     [mode, preference, setPreference]

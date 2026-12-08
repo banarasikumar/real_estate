@@ -881,7 +881,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                 style={styles.mapBannerCard}
               >
                 <View style={styles.mapBannerIcon}>
-                  <Ionicons name="compass" size={22} color="#0A221C" />
+                  <Ionicons name="compass" size={22} color="#FFFFFF" />
                 </View>
                 <View style={styles.mapBannerTextWrap}>
                   <Text style={styles.mapBannerTitle}>
@@ -1172,7 +1172,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       alignItems: 'center',
       backgroundColor: colors.executiveBg,
       borderWidth: 1,
-      borderColor: isDark ? colors.borderHairline : '#2E2B27',
+      borderColor: isDark ? colors.borderHairline : '#3A2F35',
       borderRadius: RADII.card,
       padding: 16,
       gap: 12,

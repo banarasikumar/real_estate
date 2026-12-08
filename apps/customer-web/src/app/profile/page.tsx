@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState } from "react";
 import Link from "next/link";
@@ -29,7 +29,7 @@ export default function ProfilePage() {
   if (!session) {
     return (
       <div className="flex-1 container mx-auto px-4 py-16 flex flex-col items-center justify-center max-w-md text-center">
-        <div className="w-16 h-16 bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] rounded-2xl flex items-center justify-center mb-6 border border-[#CBE5DC] dark:border-[#1F4B3F]">
+        <div className="w-16 h-16 bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] rounded-2xl flex items-center justify-center mb-6 border border-[#F7C6D2] dark:border-[#5E2538]">
           <svg
             className="w-8 h-8"
             viewBox="0 0 24 24"
@@ -43,29 +43,29 @@ export default function ProfilePage() {
             <path d="M20 21a8 8 0 0 0-16 0" />
           </svg>
         </div>
-        <h2 className="text-2xl font-bold text-[#1C1917] dark:text-[#F5F4F0] mb-2">
+        <h2 className="text-2xl font-bold text-[#1B1618] dark:text-[#FDF9FA] mb-2">
           Welcome to RealEstate
         </h2>
-        <p className="text-[#57534E] dark:text-[#A8A29E] mb-6 text-sm">
+        <p className="text-[#6D6266] dark:text-[#B8A7AE] mb-6 text-sm">
           Sign in to manage saved residences, track viewing enquiries, and configure theme appearance.
         </p>
         <div className="w-full space-y-3 mb-8">
           <Link
             href="/login"
-            className="w-full block bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] font-bold py-3 px-6 rounded-xl shadow-md transition-all text-center"
+            className="w-full block bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white font-bold py-3 px-6 rounded-xl shadow-md transition-all text-center"
           >
             Sign In
           </Link>
           <Link
             href="/signup"
-            className="w-full block bg-white dark:bg-[#181614] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] text-[#1C1917] dark:text-[#F5F4F0] font-semibold py-3 px-6 rounded-xl border border-[#E7E5E0] dark:border-[#2E2B27] transition-all text-center"
+            className="w-full block bg-white dark:bg-[#1C171A] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23] text-[#1B1618] dark:text-[#FDF9FA] font-semibold py-3 px-6 rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35] transition-all text-center"
           >
             Create an Account
           </Link>
         </div>
 
-        <div className="w-full p-4 rounded-2xl bg-white dark:bg-[#181614] border border-[#E7E5E0] dark:border-[#2E2B27] flex items-center justify-between">
-          <span className="text-xs font-bold text-[#1C1917] dark:text-[#F5F4F0]">Appearance</span>
+        <div className="w-full p-4 rounded-2xl bg-white dark:bg-[#1C171A] border border-[#EAE2DA] dark:border-[#3A2F35] flex items-center justify-between">
+          <span className="text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA]">Appearance</span>
           <ThemeModeSegmentedControl />
         </div>
       </div>
@@ -78,18 +78,18 @@ export default function ProfilePage() {
   return (
     <div className="flex-1 container mx-auto px-4 py-8 md:py-12 max-w-4xl">
       {/* Profile Header Card */}
-      <div className="bg-white dark:bg-[#181614] rounded-3xl border border-[#E7E5E0] dark:border-[#2E2B27] p-6 md:p-8 shadow-card mb-8">
+      <div className="bg-white dark:bg-[#1C171A] rounded-3xl border border-[#EAE2DA] dark:border-[#3A2F35] p-6 md:p-8 shadow-card mb-8">
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-          <div className="w-20 h-20 rounded-2xl bg-[#0D5C4B] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C] font-bold text-3xl flex items-center justify-center shadow-md flex-shrink-0">
+          <div className="w-20 h-20 rounded-2xl bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white font-bold text-3xl flex items-center justify-center shadow-md flex-shrink-0">
             {userInitial}
           </div>
 
           <div className="flex-1 text-center sm:text-left">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
-              <h1 className="text-xl md:text-2xl font-bold text-[#1C1917] dark:text-[#F5F4F0] truncate">
+              <h1 className="text-xl md:text-2xl font-bold text-[#1B1618] dark:text-[#FDF9FA] truncate">
                 {userEmail}
               </h1>
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] border border-[#CBE5DC] dark:border-[#1F4B3F] px-2.5 py-0.5 rounded-full">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] border border-[#F7C6D2] dark:border-[#5E2538] px-2.5 py-0.5 rounded-full">
                 <svg
                   className="w-3 h-3"
                   viewBox="0 0 24 24"
@@ -102,13 +102,13 @@ export default function ProfilePage() {
                 Verified Account
               </span>
             </div>
-            <p className="text-xs text-[#57534E] dark:text-[#A8A29E] mb-3">
+            <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE] mb-3">
               User ID:{" "}
-              <span className="font-mono text-[#1C1917] dark:text-[#F5F4F0]">
+              <span className="font-mono text-[#1B1618] dark:text-[#FDF9FA]">
                 {session.user.id ? session.user.id.substring(0, 12) + "..." : "Active"}
               </span>
             </p>
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs text-[#57534E] dark:text-[#A8A29E]">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs text-[#6D6266] dark:text-[#B8A7AE]">
               <span>Member since {new Date().getFullYear()}</span>
               <span>•</span>
               <span>India</span>
@@ -119,7 +119,7 @@ export default function ProfilePage() {
 
       {/* Quick Navigation Hub (Calm Monochrome Icon Tiles) */}
       <div className="mb-8">
-        <h2 className="text-lg font-bold text-[#1C1917] dark:text-[#F5F4F0] mb-4">
+        <h2 className="text-lg font-bold text-[#1B1618] dark:text-[#FDF9FA] mb-4">
           Quick Navigation
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -172,21 +172,21 @@ export default function ProfilePage() {
             <Link
               key={item.href}
               href={item.href}
-              className="group bg-white dark:bg-[#181614] p-5 rounded-2xl border border-[#E7E5E0] dark:border-[#2E2B27] shadow-xs hover:shadow-md hover:border-[#0D5C4B]/40 dark:hover:border-[#2EC4A0]/40 transition-all flex items-center justify-between"
+              className="group bg-white dark:bg-[#1C171A] p-5 rounded-2xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-xs hover:shadow-md hover:border-[#D61F4C]/40 dark:hover:border-[#F43F68]/40 transition-all flex items-center justify-between"
             >
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-[#F4F2ED] dark:bg-[#22201D] text-[#1C1917] dark:text-[#F5F4F0] group-hover:text-[#0D5C4B] dark:group-hover:text-[#2EC4A0] flex items-center justify-center transition-colors">
+                <div className="w-12 h-12 rounded-xl bg-[#F5EFEA] dark:bg-[#261F23] text-[#1B1618] dark:text-[#FDF9FA] group-hover:text-[#D61F4C] dark:group-hover:text-[#F43F68] flex items-center justify-center transition-colors">
                   {item.icon}
                 </div>
                 <div>
-                  <h3 className="font-bold text-[#1C1917] dark:text-[#F5F4F0] group-hover:text-[#0D5C4B] dark:group-hover:text-[#2EC4A0] transition-colors text-sm">
+                  <h3 className="font-bold text-[#1B1618] dark:text-[#FDF9FA] group-hover:text-[#D61F4C] dark:group-hover:text-[#F43F68] transition-colors text-sm">
                     {item.title}
                   </h3>
-                  <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">{item.desc}</p>
+                  <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE]">{item.desc}</p>
                 </div>
               </div>
               <svg
-                className="w-5 h-5 text-[#78716C] group-hover:text-[#0D5C4B] dark:group-hover:text-[#2EC4A0] group-hover:translate-x-0.5 transition-all"
+                className="w-5 h-5 text-[#83777C] group-hover:text-[#D61F4C] dark:group-hover:text-[#F43F68] group-hover:translate-x-0.5 transition-all"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -200,19 +200,19 @@ export default function ProfilePage() {
       </div>
 
       {/* Appearance & Account Preferences */}
-      <div className="bg-white dark:bg-[#181614] rounded-3xl border border-[#E7E5E0] dark:border-[#2E2B27] p-6 md:p-8 shadow-card mb-8 space-y-6">
-        <h2 className="text-lg font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+      <div className="bg-white dark:bg-[#1C171A] rounded-3xl border border-[#EAE2DA] dark:border-[#3A2F35] p-6 md:p-8 shadow-card mb-8 space-y-6">
+        <h2 className="text-lg font-bold text-[#1B1618] dark:text-[#FDF9FA]">
           Appearance &amp; Preferences
         </h2>
 
-        <div className="space-y-4 divide-y divide-[#E7E5E0] dark:divide-[#2E2B27]">
+        <div className="space-y-4 divide-y divide-[#EAE2DA] dark:divide-[#3A2F35]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
             <div>
-              <p className="text-sm font-semibold text-[#1C1917] dark:text-[#F5F4F0]">
+              <p className="text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA]">
                 Theme Appearance
               </p>
-              <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
-                Switch between Warm Limestone (Light), Warm Obsidian (Dark), or System
+              <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE]">
+                Switch between Warm Vanilla (Light), Velvet Obsidian (Dark), or System
               </p>
             </div>
             <ThemeModeSegmentedControl />
@@ -220,10 +220,10 @@ export default function ProfilePage() {
 
           <div className="flex items-center justify-between pt-4">
             <div>
-              <p className="text-sm font-semibold text-[#1C1917] dark:text-[#F5F4F0]">
+              <p className="text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA]">
                 Email Notifications
               </p>
-              <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
+              <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE]">
                 Receive price drop alerts &amp; viewing confirmations
               </p>
             </div>
@@ -232,7 +232,7 @@ export default function ProfilePage() {
               onClick={() => setEmailAlerts(!emailAlerts)}
               aria-label="Toggle email notifications"
               className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-300 cursor-pointer ${
-                emailAlerts ? "bg-[#0D5C4B] dark:bg-[#2EC4A0]" : "bg-[#E7E5E0] dark:bg-[#2E2B27]"
+                emailAlerts ? "bg-[#D61F4C] dark:bg-[#F43F68]" : "bg-[#EAE2DA] dark:bg-[#3A2F35]"
               }`}
             >
               <div
@@ -245,10 +245,10 @@ export default function ProfilePage() {
 
           <div className="flex items-center justify-between pt-4">
             <div>
-              <p className="text-sm font-semibold text-[#1C1917] dark:text-[#F5F4F0]">
+              <p className="text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA]">
                 WhatsApp &amp; SMS Updates
               </p>
-              <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
+              <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE]">
                 Instant advisor replies and booking reminders
               </p>
             </div>
@@ -257,7 +257,7 @@ export default function ProfilePage() {
               onClick={() => setWhatsappAlerts(!whatsappAlerts)}
               aria-label="Toggle WhatsApp updates"
               className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-300 cursor-pointer ${
-                whatsappAlerts ? "bg-[#0D5C4B] dark:bg-[#2EC4A0]" : "bg-[#E7E5E0] dark:bg-[#2E2B27]"
+                whatsappAlerts ? "bg-[#D61F4C] dark:bg-[#F43F68]" : "bg-[#EAE2DA] dark:bg-[#3A2F35]"
               }`}
             >
               <div
@@ -270,14 +270,14 @@ export default function ProfilePage() {
 
           <div className="flex items-center justify-between pt-4">
             <div>
-              <p className="text-sm font-semibold text-[#1C1917] dark:text-[#F5F4F0]">
+              <p className="text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA]">
                 Default Valuation Currency
               </p>
-              <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
+              <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE]">
                 Primary listing display (switchable to US$ / AED on every property page)
               </p>
             </div>
-            <span className="text-xs font-bold bg-[#F4F2ED] dark:bg-[#22201D] px-3 py-1.5 rounded-xl text-[#1C1917] dark:text-[#F5F4F0] border border-[#E7E5E0] dark:border-[#2E2B27]">
+            <span className="text-xs font-bold bg-[#F5EFEA] dark:bg-[#261F23] px-3 py-1.5 rounded-xl text-[#1B1618] dark:text-[#FDF9FA] border border-[#EAE2DA] dark:border-[#3A2F35]">
               INR (₹ Lakh / Cr)
             </span>
           </div>
@@ -285,12 +285,12 @@ export default function ProfilePage() {
       </div>
 
       {/* Sign Out Button */}
-      <div className="bg-white dark:bg-[#181614] rounded-3xl border border-[#E7E5E0] dark:border-[#2E2B27] p-6 md:p-8 shadow-card flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#1C171A] rounded-3xl border border-[#EAE2DA] dark:border-[#3A2F35] p-6 md:p-8 shadow-card flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
-          <h3 className="text-sm font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+          <h3 className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA]">
             Session Management
           </h3>
-          <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
+          <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE]">
             Sign out of your active session on this device.
           </p>
         </div>
@@ -298,7 +298,7 @@ export default function ProfilePage() {
           type="button"
           onClick={handleSignOut}
           disabled={loggingOut}
-          className="w-full sm:w-auto px-6 py-2.5 text-sm font-bold text-[#C53030] dark:text-[#F87171] bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/50 border border-red-200 dark:border-red-900/50 rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
+          className="w-full sm:w-auto px-6 py-2.5 text-sm font-bold text-[#B91C1C] dark:text-[#F87171] bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/50 border border-red-200 dark:border-red-900/50 rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
         >
           {loggingOut ? "Signing Out..." : "Sign Out"}
         </button>

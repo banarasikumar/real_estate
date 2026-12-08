@@ -2178,7 +2178,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
         <View style={styles.safetyHeaderWrap}>
           {loadingEarlier ? (
             <View style={styles.earlierSpinnerWrap}>
-              <ActivityIndicator size="small" color={theme.isDark ? '#2EC4A0' : '#0D5C4B'} />
+              <ActivityIndicator size="small" color={theme.isDark ? '#F43F68' : '#D61F4C'} />
             </View>
           ) : null}
           <TouchableOpacity
@@ -2455,7 +2455,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
               <Animated.View style={[styles.chatStageWrap, stageKeyboardStyle]}>
                 {loadingCold && messages.length === 0 ? (
                   <View style={styles.coldLoadingCenter}>
-                    <ActivityIndicator size="small" color={theme.isDark ? '#2EC4A0' : '#0D5C4B'} />
+                    <ActivityIndicator size="small" color={theme.isDark ? '#F43F68' : '#D61F4C'} />
                   </View>
                 ) : messages.length === 0 ? (
                   <GestureDetector gesture={nativeScrollGesture}>
@@ -2763,7 +2763,7 @@ export const ChatThreadCanvas: React.FC<ChatThreadCanvasProps> = React.memo(
                       }
                     >
                       {processingMedia ? (
-                        <ActivityIndicator size="small" color={theme.isDark ? '#2EC4A0' : '#0D5C4B'} />
+                        <ActivityIndicator size="small" color={theme.isDark ? '#F43F68' : '#D61F4C'} />
                       ) : (
                         <Animated.View pointerEvents="none" style={attachPlusStyle}>
                           <Ionicons
