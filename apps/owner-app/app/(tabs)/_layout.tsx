@@ -2,9 +2,10 @@ import { Tabs } from 'expo-router';
 import { type ColorValue } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotification } from '../../context/NotificationContext';
+import { OWNER_COLORS } from '../../theme/tokens';
 
 const resolveTabIconColor = (color: ColorValue | undefined, focused: boolean): string =>
-  typeof color === 'string' ? color : focused ? '#059669' : '#64748b';
+  typeof color === 'string' ? color : focused ? OWNER_COLORS.brandPrimary : OWNER_COLORS.inkMuted;
 
 export default function TabsLayout() {
   const { totalUnreadCount } = useNotification();
@@ -12,27 +13,27 @@ export default function TabsLayout() {
     <Tabs
       id={undefined}
       screenOptions={{
-        tabBarActiveTintColor: '#059669',
-        tabBarInactiveTintColor: '#64748b',
+        tabBarActiveTintColor: OWNER_COLORS.brandPrimary,
+        tabBarInactiveTintColor: OWNER_COLORS.inkMuted,
         tabBarStyle: {
           height: 60,
           paddingBottom: 8,
           paddingTop: 6,
           borderTopWidth: 1,
-          borderTopColor: '#e2e8f0',
-          backgroundColor: '#ffffff',
+          borderTopColor: OWNER_COLORS.borderHairline,
+          backgroundColor: OWNER_COLORS.surface,
         },
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '600',
         },
         headerStyle: {
-          backgroundColor: '#ffffff',
+          backgroundColor: OWNER_COLORS.surface,
         },
         headerTitleStyle: {
           fontWeight: '700',
           fontSize: 18,
-          color: '#0f172a',
+          color: OWNER_COLORS.inkPrimary,
         },
         headerShadowVisible: false,
       }}
@@ -73,7 +74,7 @@ export default function TabsLayout() {
           title: 'Messages',
           headerShown: false,
           tabBarBadge: totalUnreadCount > 0 ? totalUnreadCount : undefined,
-          tabBarBadgeStyle: { backgroundColor: '#2563eb', color: '#ffffff', fontSize: 10, fontWeight: '700' },
+          tabBarBadgeStyle: { backgroundColor: OWNER_COLORS.brandPrimary, color: OWNER_COLORS.brandForeground, fontSize: 10, fontWeight: '700' },
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={22} color={resolveTabIconColor(color, focused)} />
           ),

@@ -9,6 +9,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { OWNER_COLORS } from '../../theme/tokens';
 
 export interface ChatAttachmentSheetProps {
   visible: boolean;
@@ -29,7 +30,7 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
   onPickDocument,
   onSharePropertyPhoto,
   propertyPhotoUrl,
-  accentColor = '#2563eb',
+  accentColor = OWNER_COLORS.brandPrimary,
 }) => {
   return (
     <Modal
@@ -56,14 +57,14 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
                   onPickCamera();
                 }}
               >
-                <View style={[styles.iconBadge, { backgroundColor: `${accentColor}15` }]}>
-                  <Ionicons name="camera-outline" size={20} color={accentColor} />
+                <View style={[styles.iconBadge, { backgroundColor: OWNER_COLORS.brandSoft }]}>
+                  <Ionicons name="camera-outline" size={20} color={OWNER_COLORS.brandPrimary} />
                 </View>
                 <View style={styles.optionTextWrap}>
                   <Text style={styles.optionTitle}>Take Photo</Text>
                   <Text style={styles.optionDesc}>Capture with camera</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+                <Ionicons name="chevron-forward" size={18} color={OWNER_COLORS.inkSubtle} />
               </TouchableOpacity>
 
               <View style={styles.divider} />
@@ -76,14 +77,14 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
                   onPickLibrary();
                 }}
               >
-                <View style={[styles.iconBadge, { backgroundColor: '#ecfdf5' }]}>
-                  <Ionicons name="images-outline" size={20} color="#059669" />
+                <View style={[styles.iconBadge, { backgroundColor: OWNER_COLORS.brandSoft }]}>
+                  <Ionicons name="images-outline" size={20} color={OWNER_COLORS.brandPrimary} />
                 </View>
                 <View style={styles.optionTextWrap}>
                   <Text style={styles.optionTitle}>Photo Library</Text>
                   <Text style={styles.optionDesc}>Choose up to 5 compressed photos</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+                <Ionicons name="chevron-forward" size={18} color={OWNER_COLORS.inkSubtle} />
               </TouchableOpacity>
 
               <View style={styles.divider} />
@@ -96,14 +97,14 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
                   onPickDocument();
                 }}
               >
-                <View style={[styles.iconBadge, { backgroundColor: '#fff1f2' }]}>
-                  <Ionicons name="document-text-outline" size={20} color="#e11d48" />
+                <View style={[styles.iconBadge, { backgroundColor: OWNER_COLORS.luxurySoft }]}>
+                  <Ionicons name="document-text-outline" size={20} color={OWNER_COLORS.luxuryAccent} />
                 </View>
                 <View style={styles.optionTextWrap}>
                   <Text style={styles.optionTitle}>Document / Floor Plan</Text>
                   <Text style={styles.optionDesc}>PDF, Word (.doc/.docx), Excel (.xls/.xlsx)</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+                <Ionicons name="chevron-forward" size={18} color={OWNER_COLORS.inkSubtle} />
               </TouchableOpacity>
 
               {Boolean(propertyPhotoUrl && onSharePropertyPhoto) && (
@@ -117,14 +118,14 @@ export const ChatAttachmentSheet: React.FC<ChatAttachmentSheetProps> = ({
                       onSharePropertyPhoto?.();
                     }}
                   >
-                    <View style={[styles.iconBadge, { backgroundColor: '#eff6ff' }]}>
-                      <Ionicons name="home-outline" size={20} color="#1d4ed8" />
+                    <View style={[styles.iconBadge, { backgroundColor: OWNER_COLORS.surfaceSubtle }]}>
+                      <Ionicons name="home-outline" size={20} color={OWNER_COLORS.inkPrimary} />
                     </View>
                     <View style={styles.optionTextWrap}>
                       <Text style={styles.optionTitle}>Share Listing Photo</Text>
                       <Text style={styles.optionDesc}>1-tap attach featured property photo</Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+                    <Ionicons name="chevron-forward" size={18} color={OWNER_COLORS.inkSubtle} />
                   </TouchableOpacity>
                 </>
               )}

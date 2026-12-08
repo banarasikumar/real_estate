@@ -61,19 +61,19 @@ export default function ApprovalDashboard() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[300px]">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-emerald-600"></div>
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#0D5C4B]"></div>
       </div>
     );
   }
 
   if (properties.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-12 text-center">
-        <div className="w-14 h-14 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-4 text-emerald-600">
+      <div className="bg-[#FFFFFF] rounded-2xl border border-[#E7E5E0] shadow-sm p-12 text-center">
+        <div className="w-14 h-14 bg-[#EEF7F4] border border-[#CBE5DC] rounded-full flex items-center justify-center mx-auto mb-4 text-[#0D5C4B]">
           <Sparkles className="w-7 h-7" />
         </div>
-        <h3 className="text-xl font-bold text-gray-900 mb-1">No Pending Approvals</h3>
-        <p className="text-sm text-gray-500">
+        <h3 className="text-xl font-bold text-[#1C1917] mb-1">No Pending Approvals</h3>
+        <p className="text-sm text-[#78716C]">
           All property listings are currently reviewed and published. New owner submissions will appear here automatically.
         </p>
       </div>
@@ -84,14 +84,14 @@ export default function ApprovalDashboard() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-gray-900">Pending Review Queue</h2>
-          <p className="text-sm text-gray-500">
+          <h2 className="text-xl font-bold text-[#1C1917]">Pending Review Queue</h2>
+          <p className="text-sm text-[#78716C]">
             {properties.length} listing{properties.length === 1 ? '' : 's'} awaiting admin verification
           </p>
         </div>
         <button
           onClick={fetchPendingProperties}
-          className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700 transition"
+          className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#E7E5E0] hover:bg-[#F4F2ED] text-[#57534E] transition cursor-pointer"
         >
           Refresh Queue
         </button>
@@ -107,11 +107,11 @@ export default function ApprovalDashboard() {
           return (
             <div
               key={property.id}
-              className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden flex flex-col md:flex-row transition hover:shadow-md"
+              className="bg-[#FFFFFF] rounded-2xl border border-[#E7E5E0] shadow-xs overflow-hidden flex flex-col md:flex-row transition hover:shadow-md"
             >
               {/* Photo Area (4:3 gallery) */}
-              <div className="md:w-72 lg:w-80 bg-gray-100 flex flex-col flex-shrink-0">
-                <div className="relative aspect-[4/3] w-full bg-gray-200 overflow-hidden">
+              <div className="md:w-72 lg:w-80 bg-[#F4F2ED] flex flex-col flex-shrink-0">
+                <div className="relative aspect-[4/3] w-full bg-[#F4F2ED] overflow-hidden">
                   {displayImg ? (
                     <img
                       src={displayImg}
@@ -119,26 +119,26 @@ export default function ApprovalDashboard() {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-gray-400 text-xs">
+                    <div className="w-full h-full flex items-center justify-center text-[#78716C] text-xs">
                       No Photo Available
                     </div>
                   )}
-                  <div className="absolute top-2.5 left-2.5 bg-yellow-400/90 backdrop-blur-xs text-yellow-950 text-xs font-bold px-2.5 py-0.5 rounded-md shadow-xs">
+                  <div className="absolute top-2.5 left-2.5 bg-[#FAF5EC]/95 backdrop-blur-xs text-[#855D2B] border border-[#E9D9BF] text-xs font-bold px-2.5 py-0.5 rounded-md shadow-xs">
                     Pending Approval
                   </div>
                 </div>
 
                 {/* Thumbnails strip */}
                 {media.length > 1 && (
-                  <div className="p-2.5 flex items-center gap-2 overflow-x-auto bg-gray-50 border-t border-gray-100">
+                  <div className="p-2.5 flex items-center gap-2 overflow-x-auto bg-[#FAF9F6] border-t border-[#E7E5E0]">
                     {media.map((m, idx) => (
                       <button
                         key={idx}
                         onClick={() =>
                           setActiveImageIndex((prev) => ({ ...prev, [property.id]: idx }))
                         }
-                        className={`w-12 h-9 rounded-md overflow-hidden border-2 flex-shrink-0 transition ${
-                          idx === currentImgIdx ? 'border-emerald-600 scale-105' : 'border-transparent opacity-60 hover:opacity-100'
+                        className={`w-12 h-9 rounded-md overflow-hidden border-2 flex-shrink-0 transition cursor-pointer ${
+                          idx === currentImgIdx ? 'border-[#0D5C4B] scale-105' : 'border-transparent opacity-60 hover:opacity-100'
                         }`}
                       >
                         <img src={m.url} alt={`Thumb ${idx + 1}`} className="w-full h-full object-cover" />
@@ -153,48 +153,48 @@ export default function ApprovalDashboard() {
                 <div>
                   <div className="flex items-start justify-between gap-4 mb-2">
                     <div>
-                      <div className="inline-flex items-center gap-2 text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
+                      <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#78716C] uppercase tracking-wider mb-1">
                         <span>{property.prop_type || 'Property'}</span>
                         <span>•</span>
                         <span>For {property.list_type || 'Sale'}</span>
                       </div>
-                      <h3 className="text-lg font-bold text-gray-900 line-clamp-1">{property.title}</h3>
+                      <h3 className="text-lg font-bold text-[#1C1917] line-clamp-1">{property.title}</h3>
                     </div>
                     <div className="text-right flex-shrink-0">
-                      <span className="text-xl font-extrabold text-emerald-600">
-                        ${property.price?.toLocaleString()}
+                      <span className="text-xl font-extrabold text-[#0D5C4B]">
+                        ₹{property.price?.toLocaleString('en-IN')}
                       </span>
                     </div>
                   </div>
 
                   {property.address && (
-                    <div className="flex items-center text-xs text-gray-500 mb-3">
-                      <MapPin className="w-3.5 h-3.5 mr-1 text-gray-400" />
+                    <div className="flex items-center text-xs text-[#78716C] mb-3">
+                      <MapPin className="w-3.5 h-3.5 mr-1 text-[#A8A29E]" />
                       <span>{property.address}</span>
                     </div>
                   )}
 
                   {property.description && (
-                    <p className="text-sm text-gray-600 line-clamp-2 mb-4">{property.description}</p>
+                    <p className="text-sm text-[#57534E] line-clamp-2 mb-4">{property.description}</p>
                   )}
 
                   {/* Specs */}
-                  <div className="flex items-center gap-4 text-xs text-gray-600 pt-3 border-t border-gray-100">
+                  <div className="flex items-center gap-4 text-xs text-[#57534E] pt-3 border-t border-[#E7E5E0]">
                     {property.bedrooms ? (
                       <div className="flex items-center gap-1.5 font-medium">
-                        <Bed className="w-4 h-4 text-gray-400" />
+                        <Bed className="w-4 h-4 text-[#78716C]" />
                         <span>{property.bedrooms} Beds</span>
                       </div>
                     ) : null}
                     {property.bathrooms ? (
                       <div className="flex items-center gap-1.5 font-medium">
-                        <Bath className="w-4 h-4 text-gray-400" />
+                        <Bath className="w-4 h-4 text-[#78716C]" />
                         <span>{property.bathrooms} Baths</span>
                       </div>
                     ) : null}
                     {property.area_sqft ? (
                       <div className="flex items-center gap-1.5 font-medium">
-                        <Square className="w-4 h-4 text-gray-400" />
+                        <Square className="w-4 h-4 text-[#78716C]" />
                         <span>{property.area_sqft} sqft</span>
                       </div>
                     ) : null}
@@ -202,11 +202,11 @@ export default function ApprovalDashboard() {
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center justify-end gap-3 pt-5 border-t border-gray-100 mt-4">
+                <div className="flex items-center justify-end gap-3 pt-5 border-t border-[#E7E5E0] mt-4">
                   <button
                     onClick={() => handleReject(property.id)}
                     disabled={isBusy}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl text-[#C53030] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] transition disabled:opacity-50 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                     <span>Reject</span>
@@ -215,7 +215,7 @@ export default function ApprovalDashboard() {
                   <button
                     onClick={() => handleApprove(property.id)}
                     disabled={isBusy}
-                    className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-xl text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs transition disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-xl text-white bg-[#0D5C4B] hover:bg-[#084235] shadow-xs transition disabled:opacity-50 cursor-pointer"
                   >
                     {isBusy ? (
                       <span>Approving...</span>

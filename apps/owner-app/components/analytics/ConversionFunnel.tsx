@@ -16,6 +16,7 @@ import Svg, {
   Circle,
 } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
+import { OWNER_COLORS, EMERALD_TONAL_RAMP } from '../../theme/tokens';
 
 export interface FunnelCounts {
   views: number;
@@ -49,40 +50,40 @@ const STAGES: FunnelStageConfig[] = [
     name: 'Listing Views',
     emoji: '👁️',
     ionicon: 'eye-outline',
-    gradientStart: '#059669',
-    gradientEnd: '#10b981',
-    bgColor: '#ecfdf5',
-    textColor: '#059669',
+    gradientStart: EMERALD_TONAL_RAMP.light.top,
+    gradientEnd: OWNER_COLORS.brandPrimary,
+    bgColor: OWNER_COLORS.brandSoft,
+    textColor: OWNER_COLORS.brandPressed,
   },
   {
     id: 'saves',
     name: 'Saved Homes',
     emoji: '🤍',
     ionicon: 'heart-outline',
-    gradientStart: '#2563eb',
-    gradientEnd: '#3b82f6',
-    bgColor: '#eff6ff',
-    textColor: '#2563eb',
+    gradientStart: OWNER_COLORS.brandPrimary,
+    gradientEnd: EMERALD_TONAL_RAMP.light.mid,
+    bgColor: OWNER_COLORS.brandSoft,
+    textColor: OWNER_COLORS.brandPrimary,
   },
   {
     id: 'inquiries',
     name: 'Inquiries & Chats',
     emoji: '💬',
     ionicon: 'chatbubble-ellipses-outline',
-    gradientStart: '#7c3aed',
-    gradientEnd: '#8b5cf6',
-    bgColor: '#f5f3ff',
-    textColor: '#7c3aed',
+    gradientStart: EMERALD_TONAL_RAMP.light.mid,
+    gradientEnd: EMERALD_TONAL_RAMP.light.low,
+    bgColor: OWNER_COLORS.surfaceSubtle,
+    textColor: EMERALD_TONAL_RAMP.light.mid,
   },
   {
     id: 'tours',
     name: 'Tours Scheduled',
     emoji: '📅',
     ionicon: 'calendar-outline',
-    gradientStart: '#e11d48',
-    gradientEnd: '#f43f5e',
-    bgColor: '#fff1f2',
-    textColor: '#e11d48',
+    gradientStart: OWNER_COLORS.luxuryAccent,
+    gradientEnd: OWNER_COLORS.executiveBronze,
+    bgColor: OWNER_COLORS.luxurySoft,
+    textColor: OWNER_COLORS.luxuryAccent,
   },
 ];
 
@@ -310,14 +311,14 @@ export const ConversionFunnel: React.FC<ConversionFunnelProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 20,
     padding: 18,
     marginHorizontal: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
-    shadowColor: '#000000',
+    borderColor: OWNER_COLORS.borderHairline,
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOpacity: 0.05,
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 14,
@@ -341,52 +342,52 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.3,
   },
   liveBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
     gap: 4,
   },
   liveDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
   },
   liveBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
   subtitle: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
   },
   periodPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
     gap: 4,
   },
   periodText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   stagesContainer: {
     flexDirection: 'column',
@@ -404,7 +405,7 @@ const styles = StyleSheet.create({
   connectorLine: {
     width: 1.5,
     height: '100%',
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.borderHairline,
   },
   connectorArrow: {
     marginLeft: 4,
@@ -433,13 +434,13 @@ const styles = StyleSheet.create({
   stageName: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.2,
   },
   stageSubtext: {
     fontSize: 11,
     fontWeight: '500',
-    color: '#94a3b8',
+    color: OWNER_COLORS.inkSubtle,
   },
   stageCountGroup: {
     alignItems: 'flex-end',
@@ -447,10 +448,10 @@ const styles = StyleSheet.create({
   stageCount: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   dropOffPill: {
-    backgroundColor: '#fef2f2',
+    backgroundColor: OWNER_COLORS.dangerSoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
@@ -459,10 +460,10 @@ const styles = StyleSheet.create({
   dropOffText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#ef4444',
+    color: OWNER_COLORS.danger,
   },
   baselinePill: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
@@ -471,7 +472,7 @@ const styles = StyleSheet.create({
   baselinePillText: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   barContainer: {
     width: '100%',
@@ -487,7 +488,7 @@ const styles = StyleSheet.create({
   statMetricText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   statAccentText: {
     fontSize: 11,
@@ -495,11 +496,11 @@ const styles = StyleSheet.create({
   },
   insightCard: {
     marginTop: 10,
-    backgroundColor: '#f0fdf4',
+    backgroundColor: OWNER_COLORS.brandSoft,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#bbf7d0',
+    borderColor: OWNER_COLORS.brandBorder,
   },
   insightHeader: {
     flexDirection: 'row',
@@ -511,7 +512,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 6,
-    backgroundColor: '#dcfce7',
+    backgroundColor: OWNER_COLORS.brandBorder,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -521,13 +522,13 @@ const styles = StyleSheet.create({
   insightTitle: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
     letterSpacing: 0.8,
   },
   insightBody: {
     fontSize: 12.5,
     fontWeight: '500',
-    color: '#166534',
+    color: OWNER_COLORS.brandPressed,
     lineHeight: 18,
   },
 });

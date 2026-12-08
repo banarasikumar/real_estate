@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { manipulateAsync, SaveFormat, Action } from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
+import { OWNER_COLORS } from '../theme/tokens';
 
 export interface CropperImageInput {
   uri: string;
@@ -648,7 +649,7 @@ export function ImageCropperModal({
             <Text style={styles.headerSubtitle}>Fixed 4:3 Aspect Ratio (Fill Mode)</Text>
           </View>
           <TouchableOpacity onPress={handleReset} style={styles.resetButton}>
-            <Ionicons name="refresh" size={18} color="#38bdf8" />
+            <Ionicons name="refresh" size={18} color={OWNER_COLORS.executiveAccent} />
             <Text style={styles.resetText}>Reset</Text>
           </TouchableOpacity>
         </View>
@@ -683,7 +684,7 @@ export function ImageCropperModal({
             </View>
           ) : (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color="#059669" />
+              <ActivityIndicator size="large" color={OWNER_COLORS.executiveAccent} />
               <Text style={styles.loadingText}>Loading image preview...</Text>
             </View>
           )}
@@ -885,7 +886,7 @@ export function ImageCropperModal({
               <Ionicons
                 name={allConfirmed ? 'checkmark-circle' : 'hourglass-outline'}
                 size={14}
-                color={allConfirmed ? '#34d399' : '#38bdf8'}
+                color={allConfirmed ? OWNER_COLORS.executiveAccent : OWNER_COLORS.executiveBronze}
               />
               <Text style={[styles.thumbnailStatus, allConfirmed && styles.thumbnailStatusComplete]}>
                 {totalConfirmedCount} of {normalizedImages.length} Confirmed
@@ -1001,7 +1002,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   resetText: {
-    color: '#38bdf8',
+    color: OWNER_COLORS.executiveAccent,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -1021,7 +1022,7 @@ const styles = StyleSheet.create({
   cropFrame: {
     position: 'absolute',
     borderWidth: 2,
-    borderColor: '#10b981',
+    borderColor: OWNER_COLORS.executiveAccent,
     borderRadius: 8,
   },
   loadingContainer: {
@@ -1076,7 +1077,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 18,
     height: 18,
-    borderColor: '#34d399',
+    borderColor: OWNER_COLORS.executiveAccent,
   },
   cornerTL: {
     top: -1,
@@ -1114,7 +1115,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.15)',
   },
   zoomPillText: {
-    color: '#34d399',
+    color: OWNER_COLORS.executiveAccent,
     fontSize: 11,
     fontWeight: '700',
   },
@@ -1183,7 +1184,7 @@ const styles = StyleSheet.create({
   },
   sliderActiveRail: {
     height: '100%',
-    backgroundColor: '#10b981',
+    backgroundColor: OWNER_COLORS.executiveAccent,
     borderRadius: 3,
   },
   sliderThumb: {
@@ -1194,7 +1195,7 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: '#ffffff',
     borderWidth: 3,
-    borderColor: '#10b981',
+    borderColor: OWNER_COLORS.executiveAccent,
     marginLeft: -13,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1208,7 +1209,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10b981',
+    backgroundColor: OWNER_COLORS.executiveAccent,
   },
   sliderLabelsRow: {
     flexDirection: 'row',
@@ -1223,15 +1224,15 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   sliderValueBadge: {
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    backgroundColor: 'rgba(46, 196, 160, 0.15)',
     paddingHorizontal: 10,
     paddingVertical: 2,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.35)',
+    borderColor: 'rgba(46, 196, 160, 0.35)',
   },
   sliderValueBadgeText: {
-    color: '#34d399',
+    color: OWNER_COLORS.executiveAccent,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1266,12 +1267,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   thumbnailStatus: {
-    color: '#38bdf8',
+    color: OWNER_COLORS.executiveBronze,
     fontSize: 12,
     fontWeight: '600',
   },
   thumbnailStatusComplete: {
-    color: '#34d399',
+    color: OWNER_COLORS.executiveAccent,
   },
   thumbnailList: {
     flexDirection: 'row',
@@ -1288,7 +1289,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   thumbnailWrapActive: {
-    borderColor: '#059669',
+    borderColor: OWNER_COLORS.executiveAccent,
     borderWidth: 2.5,
   },
   thumbnailImage: {
@@ -1314,7 +1315,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 2,
     right: 2,
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     width: 16,
     height: 16,
     borderRadius: 8,
@@ -1348,13 +1349,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingVertical: 13,
     borderRadius: 12,
     gap: 6,
   },
   continueButtonMuted: {
-    backgroundColor: '#0f766e',
+    backgroundColor: OWNER_COLORS.brandPressed,
   },
   continueButtonText: {
     color: '#ffffff',

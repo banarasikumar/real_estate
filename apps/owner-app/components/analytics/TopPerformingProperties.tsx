@@ -9,6 +9,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { OWNER_COLORS } from '../../theme/tokens';
 
 export interface TopProperty {
   id: string;
@@ -172,7 +173,7 @@ export const TopPerformingProperties: React.FC<TopPerformingPropertiesProps> = (
         </View>
 
         <View style={styles.trophyIconSquircle}>
-          <Ionicons name="sparkles" size={16} color="#d97706" />
+          <Ionicons name="sparkles" size={16} color={OWNER_COLORS.luxuryAccent} />
         </View>
       </View>
 
@@ -298,14 +299,14 @@ export const TopPerformingProperties: React.FC<TopPerformingPropertiesProps> = (
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 20,
     padding: 18,
     marginHorizontal: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
-    shadowColor: '#000000',
+    borderColor: OWNER_COLORS.borderHairline,
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOpacity: 0.05,
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 14,
@@ -324,24 +325,24 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
   },
   trophyIconSquircle: {
     width: 36,
     height: 36,
     borderRadius: 11,
-    backgroundColor: '#fef3c7',
+    backgroundColor: OWNER_COLORS.luxurySoft,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#fde68a',
+    borderColor: OWNER_COLORS.luxuryBorder,
   },
   listContainer: {
     flexDirection: 'column',
@@ -351,9 +352,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: 12,
     borderRadius: 16,
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
+    borderColor: OWNER_COLORS.borderHairline,
     gap: 12,
   },
   thumbnailWrapper: {
@@ -371,7 +372,7 @@ const styles = StyleSheet.create({
   thumbnailFallback: {
     width: '100%',
     height: '100%',
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
@@ -395,25 +396,25 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   rankGold: {
-    backgroundColor: '#f59e0b',
+    backgroundColor: OWNER_COLORS.luxuryAccent,
   },
   rankGoldText: {
     color: '#ffffff',
   },
   rankSilver: {
-    backgroundColor: '#64748b',
+    backgroundColor: OWNER_COLORS.inkSecondary,
   },
   rankSilverText: {
     color: '#ffffff',
   },
   rankBronze: {
-    backgroundColor: '#b45309',
+    backgroundColor: OWNER_COLORS.brandPressed,
   },
   rankBronzeText: {
     color: '#ffffff',
   },
   rankDefault: {
-    backgroundColor: '#94a3b8',
+    backgroundColor: OWNER_COLORS.inkMuted,
   },
   rankDefaultText: {
     color: '#ffffff',
@@ -432,18 +433,18 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.2,
   },
   propPrice: {
     fontSize: 13.5,
     fontWeight: '800',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
   propAddress: {
     fontSize: 11,
     fontWeight: '500',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 1,
   },
   metricsPillRow: {
@@ -453,17 +454,17 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   metricPill: {
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     paddingHorizontal: 6,
     paddingVertical: 2.5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   metricPillText: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#334155',
+    color: OWNER_COLORS.inkSecondary,
   },
   convBadgeRow: {
     flexDirection: 'row',
@@ -474,12 +475,12 @@ const styles = StyleSheet.create({
   convBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
     gap: 4,
   },
   convBadgeStar: {
@@ -488,7 +489,7 @@ const styles = StyleSheet.create({
   convBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
   emptyContainer: {
     alignItems: 'center',
@@ -499,7 +500,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
@@ -507,13 +508,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     marginBottom: 4,
   },
   emptyBody: {
     fontSize: 12,
     fontWeight: '400',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     textAlign: 'center',
     lineHeight: 18,
     maxWidth: 260,
@@ -522,12 +523,12 @@ const styles = StyleSheet.create({
   emptyButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
     gap: 6,
-    shadowColor: '#059669',
+    shadowColor: OWNER_COLORS.brandPrimary,
     shadowOpacity: 0.25,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 6,
@@ -536,7 +537,7 @@ const styles = StyleSheet.create({
   emptyButtonText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
   },
 });
 

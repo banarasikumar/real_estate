@@ -64,6 +64,7 @@ import MessageStatusTicks from './MessageStatusTicks';
 import type { StagedChatAttachment } from './chat/chatMediaUtils';
 import StagedAttachmentsTray from './chat/StagedAttachmentsTray';
 import ChatMediaBubble, { type LightboxImage } from './chat/ChatMediaBubble';
+import { OWNER_COLORS } from '../theme/tokens';
 
 let cachedAttachmentSheet: React.ComponentType<any> | null = null;
 function getAttachmentSheetComponent() {
@@ -350,7 +351,7 @@ const OwnerMessageRow = React.memo<OwnerMessageRowProps>(function OwnerMessageRo
                   signedUrls={signedUrls}
                   isOutgoing={true}
                   caption={hasText ? msg.text : undefined}
-                  accentColor="#2563eb"
+                  accentColor={OWNER_COLORS.brandPrimary}
                   activeAudioId={activeAudioId}
                   onActivateAudio={onActivateAudio}
                   onOpenLightbox={onOpenLightbox}
@@ -398,7 +399,7 @@ const OwnerMessageRow = React.memo<OwnerMessageRowProps>(function OwnerMessageRo
               signedUrls={signedUrls}
               isOutgoing={false}
               caption={hasText ? msg.text : undefined}
-              accentColor="#2563eb"
+              accentColor={OWNER_COLORS.brandPrimary}
               activeAudioId={activeAudioId}
               onActivateAudio={onActivateAudio}
               onOpenLightbox={onOpenLightbox}
@@ -1333,7 +1334,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="chevron-down" size={26} color="#0f172a" />
+            <Ionicons name="chevron-down" size={26} color={OWNER_COLORS.inkPrimary} />
           </TouchableOpacity>
 
           <View style={styles.headerCenter}>
@@ -1360,7 +1361,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
                 <Ionicons
                   name="checkmark-circle"
                   size={15}
-                  color="#2563eb"
+                  color={OWNER_COLORS.brandPrimary}
                   style={{ marginLeft: 4 }}
                 />
               </View>
@@ -1401,7 +1402,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
             <Ionicons
               name="call-outline"
               size={20}
-              color={seeker?.phone_number ? '#0f172a' : '#94a3b8'}
+              color={seeker?.phone_number ? OWNER_COLORS.inkPrimary : OWNER_COLORS.inkSubtle}
             />
           </TouchableOpacity>
         </View>
@@ -1435,7 +1436,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
               activeOpacity={0.8}
             >
               <Text style={styles.viewListingText}>View</Text>
-              <Ionicons name="open-outline" size={13} color="#2563eb" style={{ marginLeft: 3 }} />
+              <Ionicons name="open-outline" size={13} color={OWNER_COLORS.brandPrimary} style={{ marginLeft: 3 }} />
             </TouchableOpacity>
           </View>
         </View>
@@ -1443,7 +1444,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
         {/* Virtualized Inverted Message Thread List */}
         {loadingCold && messages.length === 0 ? (
           <View style={styles.centerContainer}>
-            <ActivityIndicator size="large" color="#2563eb" />
+            <ActivityIndicator size="large" color={OWNER_COLORS.brandPrimary} />
             <Text style={styles.loadingText}>Syncing Realtime messages...</Text>
           </View>
         ) : messages.length === 0 ? (
@@ -1454,13 +1455,13 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.securityBadge}>
-              <Ionicons name="lock-closed" size={12} color="#059669" style={{ marginRight: 5 }} />
+              <Ionicons name="lock-closed" size={12} color={OWNER_COLORS.brandPrimary} style={{ marginRight: 5 }} />
               <Text style={styles.securityBadgeText}>
                 Live Supabase Realtime synchronized • Direct owner channel
               </Text>
             </View>
             <View style={styles.emptyThreadContainer}>
-              <Ionicons name="chatbubbles-outline" size={44} color="#94a3b8" />
+              <Ionicons name="chatbubbles-outline" size={44} color={OWNER_COLORS.inkSubtle} />
               <Text style={styles.emptyThreadTitle}>No messages yet</Text>
               <Text style={styles.emptyThreadSubtitle}>
                 Reply to {seekerName} to begin scheduling private tours or answering questions.
@@ -1514,14 +1515,14 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
                 <View>
                   {loadingEarlier ? (
                     <View style={styles.earlierLoader}>
-                      <ActivityIndicator size="small" color="#2563eb" />
+                      <ActivityIndicator size="small" color={OWNER_COLORS.brandPrimary} />
                     </View>
                   ) : null}
                   <View style={styles.securityBadge}>
                     <Ionicons
                       name="lock-closed"
                       size={12}
-                      color="#059669"
+                      color={OWNER_COLORS.brandPrimary}
                       style={{ marginRight: 5 }}
                     />
                     <Text style={styles.securityBadgeText}>
@@ -1563,14 +1564,14 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
             onRemove={(localId) =>
               setStagedAttachments((prev) => prev.filter((item) => item.localId !== localId))
             }
-            accentColor="#2563eb"
+            accentColor={OWNER_COLORS.brandPrimary}
           />
 
           {VoiceRecorderComponent ? (
             <VoiceRecorderComponent
               onCancel={() => setIsRecordingVoice(false)}
               onSendVoiceNote={handleSendVoiceNote}
-              accentColor="#2563eb"
+              accentColor={OWNER_COLORS.brandPrimary}
             />
           ) : (
             <View style={styles.inputBar}>
@@ -1581,9 +1582,9 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
                 activeOpacity={0.7}
               >
                 {processingMedia ? (
-                  <ActivityIndicator size="small" color="#2563eb" />
+                  <ActivityIndicator size="small" color={OWNER_COLORS.brandPrimary} />
                 ) : (
-                  <Ionicons name="add" size={24} color="#64748b" />
+                  <Ionicons name="add" size={24} color={OWNER_COLORS.inkMuted} />
                 )}
               </TouchableOpacity>
 
@@ -1591,7 +1592,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
                 ref={ownerInputRef}
                 style={styles.textInput}
                 placeholder={`Message ${seekerName}...`}
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={OWNER_COLORS.inkSubtle}
                 onChangeText={setInputText}
                 multiline
                 maxLength={1000}
@@ -1606,7 +1607,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
                   disabled={sending || processingMedia}
                   activeOpacity={0.8}
                 >
-                  <Ionicons name="mic-outline" size={21} color="#2563eb" />
+                  <Ionicons name="mic-outline" size={21} color={OWNER_COLORS.brandPrimary} />
                 </TouchableOpacity>
               ) : (
                 <Animated.View style={{ transform: [{ scale: sendButtonScale }] }}>
@@ -1645,7 +1646,7 @@ export const OwnerChatSheetModal: React.FC<OwnerChatSheetModalProps> = ({
             onPickDocument={handlePickDocument}
             onSharePropertyPhoto={handleShareListingPhoto}
             propertyPhotoUrl={propertyFeaturedUrl}
-            accentColor="#2563eb"
+            accentColor={OWNER_COLORS.brandPrimary}
           />
         )}
 
@@ -1714,11 +1715,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalBackdrop: {
-    backgroundColor: 'rgba(15, 23, 42, 0.36)',
+    backgroundColor: 'rgba(28, 25, 23, 0.36)',
   },
   modalRoot: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
   },
   header: {
     flexDirection: 'row',
@@ -1729,13 +1730,13 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: OWNER_COLORS.borderHairline,
   },
   headerCloseButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1753,20 +1754,20 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.borderHairline,
   },
   avatarFallback: {
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#dbeafe',
+    backgroundColor: OWNER_COLORS.brandSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarInitials: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1d4ed8',
+    color: OWNER_COLORS.brandPrimary,
   },
   onlineIndicatorDot: {
     position: 'absolute',
@@ -1775,9 +1776,9 @@ const styles = StyleSheet.create({
     width: 13,
     height: 13,
     borderRadius: 6.5,
-    backgroundColor: '#10b981',
+    backgroundColor: OWNER_COLORS.executiveAccent,
     borderWidth: 2,
-    borderColor: '#ffffff',
+    borderColor: OWNER_COLORS.surface,
   },
   headerTextGroup: {
     flex: 1,
@@ -1789,18 +1790,18 @@ const styles = StyleSheet.create({
   headerName: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   headerSubtitle: {
     fontSize: 12,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 1,
   },
   headerActionButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1824,23 +1825,23 @@ const styles = StyleSheet.create({
     borderBottomWidth: 6,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
-    borderBottomColor: '#0f172a',
+    borderBottomColor: OWNER_COLORS.executiveBg,
   },
   phoneTooltipPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0f172a',
+    backgroundColor: OWNER_COLORS.executiveBg,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
-    shadowColor: '#0f172a',
+    shadowColor: '#1C1917',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.22,
     shadowRadius: 12,
     elevation: 8,
   },
   phoneTooltipText: {
-    color: '#f8fafc',
+    color: OWNER_COLORS.executiveText,
     fontSize: 12,
     fontWeight: '600',
     lineHeight: 16,
@@ -1850,24 +1851,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 6,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: OWNER_COLORS.surfaceSubtle,
   },
   propertySnapshotCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
     padding: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   propertySnapshotThumb: {
     width: 48,
     height: 48,
     borderRadius: 10,
-    backgroundColor: '#cbd5e1',
+    backgroundColor: OWNER_COLORS.borderHairline,
     marginRight: 10,
   },
   propertySnapshotDetails: {
@@ -1877,33 +1878,33 @@ const styles = StyleSheet.create({
   propertySnapshotTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   propertySnapshotAddress: {
     fontSize: 11,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 1,
   },
   propertySnapshotPrice: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#2563eb',
+    color: OWNER_COLORS.brandPrimary,
     marginTop: 2,
   },
   viewListingButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eff6ff',
+    backgroundColor: OWNER_COLORS.brandSoft,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
+    borderColor: OWNER_COLORS.brandBorder,
   },
   viewListingText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#2563eb',
+    color: OWNER_COLORS.brandPrimary,
   },
   centerContainer: {
     flex: 1,
@@ -1914,7 +1915,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   earlierLoader: {
     paddingVertical: 8,
@@ -1935,18 +1936,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'center',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
     marginBottom: 6,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
   },
   securityBadgeText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#047857',
+    color: OWNER_COLORS.brandPressed,
   },
   emptyThreadContainer: {
     alignItems: 'center',
@@ -1957,13 +1958,13 @@ const styles = StyleSheet.create({
   emptyThreadTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     marginTop: 10,
     marginBottom: 4,
   },
   emptyThreadSubtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     textAlign: 'center',
     lineHeight: 18,
   },
@@ -1976,9 +1977,9 @@ const styles = StyleSheet.create({
     maxWidth: '80%',
     borderRadius: 18,
     borderBottomRightRadius: 4,
-    backgroundColor: '#2563eb',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     overflow: 'hidden',
-    shadowColor: '#2563eb',
+    shadowColor: OWNER_COLORS.brandPrimary,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.22,
     shadowRadius: 6,
@@ -1992,7 +1993,7 @@ const styles = StyleSheet.create({
   outgoingText: {
     fontSize: 15,
     lineHeight: 21,
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
     fontWeight: '400',
   },
   outgoingFooter: {
@@ -2018,10 +2019,10 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     borderRadius: 18,
     borderBottomLeftRadius: 4,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#0f172a',
+    borderColor: OWNER_COLORS.borderHairline,
+    shadowColor: '#1C1917',
     shadowOffset: { width: 0, height: 1.5 },
     shadowOpacity: 0.05,
     shadowRadius: 4,
@@ -2030,7 +2031,7 @@ const styles = StyleSheet.create({
   incomingText: {
     fontSize: 15,
     lineHeight: 21,
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   incomingFooter: {
     flexDirection: 'row',
@@ -2040,46 +2041,46 @@ const styles = StyleSheet.create({
   },
   incomingTimestamp: {
     fontSize: 10,
-    color: '#94a3b8',
+    color: OWNER_COLORS.inkSubtle,
   },
   quickRepliesContainer: {
     backgroundColor: 'rgba(255, 255, 255, 0.95)',
     paddingVertical: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: OWNER_COLORS.surfaceSubtle,
   },
   quickRepliesContent: {
     paddingHorizontal: 16,
     gap: 8,
   },
   quickReplyPill: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     paddingHorizontal: 13,
     paddingVertical: 7,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   quickReplyText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#334155',
+    color: OWNER_COLORS.inkSecondary,
   },
   inputBar: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
+    borderTopColor: OWNER_COLORS.borderHairline,
     gap: 8,
   },
   attachmentButton: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2087,15 +2088,15 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#eff6ff',
+    backgroundColor: OWNER_COLORS.brandSoft,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
+    borderColor: OWNER_COLORS.brandBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   textInput: {
     flex: 1,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingTop: 10,
@@ -2103,24 +2104,24 @@ const styles = StyleSheet.create({
     minHeight: 40,
     maxHeight: 116,
     fontSize: 14,
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   sendButton: {
     width: 38,
     height: 38,
     borderRadius: 19,
     overflow: 'hidden',
-    backgroundColor: '#2563eb',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#2563eb',
+    shadowColor: OWNER_COLORS.brandPrimary,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.3,
     shadowRadius: 4,
     elevation: 3,
   },
   sendButtonDisabled: {
-    backgroundColor: '#cbd5e1',
+    backgroundColor: OWNER_COLORS.borderHairline,
     shadowOpacity: 0,
     elevation: 0,
   },

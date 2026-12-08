@@ -13,13 +13,42 @@ import {
   Vibration,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { createProperty, uploadPropertyImage, addPropertyMedia, useAuth, geocodeAddress } from '@repo/api';
-import { PropertyType, ListingType } from '@repo/api';
+import {
+  createProperty,
+  updateProperty,
+  uploadPropertyImage,
+  uploadPropertyVideo,
+  addPropertyMedia,
+  validatePropertyVideo,
+  isValidVirtualTourUrl,
+  useAuth,
+  geocodeAddress,
+  PropertyType,
+  ListingType,
+} from '@repo/api';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ImageCropperModal, CroppedImageResult, CropperImageInput } from '../../components/ImageCropperModal';
 import { OwnerMapPinPickerModal, FootprintPoint } from '../../components/OwnerMapPinPickerModal';
+import {
+  PropertyMediaUploader,
+  WalkthroughVideoItem,
+  Panorama360Item,
+  FloorPlanItem,
+} from '../../components/PropertyMediaUploader';
+import {
+  OWNER_COLORS,
+  ROOM_CATEGORIES,
+  PhotoRoomCategory,
+  FACING_OPTIONS,
+  POSSESSION_OPTIONS,
+} from '../../theme/tokens';
+
+interface PhotoDraftItem {
+  crop: CroppedImageResult;
+  roomCategory?: PhotoRoomCategory;
+}
 
 export default function CreatePropertyScreen() {
   const { session } = useAuth();
@@ -48,10 +77,22 @@ export default function CreatePropertyScreen() {
   const [totalUnits, setTotalUnits] = useState('48');
   const [floorCount, setFloorCount] = useState('16');
 
-  // Cropped images with base64 WebP data ready for high-speed binary upload
-  const [croppedImages, setCroppedImages] = useState<CroppedImageResult[]>([]);
+  // Cropped images with room category tags
+  const [croppedImages, setCroppedImages] = useState<PhotoDraftItem[]>([]);
   const [pendingRawImages, setPendingRawImages] = useState<CropperImageInput[]>([]);
   const [isCropperVisible, setIsCropperVisible] = useState(false);
+
+  // 4-Tier Rich Media Studio States
+  const [walkthroughVideos, setWalkthroughVideos] = useState<WalkthroughVideoItem[]>([]);
+  const [panoramas, setPanoramas] = useState<Panorama360Item[]>([]);
+  const [floorPlan, setFloorPlan] = useState<FloorPlanItem>(null);
+  const [virtualTourUrl, setVirtualTourUrl] = useState('');
+
+  // Optional Indian Luxury Specs & RERA
+  const [reraId, setReraId] = useState('');
+  const [carpetArea, setCarpetArea] = useState('');
+  const [facing, setFacing] = useState('');
+  const [possessionStatus, setPossessionStatus] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string>('');
@@ -88,11 +129,22 @@ export default function CreatePropertyScreen() {
 
   const handleCropperComplete = (newCropped: CroppedImageResult[]) => {
     setCroppedImages((prev) => {
-      const combined = [...prev, ...newCropped];
+      const wrapped: PhotoDraftItem[] = newCropped.map((crop) => ({ crop }));
+      const combined = [...prev, ...wrapped];
       return combined.slice(0, 6);
     });
     setIsCropperVisible(false);
     setPendingRawImages([]);
+  };
+
+  const updatePhotoRoomCategory = (index: number, cat: PhotoRoomCategory) => {
+    setCroppedImages((prev) =>
+      prev.map((item, i) =>
+        i === index
+          ? { ...item, roomCategory: item.roomCategory === cat ? undefined : cat }
+          : item
+      )
+    );
   };
 
   const removeImage = (index: number) => {
@@ -166,6 +218,14 @@ export default function CreatePropertyScreen() {
     setFloorCount('16');
     setCroppedImages([]);
     setPendingRawImages([]);
+    setWalkthroughVideos([]);
+    setPanoramas([]);
+    setFloorPlan(null);
+    setVirtualTourUrl('');
+    setReraId('');
+    setCarpetArea('');
+    setFacing('');
+    setPossessionStatus('');
   };
 
   const handleSubmit = async (submitStatus: 'DRAFT' | 'PENDING_APPROVAL') => {
@@ -176,6 +236,15 @@ export default function CreatePropertyScreen() {
 
     if (!title || !price || !address) {
       Alert.alert('Missing Fields', 'Please fill in Title, Price, and Address.');
+      return;
+    }
+
+    const trimmedTourUrl = virtualTourUrl.trim();
+    if (trimmedTourUrl && !isValidVirtualTourUrl(trimmedTourUrl)) {
+      Alert.alert(
+        'Invalid 3D / VR Link',
+        'Please enter a valid HTTPS link from Matterport, Kuula, CloudPano, Polycam, Scaniverse, YouTube 360, or Vimeo — or leave the field blank.'
+      );
       return;
     }
 
@@ -212,6 +281,7 @@ export default function CreatePropertyScreen() {
         list_type: ['SALE', 'RENT'].includes(listTypeMapped) ? listTypeMapped : 'SALE',
         price: parseFloat(price) || 0,
         area_sqft: area ? parseFloat(area) : null,
+        carpet_area_sqft: carpetArea ? parseFloat(carpetArea) : null,
         bedrooms: bedrooms ? parseInt(bedrooms) : null,
         bathrooms: bathrooms ? parseFloat(bathrooms) : null,
         address,
@@ -224,6 +294,10 @@ export default function CreatePropertyScreen() {
         total_units: isComplex ? (parseInt(totalUnits, 10) || 1) : null,
         floor_count: isComplex ? (parseInt(floorCount, 10) || null) : null,
         footprint_polygon: footprintPolygon || null,
+        rera_id: reraId.trim() || null,
+        facing: facing || null,
+        possession_status: possessionStatus || null,
+        virtual_tour_url: trimmedTourUrl || null,
       };
 
       const { success, data: property, error } = await createProperty(propertyData);
@@ -232,11 +306,14 @@ export default function CreatePropertyScreen() {
         throw error || new Error('Failed to create property');
       }
 
+      let nextDisplayOrder = 0;
+
       // Upload all cropped WebP images using reliable binary ArrayBuffer payload
       if (croppedImages.length > 0) {
         for (let i = 0; i < croppedImages.length; i++) {
-          setUploadStatus(`Uploading image ${i + 1} of ${croppedImages.length}...`);
-          const img = croppedImages[i];
+          setUploadStatus(`Uploading photo ${i + 1} of ${croppedImages.length}...`);
+          const photoItem = croppedImages[i];
+          const img = photoItem.crop;
 
           const uploadPayload = img.base64
             ? { base64: img.base64, contentType: 'image/webp', fileExt: 'webp' }
@@ -249,10 +326,88 @@ export default function CreatePropertyScreen() {
 
           if (uploadSuccess && publicUrl) {
             const isFeatured = i === 0;
-            await addPropertyMedia(property.id, publicUrl, isFeatured, i);
+            await addPropertyMedia(property.id, publicUrl, isFeatured, nextDisplayOrder++, {
+              type: 'IMAGE',
+              media_kind: 'PHOTO',
+              room_category: photoItem.roomCategory ?? null,
+            });
           } else {
             console.warn(`Failed to upload photo ${i + 1}:`, uploadErr);
           }
+        }
+      }
+
+      // Upload walkthrough videos (Tier 2)
+      if (walkthroughVideos.length > 0) {
+        for (let i = 0; i < walkthroughVideos.length; i++) {
+          const vid = walkthroughVideos[i];
+          setUploadStatus(`Uploading walkthrough video ${i + 1} of ${walkthroughVideos.length}...`);
+          const check = validatePropertyVideo(vid.mimeType, vid.sizeBytes, vid.durationSec);
+          if (!check.valid) continue;
+
+          const { success: vidOk, url: vidUrl, error: vidErr } = await uploadPropertyVideo({
+            propertyId: property.id,
+            body: vid.uri,
+            mimeType: vid.mimeType,
+            sizeBytes: vid.sizeBytes,
+            durationSec: vid.durationSec,
+          });
+          if (vidOk && vidUrl) {
+            await addPropertyMedia(property.id, vidUrl, false, nextDisplayOrder++, {
+              type: 'VIDEO',
+              media_kind: 'VIDEO',
+              duration_sec: vid.durationSec ?? null,
+              caption: vid.caption.trim() || 'Property Walkthrough',
+            });
+          } else {
+            console.warn(`Failed to upload video ${i + 1}:`, vidErr);
+          }
+        }
+      }
+
+      // Upload 360° Panoramas (Tier 3A)
+      if (panoramas.length > 0) {
+        for (let i = 0; i < panoramas.length; i++) {
+          const pano = panoramas[i];
+          setUploadStatus(`Uploading 360° panorama ${i + 1} of ${panoramas.length}...`);
+          const payload = pano.base64
+            ? { base64: pano.base64, contentType: 'image/jpeg', fileExt: 'jpg' }
+            : { uri: pano.uri, contentType: 'image/jpeg', fileExt: 'jpg' };
+          const { success: panoOk, url: panoUrl, error: panoErr } = await uploadPropertyImage(
+            payload,
+            property.id
+          );
+          if (panoOk && panoUrl) {
+            await addPropertyMedia(property.id, panoUrl, false, nextDisplayOrder++, {
+              type: 'IMAGE',
+              media_kind: 'PANORAMA_360',
+              caption: pano.caption.trim() || '360° Panorama',
+            });
+          } else {
+            console.warn(`Failed to upload panorama ${i + 1}:`, panoErr);
+          }
+        }
+      }
+
+      // Upload Architectural Floor Plan (Tier 3B)
+      if (floorPlan) {
+        setUploadStatus('Uploading architectural floor plan...');
+        const fpPayload = floorPlan.base64
+          ? { base64: floorPlan.base64, contentType: 'image/jpeg', fileExt: 'jpg' }
+          : { uri: floorPlan.uri, contentType: 'image/jpeg', fileExt: 'jpg' };
+        const { success: fpOk, url: fpUrl, error: fpErr } = await uploadPropertyImage(
+          fpPayload,
+          property.id
+        );
+        if (fpOk && fpUrl) {
+          await addPropertyMedia(property.id, fpUrl, false, nextDisplayOrder++, {
+            type: 'IMAGE',
+            media_kind: 'FLOOR_PLAN',
+            caption: 'Floor Plan',
+          });
+          await updateProperty(property.id, { floor_plan_url: fpUrl }, false);
+        } else {
+          console.warn('Failed to upload floor plan:', fpErr);
         }
       }
 
@@ -303,11 +458,11 @@ export default function CreatePropertyScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#f8fafc' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: OWNER_COLORS.canvas }}>
       <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
         <View style={styles.headerRow}>
           <Text style={styles.header}>Create Listing</Text>
-          <Text style={styles.headerSubtitle}>Add your property details and high-res photos</Text>
+          <Text style={styles.headerSubtitle}>Add your property details, specs & 4-tier media tour</Text>
         </View>
 
         {/* Basic Info */}
@@ -416,12 +571,12 @@ export default function CreatePropertyScreen() {
           <View style={styles.miniMapCard}>
             <View style={styles.miniMapHeaderRow}>
               <View style={styles.miniMapTitleGroup}>
-                <Ionicons name="map" size={18} color="#059669" />
+                <Ionicons name="map" size={18} color={OWNER_COLORS.brandPrimary} />
                 <Text style={styles.miniMapTitle}>Geographic Location</Text>
               </View>
               {latitude !== null && longitude !== null ? (
                 <View style={styles.verifiedBadge}>
-                  <Ionicons name="shield-checkmark" size={13} color="#059669" />
+                  <Ionicons name="shield-checkmark" size={13} color={OWNER_COLORS.brandPrimary} />
                   <Text style={styles.verifiedBadgeText}>GPS Precise</Text>
                 </View>
               ) : null}
@@ -444,12 +599,12 @@ export default function CreatePropertyScreen() {
                 </View>
               ) : isGeocoding ? (
                 <View style={styles.miniMapResolvingBox}>
-                  <ActivityIndicator size="small" color="#059669" />
+                  <ActivityIndicator size="small" color={OWNER_COLORS.brandPrimary} />
                   <Text style={styles.miniMapResolvingText}>Locating on 3D Mapbox...</Text>
                 </View>
               ) : (
                 <View style={styles.coordsCardEmpty}>
-                  <Ionicons name="navigate-circle-outline" size={26} color="#94a3b8" />
+                  <Ionicons name="navigate-circle-outline" size={26} color={OWNER_COLORS.inkSubtle} />
                   <Text style={styles.coordsCardEmptyText}>
                     No pin placed yet. Tap below to adjust pin and outline footprint on 3D Mapbox.
                   </Text>
@@ -458,7 +613,7 @@ export default function CreatePropertyScreen() {
 
               {footprintPolygon && footprintPolygon.length >= 3 && (
                 <View style={styles.footprintSummaryBadge}>
-                  <Ionicons name="crop" size={13} color="#059669" />
+                  <Ionicons name="crop" size={13} color={OWNER_COLORS.brandPrimary} />
                   <Text style={styles.footprintSummaryBadgeText}>
                     Building Footprint: {footprintPolygon.length} corners calibrated
                   </Text>
@@ -476,7 +631,7 @@ export default function CreatePropertyScreen() {
               }}
               activeOpacity={0.85}
             >
-              <Ionicons name="pin" size={16} color="#059669" />
+              <Ionicons name="pin" size={16} color={OWNER_COLORS.brandPrimary} />
               <Text style={styles.adjustPinButtonText}>
                 {latitude !== null && longitude !== null
                   ? '📍 Adjust Pin on Map'
@@ -486,11 +641,81 @@ export default function CreatePropertyScreen() {
           </View>
         </View>
 
+        {/* Indian Luxury Specs & RERA Compliance */}
+        <View style={styles.sectionCard}>
+          <View style={styles.luxuryHeaderBadge}>
+            <Ionicons name="shield-checkmark-outline" size={12} color={OWNER_COLORS.luxuryAccent} />
+            <Text style={styles.luxuryHeaderBadgeText}>TRUST & COMPLIANCE (OPTIONAL)</Text>
+          </View>
+          <Text style={styles.sectionTitle}>Indian Luxury Specs & RERA</Text>
+
+          <View style={styles.row}>
+            <View style={styles.col}>
+              <Text style={styles.label}>RERA Registration ID</Text>
+              <TextInput
+                style={styles.input}
+                value={reraId}
+                onChangeText={setReraId}
+                placeholder="e.g. P51900012345"
+                placeholderTextColor={OWNER_COLORS.inkSubtle}
+                autoCapitalize="characters"
+              />
+            </View>
+            <View style={styles.col}>
+              <Text style={styles.label}>Carpet Area (sq.ft.)</Text>
+              <TextInput
+                style={styles.input}
+                value={carpetArea}
+                onChangeText={setCarpetArea}
+                placeholder="e.g. 1180"
+                placeholderTextColor={OWNER_COLORS.inkSubtle}
+                keyboardType="numeric"
+              />
+            </View>
+          </View>
+
+          <Text style={styles.label}>Vastu Facing</Text>
+          <View style={styles.optionChipsRow}>
+            {FACING_OPTIONS.map((opt) => {
+              const selected = facing === opt;
+              return (
+                <TouchableOpacity
+                  key={opt}
+                  style={[styles.optionChip, selected && styles.optionChipActive]}
+                  onPress={() => setFacing(selected ? '' : opt)}
+                >
+                  <Text style={[styles.optionChipText, selected && styles.optionChipTextActive]}>
+                    {opt}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Text style={styles.label}>Possession Status</Text>
+          <View style={styles.optionChipsRow}>
+            {POSSESSION_OPTIONS.map((opt) => {
+              const selected = possessionStatus === opt;
+              return (
+                <TouchableOpacity
+                  key={opt}
+                  style={[styles.optionChip, selected && styles.optionChipActive]}
+                  onPress={() => setPossessionStatus(selected ? '' : opt)}
+                >
+                  <Text style={[styles.optionChipText, selected && styles.optionChipTextActive]}>
+                    {opt}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
         {/* Multi-Unit Building / Tower Section */}
         <View style={styles.sectionCard}>
           <View style={styles.complexToggleRow}>
             <View style={styles.complexToggleIconCircle}>
-              <Ionicons name="business" size={22} color="#059669" />
+              <Ionicons name="business" size={22} color={OWNER_COLORS.brandPrimary} />
             </View>
             <View style={styles.complexToggleTextGroup}>
               <Text style={styles.complexToggleTitle}>Multi-Unit Building / Tower</Text>
@@ -509,8 +734,8 @@ export default function CreatePropertyScreen() {
                   setComplexName(title);
                 }
               }}
-              trackColor={{ false: '#cbd5e1', true: '#86efac' }}
-              thumbColor={isComplex ? '#059669' : '#94a3b8'}
+              trackColor={{ false: OWNER_COLORS.borderHairline, true: OWNER_COLORS.brandBorder }}
+              thumbColor={isComplex ? OWNER_COLORS.brandPrimary : OWNER_COLORS.inkSubtle}
             />
           </View>
 
@@ -524,7 +749,7 @@ export default function CreatePropertyScreen() {
                 value={complexName}
                 onChangeText={setComplexName}
                 placeholder="e.g. Skyline Residences Tower B"
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={OWNER_COLORS.inkSubtle}
               />
 
               <View style={styles.row}>
@@ -535,7 +760,7 @@ export default function CreatePropertyScreen() {
                     value={totalUnits}
                     onChangeText={setTotalUnits}
                     placeholder="e.g. 48"
-                    placeholderTextColor="#94a3b8"
+                    placeholderTextColor={OWNER_COLORS.inkSubtle}
                     keyboardType="numeric"
                   />
                 </View>
@@ -546,7 +771,7 @@ export default function CreatePropertyScreen() {
                     value={floorCount}
                     onChangeText={setFloorCount}
                     placeholder="e.g. 18"
-                    placeholderTextColor="#94a3b8"
+                    placeholderTextColor={OWNER_COLORS.inkSubtle}
                     keyboardType="numeric"
                   />
                 </View>
@@ -557,7 +782,7 @@ export default function CreatePropertyScreen() {
                 <Ionicons
                   name={footprintPolygon && footprintPolygon.length >= 3 ? 'checkmark-circle' : 'information-circle'}
                   size={18}
-                  color={footprintPolygon && footprintPolygon.length >= 3 ? '#059669' : '#0284c7'}
+                  color={footprintPolygon && footprintPolygon.length >= 3 ? OWNER_COLORS.brandPrimary : OWNER_COLORS.luxuryAccent}
                 />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.footprintStatusTitle}>
@@ -573,9 +798,9 @@ export default function CreatePropertyScreen() {
                 </View>
               </View>
 
-              {/* Explanatory iOS Alert Card */}
+              {/* Explanatory Bronze Alert Card */}
               <View style={styles.complexExplainerCard}>
-                <Ionicons name="layers-outline" size={20} color="#2563eb" />
+                <Ionicons name="layers-outline" size={20} color={OWNER_COLORS.luxuryAccent} />
                 <Text style={styles.complexExplainerText}>
                   You can add individual unit floor plans, pricing, and availability after saving this complex.
                 </Text>
@@ -590,7 +815,7 @@ export default function CreatePropertyScreen() {
             <View>
               <Text style={styles.sectionTitle}>Property Photos</Text>
               <Text style={styles.photoSubtitle}>
-                Up to 6 photos · 4:3 Aspect Ratio · Auto WebP compressed
+                Up to 6 photos · 4:3 Aspect Ratio · Tag room categories
               </Text>
             </View>
             <Text style={styles.photoCountText}>{croppedImages.length} / 6</Text>
@@ -598,21 +823,21 @@ export default function CreatePropertyScreen() {
 
           {croppedImages.length < 6 && (
             <TouchableOpacity style={styles.pickButton} onPress={pickImages}>
-              <Ionicons name="images-outline" size={22} color="#059669" />
+              <Ionicons name="images-outline" size={22} color={OWNER_COLORS.brandPrimary} />
               <Text style={styles.pickButtonText}>
                 {croppedImages.length === 0 ? 'Select Photos (1 to 6)' : 'Add More Photos'}
               </Text>
             </TouchableOpacity>
           )}
 
-          {/* Photo Gallery with Cover badge and reordering */}
+          {/* Photo Gallery with Cover badge, Room Tag chips, and reordering */}
           {croppedImages.length > 0 && (
             <View style={styles.galleryList}>
-              {croppedImages.map((item, index) => {
+              {croppedImages.map((photoItem, index) => {
                 const isCover = index === 0;
                 return (
                   <View key={index} style={styles.photoCard}>
-                    <Image source={{ uri: item.uri }} style={styles.photoCardImg} />
+                    <Image source={{ uri: photoItem.crop.uri }} style={styles.photoCardImg} />
 
                     {/* Cover Photo Badge */}
                     {isCover ? (
@@ -631,6 +856,28 @@ export default function CreatePropertyScreen() {
                       <Ionicons name="close" size={14} color="#fff" />
                     </TouchableOpacity>
 
+                    {/* Compact Room Category Tags */}
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.roomTagsRow}
+                    >
+                      {ROOM_CATEGORIES.map((cat) => {
+                        const active = photoItem.roomCategory === cat;
+                        return (
+                          <TouchableOpacity
+                            key={cat}
+                            style={[styles.roomTagChip, active && styles.roomTagChipActive]}
+                            onPress={() => updatePhotoRoomCategory(index, cat)}
+                          >
+                            <Text style={[styles.roomTagText, active && styles.roomTagTextActive]}>
+                              {cat}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+
                     {/* Reordering Controls */}
                     <View style={styles.reorderBar}>
                       <TouchableOpacity
@@ -638,7 +885,7 @@ export default function CreatePropertyScreen() {
                         onPress={() => moveImage(index, 'left')}
                         disabled={index === 0}
                       >
-                        <Ionicons name="chevron-back" size={16} color={index === 0 ? '#94a3b8' : '#0f172a'} />
+                        <Ionicons name="chevron-back" size={16} color={index === 0 ? OWNER_COLORS.inkSubtle : OWNER_COLORS.inkPrimary} />
                       </TouchableOpacity>
 
                       <Text style={styles.reorderIndex}>#{index + 1}</Text>
@@ -654,7 +901,7 @@ export default function CreatePropertyScreen() {
                         <Ionicons
                           name="chevron-forward"
                           size={16}
-                          color={index === croppedImages.length - 1 ? '#94a3b8' : '#0f172a'}
+                          color={index === croppedImages.length - 1 ? OWNER_COLORS.inkSubtle : OWNER_COLORS.inkPrimary}
                         />
                       </TouchableOpacity>
                     </View>
@@ -665,11 +912,37 @@ export default function CreatePropertyScreen() {
           )}
         </View>
 
+        {/* 4-Tier Media Studio: Video Walkthrough, 360° Panoramas, Floor Plan & External 3D Embed */}
+        <PropertyMediaUploader
+          videos={walkthroughVideos}
+          onAddVideo={(item) => setWalkthroughVideos((prev) => [...prev, item].slice(0, 3))}
+          onRemoveVideo={(key) => setWalkthroughVideos((prev) => prev.filter((v) => v.key !== key))}
+          onUpdateVideoCaption={(key, caption) =>
+            setWalkthroughVideos((prev) =>
+              prev.map((v) => (v.key === key ? { ...v, caption } : v))
+            )
+          }
+          panoramas={panoramas}
+          onAddPanorama={(item) => setPanoramas((prev) => [...prev, item].slice(0, 4))}
+          onRemovePanorama={(key) => setPanoramas((prev) => prev.filter((p) => p.key !== key))}
+          onUpdatePanoramaCaption={(key, caption) =>
+            setPanoramas((prev) =>
+              prev.map((p) => (p.key === key ? { ...p, caption } : p))
+            )
+          }
+          floorPlan={floorPlan}
+          onSetFloorPlan={(item) => setFloorPlan(item)}
+          onRemoveFloorPlan={() => setFloorPlan(null)}
+          virtualTourUrl={virtualTourUrl}
+          onChangeVirtualTourUrl={setVirtualTourUrl}
+          disabled={isLoading}
+        />
+
         {/* Action Buttons */}
         <View style={styles.buttonContainer}>
           {isLoading ? (
             <View style={styles.loadingBox}>
-              <ActivityIndicator size="large" color="#059669" />
+              <ActivityIndicator size="large" color={OWNER_COLORS.brandPrimary} />
               <Text style={styles.loadingStatusText}>{uploadStatus}</Text>
             </View>
           ) : (
@@ -678,7 +951,7 @@ export default function CreatePropertyScreen() {
                 style={styles.draftButton}
                 onPress={() => handleSubmit('DRAFT')}
               >
-                <Ionicons name="bookmark-outline" size={18} color="#475569" />
+                <Ionicons name="bookmark-outline" size={18} color={OWNER_COLORS.inkSecondary} />
                 <Text style={styles.draftButtonText}>Save as Draft</Text>
               </TouchableOpacity>
 
@@ -728,7 +1001,7 @@ export default function CreatePropertyScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
   },
   contentContainer: {
     padding: 16,
@@ -740,21 +1013,21 @@ const styles = StyleSheet.create({
   header: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
   },
   sectionCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
+    backgroundColor: OWNER_COLORS.surface,
+    borderRadius: 18,
     padding: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
+    borderColor: OWNER_COLORS.borderHairline,
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOpacity: 0.03,
     shadowRadius: 6,
     elevation: 1,
@@ -762,25 +1035,44 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     marginBottom: 12,
+  },
+  luxuryHeaderBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: OWNER_COLORS.luxurySoft,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.luxuryBorder,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginBottom: 8,
+  },
+  luxuryHeaderBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    color: OWNER_COLORS.luxuryAccent,
   },
   label: {
     fontSize: 13,
     marginBottom: 6,
     fontWeight: '600',
-    color: '#475569',
+    color: OWNER_COLORS.inkSecondary,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#f8fafc',
+    borderColor: OWNER_COLORS.borderHairline,
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: 12,
     borderRadius: 10,
     fontSize: 15,
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   textArea: {
     height: 85,
@@ -793,6 +1085,32 @@ const styles = StyleSheet.create({
   col: {
     flex: 1,
   },
+  optionChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  optionChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.borderHairline,
+  },
+  optionChipActive: {
+    backgroundColor: OWNER_COLORS.brandPrimary,
+    borderColor: OWNER_COLORS.brandPrimary,
+  },
+  optionChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: OWNER_COLORS.inkSecondary,
+  },
+  optionChipTextActive: {
+    color: OWNER_COLORS.brandForeground,
+  },
   photoHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -801,14 +1119,16 @@ const styles = StyleSheet.create({
   },
   photoSubtitle: {
     fontSize: 12,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 1,
   },
   photoCountText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#059669',
-    backgroundColor: '#ecfdf5',
+    color: OWNER_COLORS.brandPrimary,
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.brandBorder,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -817,9 +1137,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f0fdf4',
+    backgroundColor: OWNER_COLORS.brandSoft,
     borderWidth: 1.5,
-    borderColor: '#86efac',
+    borderColor: OWNER_COLORS.brandBorder,
     borderStyle: 'dashed',
     paddingVertical: 14,
     borderRadius: 12,
@@ -829,7 +1149,7 @@ const styles = StyleSheet.create({
   pickButtonText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
   galleryList: {
     flexDirection: 'row',
@@ -838,13 +1158,13 @@ const styles = StyleSheet.create({
   },
   photoCard: {
     width: '47.5%',
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
     overflow: 'hidden',
     position: 'relative',
-    shadowColor: '#000',
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOpacity: 0.04,
     shadowRadius: 4,
     elevation: 1,
@@ -852,7 +1172,7 @@ const styles = StyleSheet.create({
   photoCardImg: {
     width: '100%',
     aspectRatio: 4 / 3,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
   },
   coverBadge: {
     position: 'absolute',
@@ -861,13 +1181,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
   },
   coverBadgeText: {
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
     fontSize: 10,
     fontWeight: '700',
   },
@@ -875,13 +1195,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 6,
     left: 6,
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    backgroundColor: 'rgba(28, 25, 23, 0.78)',
     paddingHorizontal: 6,
     paddingVertical: 3,
     borderRadius: 6,
   },
   makeCoverBtnText: {
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
     fontSize: 10,
     fontWeight: '600',
   },
@@ -889,12 +1209,39 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 6,
     right: 6,
-    backgroundColor: '#ef4444',
+    backgroundColor: OWNER_COLORS.danger,
     width: 22,
     height: 22,
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  roomTagsRow: {
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    gap: 4,
+    backgroundColor: OWNER_COLORS.surface,
+  },
+  roomTagChip: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.borderHairline,
+  },
+  roomTagChipActive: {
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderColor: OWNER_COLORS.brandPrimary,
+  },
+  roomTagText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: OWNER_COLORS.inkMuted,
+  },
+  roomTagTextActive: {
+    color: OWNER_COLORS.brandPrimary,
+    fontWeight: '700',
   },
   reorderBar: {
     flexDirection: 'row',
@@ -902,9 +1249,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 6,
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: OWNER_COLORS.borderHairline,
   },
   reorderBtn: {
     padding: 4,
@@ -916,7 +1263,7 @@ const styles = StyleSheet.create({
   reorderIndex: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   buttonContainer: {
     marginTop: 8,
@@ -928,7 +1275,7 @@ const styles = StyleSheet.create({
   },
   loadingStatusText: {
     fontSize: 13,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     fontWeight: '500',
   },
   actionButtonsRow: {
@@ -940,15 +1287,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: OWNER_COLORS.borderHairline,
     paddingVertical: 14,
     borderRadius: 12,
     gap: 6,
   },
   draftButtonText: {
-    color: '#475569',
+    color: OWNER_COLORS.inkSecondary,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -957,17 +1304,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingVertical: 14,
     borderRadius: 12,
     gap: 6,
-    shadowColor: '#059669',
+    shadowColor: OWNER_COLORS.brandPrimary,
     shadowOpacity: 0.25,
     shadowRadius: 6,
     elevation: 2,
   },
   publishButtonText: {
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -975,9 +1322,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -992,12 +1339,14 @@ const styles = StyleSheet.create({
   coordsText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#065f46',
+    color: OWNER_COLORS.brandPressed,
   },
   verifiedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#d1fae5',
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.brandBorder,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
@@ -1006,7 +1355,7 @@ const styles = StyleSheet.create({
   verifiedBadgeText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
   locationLoadingBox: {
     flexDirection: 'row',
@@ -1017,17 +1366,16 @@ const styles = StyleSheet.create({
   },
   locationLoadingText: {
     fontSize: 12,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
-  // Mini-Map Preview Card Styles
   miniMapCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
     padding: 14,
     marginTop: 12,
-    shadowColor: '#000',
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 6,
@@ -1047,13 +1395,13 @@ const styles = StyleSheet.create({
   miniMapTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   miniMapTactileCanvas: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
     padding: 12,
     marginBottom: 12,
   },
@@ -1066,10 +1414,10 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#059669',
+    shadowColor: OWNER_COLORS.brandPrimary,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 4,
@@ -1081,11 +1429,11 @@ const styles = StyleSheet.create({
   coordsDisplayTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   coordsDisplaySubtitle: {
     fontSize: 12,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
   },
   miniMapResolvingBox: {
@@ -1096,7 +1444,7 @@ const styles = StyleSheet.create({
   },
   miniMapResolvingText: {
     fontSize: 13,
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
     fontWeight: '600',
   },
   coordsCardEmpty: {
@@ -1108,13 +1456,15 @@ const styles = StyleSheet.create({
   coordsCardEmptyText: {
     flex: 1,
     fontSize: 12,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     lineHeight: 16,
   },
   footprintSummaryBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#d1fae5',
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.brandBorder,
     borderRadius: 8,
     paddingVertical: 4,
     paddingHorizontal: 8,
@@ -1125,15 +1475,15 @@ const styles = StyleSheet.create({
   footprintSummaryBadgeText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#047857',
+    color: OWNER_COLORS.brandPrimary,
   },
   adjustPinButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f0fdf4',
+    backgroundColor: OWNER_COLORS.brandSoft,
     borderWidth: 1.5,
-    borderColor: '#bbf7d0',
+    borderColor: OWNER_COLORS.brandBorder,
     borderRadius: 10,
     paddingVertical: 10,
     gap: 6,
@@ -1141,9 +1491,8 @@ const styles = StyleSheet.create({
   adjustPinButtonText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
-  // Multi-Unit Building & Complex Styles
   complexToggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1153,7 +1502,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -1165,11 +1514,11 @@ const styles = StyleSheet.create({
   complexToggleTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   complexToggleSubtitle: {
     fontSize: 12,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 1,
   },
   complexExpandedContainer: {
@@ -1177,15 +1526,15 @@ const styles = StyleSheet.create({
   },
   complexDivider: {
     height: 1,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.borderHairline,
     marginBottom: 12,
   },
   footprintStatusBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
     borderRadius: 10,
     padding: 12,
     gap: 10,
@@ -1195,20 +1544,20 @@ const styles = StyleSheet.create({
   footprintStatusTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   footprintStatusDesc: {
     fontSize: 12,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
     lineHeight: 16,
   },
   complexExplainerCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eff6ff',
+    backgroundColor: OWNER_COLORS.luxurySoft,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
+    borderColor: OWNER_COLORS.luxuryBorder,
     borderRadius: 10,
     padding: 12,
     gap: 10,
@@ -1217,7 +1566,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: '600',
-    color: '#1d4ed8',
+    color: OWNER_COLORS.luxuryAccent,
     lineHeight: 16,
   },
 });

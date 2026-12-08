@@ -39,6 +39,7 @@ import {
 import { useNotification } from '../../context/NotificationContext';
 import MessageStatusTicks from '../../components/MessageStatusTicks';
 import OwnerChatSheetModal from '../../components/OwnerChatSheetModal';
+import { OWNER_COLORS } from '../../theme/tokens';
 
 export interface TourRequestItem {
   id: string;
@@ -381,7 +382,7 @@ const OwnerInboxChatCard = React.memo<OwnerInboxChatCardProps>(function OwnerInb
           {/* Row 2: Property Chip */}
           <View style={styles.propertyChipRow}>
             <View style={styles.propertyChip}>
-              <Ionicons name="home" size={11} color="#2563eb" style={{ marginRight: 4 }} />
+              <Ionicons name="home" size={11} color={OWNER_COLORS.brandPrimary} style={{ marginRight: 4 }} />
               <Text style={styles.propertyChipText} numberOfLines={1}>
                 {propTitle}
               </Text>
@@ -805,7 +806,7 @@ export default function EnquiriesScreen() {
       {/* Main Content: Chats or Tour Requests */}
       {loading ? (
         <View style={styles.centerLoading}>
-          <ActivityIndicator size="large" color="#2563eb" />
+          <ActivityIndicator size="large" color={OWNER_COLORS.brandPrimary} />
           <Text style={styles.loadingLabel}>Connecting to live inbox...</Text>
         </View>
       ) : activeTab === 'chats' ? (
@@ -818,12 +819,12 @@ export default function EnquiriesScreen() {
           removeClippedSubviews={false}
           windowSize={11}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={OWNER_COLORS.brandPrimary} />
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <View style={styles.emptyIconCircle}>
-                <Ionicons name="chatbubble-ellipses-outline" size={38} color="#2563eb" />
+                <Ionicons name="chatbubble-ellipses-outline" size={38} color={OWNER_COLORS.brandPrimary} />
               </View>
               <Text style={styles.emptyTitle}>
                 {searchQuery ? 'No matching conversations' : 'No Live Chats Yet'}
@@ -851,12 +852,12 @@ export default function EnquiriesScreen() {
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2563eb" />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={OWNER_COLORS.brandPrimary} />
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <View style={styles.emptyIconCircle}>
-                <Ionicons name="calendar-outline" size={38} color="#2563eb" />
+                <Ionicons name="calendar-outline" size={38} color={OWNER_COLORS.brandPrimary} />
               </View>
               <Text style={styles.emptyTitle}>
                 {searchQuery ? 'No matching tour requests' : 'No Tour Requests'}
@@ -894,7 +895,7 @@ export default function EnquiriesScreen() {
                     <View style={styles.tourSeekerInfo}>
                       <View style={styles.tourSeekerNameRow}>
                         <Text style={styles.tourSeekerName}>{item.seekerName}</Text>
-                        <Ionicons name="checkmark-circle" size={14} color="#2563eb" style={{ marginLeft: 4 }} />
+                        <Ionicons name="checkmark-circle" size={14} color={OWNER_COLORS.brandPrimary} style={{ marginLeft: 4 }} />
                       </View>
                       <Text style={styles.tourDateRequested}>
                         Requested {formatRelativeTime(item.createdAt)}
@@ -907,7 +908,7 @@ export default function EnquiriesScreen() {
                     <Ionicons
                       name={isInPerson ? 'walk-outline' : 'videocam-outline'}
                       size={13}
-                      color={isInPerson ? '#047857' : '#1d4ed8'}
+                      color={isInPerson ? OWNER_COLORS.brandPrimary : OWNER_COLORS.luxuryAccent}
                       style={{ marginRight: 4 }}
                     />
                     <Text style={[styles.tourTypeBadgeText, isInPerson ? styles.tourTypeTextInPerson : styles.tourTypeTextVideo]}>
@@ -919,12 +920,12 @@ export default function EnquiriesScreen() {
                 {/* Tour Schedule Box */}
                 <View style={styles.tourScheduleBox}>
                   <View style={styles.tourScheduleItem}>
-                    <Ionicons name="calendar" size={16} color="#2563eb" style={{ marginRight: 6 }} />
+                    <Ionicons name="calendar" size={16} color={OWNER_COLORS.brandPrimary} style={{ marginRight: 6 }} />
                     <Text style={styles.tourScheduleText}>{item.tourDate}</Text>
                   </View>
                   <View style={styles.tourScheduleDivider} />
                   <View style={styles.tourScheduleItem}>
-                    <Ionicons name="time" size={16} color="#2563eb" style={{ marginRight: 6 }} />
+                    <Ionicons name="time" size={16} color={OWNER_COLORS.brandPrimary} style={{ marginRight: 6 }} />
                     <Text style={styles.tourScheduleText}>{item.timeSlot}</Text>
                   </View>
                 </View>
@@ -947,8 +948,8 @@ export default function EnquiriesScreen() {
                     {item.propertyPrice && (
                       <Text style={styles.tourPropertyPrice}>
                         {typeof item.propertyPrice === 'number'
-                          ? `$${item.propertyPrice.toLocaleString()}`
-                          : `$${item.propertyPrice}`}
+                          ? `₹${item.propertyPrice.toLocaleString('en-IN')}`
+                          : `₹${item.propertyPrice}`}
                       </Text>
                     )}
                   </View>
@@ -957,7 +958,7 @@ export default function EnquiriesScreen() {
                 {/* Tour Notes if present */}
                 {item.notes && (
                   <View style={styles.tourNotesContainer}>
-                    <Ionicons name="chatbox-ellipses-outline" size={14} color="#64748b" style={{ marginRight: 6 }} />
+                    <Ionicons name="chatbox-ellipses-outline" size={14} color={OWNER_COLORS.inkMuted} style={{ marginRight: 6 }} />
                     <Text style={styles.tourNotesText} numberOfLines={2}>
                       "{item.notes}"
                     </Text>
@@ -967,20 +968,20 @@ export default function EnquiriesScreen() {
                 {/* Status Indicator or Action Buttons */}
                 {isConfirmed ? (
                   <View style={styles.confirmedBanner}>
-                    <Ionicons name="checkmark-circle" size={16} color="#059669" style={{ marginRight: 6 }} />
+                    <Ionicons name="checkmark-circle" size={16} color={OWNER_COLORS.brandPrimary} style={{ marginRight: 6 }} />
                     <Text style={styles.confirmedBannerText}>Tour Confirmed & Added to Schedule</Text>
                     <TouchableOpacity
                       style={styles.messageSeekerSmallBtn}
                       onPress={() => handleMessageSeekerFromTour(item)}
                       activeOpacity={0.8}
                     >
-                      <Ionicons name="chatbubble-ellipses" size={14} color="#2563eb" />
+                      <Ionicons name="chatbubble-ellipses" size={14} color={OWNER_COLORS.brandPrimary} />
                       <Text style={styles.messageSeekerSmallText}>Chat</Text>
                     </TouchableOpacity>
                   </View>
                 ) : isDeclined ? (
                   <View style={styles.declinedBanner}>
-                    <Ionicons name="close-circle" size={16} color="#64748b" style={{ marginRight: 6 }} />
+                    <Ionicons name="close-circle" size={16} color={OWNER_COLORS.inkMuted} style={{ marginRight: 6 }} />
                     <Text style={styles.declinedBannerText}>Tour Request Declined</Text>
                   </View>
                 ) : (
@@ -1001,7 +1002,7 @@ export default function EnquiriesScreen() {
                       onPress={() => handleDeclineTour(item)}
                       activeOpacity={0.7}
                     >
-                      <Ionicons name="close-outline" size={16} color="#64748b" style={{ marginRight: 4 }} />
+                      <Ionicons name="close-outline" size={16} color={OWNER_COLORS.inkMuted} style={{ marginRight: 4 }} />
                       <Text style={styles.declineTourButtonText}>Decline</Text>
                     </TouchableOpacity>
 
@@ -1011,7 +1012,7 @@ export default function EnquiriesScreen() {
                       onPress={() => handleMessageSeekerFromTour(item)}
                       activeOpacity={0.7}
                     >
-                      <Ionicons name="chatbubble-ellipses-outline" size={16} color="#2563eb" />
+                      <Ionicons name="chatbubble-ellipses-outline" size={16} color={OWNER_COLORS.brandPrimary} />
                     </TouchableOpacity>
                   </View>
                 )}
@@ -1042,13 +1043,13 @@ export default function EnquiriesScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
   },
   headerContainer: {
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 10,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
   },
   headerTopRow: {
     flexDirection: 'row',
@@ -1058,46 +1059,46 @@ const styles = StyleSheet.create({
   largeTitle: {
     fontSize: 28,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.5,
   },
   liveIndicatorBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
   },
   livePulseDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10b981',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     marginRight: 4,
   },
   liveIndicatorText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#047857',
+    color: OWNER_COLORS.brandPrimary,
     letterSpacing: 0.5,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 4,
   },
   segmentedWrapper: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
   },
   segmentedContainer: {
     position: 'relative',
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderRadius: 24,
     padding: 4,
     height: 48,
@@ -1108,7 +1109,7 @@ const styles = StyleSheet.create({
     top: 4,
     bottom: 4,
     left: 4,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -1128,23 +1129,23 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   segmentTextActive: {
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     fontWeight: '700',
   },
   segmentTextInactive: {
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   searchContainer: {
     paddingHorizontal: 20,
     paddingBottom: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: OWNER_COLORS.borderHairline,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderRadius: 14,
     paddingHorizontal: 12,
     height: 42,
@@ -1155,7 +1156,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 14,
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     paddingVertical: 0,
   },
   clearSearchButton: {
@@ -1166,11 +1167,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 30,
+    backgroundColor: OWNER_COLORS.canvas,
   },
   loadingLabel: {
     marginTop: 12,
     fontSize: 14,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     fontWeight: '500',
   },
   listContent: {
@@ -1182,26 +1184,26 @@ const styles = StyleSheet.create({
   chatCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
-    shadowColor: '#0f172a',
+    borderColor: OWNER_COLORS.borderHairline,
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOffset: { width: 0, height: 1.5 },
     shadowOpacity: 0.04,
     shadowRadius: 5,
     elevation: 2,
   },
   chatCardUnread: {
-    borderColor: '#bfdbfe',
-    backgroundColor: '#fbfcfe',
+    borderColor: OWNER_COLORS.brandBorder,
+    backgroundColor: OWNER_COLORS.brandSoft,
   },
   chatCardPressOverlay: {
     borderRadius: 16,
-    backgroundColor: 'rgba(15, 23, 42, 0.065)',
+    backgroundColor: 'rgba(28, 25, 23, 0.065)',
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.14)',
+    borderColor: 'rgba(28, 25, 23, 0.14)',
   },
   avatarWrapper: {
     position: 'relative',
@@ -1211,20 +1213,22 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.borderHairline,
   },
   avatarFallbackBox: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#dbeafe',
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.brandBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarFallbackText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1d4ed8',
+    color: OWNER_COLORS.brandPrimary,
   },
   avatarOnlineDot: {
     position: 'absolute',
@@ -1233,9 +1237,9 @@ const styles = StyleSheet.create({
     width: 13,
     height: 13,
     borderRadius: 6.5,
-    backgroundColor: '#10b981',
+    backgroundColor: OWNER_COLORS.executiveAccent,
     borderWidth: 2,
-    borderColor: '#ffffff',
+    borderColor: OWNER_COLORS.surface,
   },
   chatBody: {
     flex: 1,
@@ -1250,13 +1254,13 @@ const styles = StyleSheet.create({
   seekerNameText: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     flex: 1,
     marginRight: 6,
   },
   relativeTimeText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: OWNER_COLORS.inkSubtle,
     fontWeight: '500',
   },
   propertyChipRow: {
@@ -1266,7 +1270,9 @@ const styles = StyleSheet.create({
   propertyChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eff6ff',
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.brandBorder,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
@@ -1275,7 +1281,7 @@ const styles = StyleSheet.create({
   propertyChipText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#1d4ed8',
+    color: OWNER_COLORS.brandPrimary,
   },
   lastMessageRow: {
     flexDirection: 'row',
@@ -1290,16 +1296,16 @@ const styles = StyleSheet.create({
   },
   lastMessageText: {
     fontSize: 13,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     flex: 1,
     marginLeft: 4,
   },
   lastMessageTextUnread: {
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     fontWeight: '600',
   },
   unreadPill: {
-    backgroundColor: '#2563eb',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingHorizontal: 8,
     paddingVertical: 2.5,
     borderRadius: 10,
@@ -1310,7 +1316,7 @@ const styles = StyleSheet.create({
   unreadPillText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
   },
   chevronIcon: {
     marginLeft: 4,
@@ -1325,7 +1331,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#eff6ff',
+    backgroundColor: OWNER_COLORS.brandSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
@@ -1333,22 +1339,22 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     textAlign: 'center',
     lineHeight: 19,
   },
   tourCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
-    shadowColor: '#0f172a',
+    borderColor: OWNER_COLORS.borderHairline,
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 6,
@@ -1370,14 +1376,16 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.borderHairline,
     marginRight: 10,
   },
   tourSeekerAvatarFallback: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#dbeafe',
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.brandBorder,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -1385,7 +1393,7 @@ const styles = StyleSheet.create({
   tourSeekerInitials: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1d4ed8',
+    color: OWNER_COLORS.brandPrimary,
   },
   tourSeekerInfo: {
     flex: 1,
@@ -1397,11 +1405,11 @@ const styles = StyleSheet.create({
   tourSeekerName: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   tourDateRequested: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: OWNER_COLORS.inkSubtle,
     marginTop: 1,
   },
   tourTypeBadge: {
@@ -1413,33 +1421,33 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   tourTypeInPerson: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#a7f3d0',
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderColor: OWNER_COLORS.brandBorder,
   },
   tourTypeVideo: {
-    backgroundColor: '#eff6ff',
-    borderColor: '#bfdbfe',
+    backgroundColor: OWNER_COLORS.luxurySoft,
+    borderColor: OWNER_COLORS.luxuryBorder,
   },
   tourTypeBadgeText: {
     fontSize: 11,
     fontWeight: '700',
   },
   tourTypeTextInPerson: {
-    color: '#047857',
+    color: OWNER_COLORS.brandPrimary,
   },
   tourTypeTextVideo: {
-    color: '#1d4ed8',
+    color: OWNER_COLORS.luxuryAccent,
   },
   tourScheduleBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   tourScheduleItem: {
     flexDirection: 'row',
@@ -1449,29 +1457,29 @@ const styles = StyleSheet.create({
   tourScheduleDivider: {
     width: 1,
     height: 18,
-    backgroundColor: '#cbd5e1',
+    backgroundColor: OWNER_COLORS.borderHairline,
     marginHorizontal: 10,
   },
   tourScheduleText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1e293b',
+    color: OWNER_COLORS.inkPrimary,
   },
   tourPropertyPreview: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderRadius: 12,
     padding: 8,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   tourPropertyThumb: {
     width: 52,
     height: 52,
     borderRadius: 8,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.borderHairline,
     marginRight: 10,
   },
   tourPropertyDetails: {
@@ -1480,33 +1488,33 @@ const styles = StyleSheet.create({
   tourPropertyTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   tourPropertyAddress: {
     fontSize: 11,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
   },
   tourPropertyPrice: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#2563eb',
+    color: OWNER_COLORS.brandPrimary,
     marginTop: 2,
   },
   tourNotesContainer: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: '#fffbeb',
+    backgroundColor: OWNER_COLORS.luxurySoft,
     borderRadius: 10,
     padding: 10,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#fef3c7',
+    borderColor: OWNER_COLORS.luxuryBorder,
   },
   tourNotesText: {
     fontSize: 12,
     fontStyle: 'italic',
-    color: '#78350f',
+    color: OWNER_COLORS.luxuryAccent,
     flex: 1,
     lineHeight: 17,
   },
@@ -1521,12 +1529,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingVertical: 10,
     borderRadius: 10,
   },
   confirmTourButtonText: {
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -1535,14 +1543,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   declineTourButtonText: {
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -1550,50 +1558,50 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 10,
-    backgroundColor: '#eff6ff',
+    backgroundColor: OWNER_COLORS.brandSoft,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#bfdbfe',
+    borderColor: OWNER_COLORS.brandBorder,
   },
   confirmedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
     marginTop: 4,
   },
   confirmedBannerText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#047857',
+    color: OWNER_COLORS.brandPrimary,
     flex: 1,
   },
   messageSeekerSmallBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
+    borderColor: OWNER_COLORS.brandBorder,
     gap: 4,
   },
   messageSeekerSmallText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#2563eb',
+    color: OWNER_COLORS.brandPrimary,
   },
   declinedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,

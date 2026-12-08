@@ -10,6 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { ChatAttachment, formatDurationMs, normalizeWaveform } from '@repo/api';
+import { OWNER_COLORS } from '../../theme/tokens';
 
 interface VoiceNoteBubbleProps {
   attachment: ChatAttachment;
@@ -26,7 +27,7 @@ export const VoiceNoteBubble: React.FC<VoiceNoteBubbleProps> = ({
   attachment,
   signedUrl,
   isOutgoing,
-  accentColor = '#2563eb',
+  accentColor = OWNER_COLORS.brandPrimary,
   activeAudioId,
   onActivateAudio,
 }) => {

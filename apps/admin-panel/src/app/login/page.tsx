@@ -69,27 +69,27 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-slate-950 p-4 relative overflow-hidden">
+    <div className="min-h-screen w-full flex items-center justify-center bg-[#121110] p-4 relative overflow-hidden">
       {/* Ambient background glow */}
-      <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-600/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-emerald-600/15 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -top-40 -left-40 w-96 h-96 bg-[#0D5C4B]/20 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-[#855D2B]/15 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl relative z-10">
+      <div className="w-full max-w-md bg-[#1C1917] border border-[#2E2B27] rounded-3xl p-8 shadow-2xl relative z-10">
         {/* Portal Header */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-blue-600/10 border border-blue-500/20 text-blue-400 mb-4 shadow-inner">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-[#132A24] border border-[#1F4B3F] text-[#2EC4A0] mb-4 shadow-inner">
             <ShieldCheck className="w-8 h-8" />
           </div>
-          <h1 className="text-2xl font-black tracking-tight text-white">Admin Management Portal</h1>
-          <p className="text-sm text-slate-400 mt-1.5">
+          <h1 className="text-2xl font-black tracking-tight text-[#F5F4F0]">Admin Management Portal</h1>
+          <p className="text-sm text-[#A8A29E] mt-1.5">
             Super Admin & Administrator access for Real Estate Platform
           </p>
         </div>
 
         {/* Error Alert */}
         {errorMessage && (
-          <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 flex items-start gap-3 text-red-400 text-xs leading-relaxed animate-in fade-in">
-            <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-400" />
+          <div className="mb-6 p-4 rounded-xl bg-[#3A1616] border border-[#7F1D1D] flex items-start gap-3 text-[#FCA5A5] text-xs leading-relaxed animate-in fade-in">
+            <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-[#FCA5A5]" />
             <span>{errorMessage}</span>
           </div>
         )}
@@ -97,40 +97,40 @@ export default function AdminLoginPage() {
         {/* Login Form */}
         <form onSubmit={handleLogin} className="space-y-5">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+            <label className="block text-xs font-semibold text-[#D6D3D1] uppercase tracking-wider mb-2">
               Administrator Email
             </label>
             <div className="relative flex items-center">
-              <Mail className="absolute left-3.5 w-4 h-4 text-slate-500" />
+              <Mail className="absolute left-3.5 w-4 h-4 text-[#78716C]" />
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@example.com"
                 required
-                className="w-full bg-slate-800/80 border border-slate-700/80 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                className="w-full bg-[#22201D] border border-[#2E2B27] rounded-xl pl-10 pr-4 py-3 text-sm text-[#F5F4F0] placeholder:text-[#78716C] outline-none focus:border-[#2EC4A0] focus:ring-1 focus:ring-[#2EC4A0] transition"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+            <label className="block text-xs font-semibold text-[#D6D3D1] uppercase tracking-wider mb-2">
               Password
             </label>
             <div className="relative flex items-center">
-              <Lock className="absolute left-3.5 w-4 h-4 text-slate-500" />
+              <Lock className="absolute left-3.5 w-4 h-4 text-[#78716C]" />
               <input
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
                 required
-                className="w-full bg-slate-800/80 border border-slate-700/80 rounded-xl pl-10 pr-11 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                className="w-full bg-[#22201D] border border-[#2E2B27] rounded-xl pl-10 pr-11 py-3 text-sm text-[#F5F4F0] placeholder:text-[#78716C] outline-none focus:border-[#2EC4A0] focus:ring-1 focus:ring-[#2EC4A0] transition"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 text-slate-500 hover:text-slate-300 p-1 transition"
+                className="absolute right-3 text-[#78716C] hover:text-[#D6D3D1] p-1 transition"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -138,22 +138,22 @@ export default function AdminLoginPage() {
           </div>
 
           <div className="flex items-center justify-between text-xs pt-1">
-            <label className="flex items-center gap-2 cursor-pointer text-slate-400 hover:text-slate-300 select-none">
+            <label className="flex items-center gap-2 cursor-pointer text-[#A8A29E] hover:text-[#F5F4F0] select-none">
               <input
                 type="checkbox"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="rounded bg-slate-800 border-slate-700 text-blue-600 focus:ring-blue-500 w-3.5 h-3.5 cursor-pointer"
+                className="rounded bg-[#22201D] border-[#2E2B27] text-[#0D5C4B] focus:ring-[#2EC4A0] w-3.5 h-3.5 cursor-pointer"
               />
               <span>Remember session</span>
             </label>
-            <span className="text-slate-500">Authorized Personnel Only</span>
+            <span className="text-[#78716C]">Authorized Personnel Only</span>
           </div>
 
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full mt-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold py-3.5 text-sm transition-all shadow-lg shadow-blue-600/25 active:scale-[0.99] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+            className="w-full mt-2 rounded-xl bg-[#0D5C4B] hover:bg-[#084235] text-white font-bold py-3.5 text-sm transition-all shadow-lg shadow-[#0D5C4B]/30 active:scale-[0.99] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
           >
             {isLoading ? (
               <>
@@ -167,12 +167,12 @@ export default function AdminLoginPage() {
         </form>
 
         {/* Access Policy Info Box */}
-        <div className="mt-8 pt-6 border-t border-slate-800 text-center">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-800/80 border border-slate-700/50 text-[11px] text-slate-300">
-            <ShieldCheck className="w-3 h-3 text-emerald-400" />
+        <div className="mt-8 pt-6 border-t border-[#2E2B27] text-center">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#22201D] border border-[#2E2B27] text-[11px] text-[#D6D3D1]">
+            <ShieldCheck className="w-3 h-3 text-[#2EC4A0]" />
             <span>Role-verified administrator access</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-2">
+          <p className="text-[11px] text-[#78716C] mt-2">
             Restricted to ADMIN and SUPER_ADMIN accounts
           </p>
         </div>

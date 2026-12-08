@@ -28,6 +28,7 @@ import {
   TimeRange,
   TopProperty,
 } from '../../components/analytics';
+import { OWNER_COLORS } from '../../theme/tokens';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -180,7 +181,7 @@ export default function OwnerDashboardScreen() {
   if (loading && !refreshing) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#059669" />
+        <ActivityIndicator size="large" color={OWNER_COLORS.brandPrimary} />
         <Text style={styles.loadingText}>Loading luxury portfolio telemetry...</Text>
       </View>
     );
@@ -196,12 +197,12 @@ export default function OwnerDashboardScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor="#059669"
-            colors={['#059669']}
+            tintColor={OWNER_COLORS.brandPrimary}
+            colors={[OWNER_COLORS.brandPrimary]}
           />
         }
       >
-        {/* iOS 18 Large Title Header */}
+        {/* Executive Obsidian Hero Header */}
         <View style={styles.header}>
           <View style={styles.headerTopRow}>
             <View style={styles.liveBadge}>
@@ -213,8 +214,8 @@ export default function OwnerDashboardScreen() {
 
           <View style={styles.headerTitleRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.largeTitle}>Analytics</Text>
-              <Text style={styles.headerSubtitle}>Portfolio performance & market comps</Text>
+              <Text style={styles.largeTitle}>Portfolio Intelligence</Text>
+              <Text style={styles.headerSubtitle}>Executive performance & market comps</Text>
             </View>
 
             <View style={styles.headerActions}>
@@ -224,7 +225,7 @@ export default function OwnerDashboardScreen() {
                 activeOpacity={0.7}
                 accessibilityLabel="Refresh Data"
               >
-                <Ionicons name="refresh" size={18} color="#0f172a" />
+                <Ionicons name="refresh" size={18} color={OWNER_COLORS.executiveText} />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -232,30 +233,30 @@ export default function OwnerDashboardScreen() {
                 onPress={() => router.push('/(tabs)/create-property')}
                 activeOpacity={0.8}
               >
-                <Ionicons name="add" size={18} color="#ffffff" />
+                <Ionicons name="add" size={18} color={OWNER_COLORS.brandForeground} />
                 <Text style={styles.newListingText}>Listing</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
 
-        {/* 4 Apple-Style KPI Metric Widgets */}
+        {/* Monochrome Emerald + Bronze KPI Metric Widgets */}
         <View style={styles.kpiGrid}>
           {/* Card 1: Views */}
           <View style={styles.kpiCard}>
             <View style={styles.kpiHeader}>
-              <View style={[styles.kpiIconWrapper, { backgroundColor: '#ecfdf5' }]}>
-                <Ionicons name="eye" size={16} color="#059669" />
+              <View style={[styles.kpiIconWrapper, { backgroundColor: OWNER_COLORS.brandSoft, borderColor: OWNER_COLORS.brandBorder }]}>
+                <Ionicons name="eye" size={16} color={OWNER_COLORS.brandPrimary} />
               </View>
-              <View style={[styles.trendPill, { backgroundColor: '#d1fae5' }]}>
-                <Ionicons name="trending-up" size={12} color="#065f46" />
-                <Text style={[styles.trendText, { color: '#065f46' }]}>
+              <View style={[styles.trendPill, { backgroundColor: OWNER_COLORS.brandSoft, borderColor: OWNER_COLORS.brandBorder }]}>
+                <Ionicons name="trending-up" size={12} color={OWNER_COLORS.brandPrimary} />
+                <Text style={[styles.trendText, { color: OWNER_COLORS.brandPrimary }]}>
                   +{analytics?.views_change_pct || 18.5}%
                 </Text>
               </View>
             </View>
             <Text style={styles.kpiValue}>
-              {analytics?.total_views ? analytics.total_views.toLocaleString() : '12,840'}
+              {analytics?.total_views ? analytics.total_views.toLocaleString('en-IN') : '12,840'}
             </Text>
             <Text style={styles.kpiLabel}>Total Views</Text>
             <Text style={styles.kpiContext}>Across {properties.length || 6} active listings</Text>
@@ -264,16 +265,16 @@ export default function OwnerDashboardScreen() {
           {/* Card 2: Saves */}
           <View style={styles.kpiCard}>
             <View style={styles.kpiHeader}>
-              <View style={[styles.kpiIconWrapper, { backgroundColor: '#eff6ff' }]}>
-                <Ionicons name="heart" size={16} color="#2563eb" />
+              <View style={[styles.kpiIconWrapper, { backgroundColor: OWNER_COLORS.luxurySoft, borderColor: OWNER_COLORS.luxuryBorder }]}>
+                <Ionicons name="bookmark" size={16} color={OWNER_COLORS.luxuryAccent} />
               </View>
-              <View style={[styles.trendPill, { backgroundColor: '#dbeafe' }]}>
-                <Ionicons name="trending-up" size={12} color="#1e40af" />
-                <Text style={[styles.trendText, { color: '#1e40af' }]}>+14.2%</Text>
+              <View style={[styles.trendPill, { backgroundColor: OWNER_COLORS.brandSoft, borderColor: OWNER_COLORS.brandBorder }]}>
+                <Ionicons name="trending-up" size={12} color={OWNER_COLORS.brandPrimary} />
+                <Text style={[styles.trendText, { color: OWNER_COLORS.brandPrimary }]}>+14.2%</Text>
               </View>
             </View>
             <Text style={styles.kpiValue}>
-              {analytics?.total_saves ? analytics.total_saves.toLocaleString() : '842'}
+              {analytics?.total_saves ? analytics.total_saves.toLocaleString('en-IN') : '842'}
             </Text>
             <Text style={styles.kpiLabel}>Saved Homes</Text>
             <Text style={styles.kpiContext}>High intent buyers</Text>
@@ -282,15 +283,15 @@ export default function OwnerDashboardScreen() {
           {/* Card 3: Enquiries & Chats */}
           <View style={styles.kpiCard}>
             <View style={styles.kpiHeader}>
-              <View style={[styles.kpiIconWrapper, { backgroundColor: '#f5f3ff' }]}>
-                <Ionicons name="chatbubbles" size={16} color="#7c3aed" />
+              <View style={[styles.kpiIconWrapper, { backgroundColor: OWNER_COLORS.brandSoft, borderColor: OWNER_COLORS.brandBorder }]}>
+                <Ionicons name="chatbubbles" size={16} color={OWNER_COLORS.brandPrimary} />
               </View>
-              <View style={[styles.trendPill, { backgroundColor: '#ede9fe' }]}>
-                <Text style={[styles.trendText, { color: '#5b21b6' }]}>96% Fast</Text>
+              <View style={[styles.trendPill, { backgroundColor: OWNER_COLORS.luxurySoft, borderColor: OWNER_COLORS.luxuryBorder }]}>
+                <Text style={[styles.trendText, { color: OWNER_COLORS.luxuryAccent }]}>96% Fast</Text>
               </View>
             </View>
             <Text style={styles.kpiValue}>
-              {analytics?.total_enquiries ? analytics.total_enquiries.toLocaleString() : '128'}
+              {analytics?.total_enquiries ? analytics.total_enquiries.toLocaleString('en-IN') : '128'}
             </Text>
             <Text style={styles.kpiLabel}>Inquiries</Text>
             <Text style={styles.kpiContext}>Direct tour & chat requests</Text>
@@ -299,11 +300,11 @@ export default function OwnerDashboardScreen() {
           {/* Card 4: Conversion Rate */}
           <View style={styles.kpiCard}>
             <View style={styles.kpiHeader}>
-              <View style={[styles.kpiIconWrapper, { backgroundColor: '#fff7ed' }]}>
-                <Ionicons name="speedometer" size={16} color="#ea580c" />
+              <View style={[styles.kpiIconWrapper, { backgroundColor: OWNER_COLORS.luxurySoft, borderColor: OWNER_COLORS.luxuryBorder }]}>
+                <Ionicons name="speedometer" size={16} color={OWNER_COLORS.luxuryAccent} />
               </View>
-              <View style={[styles.trendPill, { backgroundColor: '#ffedd5' }]}>
-                <Text style={[styles.trendText, { color: '#9a3412' }]}>Top 10%</Text>
+              <View style={[styles.trendPill, { backgroundColor: OWNER_COLORS.luxurySoft, borderColor: OWNER_COLORS.luxuryBorder }]}>
+                <Text style={[styles.trendText, { color: OWNER_COLORS.luxuryAccent }]}>Top 10%</Text>
               </View>
             </View>
             <Text style={styles.kpiValue}>
@@ -341,7 +342,7 @@ export default function OwnerDashboardScreen() {
                   <Ionicons
                     name={tab.icon as any}
                     size={14}
-                    color={isActive ? '#059669' : '#64748b'}
+                    color={isActive ? OWNER_COLORS.brandPrimary : OWNER_COLORS.inkMuted}
                     style={{ marginRight: 5 }}
                   />
                   <Text style={[styles.tabButtonText, isActive && styles.tabButtonTextActive]}>
@@ -382,7 +383,7 @@ export default function OwnerDashboardScreen() {
           <View style={styles.sectionContainer}>
             <MarketPriceComparisonCard
               title="Price Competitiveness"
-              subtitle="Portfolio $/sqft compared against local market median comps"
+              subtitle="Portfolio ₹/sqft compared against local market median comps"
             />
           </View>
         )}
@@ -409,7 +410,7 @@ export default function OwnerDashboardScreen() {
           >
             <View style={styles.allPropertiesLeft}>
               <View style={styles.allPropsIconBg}>
-                <Ionicons name="business" size={18} color="#059669" />
+                <Ionicons name="business" size={18} color={OWNER_COLORS.brandPrimary} />
               </View>
               <View>
                 <Text style={styles.allPropsTitle}>Manage Entire Portfolio</Text>
@@ -418,7 +419,7 @@ export default function OwnerDashboardScreen() {
                 </Text>
               </View>
             </View>
-            <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+            <Ionicons name="chevron-forward" size={18} color={OWNER_COLORS.inkSubtle} />
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -429,20 +430,20 @@ export default function OwnerDashboardScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
   },
   centerContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
     padding: 24,
   },
   loadingText: {
     marginTop: 14,
     fontSize: 14,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   scrollView: {
     flex: 1,
@@ -451,26 +452,31 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
 
-  // Header Styles (iOS 18 Large Title)
+  // Executive Obsidian Header
   header: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 16,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    marginHorizontal: 16,
+    marginTop: 10,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 18,
+    backgroundColor: OWNER_COLORS.executiveBg,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.executiveBorder,
   },
   headerTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   liveBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 8,
+    backgroundColor: '#132A24',
+    borderWidth: 1,
+    borderColor: '#1F4B3F',
+    paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 10,
     gap: 5,
@@ -479,20 +485,20 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.executiveAccent,
   },
   liveBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#065f46',
-    letterSpacing: 0.5,
+    color: OWNER_COLORS.executiveAccent,
+    letterSpacing: 0.6,
   },
   dateText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.executiveBronze,
     textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
   },
   headerTitleRow: {
     flexDirection: 'row',
@@ -501,14 +507,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   largeTitle: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.5,
+    color: OWNER_COLORS.executiveText,
+    letterSpacing: -0.4,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: OWNER_COLORS.executiveMuted,
     marginTop: 2,
     fontWeight: '500',
   },
@@ -521,26 +527,28 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.executiveSurface,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.executiveBorder,
     justifyContent: 'center',
     alignItems: 'center',
   },
   newListingButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 18,
     gap: 4,
-    shadowColor: '#059669',
-    shadowOpacity: 0.25,
+    shadowColor: OWNER_COLORS.brandPrimary,
+    shadowOpacity: 0.3,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
   newListingText: {
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -555,14 +563,14 @@ const styles = StyleSheet.create({
   },
   kpiCard: {
     width: (SCREEN_WIDTH - 32 - 12) / 2,
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
+    backgroundColor: OWNER_COLORS.surface,
+    borderRadius: 18,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
+    borderColor: OWNER_COLORS.borderHairline,
     ...Platform.select({
       ios: {
-        shadowColor: '#000',
+        shadowColor: OWNER_COLORS.inkPrimary,
         shadowOpacity: 0.04,
         shadowRadius: 8,
         shadowOffset: { width: 0, height: 2 },
@@ -582,12 +590,14 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   trendPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    borderWidth: 1,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 8,
@@ -600,19 +610,19 @@ const styles = StyleSheet.create({
   kpiValue: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.4,
   },
   kpiLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#334155',
+    color: OWNER_COLORS.inkSecondary,
     marginTop: 2,
   },
   kpiContext: {
     fontSize: 10,
     fontWeight: '500',
-    color: '#94a3b8',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
   },
 
@@ -628,24 +638,24 @@ const styles = StyleSheet.create({
   tabButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   tabButtonActive: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderColor: OWNER_COLORS.brandPrimary,
   },
   tabButtonText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   tabButtonTextActive: {
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
     fontWeight: '700',
   },
 
@@ -665,11 +675,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     padding: 16,
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   allPropertiesLeft: {
     flexDirection: 'row',
@@ -680,19 +690,21 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.brandBorder,
     justifyContent: 'center',
     alignItems: 'center',
   },
   allPropsTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   allPropsSubtitle: {
     fontSize: 11,
     fontWeight: '500',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
   },
 });

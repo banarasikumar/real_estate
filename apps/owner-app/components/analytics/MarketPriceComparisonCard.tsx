@@ -19,6 +19,7 @@ import Svg, {
   Line,
 } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
+import { OWNER_COLORS, EMERALD_TONAL_RAMP } from '../../theme/tokens';
 
 export interface MarketCityMetric {
   city: string;
@@ -162,17 +163,17 @@ export const MarketPriceComparisonCard: React.FC<MarketPriceComparisonCardProps>
         {/* Optimal Checkmark Pill */}
         {isOptimal ? (
           <View style={styles.optimalPill}>
-            <Ionicons name="checkmark-circle" size={14} color="#059669" />
+            <Ionicons name="checkmark-circle" size={14} color={OWNER_COLORS.brandPrimary} />
             <Text style={styles.optimalPillText}>Optimal Pricing</Text>
           </View>
         ) : isBelowMarket ? (
           <View style={styles.velocityPill}>
-            <Ionicons name="flash" size={13} color="#2563eb" />
+            <Ionicons name="flash" size={13} color={EMERALD_TONAL_RAMP.light.mid} />
             <Text style={styles.velocityPillText}>High Velocity</Text>
           </View>
         ) : (
           <View style={styles.premiumPill}>
-            <Ionicons name="diamond" size={13} color="#d97706" />
+            <Ionicons name="diamond" size={13} color={OWNER_COLORS.luxuryAccent} />
             <Text style={styles.premiumPillText}>Premium Tier</Text>
           </View>
         )}
@@ -288,22 +289,22 @@ export const MarketPriceComparisonCard: React.FC<MarketPriceComparisonCardProps>
         {/* SVG Gauge Track with Pointer */}
         <Svg width={gaugeWidth} height={42}>
           <Defs>
-            {/* Zone 1: Below Market Blue */}
+            {/* Zone 1: Below Market Warm Stone / Sage */}
             <LinearGradient id="zoneBelow" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0%" stopColor="#38bdf8" stopOpacity="0.8" />
-              <Stop offset="100%" stopColor="#0284c7" stopOpacity="0.9" />
+              <Stop offset="0%" stopColor={EMERALD_TONAL_RAMP.light.low} stopOpacity="0.85" />
+              <Stop offset="100%" stopColor={EMERALD_TONAL_RAMP.light.mid} stopOpacity="0.95" />
             </LinearGradient>
 
-            {/* Zone 2: Optimal Emerald */}
+            {/* Zone 2: Optimal Imperial Emerald */}
             <LinearGradient id="zoneOptimal" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0%" stopColor="#34d399" stopOpacity="1" />
-              <Stop offset="100%" stopColor="#059669" stopOpacity="1" />
+              <Stop offset="0%" stopColor={OWNER_COLORS.brandPrimary} stopOpacity="1" />
+              <Stop offset="100%" stopColor={OWNER_COLORS.brandPressed} stopOpacity="1" />
             </LinearGradient>
 
-            {/* Zone 3: Premium Amber */}
+            {/* Zone 3: Premium Champagne Bronze */}
             <LinearGradient id="zonePremium" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0%" stopColor="#fbbf24" stopOpacity="0.9" />
-              <Stop offset="100%" stopColor="#d97706" stopOpacity="0.9" />
+              <Stop offset="0%" stopColor={OWNER_COLORS.executiveBronze} stopOpacity="0.95" />
+              <Stop offset="100%" stopColor={OWNER_COLORS.luxuryAccent} stopOpacity="0.95" />
             </LinearGradient>
           </Defs>
 
@@ -344,14 +345,14 @@ export const MarketPriceComparisonCard: React.FC<MarketPriceComparisonCardProps>
             y1={4}
             x2={pointerX}
             y2={32}
-            stroke="#0f172a"
+            stroke={OWNER_COLORS.inkPrimary}
             strokeWidth={2.5}
           />
 
           {/* Top Pointer Triangle */}
           <Polygon
             points={`${pointerX - 5},2 ${pointerX + 5},2 ${pointerX},9`}
-            fill="#0f172a"
+            fill={OWNER_COLORS.inkPrimary}
           />
 
           {/* Bottom Pointer Circle */}
@@ -359,7 +360,7 @@ export const MarketPriceComparisonCard: React.FC<MarketPriceComparisonCardProps>
             cx={pointerX}
             cy={33}
             r={4}
-            fill="#0f172a"
+            fill={OWNER_COLORS.inkPrimary}
             stroke="#ffffff"
             strokeWidth={1.5}
           />
@@ -384,7 +385,7 @@ export const MarketPriceComparisonCard: React.FC<MarketPriceComparisonCardProps>
         <Ionicons
           name={isOptimal ? 'shield-checkmark-outline' : 'bulb-outline'}
           size={14}
-          color={isOptimal ? '#059669' : '#d97706'}
+          color={isOptimal ? OWNER_COLORS.brandPrimary : OWNER_COLORS.luxuryAccent}
           style={styles.footerNoteIcon}
         />
         <Text style={styles.footerNoteText}>
@@ -398,14 +399,14 @@ export const MarketPriceComparisonCard: React.FC<MarketPriceComparisonCardProps>
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 20,
     padding: 18,
     marginHorizontal: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
-    shadowColor: '#000000',
+    borderColor: OWNER_COLORS.borderHairline,
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOpacity: 0.05,
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 14,
@@ -424,62 +425,62 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
   },
   optimalPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
     gap: 5,
   },
   optimalPillText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
   velocityPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eff6ff',
+    backgroundColor: OWNER_COLORS.brandSoft,
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
+    borderColor: OWNER_COLORS.brandBorder,
     gap: 4,
   },
   velocityPillText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#2563eb',
+    color: EMERALD_TONAL_RAMP.light.mid,
   },
   premiumPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fffbeb',
+    backgroundColor: OWNER_COLORS.luxurySoft,
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#fde68a',
+    borderColor: OWNER_COLORS.luxuryBorder,
     gap: 4,
   },
   premiumPillText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#d97706',
+    color: OWNER_COLORS.luxuryAccent,
   },
   cityScrollView: {
     marginBottom: 14,
@@ -493,49 +494,49 @@ const styles = StyleSheet.create({
   cityPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
     gap: 6,
   },
   cityPillActive: {
-    backgroundColor: '#0f172a',
+    backgroundColor: OWNER_COLORS.executiveBg,
   },
   cityPillText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   cityPillTextActive: {
-    color: '#ffffff',
+    color: OWNER_COLORS.executiveText,
     fontWeight: '700',
   },
   cityCountBadge: {
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.borderHairline,
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 6,
   },
   cityCountBadgeActive: {
-    backgroundColor: '#334155',
+    backgroundColor: OWNER_COLORS.executiveSurface,
   },
   cityCountText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   cityCountTextActive: {
-    color: '#94a3b8',
+    color: OWNER_COLORS.executiveAccent,
   },
   metricsGrid: {
     flexDirection: 'row',
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
     borderRadius: 14,
     padding: 12,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
+    borderColor: OWNER_COLORS.borderHairline,
     alignItems: 'center',
   },
   metricBox: {
@@ -545,26 +546,26 @@ const styles = StyleSheet.create({
   metricBoxLabel: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#94a3b8',
+    color: OWNER_COLORS.inkSubtle,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   metricBoxValue: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     marginTop: 2,
   },
   metricBoxUnit: {
     fontSize: 9.5,
     fontWeight: '500',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 1,
   },
   metricBoxDivider: {
     width: 1,
     height: 32,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.borderHairline,
   },
   varianceRow: {
     flexDirection: 'row',
@@ -576,10 +577,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   variancePositive: {
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
   varianceNegative: {
-    color: '#2563eb',
+    color: OWNER_COLORS.luxuryAccent,
   },
   gaugeWrapper: {
     marginBottom: 12,
@@ -593,13 +594,13 @@ const styles = StyleSheet.create({
   gaugeLabel: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#94a3b8',
+    color: OWNER_COLORS.inkSubtle,
     letterSpacing: 0.7,
   },
   gaugePositionIndicator: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
   gaugeLabelsRow: {
     flexDirection: 'row',
@@ -612,28 +613,28 @@ const styles = StyleSheet.create({
     lineHeight: 12,
   },
   zoneBelowText: {
-    color: '#0284c7',
+    color: EMERALD_TONAL_RAMP.light.mid,
     textAlign: 'left',
   },
   zoneOptimalText: {
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
     textAlign: 'center',
     fontWeight: '700',
   },
   zonePremiumText: {
-    color: '#d97706',
+    color: OWNER_COLORS.luxuryAccent,
     textAlign: 'right',
   },
   footerNote: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 8,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   footerNoteIcon: {
     marginTop: 1,
@@ -642,7 +643,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 11,
     fontWeight: '500',
-    color: '#475569',
+    color: OWNER_COLORS.inkSecondary,
     lineHeight: 15,
   },
 });

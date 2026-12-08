@@ -23,6 +23,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OWNER_COLORS } from '../../theme/tokens';
 
 export default function PropertiesScreen() {
   const { session } = useAuth();
@@ -214,9 +215,9 @@ export default function PropertiesScreen() {
     // If viewing trash or item is soft-deleted
     if (activeTab === 'trash' || item.deleted_at) {
       return (
-        <View style={[styles.statusBadge, { backgroundColor: '#fee2e2' }]}>
-          <Ionicons name="trash" size={12} color="#dc2626" />
-          <Text style={[styles.statusBadgeText, { color: '#dc2626' }]}>
+        <View style={[styles.statusBadge, { backgroundColor: OWNER_COLORS.dangerSoft }]}>
+          <Ionicons name="trash" size={12} color={OWNER_COLORS.danger} />
+          <Text style={[styles.statusBadgeText, { color: OWNER_COLORS.danger }]}>
             In Trash
           </Text>
         </View>
@@ -227,9 +228,9 @@ export default function PropertiesScreen() {
 
     if (status === 'PUBLISHED') {
       return (
-        <View style={[styles.statusBadge, { backgroundColor: '#dcfce7' }]}>
-          <Ionicons name="checkmark-circle" size={12} color="#059669" />
-          <Text style={[styles.statusBadgeText, { color: '#059669' }]}>
+        <View style={[styles.statusBadge, { backgroundColor: OWNER_COLORS.brandSoft }]}>
+          <Ionicons name="checkmark-circle" size={12} color={OWNER_COLORS.brandPrimary} />
+          <Text style={[styles.statusBadgeText, { color: OWNER_COLORS.brandPrimary }]}>
             Approved · Live
           </Text>
         </View>
@@ -238,9 +239,9 @@ export default function PropertiesScreen() {
 
     if (status === 'UNPUBLISHED' && is_approved) {
       return (
-        <View style={[styles.statusBadge, { backgroundColor: '#f1f5f9' }]}>
-          <Ionicons name="pause-circle" size={12} color="#64748b" />
-          <Text style={[styles.statusBadgeText, { color: '#64748b' }]}>
+        <View style={[styles.statusBadge, { backgroundColor: OWNER_COLORS.surfaceSubtle }]}>
+          <Ionicons name="pause-circle" size={12} color={OWNER_COLORS.inkMuted} />
+          <Text style={[styles.statusBadgeText, { color: OWNER_COLORS.inkMuted }]}>
             Approved · Disabled
           </Text>
         </View>
@@ -249,9 +250,9 @@ export default function PropertiesScreen() {
 
     if (status === 'PENDING_APPROVAL') {
       return (
-        <View style={[styles.statusBadge, { backgroundColor: '#fef3c7' }]}>
-          <Ionicons name="time" size={12} color="#d97706" />
-          <Text style={[styles.statusBadgeText, { color: '#d97706' }]}>
+        <View style={[styles.statusBadge, { backgroundColor: OWNER_COLORS.luxurySoft }]}>
+          <Ionicons name="time" size={12} color={OWNER_COLORS.luxuryAccent} />
+          <Text style={[styles.statusBadgeText, { color: OWNER_COLORS.luxuryAccent }]}>
             Under Admin Review
           </Text>
         </View>
@@ -260,9 +261,9 @@ export default function PropertiesScreen() {
 
     if (status === 'REJECTED') {
       return (
-        <View style={[styles.statusBadge, { backgroundColor: '#fee2e2' }]}>
-          <Ionicons name="close-circle" size={12} color="#dc2626" />
-          <Text style={[styles.statusBadgeText, { color: '#dc2626' }]}>
+        <View style={[styles.statusBadge, { backgroundColor: OWNER_COLORS.dangerSoft }]}>
+          <Ionicons name="close-circle" size={12} color={OWNER_COLORS.danger} />
+          <Text style={[styles.statusBadgeText, { color: OWNER_COLORS.danger }]}>
             Rejected
           </Text>
         </View>
@@ -271,9 +272,9 @@ export default function PropertiesScreen() {
 
     // Default: DRAFT
     return (
-      <View style={[styles.statusBadge, { backgroundColor: '#e2e8f0' }]}>
-        <Ionicons name="document-text" size={12} color="#475569" />
-        <Text style={[styles.statusBadgeText, { color: '#475569' }]}>
+      <View style={[styles.statusBadge, { backgroundColor: OWNER_COLORS.surfaceSubtle }]}>
+        <Ionicons name="document-text" size={12} color={OWNER_COLORS.inkSecondary} />
+        <Text style={[styles.statusBadgeText, { color: OWNER_COLORS.inkSecondary }]}>
           Draft
         </Text>
       </View>
@@ -283,7 +284,7 @@ export default function PropertiesScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#059669" />
+        <ActivityIndicator size="large" color={OWNER_COLORS.brandPrimary} />
       </View>
     );
   }
@@ -322,7 +323,7 @@ export default function PropertiesScreen() {
           <Ionicons
             name="layers-outline"
             size={15}
-            color={activeTab === 'active' ? '#059669' : '#64748b'}
+            color={activeTab === 'active' ? OWNER_COLORS.brandPrimary : OWNER_COLORS.inkMuted}
           />
           <Text
             style={[styles.filterChipText, activeTab === 'active' && styles.filterChipTextActive]}
@@ -339,7 +340,7 @@ export default function PropertiesScreen() {
           <Ionicons
             name="trash-outline"
             size={15}
-            color={activeTab === 'trash' ? '#dc2626' : '#64748b'}
+            color={activeTab === 'trash' ? OWNER_COLORS.danger : OWNER_COLORS.inkMuted}
           />
           <Text
             style={[
@@ -375,13 +376,13 @@ export default function PropertiesScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#059669']} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[OWNER_COLORS.brandPrimary]} />
         }
         ListEmptyComponent={
           activeTab === 'active' ? (
             <View style={styles.emptyContainer}>
               <View style={styles.emptyIconCircle}>
-                <Ionicons name="home-outline" size={40} color="#059669" />
+                <Ionicons name="home-outline" size={40} color={OWNER_COLORS.brandPrimary} />
               </View>
               <Text style={styles.emptyTitle}>No Active Properties</Text>
               <Text style={styles.emptyText}>
@@ -398,8 +399,8 @@ export default function PropertiesScreen() {
             </View>
           ) : (
             <View style={styles.emptyContainer}>
-              <View style={[styles.emptyIconCircle, { backgroundColor: '#fef2f2' }]}>
-                <Ionicons name="trash-outline" size={40} color="#dc2626" />
+              <View style={[styles.emptyIconCircle, { backgroundColor: OWNER_COLORS.dangerSoft }]}>
+                <Ionicons name="trash-outline" size={40} color={OWNER_COLORS.danger} />
               </View>
               <Text style={styles.emptyTitle}>Trash is Empty</Text>
               <Text style={styles.emptyText}>
@@ -409,7 +410,14 @@ export default function PropertiesScreen() {
           )
         }
         renderItem={({ item }) => {
-          const firstImage = item.property_media?.[0]?.url;
+          const mediaList: any[] = item.property_media || [];
+          const firstPhoto =
+            mediaList.find((m) => m.is_featured && m.type !== 'VIDEO' && m.media_kind !== 'VIDEO')?.url ||
+            mediaList.find((m) => m.type !== 'VIDEO' && m.media_kind !== 'VIDEO' && m.media_kind !== 'FLOOR_PLAN')?.url ||
+            mediaList[0]?.url;
+          const hasVideo = mediaList.some((m) => m.type === 'VIDEO' || m.media_kind === 'VIDEO');
+          const has360 = mediaList.some((m) => m.media_kind === 'PANORAMA_360');
+          const hasRera = Boolean(item.rera_id);
           const isApproved =
             item.is_approved || item.status === 'PUBLISHED' || item.status === 'UNPUBLISHED';
           const isLive = item.status === 'PUBLISHED';
@@ -421,11 +429,11 @@ export default function PropertiesScreen() {
 
           return (
             <View style={[styles.card, isTrash && styles.trashCard]}>
-              {firstImage ? (
-                <Image source={{ uri: firstImage }} style={styles.cardImage} resizeMode="cover" />
+              {firstPhoto ? (
+                <Image source={{ uri: firstPhoto }} style={styles.cardImage} resizeMode="cover" />
               ) : (
                 <View style={styles.placeholderImage}>
-                  <Ionicons name="image-outline" size={36} color="#94a3b8" />
+                  <Ionicons name="image-outline" size={36} color={OWNER_COLORS.inkSubtle} />
                   <Text style={styles.placeholderText}>No photo available</Text>
                 </View>
               )}
@@ -438,10 +446,33 @@ export default function PropertiesScreen() {
                   </Text>
                 </View>
 
+                {(hasVideo || has360 || hasRera) && (
+                  <View style={styles.richMediaRow}>
+                    {hasVideo && (
+                      <View style={styles.richMediaPill}>
+                        <Ionicons name="videocam" size={11} color={OWNER_COLORS.brandPrimary} />
+                        <Text style={styles.richMediaPillText}>Video</Text>
+                      </View>
+                    )}
+                    {has360 && (
+                      <View style={styles.richMediaPill}>
+                        <Ionicons name="compass" size={11} color={OWNER_COLORS.brandPrimary} />
+                        <Text style={styles.richMediaPillText}>360°</Text>
+                      </View>
+                    )}
+                    {hasRera && (
+                      <View style={styles.reraPill}>
+                        <Ionicons name="shield-checkmark" size={11} color={OWNER_COLORS.luxuryAccent} />
+                        <Text style={styles.reraPillText}>RERA</Text>
+                      </View>
+                    )}
+                  </View>
+                )}
+
                 {/* Stylish Multi-Unit Tower Badge */}
                 {isComplex && (
                   <View style={styles.complexBadge}>
-                    <Ionicons name="business" size={12} color="#3730a3" />
+                    <Ionicons name="business" size={12} color={OWNER_COLORS.luxuryAccent} />
                     <Text style={styles.complexBadgeText}>
                       🏢 Multi-Unit Tower ({item.total_units || 'Multi'} units)
                     </Text>
@@ -453,7 +484,7 @@ export default function PropertiesScreen() {
                 </Text>
 
                 <Text style={styles.cardPrice}>
-                  ${item.price?.toLocaleString()}
+                  ₹{item.price?.toLocaleString('en-IN')}
                 </Text>
 
                 {item.address ? (
@@ -465,7 +496,7 @@ export default function PropertiesScreen() {
                 {/* Expiration Warning text for Trash Cards */}
                 {isTrash && (
                   <View style={styles.expirationNotice}>
-                    <Ionicons name="time-outline" size={15} color="#b91c1c" />
+                    <Ionicons name="time-outline" size={15} color={OWNER_COLORS.danger} />
                     <Text style={styles.expirationNoticeText}>
                       {calculateDaysRemaining(item.deleted_at)} days left before permanent deletion
                     </Text>
@@ -484,10 +515,10 @@ export default function PropertiesScreen() {
                         disabled={isBusy}
                       >
                         {isBusy ? (
-                          <ActivityIndicator size="small" color="#059669" />
+                          <ActivityIndicator size="small" color={OWNER_COLORS.brandPrimary} />
                         ) : (
                           <>
-                            <Ionicons name="refresh-outline" size={16} color="#059669" />
+                            <Ionicons name="refresh-outline" size={16} color={OWNER_COLORS.brandPrimary} />
                             <Text style={styles.restoreButtonText}>Restore</Text>
                           </>
                         )}
@@ -500,10 +531,10 @@ export default function PropertiesScreen() {
                         disabled={isBusy}
                       >
                         {isBusy ? (
-                          <ActivityIndicator size="small" color="#dc2626" />
+                          <ActivityIndicator size="small" color={OWNER_COLORS.danger} />
                         ) : (
                           <>
-                            <Ionicons name="trash-bin-outline" size={16} color="#dc2626" />
+                            <Ionicons name="trash-bin-outline" size={16} color={OWNER_COLORS.danger} />
                             <Text style={styles.permanentDeleteButtonText}>Permanently Delete</Text>
                           </>
                         )}
@@ -534,7 +565,7 @@ export default function PropertiesScreen() {
                       {/* Pending Approval notice */}
                       {item.status === 'PENDING_APPROVAL' && (
                         <View style={styles.reviewNotice}>
-                          <Ionicons name="information-circle-outline" size={16} color="#d97706" />
+                          <Ionicons name="information-circle-outline" size={16} color={OWNER_COLORS.luxuryAccent} />
                           <Text style={styles.reviewNoticeText}>
                             Waiting for Admin verification before buyers can view
                           </Text>
@@ -560,8 +591,8 @@ export default function PropertiesScreen() {
                             <Switch
                               value={isLive}
                               onValueChange={() => handleTogglePublish(item.id, item.status)}
-                              trackColor={{ false: '#cbd5e1', true: '#86efac' }}
-                              thumbColor={isLive ? '#059669' : '#94a3b8'}
+                              trackColor={{ false: OWNER_COLORS.borderHairline, true: OWNER_COLORS.brandBorder }}
+                              thumbColor={isLive ? OWNER_COLORS.brandPrimary : OWNER_COLORS.inkSubtle}
                               disabled={isBusy}
                             />
                           </View>
@@ -574,7 +605,7 @@ export default function PropertiesScreen() {
                           onPress={() => router.push(('/complex/' + item.id) as any)}
                           activeOpacity={0.85}
                         >
-                          <Ionicons name="grid" size={16} color="#ffffff" />
+                          <Ionicons name="grid" size={16} color={OWNER_COLORS.executiveAccent} />
                           <Text style={styles.manageUnitsCTAText}>Manage Units ➔</Text>
                         </TouchableOpacity>
                       )}
@@ -587,7 +618,7 @@ export default function PropertiesScreen() {
                           activeOpacity={0.7}
                           disabled={isBusy}
                         >
-                          <Ionicons name="create-outline" size={16} color="#0f172a" />
+                          <Ionicons name="create-outline" size={16} color={OWNER_COLORS.inkPrimary} />
                           <Text style={styles.cardEditBtnText}>Edit</Text>
                         </TouchableOpacity>
 
@@ -597,7 +628,7 @@ export default function PropertiesScreen() {
                           activeOpacity={0.7}
                           disabled={isBusy}
                         >
-                          <Ionicons name="trash-outline" size={16} color="#dc2626" />
+                          <Ionicons name="trash-outline" size={16} color={OWNER_COLORS.danger} />
                           <Text style={styles.cardDeleteBtnText}>Delete</Text>
                         </TouchableOpacity>
                       </View>
@@ -614,8 +645,8 @@ export default function PropertiesScreen() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  container: { flex: 1, backgroundColor: '#f8fafc' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: OWNER_COLORS.canvas },
+  container: { flex: 1, backgroundColor: OWNER_COLORS.canvas },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -624,28 +655,27 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 8,
   },
-  title: { fontSize: 24, fontWeight: '800', color: '#0f172a' },
-  subtitle: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  title: { fontSize: 24, fontWeight: '800', color: OWNER_COLORS.inkPrimary },
+  subtitle: { fontSize: 13, color: OWNER_COLORS.inkMuted, marginTop: 2 },
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 10,
     gap: 4,
   },
-  addButtonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  addButtonText: { color: OWNER_COLORS.brandForeground, fontWeight: '700', fontSize: 14 },
 
-  // Segmented Filter Bar
   filterBar: {
     flexDirection: 'row',
     paddingHorizontal: 16,
     paddingVertical: 10,
     gap: 10,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: OWNER_COLORS.borderHairline,
   },
   filterChip: {
     flex: 1,
@@ -655,34 +685,34 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 10,
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
     gap: 6,
   },
   filterChipActive: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderColor: OWNER_COLORS.brandPrimary,
   },
   filterChipTrashActive: {
-    backgroundColor: '#fef2f2',
-    borderColor: '#dc2626',
+    backgroundColor: OWNER_COLORS.dangerSoft,
+    borderColor: OWNER_COLORS.danger,
   },
   filterChipText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   filterChipTextActive: {
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
     fontWeight: '700',
   },
   filterChipTrashTextActive: {
-    color: '#dc2626',
+    color: OWNER_COLORS.danger,
     fontWeight: '700',
   },
   filterBadge: {
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.borderHairline,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 10,
@@ -691,51 +721,50 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   filterBadgeTrashActive: {
-    backgroundColor: '#fee2e2',
+    backgroundColor: OWNER_COLORS.dangerBorder,
   },
   filterBadgeText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   filterBadgeTrashTextActive: {
-    color: '#dc2626',
+    color: OWNER_COLORS.danger,
   },
 
-  // List & Cards
   list: { padding: 16, paddingBottom: 32 },
   card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
+    backgroundColor: OWNER_COLORS.surface,
+    borderRadius: 18,
     marginBottom: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
+    borderColor: OWNER_COLORS.borderHairline,
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOpacity: 0.05,
     shadowRadius: 8,
     elevation: 2,
   },
   trashCard: {
-    borderColor: '#fecaca',
-    backgroundColor: '#fffdfd',
+    borderColor: OWNER_COLORS.dangerBorder,
+    backgroundColor: '#FFFDFD',
   },
   cardImage: {
     width: '100%',
     aspectRatio: 4 / 3,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
   },
   placeholderImage: {
     width: '100%',
     aspectRatio: 4 / 3,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     justifyContent: 'center',
     alignItems: 'center',
     gap: 4,
   },
   placeholderText: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: OWNER_COLORS.inkSubtle,
     fontWeight: '500',
   },
   cardBody: { padding: 16 },
@@ -754,19 +783,56 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   statusBadgeText: { fontSize: 12, fontWeight: '700' },
-  typeTag: { fontSize: 12, color: '#64748b', fontWeight: '600' },
-  cardTitle: { fontSize: 17, fontWeight: '700', color: '#0f172a', marginBottom: 4 },
-  cardPrice: { fontSize: 18, fontWeight: '800', color: '#059669', marginBottom: 4 },
-  cardAddress: { fontSize: 13, color: '#64748b', marginBottom: 12 },
+  typeTag: { fontSize: 12, color: OWNER_COLORS.inkMuted, fontWeight: '600' },
+  richMediaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 8,
+  },
+  richMediaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.brandBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  richMediaPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: OWNER_COLORS.brandPrimary,
+  },
+  reraPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: OWNER_COLORS.luxurySoft,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.luxuryBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  reraPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: OWNER_COLORS.luxuryAccent,
+  },
+  cardTitle: { fontSize: 17, fontWeight: '700', color: OWNER_COLORS.inkPrimary, marginBottom: 4 },
+  cardPrice: { fontSize: 18, fontWeight: '800', color: OWNER_COLORS.brandPrimary, marginBottom: 4 },
+  cardAddress: { fontSize: 13, color: OWNER_COLORS.inkMuted, marginBottom: 12 },
 
-  // Expiration Notice in Trash
   expirationNotice: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#fef2f2',
+    backgroundColor: OWNER_COLORS.dangerSoft,
     borderWidth: 1,
-    borderColor: '#fee2e2',
+    borderColor: OWNER_COLORS.dangerBorder,
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 8,
@@ -774,16 +840,15 @@ const styles = StyleSheet.create({
   },
   expirationNoticeText: {
     fontSize: 12,
-    color: '#b91c1c',
+    color: OWNER_COLORS.danger,
     fontWeight: '600',
     flex: 1,
   },
 
-  // Action Footer
   actionFooter: {
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: OWNER_COLORS.surfaceSubtle,
   },
   activeCardFooter: {
     gap: 10,
@@ -797,15 +862,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: OWNER_COLORS.borderHairline,
     paddingVertical: 9,
     borderRadius: 8,
     gap: 5,
   },
   cardEditBtnText: {
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -814,15 +879,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff1f2',
+    backgroundColor: OWNER_COLORS.dangerSoft,
     borderWidth: 1,
-    borderColor: '#fecdd3',
+    borderColor: OWNER_COLORS.dangerBorder,
     paddingVertical: 9,
     borderRadius: 8,
     gap: 5,
   },
   cardDeleteBtnText: {
-    color: '#dc2626',
+    color: OWNER_COLORS.danger,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -830,13 +895,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingVertical: 10,
     borderRadius: 8,
     gap: 6,
   },
   publishActionBtnText: {
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -844,15 +909,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#fffbeb',
+    backgroundColor: OWNER_COLORS.luxurySoft,
     padding: 10,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#fef3c7',
+    borderColor: OWNER_COLORS.luxuryBorder,
   },
   reviewNoticeText: {
     fontSize: 12,
-    color: '#b45309',
+    color: OWNER_COLORS.luxuryAccent,
     fontWeight: '500',
     flex: 1,
   },
@@ -868,15 +933,14 @@ const styles = StyleSheet.create({
   toggleTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   toggleDesc: {
     fontSize: 11,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 1,
   },
 
-  // Trash Card Actions
   trashActionsRow: {
     flexDirection: 'row',
     gap: 10,
@@ -886,15 +950,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
     paddingVertical: 10,
     borderRadius: 8,
     gap: 6,
   },
   restoreButtonText: {
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -903,20 +967,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fef2f2',
+    backgroundColor: OWNER_COLORS.dangerSoft,
     borderWidth: 1,
-    borderColor: '#fecaca',
+    borderColor: OWNER_COLORS.dangerBorder,
     paddingVertical: 10,
     borderRadius: 8,
     gap: 6,
   },
   permanentDeleteButtonText: {
-    color: '#dc2626',
+    color: OWNER_COLORS.danger,
     fontSize: 13,
     fontWeight: '700',
   },
 
-  // Empty States
   emptyContainer: {
     alignItems: 'center',
     paddingVertical: 60,
@@ -926,15 +989,15 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
   },
-  emptyTitle: { fontSize: 18, fontWeight: '700', color: '#1e293b', marginTop: 4 },
+  emptyTitle: { fontSize: 18, fontWeight: '700', color: OWNER_COLORS.inkPrimary, marginTop: 4 },
   emptyText: {
     fontSize: 14,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     textAlign: 'center',
     marginTop: 6,
     lineHeight: 20,
@@ -942,50 +1005,46 @@ const styles = StyleSheet.create({
   emptyButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 8,
+    borderRadius: 10,
     marginTop: 18,
     gap: 6,
   },
-  emptyButtonText: { color: '#ffffff', fontWeight: '700', fontSize: 14 },
-  // Multi-Unit Complex Styles
+  emptyButtonText: { color: OWNER_COLORS.brandForeground, fontWeight: '700', fontSize: 14 },
   complexBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: '#eef2ff',
+    backgroundColor: OWNER_COLORS.luxurySoft,
     borderWidth: 1,
-    borderColor: '#c7d2fe',
+    borderColor: OWNER_COLORS.luxuryBorder,
     borderRadius: 8,
     paddingVertical: 3,
     paddingHorizontal: 8,
     gap: 5,
-    marginTop: 6,
-    marginBottom: 4,
+    marginTop: 2,
+    marginBottom: 6,
   },
   complexBadgeText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#3730a3',
+    color: OWNER_COLORS.luxuryAccent,
   },
   manageUnitsCTA: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#4338ca',
+    backgroundColor: OWNER_COLORS.executiveBg,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.executiveBorder,
     borderRadius: 10,
     paddingVertical: 11,
     gap: 7,
-    shadowColor: '#4338ca',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 3,
   },
   manageUnitsCTAText: {
-    color: '#ffffff',
+    color: OWNER_COLORS.executiveText,
     fontSize: 14,
     fontWeight: '700',
     letterSpacing: -0.2,

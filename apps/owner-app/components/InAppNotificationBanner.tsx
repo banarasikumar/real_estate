@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotification, InAppBannerData } from '../context/NotificationContext';
+import { OWNER_COLORS } from '../theme/tokens';
 
 export interface InAppNotificationBannerProps {
   title?: string;
@@ -235,14 +236,14 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 16,
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
     borderLeftWidth: 4,
-    borderLeftColor: '#059669',
+    borderLeftColor: OWNER_COLORS.brandPrimary,
   },
   avatarContainer: {
     marginRight: 12,
@@ -256,14 +257,14 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     borderWidth: 1.5,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   initialText: {
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
     fontSize: 18,
     fontWeight: '700',
   },
@@ -280,13 +281,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     flex: 1,
   },
   livePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
@@ -297,22 +298,22 @@ const styles = StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 2.5,
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
   },
   liveText: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   propertyTitle: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
     marginBottom: 2,
   },
   body: {
     fontSize: 13,
-    color: '#475569',
+    color: OWNER_COLORS.inkSecondary,
     lineHeight: 18,
   },
   closeButton: {

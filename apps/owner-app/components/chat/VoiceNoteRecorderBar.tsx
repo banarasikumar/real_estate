@@ -24,6 +24,7 @@ import {
   validateChatAttachment,
 } from '@repo/api';
 import type { StagedChatAttachment } from './chatMediaUtils';
+import { OWNER_COLORS } from '../../theme/tokens';
 
 interface VoiceNoteRecorderBarProps {
   onCancel: () => void;
@@ -34,7 +35,7 @@ interface VoiceNoteRecorderBarProps {
 export const VoiceNoteRecorderBar: React.FC<VoiceNoteRecorderBarProps> = ({
   onCancel,
   onSendVoiceNote,
-  accentColor = '#2563eb',
+  accentColor = OWNER_COLORS.brandPrimary,
 }) => {
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
@@ -235,7 +236,7 @@ export const VoiceNoteRecorderBar: React.FC<VoiceNoteRecorderBarProps> = ({
                 width: 3,
                 height: barHeight,
                 borderRadius: 1.5,
-                backgroundColor: '#e11d48',
+                backgroundColor: OWNER_COLORS.danger,
                 marginRight: idx < arr.length - 1 ? 2 : 0,
               }}
             />
@@ -265,9 +266,9 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff1f2',
+    backgroundColor: OWNER_COLORS.dangerSoft,
     borderTopWidth: 1,
-    borderTopColor: '#fecdd3',
+    borderTopColor: OWNER_COLORS.dangerBorder,
     paddingHorizontal: 14,
     paddingVertical: 10,
     gap: 10,
@@ -276,11 +277,11 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   timerRow: {
     flexDirection: 'row',
@@ -291,17 +292,17 @@ const styles = StyleSheet.create({
     width: 9,
     height: 9,
     borderRadius: 4.5,
-    backgroundColor: '#e11d48',
+    backgroundColor: OWNER_COLORS.danger,
   },
   timerText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#be123c',
+    color: OWNER_COLORS.danger,
     fontVariant: ['tabular-nums'],
   },
   limitText: {
     fontSize: 11,
-    color: '#fb7185',
+    color: OWNER_COLORS.inkMuted,
     fontVariant: ['tabular-nums'],
   },
   waveformWrap: {

@@ -45,6 +45,8 @@ import {
 } from 'lucide-react';
 
 export type ModerationProperty = Property & {
+  rera_number?: string | null;
+  virtual_tour_url?: string | null;
   property_media?: {
     id?: string;
     property_id?: string;
@@ -52,6 +54,10 @@ export type ModerationProperty = Property & {
     is_featured?: boolean;
     display_order?: number;
     type?: any;
+    media_kind?: string;
+    room_category?: string | null;
+    duration_sec?: number | null;
+    caption?: string | null;
     created_at?: string;
   }[];
 };
@@ -588,7 +594,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
   };
 
   return (
-    <div className="space-y-7 font-sans antialiased text-slate-900 pb-16">
+    <div className="space-y-7 font-sans antialiased text-[#1C1917] pb-16">
       {/* ==================================================================== */}
       {/* Toast Notification HUD                                               */}
       {/* ==================================================================== */}
@@ -597,12 +603,12 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
           <div
             className={`flex items-center gap-3 px-5 py-3 rounded-2xl shadow-xl backdrop-blur-xl border text-sm font-medium ${
               toast.type === 'success'
-                ? 'bg-emerald-500/90 text-white border-emerald-400/40 shadow-emerald-500/20'
+                ? 'bg-[#0D5C4B] text-white border-[#2EC4A0]/40 shadow-[#0D5C4B]/20'
                 : toast.type === 'warning'
-                ? 'bg-amber-500/90 text-white border-amber-400/40 shadow-amber-500/20'
+                ? 'bg-[#855D2B] text-white border-[#D6B074]/40 shadow-[#855D2B]/20'
                 : toast.type === 'error'
-                ? 'bg-rose-500/90 text-white border-rose-400/40 shadow-rose-500/20'
-                : 'bg-slate-900/90 text-white border-slate-700/50 shadow-black/20'
+                ? 'bg-[#C53030] text-white border-[#FECACA]/40 shadow-[#C53030]/20'
+                : 'bg-[#1C1917] text-[#F5F4F0] border-[#2E2B27] shadow-black/20'
             }`}
           >
             {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-white flex-shrink-0" />}
@@ -615,22 +621,22 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
       )}
 
       {/* ==================================================================== */}
-      {/* Header & Apple HIG Intro Bar                                         */}
+      {/* Header & Executive Control Bar                                       */}
       {/* ==================================================================== */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-blue-500/10 text-blue-700 border border-blue-500/20">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-[#EEF7F4] text-[#0D5C4B] border border-[#CBE5DC]">
               <ShieldCheck className="w-3.5 h-3.5" />
               Listing Governance
             </span>
-            <span className="text-xs font-semibold text-slate-400">• macOS & iOS Control Center</span>
+            <span className="text-xs font-semibold text-[#78716C]">• Executive Control Center</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1C1917]">
             Listing Moderation & Verification
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Review legal title deeds, verify ownership legitimacy, inspect media galleries, and publish listings.
+          <p className="text-sm text-[#57534E] mt-1">
+            Review legal title deeds, verify ownership legitimacy, inspect 4-tier media galleries, and publish listings.
           </p>
         </div>
 
@@ -638,7 +644,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
           <button
             onClick={loadProperties}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white/80 hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-200/80 shadow-xs hover:shadow-sm backdrop-blur-md text-xs font-semibold transition active:scale-95 cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#FFFFFF] hover:bg-[#F4F2ED] text-[#1C1917] border border-[#E7E5E0] shadow-xs text-xs font-semibold transition active:scale-95 cursor-pointer disabled:opacity-50"
           >
             <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh Feed</span>
@@ -647,92 +653,92 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
       </div>
 
       {/* ==================================================================== */}
-      {/* Summary Metrics Bar: 4 Apple-Widget Style Cards                      */}
+      {/* Summary Metrics Bar: Monochrome Emerald & Champagne Bronze Cards     */}
       {/* ==================================================================== */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Total Inventory */}
-        <div className="group relative overflow-hidden bg-white/80 hover:bg-white backdrop-blur-xl rounded-3xl p-5 border border-slate-200/80 shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] transition-all duration-300">
+        <div className="group relative overflow-hidden bg-[#FFFFFF] rounded-3xl p-5 border border-[#E7E5E0] shadow-[0_4px_20px_rgba(28,25,23,0.03)] hover:shadow-[0_8px_30px_rgba(28,25,23,0.06)] transition-all duration-300">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Total Inventory</span>
-            <div className="w-10 h-10 rounded-2xl bg-blue-500/10 text-blue-600 flex items-center justify-center border border-blue-500/20 group-hover:scale-105 transition-transform">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#78716C]">Total Inventory</span>
+            <div className="w-10 h-10 rounded-2xl bg-[#EEF7F4] text-[#0D5C4B] flex items-center justify-center border border-[#CBE5DC] group-hover:scale-105 transition-transform">
               <Layers className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-3xl font-extrabold tracking-tight text-slate-900">
+            <span className="text-3xl font-extrabold tracking-tight text-[#1C1917]">
               {metrics.totalInventory}
             </span>
-            <span className="text-xs font-medium text-slate-400 ml-2">properties</span>
+            <span className="text-xs font-medium text-[#78716C] ml-2">properties</span>
           </div>
-          <div className="mt-2.5 flex items-center gap-2 text-xs text-slate-500">
-            <span className="inline-block w-2 h-2 rounded-full bg-blue-500" />
+          <div className="mt-2.5 flex items-center gap-2 text-xs text-[#57534E]">
+            <span className="inline-block w-2 h-2 rounded-full bg-[#0D5C4B]" />
             <span>{properties.filter((p) => p.status === 'PUBLISHED').length} Published Live</span>
           </div>
         </div>
 
         {/* Card 2: Awaiting Review */}
-        <div className="group relative overflow-hidden bg-white/80 hover:bg-white backdrop-blur-xl rounded-3xl p-5 border border-slate-200/80 shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] transition-all duration-300">
+        <div className="group relative overflow-hidden bg-[#FFFFFF] rounded-3xl p-5 border border-[#E7E5E0] shadow-[0_4px_20px_rgba(28,25,23,0.03)] hover:shadow-[0_8px_30px_rgba(28,25,23,0.06)] transition-all duration-300">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Awaiting Review</span>
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center border border-amber-500/20 group-hover:scale-105 transition-transform">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#78716C]">Awaiting Review</span>
+            <div className="w-10 h-10 rounded-2xl bg-[#FAF5EC] text-[#855D2B] flex items-center justify-center border border-[#E9D9BF] group-hover:scale-105 transition-transform">
               <Clock className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-slate-900">
+            <span className="text-3xl font-extrabold tracking-tight text-[#1C1917]">
               {metrics.awaitingReview}
             </span>
             {metrics.awaitingReview > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 border border-amber-500/30 animate-pulse">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FAF5EC] text-[#855D2B] border border-[#E9D9BF] animate-pulse">
                 Needs Action
               </span>
             )}
           </div>
-          <div className="mt-2.5 flex items-center gap-2 text-xs text-slate-500">
-            <span className="inline-block w-2 h-2 rounded-full bg-amber-500" />
+          <div className="mt-2.5 flex items-center gap-2 text-xs text-[#57534E]">
+            <span className="inline-block w-2 h-2 rounded-full bg-[#855D2B]" />
             <span>Pending admin verification</span>
           </div>
         </div>
 
         {/* Card 3: Deed Verified Rate */}
-        <div className="group relative overflow-hidden bg-white/80 hover:bg-white backdrop-blur-xl rounded-3xl p-5 border border-slate-200/80 shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] transition-all duration-300">
+        <div className="group relative overflow-hidden bg-[#FFFFFF] rounded-3xl p-5 border border-[#E7E5E0] shadow-[0_4px_20px_rgba(28,25,23,0.03)] hover:shadow-[0_8px_30px_rgba(28,25,23,0.06)] transition-all duration-300">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Deed Verified Rate</span>
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center border border-emerald-500/20 group-hover:scale-105 transition-transform">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#78716C]">Deed Verified Rate</span>
+            <div className="w-10 h-10 rounded-2xl bg-[#EEF7F4] text-[#0D5C4B] flex items-center justify-center border border-[#CBE5DC] group-hover:scale-105 transition-transform">
               <ShieldCheck className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-3xl font-extrabold tracking-tight text-slate-900">
+            <span className="text-3xl font-extrabold tracking-tight text-[#1C1917]">
               {metrics.verifiedRate}%
             </span>
-            <span className="text-xs font-medium text-slate-400 ml-2">
+            <span className="text-xs font-medium text-[#78716C] ml-2">
               ({metrics.verifiedCount}/{metrics.totalInventory})
             </span>
           </div>
-          <div className="mt-3 w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+          <div className="mt-3 w-full bg-[#F4F2ED] rounded-full h-1.5 overflow-hidden">
             <div
-              className="bg-emerald-500 h-full rounded-full transition-all duration-700 ease-out"
+              className="bg-[#0D5C4B] h-full rounded-full transition-all duration-700 ease-out"
               style={{ width: `${Math.min(metrics.verifiedRate, 100)}%` }}
             />
           </div>
         </div>
 
         {/* Card 4: Average Listing Price */}
-        <div className="group relative overflow-hidden bg-white/80 hover:bg-white backdrop-blur-xl rounded-3xl p-5 border border-slate-200/80 shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] transition-all duration-300">
+        <div className="group relative overflow-hidden bg-[#FFFFFF] rounded-3xl p-5 border border-[#E7E5E0] shadow-[0_4px_20px_rgba(28,25,23,0.03)] hover:shadow-[0_8px_30px_rgba(28,25,23,0.06)] transition-all duration-300">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Average Listing Price</span>
-            <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 text-indigo-600 flex items-center justify-center border border-indigo-500/20 group-hover:scale-105 transition-transform">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#78716C]">Average Listing Price</span>
+            <div className="w-10 h-10 rounded-2xl bg-[#FAF5EC] text-[#855D2B] flex items-center justify-center border border-[#E9D9BF] group-hover:scale-105 transition-transform">
               <Tag className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-3xl font-extrabold tracking-tight text-slate-900">
+            <span className="text-3xl font-extrabold tracking-tight text-[#1C1917]">
               ₹{metrics.avgPrice ? metrics.avgPrice.toLocaleString('en-IN') : '0'}
             </span>
           </div>
-          <div className="mt-2.5 flex items-center gap-2 text-xs text-slate-500">
-            <span className="inline-block w-2 h-2 rounded-full bg-indigo-500" />
+          <div className="mt-2.5 flex items-center gap-2 text-xs text-[#57534E]">
+            <span className="inline-block w-2 h-2 rounded-full bg-[#855D2B]" />
             <span>Active queue valuation index</span>
           </div>
         </div>
@@ -741,21 +747,21 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
       {/* ==================================================================== */}
       {/* Segmented Filter Bar: Animated Sliding Pill Selector                 */}
       {/* ==================================================================== */}
-      <div className="bg-slate-200/60 p-1.5 rounded-3xl backdrop-blur-xl border border-slate-200/80 flex items-center gap-1.5 shadow-inner">
+      <div className="bg-[#F4F2ED] p-1.5 rounded-3xl border border-[#E7E5E0] flex items-center gap-1.5 shadow-inner">
         <button
           onClick={() => setActiveTab('ALL')}
           className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 active:scale-95 cursor-pointer ${
             activeTab === 'ALL'
-              ? 'bg-white text-slate-900 shadow-md shadow-slate-900/5'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              ? 'bg-[#FFFFFF] text-[#1C1917] shadow-md shadow-[#1C1917]/5'
+              : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#FFFFFF]/60'
           }`}
         >
           <span>📋 All Listings</span>
           <span
             className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
               activeTab === 'ALL'
-                ? 'bg-blue-100 text-blue-700'
-                : 'bg-slate-300/60 text-slate-700'
+                ? 'bg-[#EEF7F4] text-[#0D5C4B] border border-[#CBE5DC]'
+                : 'bg-[#E7E5E0] text-[#57534E]'
             }`}
           >
             {tabCounts.ALL}
@@ -766,16 +772,16 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
           onClick={() => setActiveTab('PENDING')}
           className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 active:scale-95 cursor-pointer ${
             activeTab === 'PENDING'
-              ? 'bg-white text-slate-900 shadow-md shadow-slate-900/5'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              ? 'bg-[#FFFFFF] text-[#1C1917] shadow-md shadow-[#1C1917]/5'
+              : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#FFFFFF]/60'
           }`}
         >
           <span>⏳ Pending Approval</span>
           <span
             className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
               activeTab === 'PENDING'
-                ? 'bg-amber-100 text-amber-700 ring-1 ring-amber-400/40'
-                : 'bg-amber-100/70 text-amber-800'
+                ? 'bg-[#FAF5EC] text-[#855D2B] border border-[#E9D9BF]'
+                : 'bg-[#FAF5EC] text-[#855D2B]'
             }`}
           >
             {tabCounts.PENDING}
@@ -786,16 +792,16 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
           onClick={() => setActiveTab('VERIFIED')}
           className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 active:scale-95 cursor-pointer ${
             activeTab === 'VERIFIED'
-              ? 'bg-white text-slate-900 shadow-md shadow-slate-900/5'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              ? 'bg-[#FFFFFF] text-[#1C1917] shadow-md shadow-[#1C1917]/5'
+              : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#FFFFFF]/60'
           }`}
         >
           <span>🛡️ Verified</span>
           <span
             className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
               activeTab === 'VERIFIED'
-                ? 'bg-emerald-100 text-emerald-700'
-                : 'bg-emerald-100/70 text-emerald-800'
+                ? 'bg-[#EEF7F4] text-[#0D5C4B] border border-[#CBE5DC]'
+                : 'bg-[#EEF7F4] text-[#0D5C4B]'
             }`}
           >
             {tabCounts.VERIFIED}
@@ -806,16 +812,16 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
           onClick={() => setActiveTab('REJECTED')}
           className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 active:scale-95 cursor-pointer ${
             activeTab === 'REJECTED'
-              ? 'bg-white text-slate-900 shadow-md shadow-slate-900/5'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              ? 'bg-[#FFFFFF] text-[#1C1917] shadow-md shadow-[#1C1917]/5'
+              : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#FFFFFF]/60'
           }`}
         >
           <span>❌ Rejected</span>
           <span
             className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
               activeTab === 'REJECTED'
-                ? 'bg-rose-100 text-rose-700'
-                : 'bg-rose-100/70 text-rose-800'
+                ? 'bg-[#FEF2F2] text-[#C53030] border border-[#FECACA]'
+                : 'bg-[#FEF2F2] text-[#C53030]'
             }`}
           >
             {tabCounts.REJECTED}
@@ -826,22 +832,22 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
       {/* ==================================================================== */}
       {/* Search & Filter HUD                                                  */}
       {/* ==================================================================== */}
-      <div className="bg-white/90 backdrop-blur-xl rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-[0_4px_24px_rgba(0,0,0,0.03)] space-y-4">
+      <div className="bg-[#FFFFFF] rounded-3xl p-4 sm:p-5 border border-[#E7E5E0] shadow-[0_4px_24px_rgba(28,25,23,0.03)] space-y-4">
         <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
           {/* Search Input */}
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#78716C] absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by title, address, owner ID, or complex name..."
-              className="w-full pl-11 pr-10 py-2.5 bg-slate-50 hover:bg-slate-100/80 focus:bg-white text-sm text-slate-900 placeholder:text-slate-400 rounded-2xl border border-slate-200/80 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-hidden transition"
+              className="w-full pl-11 pr-10 py-2.5 bg-[#FAF9F6] hover:bg-[#F4F2ED] focus:bg-[#FFFFFF] text-sm text-[#1C1917] placeholder:text-[#A8A29E] rounded-2xl border border-[#E7E5E0] focus:border-[#0D5C4B] focus:ring-4 focus:ring-[#0D5C4B]/10 outline-hidden transition"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 rounded-full cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] p-1 rounded-full cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -854,7 +860,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
             <select
               value={selectedPropType}
               onChange={(e) => setSelectedPropType(e.target.value)}
-              className="py-2.5 px-3.5 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 rounded-2xl border border-slate-200/80 focus:border-blue-500 outline-hidden cursor-pointer"
+              className="py-2.5 px-3.5 bg-[#FAF9F6] hover:bg-[#F4F2ED] text-xs font-semibold text-[#57534E] rounded-2xl border border-[#E7E5E0] focus:border-[#0D5C4B] outline-hidden cursor-pointer"
             >
               <option value="ALL">All Property Types</option>
               <option value="APARTMENT">Apartments</option>
@@ -867,7 +873,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
             <select
               value={selectedPriceRange}
               onChange={(e) => setSelectedPriceRange(e.target.value)}
-              className="py-2.5 px-3.5 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 rounded-2xl border border-slate-200/80 focus:border-blue-500 outline-hidden cursor-pointer"
+              className="py-2.5 px-3.5 bg-[#FAF9F6] hover:bg-[#F4F2ED] text-xs font-semibold text-[#57534E] rounded-2xl border border-[#E7E5E0] focus:border-[#0D5C4B] outline-hidden cursor-pointer"
             >
               <option value="ALL">Any Price</option>
               <option value="UNDER_1CR">&lt; ₹1 Cr</option>
@@ -880,7 +886,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
             <select
               value={selectedDeedFilter}
               onChange={(e) => setSelectedDeedFilter(e.target.value)}
-              className="py-2.5 px-3.5 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 rounded-2xl border border-slate-200/80 focus:border-blue-500 outline-hidden cursor-pointer"
+              className="py-2.5 px-3.5 bg-[#FAF9F6] hover:bg-[#F4F2ED] text-xs font-semibold text-[#57534E] rounded-2xl border border-[#E7E5E0] focus:border-[#0D5C4B] outline-hidden cursor-pointer"
             >
               <option value="ALL">All Deed Statuses</option>
               <option value="WITH_DEED">🛡️ Deed Attached</option>
@@ -891,7 +897,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="py-2.5 px-3.5 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 rounded-2xl border border-slate-200/80 focus:border-blue-500 outline-hidden cursor-pointer"
+              className="py-2.5 px-3.5 bg-[#FAF9F6] hover:bg-[#F4F2ED] text-xs font-semibold text-[#57534E] rounded-2xl border border-[#E7E5E0] focus:border-[#0D5C4B] outline-hidden cursor-pointer"
             >
               <option value="newest">Sort: Newest Submissions</option>
               <option value="price_asc">Price: Low to High</option>
@@ -903,7 +909,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
             {hasActiveFilters && (
               <button
                 onClick={resetFilters}
-                className="py-2.5 px-3 text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-2xl transition cursor-pointer flex items-center gap-1.5"
+                className="py-2.5 px-3 text-xs font-bold text-[#0D5C4B] hover:text-[#084235] bg-[#EEF7F4] hover:bg-[#CBE5DC]/60 border border-[#CBE5DC] rounded-2xl transition cursor-pointer flex items-center gap-1.5"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Reset</span>
@@ -913,20 +919,20 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
         </div>
 
         {/* HUD Sub-bar with count */}
-        <div className="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-100">
+        <div className="flex items-center justify-between text-xs text-[#78716C] pt-1 border-t border-[#E7E5E0]">
           <div className="flex items-center gap-2">
             <span>
-              Showing <strong className="text-slate-800">{filteredProperties.length}</strong> of{' '}
+              Showing <strong className="text-[#1C1917]">{filteredProperties.length}</strong> of{' '}
               {properties.length} listings
             </span>
             {hasActiveFilters && (
-              <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-600 font-semibold text-[10px]">
+              <span className="px-2 py-0.5 rounded-md bg-[#EEF7F4] text-[#0D5C4B] border border-[#CBE5DC] font-semibold text-[10px]">
                 Filters Applied
               </span>
             )}
           </div>
 
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[11px] text-[#78716C]">
             Real-time synchronization active
           </span>
         </div>
@@ -937,16 +943,16 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
       {/* ==================================================================== */}
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center gap-3">
-          <div className="w-10 h-10 rounded-full border-3 border-blue-500/20 border-t-blue-600 animate-spin" />
-          <p className="text-xs font-semibold text-slate-400">Fetching listings queue...</p>
+          <div className="w-10 h-10 rounded-full border-3 border-[#CBE5DC] border-t-[#0D5C4B] animate-spin" />
+          <p className="text-xs font-semibold text-[#78716C]">Fetching listings queue...</p>
         </div>
       ) : filteredProperties.length === 0 ? (
-        <div className="bg-white/80 backdrop-blur-xl rounded-3xl p-12 text-center border border-slate-200/80 shadow-xs max-w-lg mx-auto">
-          <div className="w-16 h-16 rounded-3xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4">
+        <div className="bg-[#FFFFFF] rounded-3xl p-12 text-center border border-[#E7E5E0] shadow-xs max-w-lg mx-auto">
+          <div className="w-16 h-16 rounded-3xl bg-[#F4F2ED] text-[#78716C] flex items-center justify-center mx-auto mb-4">
             <Sparkles className="w-8 h-8" />
           </div>
-          <h3 className="text-lg font-bold text-slate-800">No Listings Match Current Filter</h3>
-          <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
+          <h3 className="text-lg font-bold text-[#1C1917]">No Listings Match Current Filter</h3>
+          <p className="text-xs text-[#57534E] mt-1 max-w-xs mx-auto">
             {hasActiveFilters
               ? 'Try adjusting your search keywords, price limits, or property type filters.'
               : 'There are currently no listings in this status queue category.'}
@@ -954,7 +960,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
           {hasActiveFilters && (
             <button
               onClick={resetFilters}
-              className="mt-5 px-4 py-2 bg-blue-600 text-white rounded-2xl text-xs font-bold shadow-md shadow-blue-600/20 hover:bg-blue-500 transition cursor-pointer"
+              className="mt-5 px-4 py-2 bg-[#0D5C4B] text-white rounded-2xl text-xs font-bold shadow-md shadow-[#0D5C4B]/20 hover:bg-[#084235] transition cursor-pointer"
             >
               Reset All Filters
             </button>
@@ -974,6 +980,13 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
             const isPending = property.status === 'PENDING_APPROVAL';
             const isVerified = Boolean(property.is_verified);
             const hasDeed = Boolean(property.deed_url);
+            const hasVideoTour = mediaList.some(
+              (m) => m.media_kind === 'video' || m.type === 'VIDEO'
+            );
+            const hasPanorama = mediaList.some((m) => m.media_kind === 'panorama_360');
+            const hasFloorPlan = mediaList.some((m) => m.media_kind === 'floor_plan');
+            const hasEmbed3D = Boolean(property.virtual_tour_url);
+            const hasRera = Boolean(property.rera_number);
 
             const isBusyApprove = actionLoading[`approve-${property.id}`];
             const isBusyVerify = actionLoading[`verify-${property.id}`];
@@ -981,14 +994,14 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
             return (
               <div
                 key={property.id}
-                className="bg-white/95 backdrop-blur-xl rounded-3xl border border-slate-200/90 shadow-[0_6px_30px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_40px_rgba(0,0,0,0.08)] transition-all duration-300 overflow-hidden flex flex-col lg:flex-row"
+                className="bg-[#FFFFFF] rounded-3xl border border-[#E7E5E0] shadow-[0_6px_30px_rgba(28,25,23,0.03)] hover:shadow-[0_12px_40px_rgba(28,25,23,0.08)] transition-all duration-300 overflow-hidden flex flex-col lg:flex-row"
               >
                 {/* ------------------------------------------------------------ */}
-                {/* Left Side: Multi-Photo Interactive Gallery (iOS 18 Lightbox) */}
+                {/* Left Side: Multi-Photo Interactive Gallery                   */}
                 {/* ------------------------------------------------------------ */}
-                <div className="lg:w-96 flex flex-col bg-slate-100/70 border-b lg:border-b-0 lg:border-r border-slate-200/80 flex-shrink-0">
+                <div className="lg:w-96 flex flex-col bg-[#F4F2ED] border-b lg:border-b-0 lg:border-r border-[#E7E5E0] flex-shrink-0">
                   {/* Hero Photo Container */}
-                  <div className="relative aspect-4/3 w-full bg-slate-200 overflow-hidden group">
+                  <div className="relative aspect-4/3 w-full bg-[#E7E5E0] overflow-hidden group">
                     {activePhoto ? (
                       <img
                         src={activePhoto}
@@ -996,8 +1009,8 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2">
-                        <Building2 className="w-10 h-10 text-slate-300" />
+                      <div className="w-full h-full flex flex-col items-center justify-center text-[#78716C] gap-2">
+                        <Building2 className="w-10 h-10 text-[#A8A29E]" />
                         <span className="text-xs font-semibold">No Photos Uploaded</span>
                       </div>
                     )}
@@ -1005,25 +1018,25 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                     {/* Top Status & Type Badges */}
                     <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 pointer-events-none">
                       {isPending && (
-                        <span className="px-2.5 py-1 rounded-xl text-[11px] font-extrabold tracking-wide bg-amber-500/90 text-white backdrop-blur-md shadow-xs flex items-center gap-1">
+                        <span className="px-2.5 py-1 rounded-xl text-[11px] font-extrabold tracking-wide bg-[#855D2B]/95 text-white backdrop-blur-md shadow-xs flex items-center gap-1">
                           <Clock className="w-3 h-3" />
                           Pending Review
                         </span>
                       )}
                       {isApproved && (
-                        <span className="px-2.5 py-1 rounded-xl text-[11px] font-extrabold tracking-wide bg-emerald-500/90 text-white backdrop-blur-md shadow-xs flex items-center gap-1">
+                        <span className="px-2.5 py-1 rounded-xl text-[11px] font-extrabold tracking-wide bg-[#0D5C4B]/95 text-white backdrop-blur-md shadow-xs flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3" />
                           Published Live
                         </span>
                       )}
                       {isRejected && (
-                        <span className="px-2.5 py-1 rounded-xl text-[11px] font-extrabold tracking-wide bg-rose-500/90 text-white backdrop-blur-md shadow-xs flex items-center gap-1">
+                        <span className="px-2.5 py-1 rounded-xl text-[11px] font-extrabold tracking-wide bg-[#C53030]/95 text-white backdrop-blur-md shadow-xs flex items-center gap-1">
                           <X className="w-3 h-3" />
                           Rejected
                         </span>
                       )}
 
-                      <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold tracking-wider uppercase bg-black/50 text-white backdrop-blur-md">
+                      <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold tracking-wider uppercase bg-[#1C1917]/75 text-white backdrop-blur-md">
                         {property.prop_type || 'Property'} • {property.list_type || 'Sale'}
                       </span>
                     </div>
@@ -1038,7 +1051,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                             photoIndex: currentImgIdx,
                           })
                         }
-                        className="absolute bottom-3 right-3 p-2 rounded-2xl bg-black/60 hover:bg-black/80 text-white backdrop-blur-md shadow-md transition active:scale-90 cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                        className="absolute bottom-3 right-3 p-2 rounded-2xl bg-[#1C1917]/80 hover:bg-[#1C1917] text-white backdrop-blur-md shadow-md transition active:scale-90 cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
                         title="Expand high-res inspection lightbox"
                       >
                         <Maximize2 className="w-3.5 h-3.5" />
@@ -1049,7 +1062,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
 
                   {/* Horizontal Thumbnail Gallery Strip */}
                   {mediaList.length > 1 && (
-                    <div className="p-3 flex items-center gap-2 overflow-x-auto bg-slate-50/80 border-t border-slate-200/60 scrollbar-none">
+                    <div className="p-3 flex items-center gap-2 overflow-x-auto bg-[#FAF9F6] border-t border-[#E7E5E0] scrollbar-none">
                       {mediaList.map((m, idx) => (
                         <button
                           key={idx}
@@ -1058,7 +1071,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                           }
                           className={`relative w-14 h-11 rounded-xl overflow-hidden flex-shrink-0 transition-all cursor-pointer ${
                             idx === currentImgIdx
-                              ? 'ring-2 ring-blue-600 scale-105 shadow-xs'
+                              ? 'ring-2 ring-[#0D5C4B] scale-105 shadow-xs'
                               : 'opacity-60 hover:opacity-100 hover:scale-100'
                           }`}
                         >
@@ -1081,52 +1094,77 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                     {/* Header: Title, Price, Address */}
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div>
-                        <h3 className="text-xl font-bold tracking-tight text-slate-900 line-clamp-1">
+                        <h3 className="text-xl font-bold tracking-tight text-[#1C1917] line-clamp-1">
                           {property.title}
                         </h3>
                         {property.address && (
-                          <div className="flex items-center gap-1 text-xs text-slate-500 mt-1">
-                            <MapPin className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                          <div className="flex items-center gap-1 text-xs text-[#57534E] mt-1">
+                            <MapPin className="w-3.5 h-3.5 text-[#78716C] flex-shrink-0" />
                             <span className="line-clamp-1">{property.address}</span>
                           </div>
                         )}
                       </div>
 
                       <div className="text-left sm:text-right flex-shrink-0">
-                        <div className="text-2xl font-black text-slate-900 tracking-tight">
+                        <div className="text-2xl font-black text-[#0D5C4B] tracking-tight">
                           ₹{property.price?.toLocaleString('en-IN')}
                         </div>
-                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                        <span className="text-[11px] font-semibold text-[#78716C] uppercase tracking-wider">
                           For {property.list_type || 'Sale'}
                         </span>
                       </div>
                     </div>
 
-                    {/* Specs Row */}
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 pt-1">
+                    {/* Specs & 4-Tier Media / RERA Row */}
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E] pt-1">
                       {property.bedrooms ? (
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 font-medium">
-                          <Bed className="w-3.5 h-3.5 text-slate-500" />
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F2ED] font-medium">
+                          <Bed className="w-3.5 h-3.5 text-[#78716C]" />
                           <span>{property.bedrooms} Beds</span>
                         </div>
                       ) : null}
                       {property.bathrooms ? (
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 font-medium">
-                          <Bath className="w-3.5 h-3.5 text-slate-500" />
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F2ED] font-medium">
+                          <Bath className="w-3.5 h-3.5 text-[#78716C]" />
                           <span>{property.bathrooms} Baths</span>
                         </div>
                       ) : null}
                       {property.area_sqft ? (
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 font-medium">
-                          <Square className="w-3.5 h-3.5 text-slate-500" />
-                          <span>{property.area_sqft.toLocaleString()} sqft</span>
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F2ED] font-medium">
+                          <Square className="w-3.5 h-3.5 text-[#78716C]" />
+                          <span>{property.area_sqft.toLocaleString('en-IN')} sqft</span>
                         </div>
                       ) : null}
+                      {hasVideoTour && (
+                        <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#1C1917] text-[#2EC4A0]">
+                          Video Tour
+                        </span>
+                      )}
+                      {hasPanorama && (
+                        <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#EEF7F4] text-[#0D5C4B] border border-[#CBE5DC]">
+                          360°
+                        </span>
+                      )}
+                      {hasFloorPlan && (
+                        <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#F4F2ED] text-[#1C1917] border border-[#E7E5E0]">
+                          Floor Plan
+                        </span>
+                      )}
+                      {hasEmbed3D && (
+                        <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#FAF5EC] text-[#855D2B] border border-[#E9D9BF]">
+                          3D Embed
+                        </span>
+                      )}
+                      {hasRera && (
+                        <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#EEF7F4] text-[#0D5C4B] border border-[#CBE5DC]">
+                          RERA
+                        </span>
+                      )}
 
                       {/* Owner Reference Chip */}
-                      <div className="ml-auto text-[11px] text-slate-400 font-mono flex items-center gap-1">
+                      <div className="ml-auto text-[11px] text-[#78716C] font-mono flex items-center gap-1">
                         <span>Owner:</span>
-                        <span className="bg-slate-100 px-2 py-0.5 rounded-md text-slate-600">
+                        <span className="bg-[#F4F2ED] px-2 py-0.5 rounded-md text-[#57534E]">
                           {property.owner_id ? property.owner_id.substring(0, 14) + '...' : 'Unknown'}
                         </span>
                       </div>
@@ -1134,7 +1172,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
 
                     {/* Description preview */}
                     {property.description && (
-                      <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                      <p className="text-xs text-[#57534E] line-clamp-2 leading-relaxed">
                         {property.description}
                       </p>
                     )}
@@ -1142,20 +1180,20 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                     {/* -------------------------------------------------------- */}
                     {/* Ownership Deed Verification Section                      */}
                     {/* -------------------------------------------------------- */}
-                    <div className="bg-slate-50/90 rounded-2xl p-4 border border-slate-200/70 space-y-3">
+                    <div className="bg-[#FAF9F6] rounded-2xl p-4 border border-[#E7E5E0] space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                          <span className="text-xs font-bold text-[#1C1917] uppercase tracking-wider">
                             Ownership Deed & Legal Title:
                           </span>
                           {hasDeed ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              <FileCheck className="w-3.5 h-3.5 text-emerald-600" />
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-[#EEF7F4] text-[#0D5C4B] border border-[#CBE5DC]">
+                              <FileCheck className="w-3.5 h-3.5 text-[#0D5C4B]" />
                               🛡️ Deed on File
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                              <FileWarning className="w-3.5 h-3.5 text-amber-600" />
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-[#FAF5EC] text-[#855D2B] border border-[#E9D9BF]">
+                              <FileWarning className="w-3.5 h-3.5 text-[#855D2B]" />
                               ⚠️ Unverified / Deed Missing
                             </span>
                           )}
@@ -1166,8 +1204,8 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                           <span
                             className={`px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1 ${
                               isVerified
-                                ? 'bg-emerald-500 text-white shadow-xs'
-                                : 'bg-slate-200 text-slate-600'
+                                ? 'bg-[#0D5C4B] text-white shadow-xs'
+                                : 'bg-[#F4F2ED] text-[#57534E] border border-[#E7E5E0]'
                             }`}
                           >
                             <ShieldCheck className="w-3.5 h-3.5" />
@@ -1178,8 +1216,8 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
 
                       {/* Notes / Registry Reference */}
                       {property.verification_notes && (
-                        <div className="text-xs bg-white p-2.5 rounded-xl border border-slate-200 text-slate-600 flex items-start gap-2">
-                          <Info className="w-4 h-4 text-blue-500 mt-0.5 flex-shrink-0" />
+                        <div className="text-xs bg-[#FFFFFF] p-2.5 rounded-xl border border-[#E7E5E0] text-[#57534E] flex items-start gap-2">
+                          <Info className="w-4 h-4 text-[#0D5C4B] mt-0.5 flex-shrink-0" />
                           <span className="italic">{property.verification_notes}</span>
                         </div>
                       )}
@@ -1189,17 +1227,17 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                         {/* Preview / Edit Deed */}
                         <button
                           onClick={() => handleOpenDeedModal(property)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs transition active:scale-95 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FFFFFF] hover:bg-[#F4F2ED] text-[#1C1917] border border-[#E7E5E0] shadow-2xs transition active:scale-95 cursor-pointer"
                         >
-                          <Eye className="w-3.5 h-3.5 text-blue-600" />
+                          <Eye className="w-3.5 h-3.5 text-[#0D5C4B]" />
                           <span>{hasDeed ? 'Preview Deed Doc' : 'Attach Deed Doc'}</span>
                         </button>
 
                         <button
                           onClick={() => handleOpenDeedModal(property)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs transition active:scale-95 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FFFFFF] hover:bg-[#F4F2ED] text-[#1C1917] border border-[#E7E5E0] shadow-2xs transition active:scale-95 cursor-pointer"
                         >
-                          <Edit3 className="w-3.5 h-3.5 text-slate-500" />
+                          <Edit3 className="w-3.5 h-3.5 text-[#78716C]" />
                           <span>Edit Deed & Notes</span>
                         </button>
 
@@ -1209,8 +1247,8 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                           disabled={isBusyVerify}
                           className={`ml-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 active:scale-90 cursor-pointer ${
                             isVerified
-                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
-                              : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300'
+                              ? 'bg-[#0D5C4B] hover:bg-[#084235] text-white shadow-xs'
+                              : 'bg-[#EEF7F4] hover:bg-[#CBE5DC]/60 text-[#0D5C4B] border border-[#CBE5DC]'
                           } disabled:opacity-50`}
                           title="Click to toggle title deed verification status"
                         >
@@ -1228,8 +1266,8 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                   {/* -------------------------------------------------------- */}
                   {/* Bottom Quick Approval Workflow Buttons                   */}
                   {/* -------------------------------------------------------- */}
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-slate-100">
-                    <div className="text-[11px] text-slate-400">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-[#E7E5E0]">
+                    <div className="text-[11px] text-[#78716C]">
                       Last Updated: {new Date(property.updated_at || property.created_at).toLocaleDateString()}
                     </div>
 
@@ -1238,9 +1276,9 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                       <button
                         onClick={() => handleOpenRejectDialog(property)}
                         disabled={isApproved || isBusyApprove}
-                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/80 shadow-2xs transition active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-bold text-[#C53030] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] shadow-2xs transition active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
-                        <X className="w-4 h-4 text-rose-600" />
+                        <X className="w-4 h-4 text-[#C53030]" />
                         <span>Reject Listing</span>
                       </button>
 
@@ -1250,8 +1288,8 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                         disabled={isApproved || isBusyApprove}
                         className={`inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl text-xs font-bold shadow-md transition active:scale-95 cursor-pointer ${
                           isApproved
-                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-default'
-                            : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20'
+                            ? 'bg-[#F4F2ED] text-[#78716C] border border-[#E7E5E0] cursor-default'
+                            : 'bg-[#0D5C4B] hover:bg-[#084235] text-white shadow-[#0D5C4B]/20'
                         } disabled:opacity-50`}
                       >
                         {isBusyApprove ? (
@@ -1261,7 +1299,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                           </div>
                         ) : isApproved ? (
                           <>
-                            <Check className="w-4 h-4 text-emerald-500" />
+                            <Check className="w-4 h-4 text-[#0D5C4B]" />
                             <span>Already Published</span>
                           </>
                         ) : (
@@ -1289,11 +1327,11 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
         const currentMedia = mediaList[lightbox.photoIndex];
 
         return (
-          <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-2xl flex flex-col justify-between p-4 sm:p-6 text-white animate-fade-in">
+          <div className="fixed inset-0 z-50 bg-[#121110]/95 backdrop-blur-2xl flex flex-col justify-between p-4 sm:p-6 text-white animate-fade-in">
             {/* Top Bar */}
             <div className="flex items-center justify-between z-10">
               <div className="flex items-center gap-3">
-                <span className="text-xs font-extrabold uppercase tracking-widest px-3 py-1 rounded-full bg-white/20 backdrop-blur-md">
+                <span className="text-xs font-extrabold uppercase tracking-widest px-3 py-1 rounded-full bg-white/15 backdrop-blur-md">
                   High-Res Inspection
                 </span>
                 <span className="text-sm font-bold text-white/90 line-clamp-1">
@@ -1330,7 +1368,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                         : null
                     )
                   }
-                  className="absolute left-2 sm:left-6 p-3 rounded-full bg-black/40 hover:bg-black/70 text-white backdrop-blur-md transition active:scale-90 cursor-pointer z-10"
+                  className="absolute left-2 sm:left-6 p-3 rounded-full bg-black/50 hover:bg-black/80 text-white backdrop-blur-md transition active:scale-90 cursor-pointer z-10"
                   title="Previous Photo (←)"
                 >
                   <ChevronLeft className="w-6 h-6" />
@@ -1345,7 +1383,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                     className="max-w-full max-h-full object-contain rounded-2xl shadow-2xl transition-all duration-300"
                   />
                 ) : (
-                  <div className="text-slate-400 text-sm">No photo available</div>
+                  <div className="text-[#A8A29E] text-sm">No photo available</div>
                 )}
               </div>
 
@@ -1361,7 +1399,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                         : null
                     )
                   }
-                  className="absolute right-2 sm:right-6 p-3 rounded-full bg-black/40 hover:bg-black/70 text-white backdrop-blur-md transition active:scale-90 cursor-pointer z-10"
+                  className="absolute right-2 sm:right-6 p-3 rounded-full bg-black/50 hover:bg-black/80 text-white backdrop-blur-md transition active:scale-90 cursor-pointer z-10"
                   title="Next Photo (→)"
                 >
                   <ChevronRight className="w-6 h-6" />
@@ -1379,7 +1417,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                   }
                   className={`relative w-16 h-12 rounded-xl overflow-hidden flex-shrink-0 transition cursor-pointer ${
                     idx === lightbox.photoIndex
-                      ? 'ring-2 ring-blue-500 scale-105 opacity-100'
+                      ? 'ring-2 ring-[#2EC4A0] scale-105 opacity-100'
                       : 'opacity-40 hover:opacity-80'
                   }`}
                 >
@@ -1396,35 +1434,35 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
       {/* ==================================================================== */}
       {deedModal?.isOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white/95 backdrop-blur-2xl rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-5 animate-scale-up">
+          <div className="bg-[#FFFFFF] rounded-3xl border border-[#E7E5E0] shadow-2xl max-w-2xl w-full p-6 space-y-5 animate-scale-up">
             {/* Modal Header */}
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center border border-emerald-500/20">
+                <div className="w-10 h-10 rounded-2xl bg-[#EEF7F4] text-[#0D5C4B] flex items-center justify-center border border-[#CBE5DC]">
                   <FileCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900">
+                  <h3 className="text-lg font-bold text-[#1C1917]">
                     Ownership Deed & Legal Document Viewer
                   </h3>
-                  <p className="text-xs text-slate-500 line-clamp-1">
+                  <p className="text-xs text-[#78716C] line-clamp-1">
                     {deedModal.property.title}
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setDeedModal(null)}
-                className="p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-[#F4F2ED] text-[#78716C] hover:text-[#1C1917] transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Document Preview Area */}
-            <div className="bg-slate-100 rounded-2xl p-4 border border-slate-200 overflow-hidden flex flex-col items-center justify-center min-h-[220px]">
+            <div className="bg-[#F4F2ED] rounded-2xl p-4 border border-[#E7E5E0] overflow-hidden flex flex-col items-center justify-center min-h-[220px]">
               {deedModal.newDeedUrl ? (
                 <div className="w-full flex flex-col items-center gap-3">
-                  <div className="max-h-56 overflow-hidden rounded-xl shadow-xs border border-slate-200 bg-white">
+                  <div className="max-h-56 overflow-hidden rounded-xl shadow-xs border border-[#E7E5E0] bg-white">
                     <img
                       src={deedModal.newDeedUrl}
                       alt="Deed Preview"
@@ -1438,17 +1476,17 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                     href={deedModal.newDeedUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:underline"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0D5C4B] hover:underline"
                   >
                     <span>Open Deed in Full Resolution</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 </div>
               ) : (
-                <div className="text-center p-6 text-slate-400 space-y-2">
-                  <FileWarning className="w-10 h-10 mx-auto text-amber-500" />
-                  <p className="text-xs font-semibold text-slate-600">No Deed Document URL Configured</p>
-                  <p className="text-[11px] text-slate-400 max-w-sm">
+                <div className="text-center p-6 text-[#78716C] space-y-2">
+                  <FileWarning className="w-10 h-10 mx-auto text-[#855D2B]" />
+                  <p className="text-xs font-semibold text-[#1C1917]">No Deed Document URL Configured</p>
+                  <p className="text-[11px] text-[#78716C] max-w-sm">
                     Enter the URL to the scanned title deed, land registry document, or proof of ownership below.
                   </p>
                 </div>
@@ -1458,7 +1496,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
             {/* Editable Fields */}
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label className="block font-bold text-[#57534E] mb-1">
                   Deed Document URL / Cloud Storage Link:
                 </label>
                 <input
@@ -1468,12 +1506,12 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                     setDeedModal((prev) => (prev ? { ...prev, newDeedUrl: e.target.value } : null))
                   }
                   placeholder="https://... (e.g. Supabase storage deed or scanned PDF/image link)"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 outline-hidden font-mono text-xs"
+                  className="w-full px-3.5 py-2.5 bg-[#FAF9F6] text-[#1C1917] border border-[#E7E5E0] rounded-xl focus:bg-white focus:border-[#0D5C4B] outline-hidden font-mono text-xs"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label className="block font-bold text-[#57534E] mb-1">
                   Admin Verification Notes & Registry Reference:
                 </label>
                 <textarea
@@ -1483,16 +1521,16 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                     setDeedModal((prev) => (prev ? { ...prev, newNotes: e.target.value } : null))
                   }
                   placeholder="e.g. County Clerk Deed Record #9924-A authenticated. Registry stamp verified on Sep 18..."
-                  className="w-full px-3.5 py-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 outline-hidden text-xs"
+                  className="w-full px-3.5 py-2.5 bg-[#FAF9F6] text-[#1C1917] border border-[#E7E5E0] rounded-xl focus:bg-white focus:border-[#0D5C4B] outline-hidden text-xs"
                 />
               </div>
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#E7E5E0]">
               <button
                 onClick={() => setDeedModal(null)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-[#57534E] hover:bg-[#F4F2ED] rounded-xl transition cursor-pointer"
               >
                 Cancel
               </button>
@@ -1500,7 +1538,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
               <button
                 onClick={handleSaveDeedInfo}
                 disabled={deedModal.isSaving}
-                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-sm transition active:scale-95 cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#0D5C4B] hover:bg-[#084235] rounded-xl shadow-sm transition active:scale-95 cursor-pointer disabled:opacity-50"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{deedModal.isSaving ? 'Saving...' : 'Save Deed & Notes'}</span>
@@ -1511,32 +1549,32 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
       )}
 
       {/* ==================================================================== */}
-      {/* iOS Rejection Dialog Modal                                           */}
+      {/* Rejection Dialog Modal                                               */}
       {/* ==================================================================== */}
       {rejectDialog?.isOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white/95 backdrop-blur-2xl rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-5 animate-scale-up">
+          <div className="bg-[#FFFFFF] rounded-3xl border border-[#E7E5E0] shadow-2xl max-w-md w-full p-6 space-y-5 animate-scale-up">
             <div className="flex items-start gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-rose-500/10 text-rose-600 flex items-center justify-center border border-rose-500/20 flex-shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-[#FEF2F2] text-[#C53030] flex items-center justify-center border border-[#FECACA] flex-shrink-0">
                 <ShieldAlert className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-bold text-[#1C1917]">
                   Reject Property Listing
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">
+                <p className="text-xs text-[#78716C] mt-0.5 line-clamp-1">
                   {rejectDialog.property.title}
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <p className="text-xs text-[#57534E] leading-relaxed">
               Select an administrative rejection reason and provide optional notes. The property owner will be notified to revise their submission.
             </p>
 
             {/* Preset Rejection Pills */}
             <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              <label className="block text-[11px] font-bold text-[#78716C] uppercase tracking-wider">
                 Select Rejection Category:
               </label>
               <div className="flex flex-wrap gap-1.5">
@@ -1556,8 +1594,8 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                     }
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                       rejectDialog.reasonPreset === reason
-                        ? 'bg-rose-600 text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        ? 'bg-[#C53030] text-white shadow-xs'
+                        : 'bg-[#F4F2ED] text-[#57534E] hover:bg-[#E7E5E0]'
                     }`}
                   >
                     {reason}
@@ -1568,7 +1606,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
 
             {/* Custom Notes / Feedback */}
             <div className="space-y-1">
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              <label className="block text-[11px] font-bold text-[#78716C] uppercase tracking-wider">
                 Specific Feedback for Owner:
               </label>
               <textarea
@@ -1579,18 +1617,18 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                     prev ? { ...prev, customReason: e.target.value } : null
                   )
                 }
-                placeholder="Explain required corrections (e.g. Please re-upload front deed page with official county seal visible)..."
-                className="w-full px-3.5 py-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl focus:bg-white focus:border-rose-500 outline-hidden text-xs"
+                placeholder="Explain required corrections (e.g. Please re-upload front deed page with official registry seal visible)..."
+                className="w-full px-3.5 py-2.5 bg-[#FAF9F6] text-[#1C1917] border border-[#E7E5E0] rounded-xl focus:bg-white focus:border-[#C53030] outline-hidden text-xs"
               />
             </div>
 
             {/* Dialog Action Buttons */}
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#E7E5E0]">
               <button
                 type="button"
                 onClick={() => setRejectDialog(null)}
                 disabled={rejectDialog.isSubmitting}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-[#57534E] hover:bg-[#F4F2ED] rounded-xl transition cursor-pointer"
               >
                 Cancel
               </button>
@@ -1599,7 +1637,7 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                 type="button"
                 onClick={handleConfirmReject}
                 disabled={rejectDialog.isSubmitting}
-                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-md shadow-rose-600/20 transition active:scale-95 cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#C53030] hover:bg-[#9B2C2C] rounded-xl shadow-md shadow-[#C53030]/20 transition active:scale-95 cursor-pointer disabled:opacity-50"
               >
                 {rejectDialog.isSubmitting ? (
                   <span>Rejecting...</span>

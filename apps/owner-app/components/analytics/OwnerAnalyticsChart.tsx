@@ -23,6 +23,7 @@ import Svg, {
   Rect,
 } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
+import { OWNER_COLORS, EMERALD_TONAL_RAMP } from '../../theme/tokens';
 
 export type TimeRange = '7D' | '30D' | '90D' | '1Y';
 
@@ -270,7 +271,7 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
         </View>
 
         <View style={styles.emeraldBadge}>
-          <Ionicons name="trending-up" size={14} color="#059669" style={styles.badgeIcon} />
+          <Ionicons name="trending-up" size={14} color={OWNER_COLORS.brandPrimary} style={styles.badgeIcon} />
           <Text style={styles.emeraldBadgeText}>+28.4% vs last period</Text>
         </View>
       </View>
@@ -279,17 +280,17 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
       <View style={styles.svgWrapper} {...panResponder.panHandlers}>
         <Svg width={containerWidth} height={chartHeight}>
           <Defs>
-            {/* Luscious emerald gradient under the curve */}
+            {/* Luscious Imperial Emerald gradient under the curve */}
             <LinearGradient id="emeraldGradient" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0%" stopColor="#059669" stopOpacity="0.35" />
-              <Stop offset="65%" stopColor="#059669" stopOpacity="0.08" />
-              <Stop offset="100%" stopColor="#059669" stopOpacity="0.0" />
+              <Stop offset="0%" stopColor={OWNER_COLORS.brandPrimary} stopOpacity="0.35" />
+              <Stop offset="65%" stopColor={OWNER_COLORS.brandPrimary} stopOpacity="0.08" />
+              <Stop offset="100%" stopColor={OWNER_COLORS.brandPrimary} stopOpacity="0.0" />
             </LinearGradient>
 
             {/* Glowing filter circle gradient */}
             <LinearGradient id="dotGlow" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0%" stopColor="#34d399" stopOpacity="1" />
-              <Stop offset="100%" stopColor="#059669" stopOpacity="1" />
+              <Stop offset="0%" stopColor={OWNER_COLORS.executiveAccent} stopOpacity="1" />
+              <Stop offset="100%" stopColor={OWNER_COLORS.brandPrimary} stopOpacity="1" />
             </LinearGradient>
           </Defs>
 
@@ -304,7 +305,7 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
                     y1={y}
                     x2={containerWidth - paddingRight}
                     y2={y}
-                    stroke="#e2e8f0"
+                    stroke={OWNER_COLORS.borderHairline}
                     strokeWidth={1}
                     strokeDasharray={tick.ratio === 0 ? undefined : '3, 4'}
                   />
@@ -313,7 +314,7 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
                     y={y + 3.5}
                     fontSize={10}
                     fontWeight="600"
-                    fill="#94a3b8"
+                    fill={OWNER_COLORS.inkSubtle}
                     textAnchor="end"
                   >
                     {tick.value >= 1000
@@ -333,7 +334,7 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
             <Path
               d={linePath}
               fill="none"
-              stroke="#059669"
+              stroke={OWNER_COLORS.brandPrimary}
               strokeWidth={2.8}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -349,7 +350,7 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
                 y={chartHeight - 8}
                 fontSize={11}
                 fontWeight={selectedIndex === idx ? '700' : '500'}
-                fill={selectedIndex === idx ? '#059669' : '#64748b'}
+                fill={selectedIndex === idx ? OWNER_COLORS.brandPrimary : OWNER_COLORS.inkMuted}
                 textAnchor="middle"
               >
                 {pt.data.date}
@@ -366,7 +367,7 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
                 y1={paddingTop}
                 x2={activePoint.x}
                 y2={paddingTop + drawableHeight}
-                stroke="#059669"
+                stroke={OWNER_COLORS.brandPrimary}
                 strokeWidth={1.5}
                 strokeDasharray="4, 3"
                 opacity={0.8}
@@ -377,7 +378,7 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
                 cx={activePoint.x}
                 cy={activePoint.y}
                 r={13}
-                fill="#059669"
+                fill={OWNER_COLORS.brandPrimary}
                 fillOpacity={0.16}
               />
 
@@ -480,14 +481,14 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 20,
     padding: 18,
     marginHorizontal: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#f1f5f9',
-    shadowColor: '#000000',
+    borderColor: OWNER_COLORS.borderHairline,
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOpacity: 0.05,
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 14,
@@ -504,18 +505,18 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
   },
   segmentedContainer: {
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderRadius: 10,
     padding: 3,
     alignSelf: 'flex-start',
@@ -526,7 +527,7 @@ const styles = StyleSheet.create({
     borderRadius: 7,
   },
   segmentPillActive: {
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1.5 },
     shadowOpacity: 0.12,
@@ -536,10 +537,10 @@ const styles = StyleSheet.create({
   segmentText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   segmentTextActive: {
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     fontWeight: '700',
   },
   metricCalloutRow: {
@@ -554,21 +555,21 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textTransform: 'uppercase',
     letterSpacing: 0.6,
-    color: '#94a3b8',
+    color: OWNER_COLORS.inkSubtle,
   },
   metricValue: {
     fontSize: 30,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.8,
     marginTop: 2,
   },
   emeraldBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 16,
@@ -579,7 +580,7 @@ const styles = StyleSheet.create({
   emeraldBadgeText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
   svgWrapper: {
     position: 'relative',
@@ -588,12 +589,12 @@ const styles = StyleSheet.create({
   },
   frostedHudCard: {
     position: 'absolute',
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: 'rgba(255, 255, 255, 0.97)',
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderWidth: 1,
-    borderColor: 'rgba(5, 150, 105, 0.25)',
+    borderColor: OWNER_COLORS.brandBorder,
     shadowColor: '#000000',
     shadowOpacity: 0.12,
     shadowOffset: { width: 0, height: 4 },
@@ -610,7 +611,7 @@ const styles = StyleSheet.create({
   hudDateText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     textTransform: 'uppercase',
   },
   hudMetricsRow: {
@@ -628,17 +629,17 @@ const styles = StyleSheet.create({
   hudMetricValue: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   hudMetricLabel: {
     fontSize: 9,
     fontWeight: '500',
-    color: '#94a3b8',
+    color: OWNER_COLORS.inkSubtle,
   },
   hudDivider: {
     width: 1,
     height: 16,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.borderHairline,
   },
   chartFooter: {
     flexDirection: 'row',
@@ -648,12 +649,12 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#f8fafc',
+    borderTopColor: OWNER_COLORS.canvas,
   },
   chartFooterText: {
     fontSize: 10,
     fontWeight: '500',
-    color: '#94a3b8',
+    color: OWNER_COLORS.inkSubtle,
   },
 });
 

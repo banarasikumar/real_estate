@@ -1,8 +1,8 @@
 # Real Estate Monorepo — Project Status & Brain Memory
 
-> **Last Updated**: December 7, 2026  
+> **Last Updated**: December 8, 2026  
 > **Repository**: `banarasikumar/real_estate`  
-> **Active Branch**: `perf/user-app-instant-fluid-chat` (`cbc6700`, 4 commits ahead of `main` `e621364` — Instant Fluid Chat Canvas, WhatsApp Text Formatting, iOS Launch & Glide Animations & Scroll Polish)  
+> **Active Branch**: `feat/imperial-emerald-master-overhaul` (Waves `M0`–`M5` Complete — Unified **Imperial Emerald & Warm Limestone** Luxury Design System, Zero-API-Cost 4-Tier Rich Media Pipeline, Buyer PDP v2 + Full Dark Mode, Web Editorial Overhaul, Owner 4-Tier Media Studio, and Admin Executive Obsidian Overhaul)  
 > **Stack**: Turborepo `2.11.13` (`npm@10.8.1`) | Expo SDK `~58.0.0` (React Native `0.88.1` / React `19.3.1`) | Next.js `16.4.6` | Supabase | Mapbox GL JS v3  
 > **Related Docs**: [README](./README.md) · [ROADMAP](./ROADMAP.md) · [Known Issues](./docs/KNOWN_ISSUES.md) · [Architecture](./docs/system_architecture.md) · [Database Schema](./docs/database_schema.md)
 
@@ -12,23 +12,30 @@
 
 This monorepo implements a multi-role luxury real estate platform localized for India (strict `₹` INR formatting across all clients and **120** synchronized demo listings across Mumbai, Bangalore, New Delhi, Ranchi, and Goa).
 
-- **Phases 1–5.5**, **Phase 6 (Rich Media Chat)**, **`user-app` Mobile UX Waves 0–3**, and the **`perf/user-app-instant-fluid-chat` Fluid Chat Architecture & Cross-Client Messaging Polish** (`cbc6700`) are complete locally. This milestone adds the single-round-trip inbox bootstrap RPC (`00000000000015`), unified `@repo/api` `chatStore`, pre-warmed `PersistentChatOverlay` + `ChatThreadCanvas` with multi-DPI WebP wallpapers, 60/120Hz iOS ProMotion `-24%` parallax & full-width swipe-back, zero-delay post-back re-tap, scroll-safe Translucent Obsidian Ink Wash inbox press feedback, permanently mounted disabled phone/WhatsApp tooltips, dynamic `onLayout` dock spacing with 5-line input cap & auto-hiding predictive pills, WhatsApp-style text formatting (`*bold*`, `_italic_`, `~strike~`, `` `mono` ``, code blocks + live formatted inputs + stripped previews), iOS Launch & Glide outgoing/incoming animations with upward-arrow send button, and inverted `FlatList` push-up fix across `user-app`, `owner-app`, and `customer-web`.
-- **Health Gate**: `npm run type-check` passes cleanly (**5/5 workspaces, 0 errors**) via Turborepo `2.11.13`, and both Next.js 16.4.6 Turbopack production builds (`customer-web`, `admin-panel`) succeed cleanly.
-- **Secret Hygiene**: Removed all hardcoded API keys, JWTs, project refs, and admin credentials from `apps/user-app/app.config.ts`, `apps/admin-panel/src/app/login/page.tsx`, and all 5 `scripts/*.mjs` utilities (0 secret regex hits across source & doc files).
-- **Next Priority**: **Wave 4** (`Profile` & `Enquiries` redesign + tailored skeletons), and remaining **Phase 6** items (Deep Linking & Universal Links, Automated E2E Testing) — see [ROADMAP.md](./ROADMAP.md).
+- **Master UI/UX Overhaul (`feat/imperial-emerald-master-overhaul` — Waves `M0`–`M5`)** is complete locally following deep competitive research of Zillow, Airbnb, global, and Indian real estate apps:
+  - **Wave `M0` (`b57d49f`)**: Created shared `@real-estate/theme` (`packages/theme`) implementing **Imperial Emerald & Warm Limestone** light tokens, **Executive Obsidian** dark tokens, CSS variables (`tokens.css`), tonal ramps, typography, radii, and motion constants; added SQL migration `00000000000016_property_rich_media_and_pdp_v2.sql` (Indian luxury & RERA columns, zero-cost `property_videos` bucket, `media_kind` + `room_category` + `duration_sec`); added `@repo/api` video validation/upload/delete & URL-domain allowlist helpers.
+  - **Wave `M1` (`83506ba`)**: Shipped `apps/user-app` Flagship PDP v2 featuring the 4-tier media pipeline (Photos with room tags, Native Video Walkthroughs `<= 90s / 50MB`, Interactive 360° Panorama + CAD Floor Plan, Optional HTTPS 3D/VR embed URL), NRI multi-currency switcher (`INR`, `USD`, `AED`, `GBP`, `EUR`, `SGD`), Indian Stamp Duty + Female Buyer Rebate calculator, RERA verification modal, Valuation History, Recently Viewed compare bar, and Advisor Trust card.
+  - **Wave `M2` (`bbebf42`)**: Overhauled `apps/user-app` Explore Mapbox WebGL discovery & tri-state bottom sheet with Imperial Emerald pins, live Dark Mode `lightPreset`, and `hasVideoTour` / `reraOnly` quick filters.
+  - **Wave `M3` (`4c499b4`)**: Delivered full Light/Dark/System theme parity across `apps/user-app` (`Profile` theme switcher, `Enquiries` INR 4-step stepper + 1-tap Open Chat, `Notifications`, chrome, and 120Hz Chat harmonization).
+  - **Wave `M4` (`2825746`)**: Overhauled `@repo/ui` (`packages/ui`) and `apps/customer-web` with Tailwind v4 `@custom-variant dark` + `WebThemeProvider`, Desktop PDP v2, Mapbox dark mode, and cohesive Imperial Emerald styling across Saved, Enquiries, Profile, and Messages.
+  - **Wave `M5` (Current)**: Upgraded `apps/owner-app` with the 4-tier `<PropertyMediaUploader>`, RERA & luxury spec forms, INR currency fixes (`₹`), Executive Obsidian KPI dashboard/charts, and harmonized chat/map modals; overhauled `apps/admin-panel` (`AdminAuthGuard`, `ModerationQueue` with 4-tier media/RERA pills, `CityBoundaryManager`, `ApprovalDashboard` INR fix, `login`, `users`) onto Executive Obsidian & Imperial Emerald; added PostgreSQL `42703` backward-compatibility column fallback in `packages/api/src/properties.ts`.
+- **Health Gate**: `npm run type-check` passes (**6/6 workspaces, 0 errors** including `@real-estate/theme`), both Next.js 16.4.6 production builds (`customer-web`, `admin-panel`) pass (**2/2**), and legacy color/currency audits return **0 hits**.
+- **Pending Production DB Step**: Apply `supabase/migrations/00000000000016_property_rich_media_and_pdp_v2.sql` to the target Supabase project before enabling 4-tier video/360° uploads and new PDP v2 columns in production.
+- **Next Priority**: Apply migration `00000000000016` on target Supabase, Deep Linking & Universal Links, and Automated E2E Testing — see [ROADMAP.md](./ROADMAP.md).
 
 ---
 
-## 2. Live Workspace Health (`npm run type-check` Verified Dec 7, 2026)
+## 2. Live Workspace Health (`npm run type-check` Verified Dec 8, 2026)
 
 | Workspace / Check | Status | Verification Command & Notes | Details |
 |---|---|---|---|
-| `packages/api` (`@repo/api`) | **PASS (0 errors)** | `npm run type-check` via Turbo (`tsc --noEmit`) | [client.ts](./packages/api/src/client.ts) |
-| `apps/user-app` | **PASS (0 errors)** | Expo 58 / RN 0.88 `ColorValue`, `StatusBar`, `ScrollView` refs, `<WebView<{}>>`, and `app.config.ts` resolved cleanly | [app.config.ts](./apps/user-app/app.config.ts) |
-| `apps/owner-app` | **PASS (0 errors)** | Expo Router `id={undefined}`, `ColorValue`, `ComponentRef` refs, and `<WebView<{}>>` resolved cleanly | [\_layout.tsx](./apps/owner-app/app/_layout.tsx) |
-| `apps/customer-web` | **PASS (0 errors)** | `npm run type-check` + Next.js `16.4.6` Turbopack production build **PASS** (`10/10` static/dynamic routes) | [package.json](./apps/customer-web/package.json) |
-| `apps/admin-panel` | **PASS (0 errors)** | `npm run type-check` + Next.js `16.4.6` Turbopack production build **PASS** (`8/8` routes) | [login/page.tsx](./apps/admin-panel/src/app/login/page.tsx) |
-| CI (`.github/workflows/ci.yml`) | **READY / PASS** | `package-lock.json` restored; `turbo.json` + root/workspace `type-check` wired; builds verified locally | [ci.yml](./.github/workflows/ci.yml) |
+| `packages/theme` (`@real-estate/theme`) | **PASS (0 errors)** | Unified Imperial Emerald & Warm Limestone / Executive Obsidian tokens + CSS variables | [tokens.css](./packages/theme/styles/tokens.css) |
+| `packages/api` (`@repo/api`) | **PASS (0 errors)** | `npm run type-check` via Turbo (`tsc --noEmit`); 4-tier video helpers & `42703` fallback | [properties.ts](./packages/api/src/properties.ts) |
+| `apps/user-app` | **PASS (0 errors)** | PDP v2, 4-tier media viewer, Mapbox Dark Mode, Light/Dark/System ThemeContext | [app/property/\[id\].tsx](./apps/user-app/app/property/[id].tsx) |
+| `apps/owner-app` | **PASS (0 errors)** | 4-tier `<PropertyMediaUploader>`, RERA specs, INR fixes, Executive Obsidian analytics & chat | [PropertyMediaUploader.tsx](./apps/owner-app/components/PropertyMediaUploader.tsx) |
+| `apps/customer-web` | **PASS (0 errors)** | `npm run type-check` + Next.js `16.4.6` Turbopack production build **PASS** + `WebThemeProvider` | [globals.css](./apps/customer-web/src/app/globals.css) |
+| `apps/admin-panel` | **PASS (0 errors)** | `npm run type-check` + Next.js `16.4.6` Turbopack production build **PASS** + Executive Obsidian overhaul | [ModerationQueue.tsx](./apps/admin-panel/src/components/ModerationQueue.tsx) |
+| CI (`.github/workflows/ci.yml`) | **READY / PASS** | `package-lock.json` restored; `turbo.json` + 6/6 workspace `type-check` wired; builds verified locally | [ci.yml](./.github/workflows/ci.yml) |
 
 ---
 
@@ -66,6 +73,11 @@ Full historical feature checklists live in [ROADMAP.md](./ROADMAP.md); code/rout
 
 | Commit | Date | Summary | Scope |
 |---|---|---|---|
+| `2825746` | Dec 08, 2026 | Wave M4: `@repo/ui` & `apps/customer-web` Editorial Desktop Overhaul, Tailwind v4 `WebThemeProvider` & Dark Mode, Desktop PDP v2, Mapbox Dark Mode | `packages/ui`, `customer-web` |
+| `4c499b4` | Dec 08, 2026 | Wave M3: `apps/user-app` Full Dark Mode Parity, Profile Theme Switcher, Enquiries INR Stepper + 1-Tap Open Chat, Notifications & 120Hz Chat Harmonization | `user-app` |
+| `bbebf42` | Dec 08, 2026 | Wave M2: `apps/user-app` Explore Map & Tri-State Discovery Sheet Overhaul (Imperial Emerald pins, live Dark Mode, Video Tour & RERA filters) | `user-app` |
+| `83506ba` | Dec 08, 2026 | Wave M1: `apps/user-app` Flagship PDP v2 (4-Tier Media Pipeline, NRI Currency Switcher, Stamp Duty + Female Rebate, RERA Modal, Advisor Card) | `user-app` |
+| `b57d49f` | Dec 08, 2026 | Wave M0: `@real-estate/theme` Imperial Emerald & Executive Obsidian Tokens, Migration `00000000000016`, `@repo/api` Video Upload & Media Helpers | `packages/theme`, `@repo/api`, `supabase` |
 | `cbc6700` | Dec 07, 2026 | iOS `-24%` parallax & swipe-back, zero-delay re-taps, Obsidian Ink Wash press feedback, disabled phone/WhatsApp tooltips, dynamic dock spacing, WhatsApp formatting (`textFormatting.ts`, `FormattedChatText.tsx`), iOS Launch & Glide animations, and inverted `FlatList` push-up scroll fix | `user-app`, `owner-app`, `customer-web`, `@repo/api` |
 | `0a4e337` | Dec 06, 2026 | Instant fluid chat canvas (`ChatThreadCanvas.tsx`), unified `@repo/api` `chatStore` + `00000000000015_fast_inbox_bootstrap_rpc.sql`, pre-baked multi-DPI WebP wallpapers, and 60/120Hz transitions | Monorepo-wide |
 | `dbb0958` | Dec 06, 2026 | Pre-warm RAM chat canvas (`PersistentChatOverlay.tsx`) with 8-msg first paint and delayed shimmer | `user-app` |

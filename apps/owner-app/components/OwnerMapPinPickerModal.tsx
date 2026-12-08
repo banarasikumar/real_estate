@@ -14,6 +14,7 @@ import {
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OWNER_COLORS } from '../theme/tokens';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -190,7 +191,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #0f172a;
+      background: #121110;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
     }
     .mapboxgl-ctrl-logo, .mapboxgl-ctrl-attrib { display: none !important; }
@@ -217,9 +218,9 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
       width: 44px;
       height: 44px;
       border-radius: 50% 50% 50% 0;
-      background: linear-gradient(135deg, #10b981 0%, #047857 100%);
+      background: linear-gradient(135deg, #2EC4A0 0%, #0D5C4B 100%);
       border: 3px solid #ffffff;
-      box-shadow: 0 4px 16px rgba(4, 120, 87, 0.45);
+      box-shadow: 0 4px 16px rgba(13, 92, 75, 0.45);
       transform: rotate(-45deg);
       display: flex;
       align-items: center;
@@ -241,7 +242,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
       transform: translateX(-50%);
       width: 18px;
       height: 7px;
-      background: rgba(15, 23, 42, 0.35);
+      background: rgba(28, 25, 23, 0.35);
       border-radius: 50%;
       filter: blur(1.5px);
       transition: all 0.18s cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -256,7 +257,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
     .footprint-marker {
       width: 24px;
       height: 24px;
-      background: #10b981;
+      background: #0D5C4B;
       border: 2.5px solid #ffffff;
       color: #ffffff;
       font-size: 11px;
@@ -272,7 +273,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
     .ripple {
       position: absolute;
       border-radius: 50%;
-      background: rgba(16, 185, 129, 0.35);
+      background: rgba(46, 196, 160, 0.35);
       transform: scale(0);
       animation: rippleEffect 0.6s ease-out;
       pointer-events: none;
@@ -331,8 +332,8 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
         type: 'fill',
         source: 'footprint-source',
         paint: {
-          'fill-color': '#10b981',
-          'fill-opacity': 0.28
+          'fill-color': '#0D5C4B',
+          'fill-opacity': 0.24
         }
       });
 
@@ -341,7 +342,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
         type: 'line',
         source: 'footprint-source',
         paint: {
-          'line-color': '#059669',
+          'line-color': '#2EC4A0',
           'line-width': 2.8,
           'line-dasharray': [2, 1]
         }
@@ -478,13 +479,13 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
             id: 'footprint-fill',
             type: 'fill',
             source: 'footprint-source',
-            paint: { 'fill-color': '#10b981', 'fill-opacity': 0.28 }
+            paint: { 'fill-color': '#0D5C4B', 'fill-opacity': 0.24 }
           });
           map.addLayer({
             id: 'footprint-stroke',
             type: 'line',
             source: 'footprint-source',
-            paint: { 'line-color': '#059669', 'line-width': 2.8, 'line-dasharray': [2, 1] }
+            paint: { 'line-color': '#2EC4A0', 'line-width': 2.8, 'line-dasharray': [2, 1] }
           });
         }
       });
@@ -545,7 +546,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
               }}
               activeOpacity={0.7}
             >
-              <Ionicons name="close" size={18} color="#475569" />
+              <Ionicons name="close" size={18} color={OWNER_COLORS.inkSecondary} />
             </TouchableOpacity>
           </View>
         </View>
@@ -569,7 +570,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
             startInLoadingState={true}
             renderLoading={() => (
               <View style={styles.mapLoadingOverlay}>
-                <ActivityIndicator size="large" color="#059669" />
+                <ActivityIndicator size="large" color={OWNER_COLORS.brandPrimary} />
                 <Text style={styles.mapLoadingText}>Initializing 3D Mapbox...</Text>
               </View>
             )}
@@ -591,7 +592,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
                 <Ionicons
                   name="map-outline"
                   size={14}
-                  color={mapStyle === 'standard' ? '#0f172a' : '#64748b'}
+                  color={mapStyle === 'standard' ? OWNER_COLORS.inkPrimary : OWNER_COLORS.inkMuted}
                 />
                 <Text
                   style={[
@@ -614,7 +615,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
                 <Ionicons
                   name="earth-outline"
                   size={14}
-                  color={mapStyle === 'satellite' ? '#0f172a' : '#64748b'}
+                  color={mapStyle === 'satellite' ? OWNER_COLORS.inkPrimary : OWNER_COLORS.inkMuted}
                 />
                 <Text
                   style={[
@@ -640,7 +641,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
                 <Ionicons
                   name={footprintMode ? 'crop' : 'crop-outline'}
                   size={15}
-                  color={footprintMode ? '#ffffff' : '#0f172a'}
+                  color={footprintMode ? OWNER_COLORS.brandForeground : OWNER_COLORS.inkPrimary}
                 />
                 <Text
                   style={[
@@ -658,7 +659,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
                   onPress={handleClearFootprint}
                   activeOpacity={0.8}
                 >
-                  <Ionicons name="trash-outline" size={14} color="#dc2626" />
+                  <Ionicons name="trash-outline" size={14} color={OWNER_COLORS.danger} />
                   <Text style={styles.footprintClearText}>Clear</Text>
                 </TouchableOpacity>
               )}
@@ -668,7 +669,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
           {/* Footprint Tap Instructional Tooltip */}
           {footprintMode && (
             <View style={styles.footprintInstructionsCard}>
-              <Ionicons name="finger-print-outline" size={16} color="#059669" />
+              <Ionicons name="finger-print-outline" size={16} color={OWNER_COLORS.brandPrimary} />
               <Text style={styles.footprintInstructionsText}>
                 Tap 4 corners on the map to outline the building footprint (
                 {footprint.length}/4 corners)
@@ -704,21 +705,21 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
 const styles = StyleSheet.create({
   safeContainer: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
   },
   sheetHeader: {
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e2e8f0',
-    backgroundColor: '#ffffff',
+    borderBottomColor: OWNER_COLORS.borderHairline,
+    backgroundColor: OWNER_COLORS.surface,
   },
   dragGrabber: {
     width: 38,
     height: 5,
     borderRadius: 2.5,
-    backgroundColor: '#cbd5e1',
+    backgroundColor: OWNER_COLORS.borderHairline,
     alignSelf: 'center',
     marginBottom: 12,
   },
@@ -734,19 +735,19 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 19,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.3,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
   },
   closeCircleButton: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -754,33 +755,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
     paddingVertical: 9,
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: OWNER_COLORS.borderHairline,
   },
   coordLivePulse: {
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: '#10b981',
+    backgroundColor: OWNER_COLORS.executiveAccent,
     marginRight: 8,
   },
   coordinateText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1e293b',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.2,
   },
   mapContainer: {
     flex: 1,
     position: 'relative',
-    backgroundColor: '#0f172a',
+    backgroundColor: OWNER_COLORS.executiveDeep,
   },
   mapWebView: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    backgroundColor: OWNER_COLORS.executiveDeep,
   },
   mapLoadingOverlay: {
     position: 'absolute',
@@ -788,7 +789,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -796,7 +797,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     fontSize: 14,
     fontWeight: '500',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   floatingControlsContainer: {
     position: 'absolute',
@@ -813,13 +814,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
     borderRadius: 24,
     padding: 3,
-    shadowColor: '#000',
+    shadowColor: '#1C1917',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.12,
     shadowRadius: 8,
     elevation: 4,
     borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.8)',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   stylePillSegment: {
     flexDirection: 'row',
@@ -830,8 +831,8 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   stylePillActive: {
-    backgroundColor: '#ffffff',
-    shadowColor: '#000',
+    backgroundColor: OWNER_COLORS.surface,
+    shadowColor: '#1C1917',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 3,
@@ -840,10 +841,10 @@ const styles = StyleSheet.create({
   stylePillText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   stylePillTextActive: {
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     fontWeight: '700',
   },
   footprintBtnGroup: {
@@ -859,39 +860,41 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     paddingHorizontal: 12,
     gap: 5,
-    shadowColor: '#000',
+    shadowColor: '#1C1917',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.12,
     shadowRadius: 8,
     elevation: 4,
     borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.8)',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   footprintToggleActive: {
-    backgroundColor: '#059669',
-    borderColor: '#047857',
+    backgroundColor: OWNER_COLORS.brandPrimary,
+    borderColor: OWNER_COLORS.brandPressed,
   },
   footprintToggleText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   footprintToggleTextActive: {
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
   },
   footprintClearButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fee2e2',
+    backgroundColor: OWNER_COLORS.dangerSoft,
     borderRadius: 20,
     paddingVertical: 6,
     paddingHorizontal: 10,
     gap: 4,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.dangerBorder,
   },
   footprintClearText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#dc2626',
+    color: OWNER_COLORS.danger,
   },
   footprintInstructionsCard: {
     position: 'absolute',
@@ -905,34 +908,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    shadowColor: '#000',
+    shadowColor: '#1C1917',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.15,
     shadowRadius: 8,
     elevation: 5,
     borderWidth: 1,
-    borderColor: '#d1fae5',
+    borderColor: OWNER_COLORS.brandBorder,
   },
   footprintInstructionsText: {
     flex: 1,
     fontSize: 12,
-    color: '#065f46',
+    color: OWNER_COLORS.brandPressed,
     fontWeight: '600',
   },
   bottomActionBar: {
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#e2e8f0',
+    borderTopColor: OWNER_COLORS.borderHairline,
   },
   confirmButton: {
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     borderRadius: 14,
     paddingVertical: 15,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#059669',
+    shadowColor: OWNER_COLORS.brandPrimary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.28,
     shadowRadius: 10,

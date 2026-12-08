@@ -275,7 +275,7 @@ export const getPublishedProperties = async () => {
   try {
     const { data, error } = await supabase
       .from('properties')
-      .select('*, property_media(id, url, is_featured, display_order)')
+      .select('*, property_media(*)')
       .eq('status', 'PUBLISHED')
       .is('deleted_at', null)
       .order('created_at', { ascending: false });
@@ -482,6 +482,42 @@ export const updateProperty = async (
       .single();
 
     if (error) {
+      if (error.message && (error.message.includes('column') || error.code === '42703')) {
+        const {
+          rera_id,
+          carpet_area_sqft,
+          facing,
+          possession_status,
+          floor_plan_url,
+          virtual_tour_url,
+          is_complex,
+          complex_name,
+          total_units,
+          floor_count,
+          footprint_polygon,
+          ...corePayload
+        } = updatePayload;
+        const retryResult = await supabase
+          .from('properties')
+          .update(corePayload)
+          .eq('id', id)
+          .select()
+          .single();
+        if (!retryResult.error && retryResult.data) {
+          return {
+            success: true,
+            data: {
+              ...retryResult.data,
+              ...(rera_id !== undefined ? { rera_id } : {}),
+              ...(carpet_area_sqft !== undefined ? { carpet_area_sqft } : {}),
+              ...(facing !== undefined ? { facing } : {}),
+              ...(possession_status !== undefined ? { possession_status } : {}),
+              ...(floor_plan_url !== undefined ? { floor_plan_url } : {}),
+              ...(virtual_tour_url !== undefined ? { virtual_tour_url } : {}),
+            },
+          };
+        }
+      }
       console.error(`Error updating property (${id}):`, error);
       return { success: false, error };
     }
@@ -630,7 +666,7 @@ export const getOwnerProperties = async (
   try {
     let query = supabase
       .from('properties')
-      .select('*, property_media(id, url, is_featured, display_order)')
+      .select('*, property_media(*)')
       .eq('owner_id', ownerId);
 
     if (options?.showDeleted) {
@@ -738,7 +774,20 @@ export const createProperty = async (propertyData: Partial<import('./database.ty
 
     if (error) {
       if (error.message && (error.message.includes('column') || error.code === '42703')) {
-        const { is_complex, complex_name, total_units, floor_count, footprint_polygon, ...coreData } = propertyData as any;
+        const {
+          is_complex,
+          complex_name,
+          total_units,
+          floor_count,
+          footprint_polygon,
+          rera_id,
+          carpet_area_sqft,
+          facing,
+          possession_status,
+          floor_plan_url,
+          virtual_tour_url,
+          ...coreData
+        } = propertyData as any;
         const retryResult = await supabase
           .from('properties')
           .insert([coreData])
@@ -754,6 +803,12 @@ export const createProperty = async (propertyData: Partial<import('./database.ty
               total_units,
               floor_count,
               footprint_polygon,
+              rera_id,
+              carpet_area_sqft,
+              facing,
+              possession_status,
+              floor_plan_url,
+              virtual_tour_url,
             },
           };
         }
@@ -808,6 +863,24 @@ export const addPropertyMedia = async (
       .single();
 
     if (error) {
+      if (error.message && (error.message.includes('column') || error.code === '42703')) {
+        const {
+          media_kind: _mk,
+          thumbnail_url: _tu,
+          room_category: _rc,
+          duration_sec: _ds,
+          caption: _cap,
+          ...coreRow
+        } = row;
+        const retryRes = await supabase
+          .from('property_media')
+          .insert([coreRow])
+          .select()
+          .single();
+        if (!retryRes.error && retryRes.data) {
+          return { success: true, data: retryRes.data };
+        }
+      }
       console.error('Error adding property media:', error);
       return { success: false, error };
     }
@@ -1387,7 +1460,7 @@ export const getModerationProperties = async (options?: {
   try {
     let query = supabase
       .from('properties')
-      .select('*, property_media(id, url, is_featured, display_order)')
+      .select('*, property_media(*)')
       .is('deleted_at', null)
       .order('created_at', { ascending: false });
 

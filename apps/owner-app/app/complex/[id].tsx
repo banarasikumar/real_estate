@@ -27,6 +27,7 @@ import {
   UnitAvailability,
   Property,
 } from '@repo/api';
+import { OWNER_COLORS } from '../../theme/tokens';
 
 type FilterTab = 'ALL' | 'AVAILABLE' | 'RESERVED' | 'SOLD';
 
@@ -281,7 +282,7 @@ export default function ComplexManagerScreen() {
   if (loading) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#059669" />
+        <ActivityIndicator size="large" color={OWNER_COLORS.brandPrimary} />
         <Text style={styles.loadingLabel}>Loading Complex Units...</Text>
       </SafeAreaView>
     );
@@ -303,7 +304,7 @@ export default function ComplexManagerScreen() {
           }}
           activeOpacity={0.7}
         >
-          <Ionicons name="chevron-back" size={24} color="#0f172a" />
+          <Ionicons name="chevron-back" size={24} color={OWNER_COLORS.inkPrimary} />
         </TouchableOpacity>
 
         <View style={styles.headerTitleContainer}>
@@ -311,7 +312,7 @@ export default function ComplexManagerScreen() {
             {complexTitle}
           </Text>
           <View style={styles.locationRow}>
-            <Ionicons name="location-sharp" size={13} color="#059669" />
+            <Ionicons name="location-sharp" size={13} color={OWNER_COLORS.brandPrimary} />
             <Text style={styles.locationText} numberOfLines={1}>
               {complexAddress}
             </Text>
@@ -338,7 +339,7 @@ export default function ComplexManagerScreen() {
         data={filteredUnits}
         keyExtractor={(item) => item.id}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#059669']} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[OWNER_COLORS.brandPrimary]} />
         }
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
@@ -347,7 +348,7 @@ export default function ComplexManagerScreen() {
             <View style={styles.statsCard}>
               <View style={styles.statsCardHeader}>
                 <View style={styles.statsTitleRow}>
-                  <Ionicons name="business" size={18} color="#059669" />
+                  <Ionicons name="business" size={18} color={OWNER_COLORS.brandPrimary} />
                   <Text style={styles.statsCardTitle}>Tower Inventory Overview</Text>
                 </View>
                 <View style={styles.occupancyPill}>
@@ -366,7 +367,7 @@ export default function ComplexManagerScreen() {
                 <View style={styles.statDivider} />
 
                 <View style={styles.statBox}>
-                  <Text style={[styles.statValue, { color: '#059669' }]}>
+                  <Text style={[styles.statValue, { color: OWNER_COLORS.brandPrimary }]}>
                     {stats.available}
                   </Text>
                   <Text style={styles.statLabel}>Available</Text>
@@ -375,7 +376,7 @@ export default function ComplexManagerScreen() {
                 <View style={styles.statDivider} />
 
                 <View style={styles.statBox}>
-                  <Text style={[styles.statValue, { color: '#d97706' }]}>
+                  <Text style={[styles.statValue, { color: OWNER_COLORS.luxuryAccent }]}>
                     {stats.reserved}
                   </Text>
                   <Text style={styles.statLabel}>Reserved</Text>
@@ -384,7 +385,7 @@ export default function ComplexManagerScreen() {
                 <View style={styles.statDivider} />
 
                 <View style={styles.statBox}>
-                  <Text style={[styles.statValue, { color: '#64748b' }]}>
+                  <Text style={[styles.statValue, { color: OWNER_COLORS.inkMuted }]}>
                     {stats.sold}
                   </Text>
                   <Text style={styles.statLabel}>Sold</Text>
@@ -394,7 +395,7 @@ export default function ComplexManagerScreen() {
               {/* Price Spectrum Footer Row */}
               <View style={styles.priceSpectrumRow}>
                 <View style={styles.priceSpectrumTag}>
-                  <Ionicons name="pricetag-outline" size={13} color="#059669" />
+                  <Ionicons name="pricetag-outline" size={13} color={OWNER_COLORS.brandPrimary} />
                   <Text style={styles.priceSpectrumTagText}>Price Spectrum</Text>
                 </View>
                 <Text style={styles.priceSpectrumValue}>{stats.priceSpectrum}</Text>
@@ -530,15 +531,15 @@ export default function ComplexManagerScreen() {
                     disabled={isBusy}
                   >
                     {isBusy ? (
-                      <ActivityIndicator size="small" color="#059669" />
+                      <ActivityIndicator size="small" color={OWNER_COLORS.brandPrimary} />
                     ) : item.availability === 'AVAILABLE' ? (
                       <>
-                        <Ionicons name="time-outline" size={14} color="#b45309" />
+                        <Ionicons name="time-outline" size={14} color={OWNER_COLORS.luxuryAccent} />
                         <Text style={styles.quickToggleBtnTextReserve}>Mark Reserved</Text>
                       </>
                     ) : (
                       <>
-                        <Ionicons name="checkmark-circle-outline" size={14} color="#059669" />
+                        <Ionicons name="checkmark-circle-outline" size={14} color={OWNER_COLORS.brandPrimary} />
                         <Text style={styles.quickToggleBtnTextAvailable}>Mark Available</Text>
                       </>
                     )}
@@ -770,18 +771,18 @@ export default function ComplexManagerScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.canvas,
     alignItems: 'center',
     justifyContent: 'center',
   },
   loadingLabel: {
     marginTop: 12,
     fontSize: 14,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     fontWeight: '600',
   },
   headerBar: {
@@ -790,15 +791,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: OWNER_COLORS.borderHairline,
   },
   backButton: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -809,7 +810,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.3,
   },
   locationRow: {
@@ -820,13 +821,13 @@ const styles = StyleSheet.create({
   },
   locationText: {
     fontSize: 12,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   headerInfoButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 8,
@@ -835,15 +836,14 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 90,
   },
-  // Overall Stats Card
   statsCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
     marginBottom: 16,
-    shadowColor: '#000',
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 8,
@@ -863,26 +863,26 @@ const styles = StyleSheet.create({
   statsCardTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   occupancyPill: {
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     paddingVertical: 4,
     paddingHorizontal: 9,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
   },
   occupancyPillText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
   statsGrid: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 8,
@@ -894,19 +894,19 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.3,
   },
   statLabel: {
     fontSize: 11,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     fontWeight: '600',
     marginTop: 2,
   },
   statDivider: {
     width: 1,
     height: 24,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.borderHairline,
   },
   priceSpectrumRow: {
     flexDirection: 'row',
@@ -915,7 +915,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: OWNER_COLORS.surfaceSubtle,
   },
   priceSpectrumTag: {
     flexDirection: 'row',
@@ -925,17 +925,18 @@ const styles = StyleSheet.create({
   priceSpectrumTagText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   priceSpectrumValue: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
-  // Segmented Tabs
   segmentedTabBar: {
     flexDirection: 'row',
-    backgroundColor: '#e2e8f0',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.borderHairline,
     borderRadius: 12,
     padding: 3,
     marginBottom: 16,
@@ -948,7 +949,7 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   segmentTabActive: {
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
@@ -958,21 +959,20 @@ const styles = StyleSheet.create({
   segmentTabText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   segmentTabTextActive: {
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     fontWeight: '700',
   },
-  // Unit Cards
   unitCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
+    borderColor: OWNER_COLORS.borderHairline,
+    shadowColor: OWNER_COLORS.inkPrimary,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
     shadowRadius: 6,
@@ -992,14 +992,14 @@ const styles = StyleSheet.create({
   unitNumberText: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.3,
   },
   floorPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     paddingVertical: 2,
     paddingHorizontal: 7,
     borderRadius: 6,
@@ -1007,75 +1007,75 @@ const styles = StyleSheet.create({
   floorPillText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   badgeAvailable: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     paddingVertical: 4,
     paddingHorizontal: 9,
     borderRadius: 20,
     gap: 5,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
   },
   dotAvailable: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
   },
   badgeTextAvailable: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
     letterSpacing: 0.3,
   },
   badgeReserved: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fffbeb',
+    backgroundColor: OWNER_COLORS.luxurySoft,
     paddingVertical: 4,
     paddingHorizontal: 9,
     borderRadius: 20,
     gap: 5,
     borderWidth: 1,
-    borderColor: '#fde68a',
+    borderColor: OWNER_COLORS.luxuryBorder,
   },
   dotReserved: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#d97706',
+    backgroundColor: OWNER_COLORS.luxuryAccent,
   },
   badgeTextReserved: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#b45309',
+    color: OWNER_COLORS.luxuryAccent,
     letterSpacing: 0.3,
   },
   badgeSold: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     paddingVertical: 4,
     paddingHorizontal: 9,
     borderRadius: 20,
     gap: 5,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: OWNER_COLORS.borderHairline,
   },
   dotSold: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#64748b',
+    backgroundColor: OWNER_COLORS.inkMuted,
   },
   badgeTextSold: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#475569',
+    color: OWNER_COLORS.inkSecondary,
     letterSpacing: 0.3,
   },
   unitSpecsRow: {
@@ -1085,7 +1085,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: OWNER_COLORS.surfaceSubtle,
   },
   specItem: {
     flexDirection: 'row',
@@ -1094,7 +1094,7 @@ const styles = StyleSheet.create({
   },
   specText: {
     fontSize: 12,
-    color: '#475569',
+    color: OWNER_COLORS.inkSecondary,
     fontWeight: '500',
   },
   unitActionFooter: {
@@ -1110,12 +1110,12 @@ const styles = StyleSheet.create({
   unitPriceText: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.4,
   },
   unitPricePeriod: {
     fontSize: 12,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     fontWeight: '600',
   },
   quickToggleBtn: {
@@ -1127,24 +1127,24 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   quickToggleBtnToReserve: {
-    backgroundColor: '#fffbeb',
+    backgroundColor: OWNER_COLORS.luxurySoft,
     borderWidth: 1,
-    borderColor: '#fde68a',
+    borderColor: OWNER_COLORS.luxuryBorder,
   },
   quickToggleBtnToAvailable: {
-    backgroundColor: '#ecfdf5',
+    backgroundColor: OWNER_COLORS.brandSoft,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: OWNER_COLORS.brandBorder,
   },
   quickToggleBtnTextReserve: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#b45309',
+    color: OWNER_COLORS.luxuryAccent,
   },
   quickToggleBtnTextAvailable: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
   },
   soldNoticeBadge: {
     flexDirection: 'row',
@@ -1153,14 +1153,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 8,
     borderRadius: 6,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
   },
   soldNoticeText: {
     fontSize: 11,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     fontWeight: '600',
   },
-  // Empty State
   emptyState: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1171,7 +1170,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
@@ -1179,11 +1178,11 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     textAlign: 'center',
     marginTop: 4,
     marginBottom: 16,
@@ -1192,17 +1191,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 10,
   },
   emptyAddButtonText: {
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
     fontSize: 13,
     fontWeight: '700',
   },
-  // Floating + Add Unit Button
   floatingButtonContainer: {
     position: 'absolute',
     bottom: 20,
@@ -1211,40 +1209,39 @@ const styles = StyleSheet.create({
   floatingAddButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     paddingVertical: 13,
     paddingHorizontal: 18,
     borderRadius: 28,
     gap: 6,
-    shadowColor: '#059669',
+    shadowColor: OWNER_COLORS.brandPrimary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 10,
     elevation: 6,
   },
   floatingAddButtonText: {
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
     fontSize: 15,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
-  // Modal Styles
   modalSafeContainer: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: OWNER_COLORS.surface,
   },
   modalHeader: {
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: OWNER_COLORS.borderHairline,
   },
   modalGrabber: {
     width: 38,
     height: 5,
     borderRadius: 2.5,
-    backgroundColor: '#cbd5e1',
+    backgroundColor: OWNER_COLORS.borderHairline,
     alignSelf: 'center',
     marginBottom: 12,
   },
@@ -1256,19 +1253,19 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 19,
     fontWeight: '800',
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
     letterSpacing: -0.3,
   },
   modalSubtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
     marginTop: 2,
   },
   modalCloseBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1290,18 +1287,18 @@ const styles = StyleSheet.create({
   formLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#334155',
+    color: OWNER_COLORS.inkSecondary,
     marginBottom: 6,
   },
   formInput: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
-    color: '#0f172a',
+    color: OWNER_COLORS.inkPrimary,
   },
   pillSelectorRow: {
     flexDirection: 'row',
@@ -1312,47 +1309,47 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OWNER_COLORS.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OWNER_COLORS.borderHairline,
     alignItems: 'center',
   },
   pillSelectorBtnActive: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandSoft,
+    borderColor: OWNER_COLORS.brandPrimary,
   },
   pillSelectorText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748b',
+    color: OWNER_COLORS.inkMuted,
   },
   pillSelectorTextActive: {
-    color: '#059669',
+    color: OWNER_COLORS.brandPrimary,
     fontWeight: '800',
   },
   modalBottomBar: {
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#e2e8f0',
-    backgroundColor: '#ffffff',
+    borderTopColor: OWNER_COLORS.borderHairline,
+    backgroundColor: OWNER_COLORS.surface,
   },
   modalSubmitButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: OWNER_COLORS.brandPrimary,
     borderRadius: 12,
     paddingVertical: 14,
     gap: 8,
-    shadowColor: '#059669',
+    shadowColor: OWNER_COLORS.brandPrimary,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.25,
     shadowRadius: 6,
     elevation: 3,
   },
   modalSubmitButtonText: {
-    color: '#ffffff',
+    color: OWNER_COLORS.brandForeground,
     fontSize: 15,
     fontWeight: '700',
   },

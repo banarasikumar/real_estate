@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ChatAttachment, formatFileSize } from '@repo/api';
+import { OWNER_COLORS } from '../../theme/tokens';
 
 let cachedVoiceNoteBubble: React.ComponentType<{
   attachment: ChatAttachment;
@@ -53,12 +54,12 @@ interface ChatMediaBubbleProps {
 const getDocBadge = (fileName: string, mimeType: string) => {
   const lower = `${fileName} ${mimeType}`.toLowerCase();
   if (lower.includes('pdf')) {
-    return { label: 'PDF', bg: '#ffe4e6', text: '#be123c' };
+    return { label: 'PDF', bg: OWNER_COLORS.luxurySoft, text: OWNER_COLORS.luxuryAccent };
   }
   if (lower.includes('xls') || lower.includes('sheet') || lower.includes('excel')) {
-    return { label: 'XLS', bg: '#dcfce7', text: '#15803d' };
+    return { label: 'XLS', bg: OWNER_COLORS.brandSoft, text: OWNER_COLORS.brandPrimary };
   }
-  return { label: 'DOC', bg: '#dbeafe', text: '#1d4ed8' };
+  return { label: 'DOC', bg: OWNER_COLORS.surfaceSubtle, text: OWNER_COLORS.inkPrimary };
 };
 
 export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
@@ -66,7 +67,7 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
   signedUrls,
   isOutgoing,
   caption,
-  accentColor = '#2563eb',
+  accentColor = OWNER_COLORS.brandPrimary,
   activeAudioId,
   onActivateAudio,
   onOpenLightbox,

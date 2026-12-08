@@ -10,6 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { CHAT_ATTACHMENT_LIMITS, formatFileSize } from '@repo/api';
 import type { StagedChatAttachment } from './chatMediaUtils';
+import { OWNER_COLORS } from '../../theme/tokens';
 
 interface StagedAttachmentsTrayProps {
   items: StagedChatAttachment[];
@@ -20,7 +21,7 @@ interface StagedAttachmentsTrayProps {
 export const StagedAttachmentsTray: React.FC<StagedAttachmentsTrayProps> = ({
   items,
   onRemove,
-  accentColor = '#2563eb',
+  accentColor = OWNER_COLORS.brandPrimary,
 }) => {
   if (!items || items.length === 0) return null;
 
