@@ -929,7 +929,7 @@ export function MapboxView({
     [restoreCameraAfterDraw]
   );
 
-  // Update or Create Price Pill Markers in Imperial Emerald
+  // Update or Create Price Pill Markers using Airbnb Porcelain Pins + Imperial Emerald Active
   useEffect(() => {
     if (!mapInstanceRef.current) return;
     const map = mapInstanceRef.current;
@@ -954,7 +954,7 @@ export function MapboxView({
         const pillBtn = document.createElement("button");
         pillBtn.type = "button";
         pillBtn.className =
-          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#0D5C4B] text-white";
+          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-white text-[#1C1917] border border-[#1C1917]/15 shadow-[0_3px_10px_rgba(28,25,23,0.22)]";
 
         const textSpan = document.createElement("span");
         textSpan.innerText = property.pricePill;
@@ -962,7 +962,7 @@ export function MapboxView({
 
         const pointerCaret = document.createElement("div");
         pointerCaret.className =
-          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 transition-colors duration-200 bg-[#0D5C4B]";
+          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 transition-colors duration-200 bg-white border-r border-b border-[#1C1917]/15";
         pillBtn.appendChild(pointerCaret);
 
         el.appendChild(pillBtn);
@@ -996,31 +996,34 @@ export function MapboxView({
       const isHovered = hoveredPropertyId === property.id;
       const isViewed = isPropertyViewed(property.id);
       const isHighlighted = isSelected || isHovered;
+      const useDarkNightPin = isDark && mapStyleKey !== "satellite";
 
       markerItem.element.style.zIndex = isHighlighted ? "50" : "10";
 
       if (isHighlighted) {
-        markerItem.pillBtn.className =
-          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-4 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 scale-110 shadow-2xl bg-[#1C1917] text-white ring-2 ring-[#2EC4A0]";
-        markerItem.pointerCaret.className =
-          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#1C1917]";
+        markerItem.pillBtn.className = useDarkNightPin
+          ? "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-4 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 scale-110 shadow-[0_8px_22px_rgba(0,0,0,0.55)] bg-[#2EC4A0] text-[#0A221C] border-2 border-white"
+          : "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-4 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 scale-110 shadow-[0_8px_22px_rgba(13,92,75,0.42)] bg-[#0D5C4B] text-white border-2 border-white";
+        markerItem.pointerCaret.className = useDarkNightPin
+          ? "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#2EC4A0]"
+          : "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#0D5C4B]";
       } else if (isViewed) {
-        markerItem.pillBtn.className = isDark
-          ? "relative inline-flex items-center justify-center font-bold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#132A24] text-[#2EC4A0] border border-[#1F4B3F] shadow-xs hover:scale-105"
-          : "relative inline-flex items-center justify-center font-bold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#EEF7F4] text-[#0D5C4B] border border-[#CBE5DC] shadow-xs hover:scale-105";
-        markerItem.pointerCaret.className = isDark
-          ? "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#132A24] border-r border-b border-[#1F4B3F]"
-          : "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#EEF7F4] border-r border-b border-[#CBE5DC]";
-      } else if (isDark || mapStyleKey === "satellite") {
+        markerItem.pillBtn.className = useDarkNightPin
+          ? "relative inline-flex items-center justify-center font-bold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#1A1816] text-[#A8A29E] border border-white/20 shadow-sm hover:scale-105"
+          : "relative inline-flex items-center justify-center font-bold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#F4F2ED] text-[#57534E] border border-[#1C1917]/15 shadow-sm hover:scale-105";
+        markerItem.pointerCaret.className = useDarkNightPin
+          ? "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#1A1816] border-r border-b border-white/20"
+          : "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#F4F2ED] border-r border-b border-[#1C1917]/15";
+      } else if (useDarkNightPin) {
         markerItem.pillBtn.className =
-          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#2EC4A0] text-[#0A221C] border border-[#179B7C] shadow-lg hover:scale-105";
+          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#242321] text-[#F5F4F0] border border-white/25 shadow-[0_4px_14px_rgba(0,0,0,0.55)] hover:scale-105 hover:bg-[#2E2C29]";
         markerItem.pointerCaret.className =
-          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#2EC4A0]";
+          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#242321] border-r border-b border-white/25";
       } else {
         markerItem.pillBtn.className =
-          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-[#0D5C4B] text-white border border-[#084235] shadow-md hover:scale-105 hover:bg-[#084235] hover:shadow-xl";
+          "relative inline-flex items-center justify-center font-extrabold whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs tracking-tight transition-all duration-200 bg-white text-[#1C1917] border border-[#1C1917]/15 shadow-[0_3px_10px_rgba(28,25,23,0.22)] hover:scale-105 hover:bg-[#FAF9F6] hover:shadow-[0_6px_16px_rgba(28,25,23,0.28)]";
         markerItem.pointerCaret.className =
-          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#0D5C4B]";
+          "absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-white border-r border-b border-[#1C1917]/15";
       }
     });
   }, [

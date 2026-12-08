@@ -168,3 +168,67 @@ export const EMERALD_TONAL_RAMP: Record<ThemeMode, EmeraldTonalRamp> = {
     track: '#2E2B27',
   },
 } as const;
+
+export interface MapPinTokens {
+  pillBg: string;
+  pillText: string;
+  pillSubText: string;
+  pillBorder: string;
+  dotBg: string;
+  dotText: string;
+  dotBorder: string;
+  clusterBg: string;
+  clusterText: string;
+  clusterBorder: string;
+  selectedBg: string;
+  selectedText: string;
+  selectedSubText: string;
+  selectedBorder: string;
+  viewedBg: string;
+  viewedText: string;
+  viewedSubText: string;
+  viewedBorder: string;
+}
+
+export const IMPERIAL_EMERALD_MAP_PINS: Record<ThemeMode, MapPinTokens> = {
+  light: {
+    pillBg: '#FFFFFF',
+    pillText: '#1C1917',
+    pillSubText: '#57534E',
+    pillBorder: 'rgba(28, 25, 23, 0.16)',
+    dotBg: '#1C1917',
+    dotText: '#FFFFFF',
+    dotBorder: '#FFFFFF',
+    clusterBg: '#1C1917',
+    clusterText: '#FFFFFF',
+    clusterBorder: '#FFFFFF',
+    selectedBg: '#0D5C4B',
+    selectedText: '#FFFFFF',
+    selectedSubText: 'rgba(255, 255, 255, 0.90)',
+    selectedBorder: '#FFFFFF',
+    viewedBg: '#F4F2ED',
+    viewedText: '#57534E',
+    viewedSubText: '#78716C',
+    viewedBorder: 'rgba(28, 25, 23, 0.18)',
+  },
+  dark: {
+    pillBg: '#242321',
+    pillText: '#F5F4F0',
+    pillSubText: '#A8A29E',
+    pillBorder: 'rgba(255, 255, 255, 0.26)',
+    dotBg: '#F5F4F0',
+    dotText: '#1C1917',
+    dotBorder: '#1C1917',
+    clusterBg: '#242321',
+    clusterText: '#F5F4F0',
+    clusterBorder: 'rgba(255, 255, 255, 0.30)',
+    selectedBg: '#2EC4A0',
+    selectedText: '#0A221C',
+    selectedSubText: 'rgba(10, 34, 28, 0.85)',
+    selectedBorder: '#FFFFFF',
+    viewedBg: '#1A1816',
+    viewedText: '#A8A29E',
+    viewedSubText: '#78716C',
+    viewedBorder: 'rgba(255, 255, 255, 0.16)',
+  },
+} as const;

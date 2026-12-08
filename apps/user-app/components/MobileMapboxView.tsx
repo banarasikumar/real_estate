@@ -195,8 +195,14 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
     const token = process.env.EXPO_PUBLIC_MAPBOX_TOKEN || '';
 
-    // Capture initial center, listType & theme once so htmlContent NEVER reloads the WebView
-    const initialConfigRef = useRef<{ lng: number; lat: number; listType: string; isDark: boolean } | null>(null);
+    // Capture initial center, listType, mapType & theme once so htmlContent NEVER reloads the WebView
+    const initialConfigRef = useRef<{
+      lng: number;
+      lat: number;
+      listType: string;
+      mapType: 'standard' | 'satellite';
+      isDark: boolean;
+    } | null>(null);
     if (!initialConfigRef.current) {
       const firstMarker = effectiveMarkers.find(
         (m: any) => typeof m.latitude === 'number' && typeof m.longitude === 'number'
@@ -205,6 +211,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         lng: firstMarker ? firstMarker.longitude : 72.8777,
         lat: firstMarker ? firstMarker.latitude : 19.076,
         listType: effectiveListType,
+        mapType,
         isDark,
       };
     }
@@ -440,7 +447,13 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
     // Static HTML document memoized ONLY on [token] so WebView NEVER reloads on filter/mode/theme changes
     const htmlContent = useMemo(() => {
-      const { lng: initLng, lat: initLat, listType: initListType, isDark: initIsDark } = initialConfigRef.current!;
+      const {
+        lng: initLng,
+        lat: initLat,
+        listType: initListType,
+        mapType: initMapType,
+        isDark: initIsDark,
+      } = initialConfigRef.current!;
       const initCanvasBg = initIsDark ? '#121110' : '#FAF9F6';
       return `<!DOCTYPE html>
 <html>
@@ -484,43 +497,44 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           pillBg: '#FFFFFF',
           pillText: '#1C1917',
           pillSubText: '#57534E',
-          pillBorder: '#D6D3CD',
-          dotPrimary: '#0D5C4B',
+          pillBorder: 'rgba(28, 25, 23, 0.16)',
+          dotPrimary: '#1C1917',
           dotText: '#FFFFFF',
           dotBorder: '#FFFFFF',
           selectedBg: '#0D5C4B',
           selectedText: '#FFFFFF',
-          selectedSubText: 'rgba(255, 255, 255, 0.88)',
+          selectedSubText: 'rgba(255, 255, 255, 0.90)',
           selectedBorder: '#FFFFFF',
-          viewedBg: '#EEF7F4',
-          viewedText: '#084235',
-          viewedSubText: '#0D5C4B',
-          viewedBorder: '#CBE5DC',
+          viewedBg: '#F4F2ED',
+          viewedText: '#57534E',
+          viewedSubText: '#78716C',
+          viewedBorder: 'rgba(28, 25, 23, 0.18)',
           polyFill: '#0D5C4B',
           polyStroke: '#084235'
         },
         dark: {
-          pillBg: '#1C1A18',
+          pillBg: '#242321',
           pillText: '#F5F4F0',
           pillSubText: '#A8A29E',
-          pillBorder: '#3D3934',
-          dotPrimary: '#2EC4A0',
-          dotText: '#0A221C',
-          dotBorder: '#121110',
+          pillBorder: 'rgba(255, 255, 255, 0.26)',
+          dotPrimary: '#F5F4F0',
+          dotText: '#1C1917',
+          dotBorder: '#1C1917',
           selectedBg: '#2EC4A0',
           selectedText: '#0A221C',
           selectedSubText: 'rgba(10, 34, 28, 0.85)',
-          selectedBorder: '#121110',
-          viewedBg: '#132A24',
-          viewedText: '#5CE0BE',
-          viewedSubText: '#2EC4A0',
-          viewedBorder: '#1F4B3F',
+          selectedBorder: '#FFFFFF',
+          viewedBg: '#1A1816',
+          viewedText: '#A8A29E',
+          viewedSubText: '#78716C',
+          viewedBorder: 'rgba(255, 255, 255, 0.16)',
           polyFill: '#2EC4A0',
           polyStroke: '#5CE0BE'
         }
       };
 
       window.__listType = ${JSON.stringify(initListType)};
+      window.__mapStyleType = ${JSON.stringify(initMapType)};
       window.__isDark = ${JSON.stringify(initIsDark)};
       window.__markersData = [];
       window.__pendingPolygon = null;
@@ -536,8 +550,14 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       var offscreenCanvas = document.createElement('canvas');
       var offscreenCtx = offscreenCanvas.getContext('2d', { willReadFrequently: true });
 
+      function getPinThemeKey() {
+        return window.__mapStyleType === 'satellite'
+          ? 'light'
+          : (window.__isDark ? 'dark' : 'light');
+      }
+
       function getPalette() {
-        return window.__isDark ? PALETTES.dark : PALETTES.light;
+        return getPinThemeKey() === 'dark' ? PALETTES.dark : PALETTES.light;
       }
 
       function postRN(obj) {
@@ -705,10 +725,10 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
       // 1. Single-unit circular dot (Far zoom + Close zoom fallback)
       function ensureDotSprite(state) {
-        var theme = window.__isDark ? 'dark' : 'light';
+        var theme = getPinThemeKey();
         var key = 'dot:' + theme + ':' + state;
         var c = resolveStateColors(state, 'dot');
-        var diameter = c.isSelected ? 17 : 12;
+        var diameter = c.isSelected ? 18 : 13;
         var pad = 5;
         var size = diameter + pad * 2;
         return registerCanvasImage(key, size, size, function(ctx) {
@@ -716,9 +736,9 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           var cy = size / 2;
           var r = diameter / 2;
           ctx.save();
-          ctx.shadowColor = c.isSelected ? 'rgba(15, 23, 42, 0.42)' : 'rgba(15, 23, 42, 0.28)';
-          ctx.shadowBlur = c.isSelected ? 5 : 3;
-          ctx.shadowOffsetY = 1;
+          ctx.shadowColor = c.isSelected ? 'rgba(28, 25, 23, 0.42)' : 'rgba(28, 25, 23, 0.30)';
+          ctx.shadowBlur = c.isSelected ? 6 : 4;
+          ctx.shadowOffsetY = 1.5;
           ctx.beginPath();
           ctx.arc(cx, cy, r, 0, Math.PI * 2);
           ctx.fillStyle = c.bg;
@@ -727,23 +747,15 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
           ctx.beginPath();
           ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.lineWidth = c.isSelected ? 2.4 : 1.8;
-          ctx.strokeStyle = c.isViewed ? '#FFFFFF' : c.border;
+          ctx.lineWidth = c.isSelected ? 2.4 : 2.2;
+          ctx.strokeStyle = c.border;
           ctx.stroke();
-
-          if (c.isViewed) {
-            ctx.beginPath();
-            ctx.arc(cx, cy, r - 1.3, 0, Math.PI * 2);
-            ctx.lineWidth = 1;
-            ctx.strokeStyle = c.border;
-            ctx.stroke();
-          }
         });
       }
 
       // 2. Multi-unit circular building badge (Far zoom)
       function ensureMultiFarSprite(state) {
-        var theme = window.__isDark ? 'dark' : 'light';
+        var theme = getPinThemeKey();
         var key = 'bldg-far:' + theme + ':' + state;
         var c = resolveStateColors(state, 'dot');
         var diameter = c.isSelected ? 30 : 25;
@@ -755,8 +767,8 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           var r = diameter / 2;
 
           ctx.save();
-          ctx.shadowColor = c.isSelected ? 'rgba(15, 23, 42, 0.42)' : 'rgba(15, 23, 42, 0.30)';
-          ctx.shadowBlur = c.isSelected ? 6 : 4;
+          ctx.shadowColor = c.isSelected ? 'rgba(28, 25, 23, 0.42)' : 'rgba(28, 25, 23, 0.30)';
+          ctx.shadowBlur = c.isSelected ? 6 : 4.5;
           ctx.shadowOffsetY = 1.5;
           ctx.beginPath();
           ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -767,16 +779,8 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           ctx.beginPath();
           ctx.arc(cx, cy, r, 0, Math.PI * 2);
           ctx.lineWidth = c.isSelected ? 2.4 : 2.0;
-          ctx.strokeStyle = '#FFFFFF';
+          ctx.strokeStyle = c.border;
           ctx.stroke();
-
-          if (c.isViewed) {
-            ctx.beginPath();
-            ctx.arc(cx, cy, r - 1.5, 0, Math.PI * 2);
-            ctx.lineWidth = 1;
-            ctx.strokeStyle = c.border;
-            ctx.stroke();
-          }
 
           var glyphSize = c.isSelected ? 14.5 : 12.5;
           drawBuildingOnFill(
@@ -792,7 +796,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
       // 3. Single-unit Close Price Pill (e.g. ₹1.4K, ₹28K, ₹1.4L, ₹2.4Cr)
       function ensureSinglePillSprite(label, state) {
-        var theme = window.__isDark ? 'dark' : 'light';
+        var theme = getPinThemeKey();
         var safeLabel = String(label || '₹--');
         var key = 'pill:' + theme + ':' + state + ':' + safeLabel;
         if (registeredSprites.has(key) && map.hasImage(key)) return key;
@@ -817,9 +821,9 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           var y = margin;
 
           ctx.save();
-          ctx.shadowColor = c.isSelected ? 'rgba(15, 23, 42, 0.38)' : 'rgba(15, 23, 42, 0.26)';
-          ctx.shadowBlur = c.isSelected ? 6 : 4;
-          ctx.shadowOffsetY = 1.5;
+          ctx.shadowColor = c.isSelected ? 'rgba(28, 25, 23, 0.40)' : 'rgba(28, 25, 23, 0.30)';
+          ctx.shadowBlur = c.isSelected ? 8 : 6;
+          ctx.shadowOffsetY = 2;
           drawPillWithCaret(ctx, x, y, pillW, pillH, pillH / 2, caretW, caretH);
           ctx.fillStyle = c.bg;
           ctx.fill();
@@ -840,7 +844,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
       // 4. Multi-unit Close Two-Tier Capsule ("3 units" + [building] ₹85K+)
       function ensureMultiCloseSprite(unitsCount, priceLabel, state) {
-        var theme = window.__isDark ? 'dark' : 'light';
+        var theme = getPinThemeKey();
         var u = Math.max(2, Number(unitsCount) || 2);
         var p = String(priceLabel || '₹--');
         var topText = u + ' units';
@@ -874,9 +878,9 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           var y = margin;
 
           ctx.save();
-          ctx.shadowColor = c.isSelected ? 'rgba(15, 23, 42, 0.40)' : 'rgba(15, 23, 42, 0.28)';
-          ctx.shadowBlur = c.isSelected ? 7 : 4.5;
-          ctx.shadowOffsetY = 1.5;
+          ctx.shadowColor = c.isSelected ? 'rgba(28, 25, 23, 0.42)' : 'rgba(28, 25, 23, 0.30)';
+          ctx.shadowBlur = c.isSelected ? 8 : 6;
+          ctx.shadowOffsetY = 2;
           drawPillWithCaret(ctx, x, y, pillW, pillH, 11, caretW, caretH);
           ctx.fillStyle = c.bg;
           ctx.fill();
@@ -1240,6 +1244,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       };
 
       window.setMapStyle = function(type) {
+        window.__mapStyleType = type === 'satellite' ? 'satellite' : 'standard';
         var styleUrl = type === 'satellite'
           ? 'mapbox://styles/mapbox/standard-satellite'
           : 'mapbox://styles/mapbox/standard';

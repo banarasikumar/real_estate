@@ -37,6 +37,7 @@ export const PropertyEmbeddedLocationCard = React.memo<PropertyEmbeddedLocationC
         ? 'mapbox://styles/mapbox/dark-v11'
         : 'mapbox://styles/mapbox/light-v11';
       const pinBg = colors.brandPrimary;
+      const pinFg = colors.brandForeground;
       const safeLng = Number.isFinite(property.longitude) ? property.longitude : 72.8156;
       const safeLat = Number.isFinite(property.latitude) ? property.latitude : 19.0024;
       return `<!DOCTYPE html>
@@ -53,7 +54,7 @@ export const PropertyEmbeddedLocationCard = React.memo<PropertyEmbeddedLocationC
     background: ${pinBg}; border: 3px solid #ffffff;
     box-shadow: 0 4px 12px rgba(0,0,0,0.32);
     display: flex; align-items: center; justify-content: center;
-    color: #ffffff; font-family: sans-serif; font-weight: 800; font-size: 13px;
+    color: ${pinFg}; font-family: sans-serif; font-weight: 800; font-size: 13px;
   }
 </style>
 </head>
@@ -76,7 +77,7 @@ export const PropertyEmbeddedLocationCard = React.memo<PropertyEmbeddedLocationC
 </script>
 </body>
 </html>`;
-    }, [property.longitude, property.latitude, isDark, colors.brandPrimary]);
+    }, [property.longitude, property.latitude, isDark, colors.brandPrimary, colors.brandForeground]);
 
     const handleEstimateCustomCommute = () => {
       const trimmed = destinationQuery.trim();

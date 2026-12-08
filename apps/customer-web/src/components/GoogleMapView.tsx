@@ -533,18 +533,13 @@ export default function GoogleMapView({
 
       renderHtml() {
         if (!this.div) return;
-        const isDark = this.currentMapType === "satellite";
         const pillClass = this.isHighlighted
-          ? "bg-[#1C1917] text-white shadow-xl scale-110 ring-2 ring-[#2EC4A0]"
-          : isDark
-          ? "bg-[#2EC4A0] text-[#0A221C] border border-[#179B7C] shadow-md hover:scale-105"
-          : "bg-[#0D5C4B] text-white border border-[#084235] shadow-md hover:scale-105 hover:bg-[#084235]";
+          ? "bg-[#0D5C4B] text-white border-2 border-white shadow-xl scale-110"
+          : "bg-white text-[#1C1917] border border-[#1C1917]/15 shadow-[0_3px_10px_rgba(28,25,23,0.24)] hover:scale-105 hover:bg-[#FAF9F6]";
 
         const caretColor = this.isHighlighted
-          ? "bg-[#1C1917]"
-          : isDark
-          ? "bg-[#2EC4A0]"
-          : "bg-[#0D5C4B]";
+          ? "bg-[#0D5C4B]"
+          : "bg-white border-r border-b border-[#1C1917]/15";
 
         this.div.innerHTML = `
           <button type="button" class="group relative flex items-center justify-center font-bold px-3 py-1.5 rounded-full text-xs transition-all duration-200 ${pillClass}">
@@ -978,15 +973,13 @@ export default function GoogleMapView({
                       if (onSelectProperty) onSelectProperty(property);
                     }}
                   >
-                    {/* Custom HTML Price Pill Marker */}
+                    {/* Custom HTML Price Pill Marker (Airbnb Porcelain + Imperial Emerald Active) */}
                     <button
                       type="button"
                       className={`group relative flex items-center justify-center font-bold px-3 py-1.5 rounded-full text-xs transition-all duration-200 ${
                         isHighlighted
-                          ? "bg-[#1C1917] text-white shadow-xl scale-115 ring-2 ring-[#2EC4A0]"
-                          : mapType === "satellite"
-                          ? "bg-[#2EC4A0] text-[#0A221C] border border-[#179B7C] shadow-md hover:scale-105"
-                          : "bg-[#0D5C4B] text-white border border-[#084235] shadow-md hover:scale-105 hover:bg-[#084235]"
+                          ? "bg-[#0D5C4B] text-white border-2 border-white shadow-xl scale-115"
+                          : "bg-white text-[#1C1917] border border-[#1C1917]/15 shadow-[0_3px_10px_rgba(28,25,23,0.24)] hover:scale-105 hover:bg-[#FAF9F6]"
                       }`}
                     >
                       <span>{property.pricePill}</span>
@@ -995,10 +988,8 @@ export default function GoogleMapView({
                       <div
                         className={`absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 transition-colors ${
                           isHighlighted
-                            ? "bg-[#1C1917]"
-                            : mapType === "satellite"
-                            ? "bg-[#2EC4A0]"
-                            : "bg-[#0D5C4B]"
+                            ? "bg-[#0D5C4B]"
+                            : "bg-white border-r border-b border-[#1C1917]/15"
                         }`}
                       />
                     </button>
