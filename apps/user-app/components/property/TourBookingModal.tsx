@@ -18,6 +18,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { createEnquiry, getOrCreateConversation, useAuth } from '@repo/api';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -66,6 +67,7 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
+  const { colors, shadows } = useAppTheme();
 
   const [tourType, setTourType] = useState<TourType>('IN_PERSON');
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>(TIME_SLOTS[1]); // default: 11:00 AM
@@ -186,85 +188,134 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.bottomSheetCard}
+          style={[
+            styles.bottomSheetCard,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.borderHairline,
+            },
+            shadows.floating,
+          ]}
         >
           <View style={[styles.sheetSafeContent, { paddingBottom: Math.max(insets.bottom, 14) + 6 }]}>
-            {/* iOS Pull Down Pill Handle */}
+            {/* Pull Down Pill Handle */}
             <View style={styles.handleContainer}>
-              <View style={styles.sheetDragHandle} />
+              <View style={[styles.sheetDragHandle, { backgroundColor: colors.borderHairline }]} />
             </View>
 
             {/* If Confirmed: Celebratory Confirmation View */}
             {isConfirmed ? (
               <View style={styles.confirmedContainer}>
-                {/* Celebratory Icon */}
-                <View style={styles.celebrateOuterRing}>
-                  <View style={styles.celebrateInnerCircle}>
-                    <Ionicons name="checkmark" size={38} color="#ffffff" />
+                <View style={[styles.celebrateOuterRing, { backgroundColor: colors.brandSoft }]}>
+                  <View style={[styles.celebrateInnerCircle, { backgroundColor: colors.brandPrimary }]}>
+                    <Ionicons name="checkmark" size={38} color={colors.brandForeground} />
                   </View>
                 </View>
 
-                <Text style={styles.confirmedTitle}>Tour Scheduled!</Text>
-                <Text style={styles.confirmedSubtitle}>
+                <Text style={[styles.confirmedTitle, { color: colors.inkPrimary }]}>
+                  Tour Scheduled!
+                </Text>
+                <Text style={[styles.confirmedSubtitle, { color: colors.inkSecondary }]}>
                   Your appointment request has been confirmed with {agentName}.
                 </Text>
 
                 {/* Booking Summary Card */}
-                <View style={styles.confirmationSummaryCard}>
+                <View
+                  style={[
+                    styles.confirmationSummaryCard,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.borderHairline,
+                    },
+                  ]}
+                >
                   <View style={styles.summaryPropertyRow}>
-                    <MaterialCommunityIcons name="home-city-outline" size={20} color="#0f172a" />
-                    <Text style={styles.summaryPropertyTitle} numberOfLines={1}>
+                    <MaterialCommunityIcons
+                      name="home-city-outline"
+                      size={20}
+                      color={colors.inkPrimary}
+                    />
+                    <Text style={[styles.summaryPropertyTitle, { color: colors.inkPrimary }]} numberOfLines={1}>
                       {propertyTitle}
                     </Text>
                   </View>
 
-                  <View style={styles.summaryDivider} />
+                  <View style={[styles.summaryDivider, { backgroundColor: colors.borderHairline }]} />
 
                   <View style={styles.summaryDetailsGrid}>
                     <View style={styles.summaryDetailItem}>
-                      <Text style={styles.summaryDetailLabel}>TOUR FORMAT</Text>
+                      <Text style={[styles.summaryDetailLabel, { color: colors.inkSecondary }]}>
+                        TOUR FORMAT
+                      </Text>
                       <View style={styles.summaryDetailValueRow}>
                         <Ionicons
                           name={tourType === 'IN_PERSON' ? 'walk' : 'videocam'}
                           size={15}
-                          color="#0284c7"
+                          color={colors.brandPrimary}
                         />
-                        <Text style={styles.summaryDetailValueText}>
+                        <Text style={[styles.summaryDetailValueText, { color: colors.inkPrimary }]}>
                           {tourType === 'IN_PERSON' ? 'In-Person Tour' : 'Live Video'}
                         </Text>
                       </View>
                     </View>
 
                     <View style={styles.summaryDetailItem}>
-                      <Text style={styles.summaryDetailLabel}>DATE & TIME</Text>
+                      <Text style={[styles.summaryDetailLabel, { color: colors.inkSecondary }]}>
+                        DATE & TIME
+                      </Text>
                       <View style={styles.summaryDetailValueRow}>
-                        <Ionicons name="calendar-outline" size={15} color="#059669" />
-                        <Text style={styles.summaryDetailValueText}>
+                        <Ionicons name="calendar-outline" size={15} color={colors.brandPrimary} />
+                        <Text style={[styles.summaryDetailValueText, { color: colors.inkPrimary }]}>
                           {selectedDay?.dayOfWeek}, {selectedTimeSlot}
                         </Text>
                       </View>
                     </View>
                   </View>
 
-                  <View style={styles.summaryDivider} />
+                  <View style={[styles.summaryDivider, { backgroundColor: colors.borderHairline }]} />
 
                   {/* Agent Info in Summary */}
                   <View style={styles.summaryAgentRow}>
-                    <Image source={{ uri: agentAvatarUrl }} style={styles.summaryAgentAvatar} />
+                    <Image
+                      source={{ uri: agentAvatarUrl }}
+                      style={[styles.summaryAgentAvatar, { backgroundColor: colors.borderHairline }]}
+                    />
                     <View style={styles.summaryAgentInfo}>
-                      <Text style={styles.summaryAgentName}>{agentName}</Text>
-                      <Text style={styles.summaryAgentAgency}>{agentAgency}</Text>
+                      <Text style={[styles.summaryAgentName, { color: colors.inkPrimary }]}>
+                        {agentName}
+                      </Text>
+                      <Text style={[styles.summaryAgentAgency, { color: colors.inkSecondary }]}>
+                        {agentAgency}
+                      </Text>
                     </View>
-                    <View style={styles.summaryStatusPill}>
-                      <Text style={styles.summaryStatusText}>Pending Confirmation</Text>
+                    <View
+                      style={[
+                        styles.summaryStatusPill,
+                        {
+                          backgroundColor: colors.warningSoft,
+                          borderColor: colors.warningBorder,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.summaryStatusText, { color: colors.warning }]}>
+                        Pending Confirmation
+                      </Text>
                     </View>
                   </View>
                 </View>
 
                 {/* Confirmation Notice */}
-                <View style={styles.calendarNoticeBox}>
-                  <Ionicons name="mail-unread-outline" size={18} color="#0284c7" />
-                  <Text style={styles.calendarNoticeText}>
+                <View
+                  style={[
+                    styles.calendarNoticeBox,
+                    {
+                      backgroundColor: colors.brandSoft,
+                      borderColor: colors.brandBorder,
+                    },
+                  ]}
+                >
+                  <Ionicons name="mail-unread-outline" size={18} color={colors.brandPrimary} />
+                  <Text style={[styles.calendarNoticeText, { color: colors.brandPrimary }]}>
                     A calendar invite and location details have been dispatched to your verified account email.
                   </Text>
                 </View>
@@ -272,25 +323,29 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                 {/* Action Buttons */}
                 <View style={styles.confirmationActionsRow}>
                   <TouchableOpacity
-                    style={styles.chatAgentPrimaryButton}
+                    style={[styles.chatAgentPrimaryButton, { backgroundColor: colors.brandPrimary }]}
                     onPress={handleOpenChat}
                     activeOpacity={0.85}
                   >
                     <Ionicons
                       name="chatbubble-ellipses"
                       size={18}
-                      color="#ffffff"
+                      color={colors.brandForeground}
                       style={{ marginRight: 6 }}
                     />
-                    <Text style={styles.chatAgentPrimaryText}>Chat with Agent</Text>
+                    <Text style={[styles.chatAgentPrimaryText, { color: colors.brandForeground }]}>
+                      Chat with Agent
+                    </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={styles.doneSecondaryButton}
+                    style={[styles.doneSecondaryButton, { backgroundColor: colors.surfaceSubtle }]}
                     onPress={handleResetAndClose}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.doneSecondaryText}>Done</Text>
+                    <Text style={[styles.doneSecondaryText, { color: colors.inkSecondary }]}>
+                      Done
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -303,38 +358,66 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
               >
                 {/* Header Row with Close */}
                 <View style={styles.sheetHeader}>
-                  <View>
-                    <Text style={styles.sheetMainTitle}>Schedule a Tour</Text>
-                    <Text style={styles.sheetSubTitle} numberOfLines={1}>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={[styles.sheetMainTitle, { color: colors.inkPrimary }]}>
+                      Schedule a Tour
+                    </Text>
+                    <Text style={[styles.sheetSubTitle, { color: colors.inkSecondary }]} numberOfLines={1}>
                       {propertyTitle}
                     </Text>
                   </View>
                   <TouchableOpacity
                     onPress={handleResetAndClose}
-                    style={styles.sheetCloseButton}
+                    style={[styles.sheetCloseButton, { backgroundColor: colors.surfaceSubtle }]}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   >
-                    <Ionicons name="close" size={22} color="#0f172a" />
+                    <Ionicons name="close" size={22} color={colors.inkPrimary} />
                   </TouchableOpacity>
                 </View>
 
                 {/* Error Banner if any */}
                 {errorMessage && (
-                  <View style={styles.errorBanner}>
-                    <Ionicons name="alert-circle" size={18} color="#e11d48" />
-                    <Text style={styles.errorBannerText}>{errorMessage}</Text>
+                  <View
+                    style={[
+                      styles.errorBanner,
+                      {
+                        backgroundColor: colors.dangerSoft,
+                        borderColor: colors.dangerBorder,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="alert-circle" size={18} color={colors.danger} />
+                    <Text style={[styles.errorBannerText, { color: colors.danger }]}>
+                      {errorMessage}
+                    </Text>
                   </View>
                 )}
 
                 {/* 1. Tour Type Segmented Control */}
                 <View style={styles.sectionBlock}>
-                  <Text style={styles.sectionLabel}>TOUR TYPE</Text>
-                  <View style={styles.segmentedContainer}>
+                  <Text style={[styles.sectionLabel, { color: colors.inkSecondary }]}>
+                    TOUR TYPE
+                  </Text>
+                  <View
+                    style={[
+                      styles.segmentedContainer,
+                      {
+                        backgroundColor: colors.surfaceSubtle,
+                        borderColor: colors.borderHairline,
+                      },
+                    ]}
+                  >
                     <TouchableOpacity
                       activeOpacity={0.8}
                       style={[
                         styles.segmentButton,
-                        tourType === 'IN_PERSON' && styles.segmentButtonActive,
+                        tourType === 'IN_PERSON' && [
+                          styles.segmentButtonActive,
+                          {
+                            backgroundColor: colors.surface,
+                            shadowColor: colors.inkPrimary,
+                          },
+                        ],
                       ]}
                       onPress={() => {
                         triggerSelectionHaptic();
@@ -344,12 +427,13 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                       <Ionicons
                         name="walk"
                         size={17}
-                        color={tourType === 'IN_PERSON' ? '#0f172a' : '#64748b'}
+                        color={tourType === 'IN_PERSON' ? colors.brandPrimary : colors.inkSecondary}
                         style={{ marginRight: 6 }}
                       />
                       <Text
                         style={[
                           styles.segmentButtonText,
+                          { color: tourType === 'IN_PERSON' ? colors.inkPrimary : colors.inkSecondary },
                           tourType === 'IN_PERSON' && styles.segmentButtonTextActive,
                         ]}
                       >
@@ -361,7 +445,13 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                       activeOpacity={0.8}
                       style={[
                         styles.segmentButton,
-                        tourType === 'VIDEO' && styles.segmentButtonActive,
+                        tourType === 'VIDEO' && [
+                          styles.segmentButtonActive,
+                          {
+                            backgroundColor: colors.surface,
+                            shadowColor: colors.inkPrimary,
+                          },
+                        ],
                       ]}
                       onPress={() => {
                         triggerSelectionHaptic();
@@ -371,12 +461,13 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                       <Ionicons
                         name="videocam"
                         size={17}
-                        color={tourType === 'VIDEO' ? '#0f172a' : '#64748b'}
+                        color={tourType === 'VIDEO' ? colors.brandPrimary : colors.inkSecondary}
                         style={{ marginRight: 6 }}
                       />
                       <Text
                         style={[
                           styles.segmentButtonText,
+                          { color: tourType === 'VIDEO' ? colors.inkPrimary : colors.inkSecondary },
                           tourType === 'VIDEO' && styles.segmentButtonTextActive,
                         ]}
                       >
@@ -389,10 +480,10 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                     <Ionicons
                       name={tourType === 'IN_PERSON' ? 'walk-outline' : 'videocam-outline'}
                       size={15}
-                      color="#64748b"
+                      color={colors.inkSecondary}
                       style={{ marginRight: 6 }}
                     />
-                    <Text style={styles.tourTypeDescription}>
+                    <Text style={[styles.tourTypeDescription, { color: colors.inkSecondary }]}>
                       {tourType === 'IN_PERSON'
                         ? 'Meet with the listing advisor on-site for a private 45-minute tour.'
                         : 'HD live video walkthrough with real-time room Q&A.'}
@@ -403,8 +494,10 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                 {/* 2. Horizontal Scrollable Date Picker Row for Next 7 Days */}
                 <View style={styles.sectionBlock}>
                   <View style={styles.sectionLabelRow}>
-                    <Text style={styles.sectionLabel}>SELECT DATE</Text>
-                    <Text style={styles.selectedDateSub}>
+                    <Text style={[styles.sectionLabel, { color: colors.inkSecondary, marginBottom: 0 }]}>
+                      SELECT DATE
+                    </Text>
+                    <Text style={[styles.selectedDateSub, { color: colors.brandPrimary }]}>
                       {selectedDay ? selectedDay.fullDateStr : ''}
                     </Text>
                   </View>
@@ -420,7 +513,13 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                         <TouchableOpacity
                           key={day.id}
                           activeOpacity={0.8}
-                          style={[styles.dateCard, isSelected && styles.dateCardActive]}
+                          style={[
+                            styles.dateCard,
+                            {
+                              backgroundColor: isSelected ? colors.brandPrimary : colors.surfaceSubtle,
+                              borderColor: isSelected ? colors.brandPrimary : colors.borderHairline,
+                            },
+                          ]}
                           onPress={() => {
                             triggerSelectionHaptic();
                             setSelectedDayId(day.id);
@@ -429,7 +528,7 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                           <Text
                             style={[
                               styles.dateCardDayOfWeek,
-                              isSelected && styles.dateCardDayOfWeekActive,
+                              { color: isSelected ? colors.brandForeground : colors.inkSecondary },
                             ]}
                           >
                             {day.dayOfWeek}
@@ -437,7 +536,7 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                           <Text
                             style={[
                               styles.dateCardDayNum,
-                              isSelected && styles.dateCardDayNumActive,
+                              { color: isSelected ? colors.brandForeground : colors.inkPrimary },
                             ]}
                           >
                             {day.dayNum}
@@ -445,7 +544,7 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                           <Text
                             style={[
                               styles.dateCardMonth,
-                              isSelected && styles.dateCardMonthActive,
+                              { color: isSelected ? colors.brandForeground : colors.inkSecondary },
                             ]}
                           >
                             {day.month}
@@ -458,7 +557,9 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
 
                 {/* 3. Time Slot Pills */}
                 <View style={styles.sectionBlock}>
-                  <Text style={styles.sectionLabel}>SELECT TIME SLOT</Text>
+                  <Text style={[styles.sectionLabel, { color: colors.inkSecondary }]}>
+                    SELECT TIME SLOT
+                  </Text>
                   <View style={styles.timeSlotsGrid}>
                     {TIME_SLOTS.map((slot) => {
                       const isSelected = slot === selectedTimeSlot;
@@ -468,7 +569,10 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                           activeOpacity={0.8}
                           style={[
                             styles.timeSlotPill,
-                            isSelected && styles.timeSlotPillActive,
+                            {
+                              backgroundColor: isSelected ? colors.brandPrimary : colors.surfaceSubtle,
+                              borderColor: isSelected ? colors.brandPrimary : colors.borderHairline,
+                            },
                           ]}
                           onPress={() => {
                             triggerSelectionHaptic();
@@ -478,12 +582,13 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                           <Ionicons
                             name="time-outline"
                             size={14}
-                            color={isSelected ? '#ffffff' : '#64748b'}
+                            color={isSelected ? colors.brandForeground : colors.inkSecondary}
                             style={{ marginRight: 5 }}
                           />
                           <Text
                             style={[
                               styles.timeSlotText,
+                              { color: isSelected ? colors.brandForeground : colors.inkPrimary },
                               isSelected && styles.timeSlotTextActive,
                             ]}
                           >
@@ -497,11 +602,20 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
 
                 {/* 4. Optional Message / Notes Input */}
                 <View style={styles.sectionBlock}>
-                  <Text style={styles.sectionLabel}>SPECIAL REQUESTS OR QUESTIONS (OPTIONAL)</Text>
+                  <Text style={[styles.sectionLabel, { color: colors.inkSecondary }]}>
+                    SPECIAL REQUESTS OR QUESTIONS (OPTIONAL)
+                  </Text>
                   <TextInput
-                    style={styles.notesInput}
+                    style={[
+                      styles.notesInput,
+                      {
+                        backgroundColor: colors.surfaceSubtle,
+                        borderColor: colors.borderHairline,
+                        color: colors.inkPrimary,
+                      },
+                    ]}
                     placeholder="E.g., Society maintenance details, covered parking access, or preferred move-in window..."
-                    placeholderTextColor="#94a3b8"
+                    placeholderTextColor={colors.inkMuted}
                     value={notes}
                     onChangeText={setNotes}
                     multiline
@@ -510,11 +624,24 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
                 </View>
 
                 {/* Agent Assurance Bar */}
-                <View style={styles.agentAssuranceRow}>
-                  <Image source={{ uri: agentAvatarUrl }} style={styles.agentSmallAvatar} />
+                <View
+                  style={[
+                    styles.agentAssuranceRow,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.borderHairline,
+                    },
+                  ]}
+                >
+                  <Image
+                    source={{ uri: agentAvatarUrl }}
+                    style={[styles.agentSmallAvatar, { backgroundColor: colors.borderHairline }]}
+                  />
                   <View style={styles.agentAssuranceTextGroup}>
-                    <Text style={styles.agentAssuranceTitle}>Hosted by {agentName}</Text>
-                    <Text style={styles.agentAssuranceSubtitle}>
+                    <Text style={[styles.agentAssuranceTitle, { color: colors.inkPrimary }]}>
+                      Hosted by {agentName}
+                    </Text>
+                    <Text style={[styles.agentAssuranceSubtitle, { color: colors.inkSecondary }]}>
                       {agentAgency} • Verified Tour Host
                     </Text>
                   </View>
@@ -522,25 +649,36 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
 
                 {/* Primary CTA Button with Loading State */}
                 <TouchableOpacity
-                  style={[styles.primaryCTAButton, loading && { opacity: 0.8 }]}
+                  style={[
+                    styles.primaryCTAButton,
+                    { backgroundColor: colors.brandPrimary },
+                    shadows.floating,
+                    loading && { opacity: 0.8 },
+                  ]}
                   onPress={handleBookTour}
                   disabled={loading}
                   activeOpacity={0.85}
                 >
                   {loading ? (
                     <View style={styles.loadingRow}>
-                      <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
-                      <Text style={styles.primaryCTAText}>Securing Appointment...</Text>
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.brandForeground}
+                        style={{ marginRight: 8 }}
+                      />
+                      <Text style={[styles.primaryCTAText, { color: colors.brandForeground }]}>
+                        Securing Appointment...
+                      </Text>
                     </View>
                   ) : (
                     <View style={styles.ctaRow}>
                       <Ionicons
                         name="calendar"
                         size={18}
-                        color="#ffffff"
+                        color={colors.brandForeground}
                         style={{ marginRight: 8 }}
                       />
-                      <Text style={styles.primaryCTAText}>
+                      <Text style={[styles.primaryCTAText, { color: colors.brandForeground }]}>
                         Request Tour with {agentName}
                       </Text>
                     </View>
@@ -558,22 +696,17 @@ export const TourBookingModal: React.FC<TourBookingModalProps> = ({
 const styles = StyleSheet.create({
   backdropOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    backgroundColor: 'rgba(18, 17, 16, 0.54)',
     justifyContent: 'flex-end',
   },
   backdropDismissArea: {
     flex: 1,
   },
   bottomSheetCard: {
-    backgroundColor: '#ffffff',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    borderTopWidth: 1,
     maxHeight: SCREEN_HEIGHT * 0.9,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.16,
-    shadowRadius: 14,
-    elevation: 16,
   },
   sheetSafeContent: {
     paddingBottom: 16,
@@ -585,7 +718,6 @@ const styles = StyleSheet.create({
   sheetDragHandle: {
     width: 40,
     height: 5,
-    backgroundColor: '#cbd5e1',
     borderRadius: 3,
   },
   formScrollContent: {
@@ -601,11 +733,9 @@ const styles = StyleSheet.create({
   sheetMainTitle: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0f172a',
   },
   sheetSubTitle: {
     fontSize: 13,
-    color: '#64748b',
     marginTop: 2,
     maxWidth: 260,
   },
@@ -613,24 +743,20 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff1f2',
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#fecdd3',
     marginBottom: 14,
     gap: 8,
   },
   errorBannerText: {
     fontSize: 13,
-    color: '#e11d48',
     fontWeight: '600',
     flex: 1,
   },
@@ -646,22 +772,18 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#64748b',
     letterSpacing: 0.6,
     marginBottom: 8,
   },
   selectedDateSub: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#0284c7',
   },
   segmentedContainer: {
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
     borderRadius: 16,
     padding: 4,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
   },
   segmentButton: {
     flex: 1,
@@ -672,8 +794,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   segmentButtonActive: {
-    backgroundColor: '#ffffff',
-    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -682,10 +802,8 @@ const styles = StyleSheet.create({
   segmentButtonText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
   },
   segmentButtonTextActive: {
-    color: '#0f172a',
     fontWeight: '700',
   },
   tourTypeInfoRow: {
@@ -696,7 +814,6 @@ const styles = StyleSheet.create({
   },
   tourTypeDescription: {
     fontSize: 12,
-    color: '#64748b',
     lineHeight: 16,
     flex: 1,
   },
@@ -709,44 +826,21 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 16,
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
     borderWidth: 1.5,
-    borderColor: '#e2e8f0',
-  },
-  dateCardActive: {
-    backgroundColor: '#0f172a',
-    borderColor: '#0f172a',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 3,
   },
   dateCardDayOfWeek: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#64748b',
     textTransform: 'uppercase',
-  },
-  dateCardDayOfWeekActive: {
-    color: '#94a3b8',
   },
   dateCardDayNum: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
     marginVertical: 2,
-  },
-  dateCardDayNumActive: {
-    color: '#ffffff',
   },
   dateCardMonth: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#64748b',
-  },
-  dateCardMonthActive: {
-    color: '#cbd5e1',
   },
   timeSlotsGrid: {
     flexDirection: 'row',
@@ -756,45 +850,32 @@ const styles = StyleSheet.create({
   timeSlotPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#e2e8f0',
-  },
-  timeSlotPillActive: {
-    backgroundColor: '#0f172a',
-    borderColor: '#0f172a',
   },
   timeSlotText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#334155',
   },
   timeSlotTextActive: {
-    color: '#ffffff',
     fontWeight: '700',
   },
   notesInput: {
-    backgroundColor: '#f8fafc',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     padding: 12,
     fontSize: 13,
-    color: '#0f172a',
     minHeight: 70,
     textAlignVertical: 'top',
   },
   agentAssuranceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
     padding: 10,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     marginBottom: 16,
     gap: 10,
   },
@@ -809,23 +890,15 @@ const styles = StyleSheet.create({
   agentAssuranceTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
   },
   agentAssuranceSubtitle: {
     fontSize: 11,
-    color: '#64748b',
   },
   primaryCTAButton: {
-    backgroundColor: '#e11d48',
     paddingVertical: 15,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#e11d48',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
   },
   ctaRow: {
     flexDirection: 'row',
@@ -838,7 +911,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryCTAText: {
-    color: '#ffffff',
     fontSize: 15,
     fontWeight: '700',
   },
@@ -852,7 +924,6 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderRadius: 38,
-    backgroundColor: '#ecfdf5',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
@@ -861,24 +932,16 @@ const styles = StyleSheet.create({
     width: 58,
     height: 58,
     borderRadius: 29,
-    backgroundColor: '#059669',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#059669',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
   },
   confirmedTitle: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#0f172a',
     marginBottom: 6,
   },
   confirmedSubtitle: {
     fontSize: 13,
-    color: '#64748b',
     textAlign: 'center',
     lineHeight: 18,
     marginBottom: 18,
@@ -886,11 +949,9 @@ const styles = StyleSheet.create({
   },
   confirmationSummaryCard: {
     width: '100%',
-    backgroundColor: '#f8fafc',
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     marginBottom: 14,
   },
   summaryPropertyRow: {
@@ -901,12 +962,10 @@ const styles = StyleSheet.create({
   summaryPropertyTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0f172a',
     flex: 1,
   },
   summaryDivider: {
     height: 1,
-    backgroundColor: '#e2e8f0',
     marginVertical: 12,
   },
   summaryDetailsGrid: {
@@ -919,7 +978,6 @@ const styles = StyleSheet.create({
   summaryDetailLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#64748b',
     letterSpacing: 0.5,
     marginBottom: 4,
   },
@@ -931,7 +989,6 @@ const styles = StyleSheet.create({
   summaryDetailValueText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
   },
   summaryAgentRow: {
     flexDirection: 'row',
@@ -949,37 +1006,31 @@ const styles = StyleSheet.create({
   summaryAgentName: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
   },
   summaryAgentAgency: {
     fontSize: 11,
-    color: '#64748b',
   },
   summaryStatusPill: {
-    backgroundColor: '#fef3c7',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
+    borderWidth: 1,
   },
   summaryStatusText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#d97706',
   },
   calendarNoticeBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f0f9ff',
     padding: 12,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#bae6fd',
     marginBottom: 20,
     gap: 10,
   },
   calendarNoticeText: {
     fontSize: 12,
-    color: '#0369a1',
     lineHeight: 16,
     flex: 1,
   },
@@ -991,17 +1042,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0f172a',
     paddingVertical: 14,
     borderRadius: 16,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 3,
   },
   chatAgentPrimaryText: {
-    color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
   },
@@ -1010,12 +1054,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: '#f1f5f9',
   },
   doneSecondaryText: {
-    color: '#475569',
     fontSize: 14,
     fontWeight: '600',
   },
 });
+
 export default TourBookingModal;

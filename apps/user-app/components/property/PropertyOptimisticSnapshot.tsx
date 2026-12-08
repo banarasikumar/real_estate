@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Image,
+  TouchableOpacity,
+  Platform,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
@@ -13,11 +20,18 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import { useAppTheme } from '../../theme/ThemeProvider';
 import {
+  DISPLAY_CURRENCY_OPTIONS,
+  estimateMonthlyPayment,
+  formatINRCompact,
   formatINRFull,
   formatINRPerSqft,
-  estimateMonthlyPayment,
+  formatPerSqftInCurrency,
+  formatPriceInCurrency,
+  type DisplayCurrency,
 } from '../../utils/currency';
+import { triggerSelectionHaptic } from '../../utils/haptics';
 import { HERO_HEIGHT } from './PropertyHeroParallaxCarousel';
 import { PropertyBelowFoldSkeleton } from './PropertyDetailsSkeleton';
 
@@ -51,6 +65,7 @@ export interface PropertyOverviewHeaderProps {
   isRent: boolean;
   propType?: string;
   isVerified?: boolean;
+  price: number;
   priceFormatted: string;
   estimatedMonthly: number;
   ratePerSqft?: string | null;
@@ -59,13 +74,24 @@ export interface PropertyOverviewHeaderProps {
   bedrooms: number;
   bathrooms: number;
   areaSqft: number;
+  carpetAreaSqft?: number;
   parkingSpaces: number;
   yearBuilt: number;
+  floorNumber?: number;
+  totalFloors?: number;
   possessionStatus: string;
   facing: string;
   furnishing: string;
   reraId: string;
+  listedDaysAgo?: number;
+  viewsCount?: number;
+  savesCount?: number;
+  deltaPercent?: number;
+  currency?: DisplayCurrency;
+  onChangeCurrency?: (next: DisplayCurrency) => void;
   onPressEstimatedMonthly?: () => void;
+  onPressRera?: () => void;
+  onPressCall?: () => void;
   animateDetailsOnReveal?: boolean;
   headlineAlreadyRevealed?: boolean;
 }
@@ -75,6 +101,7 @@ export const PropertyOverviewHeader = React.memo<PropertyOverviewHeaderProps>(
     isRent,
     propType,
     isVerified,
+    price,
     priceFormatted,
     estimatedMonthly,
     ratePerSqft,
@@ -83,16 +110,26 @@ export const PropertyOverviewHeader = React.memo<PropertyOverviewHeaderProps>(
     bedrooms,
     bathrooms,
     areaSqft,
+    carpetAreaSqft,
     parkingSpaces,
-    yearBuilt,
+    floorNumber,
+    totalFloors,
     possessionStatus,
     facing,
-    furnishing,
-    reraId,
+    listedDaysAgo = 5,
+    viewsCount = 418,
+    savesCount = 64,
+    deltaPercent,
+    currency = 'INR',
+    onChangeCurrency,
     onPressEstimatedMonthly,
+    onPressRera,
+    onPressCall,
     animateDetailsOnReveal,
     headlineAlreadyRevealed = false,
   }) => {
+    const { colors } = useAppTheme();
+
     const headlineOpacity = useSharedValue(
       animateDetailsOnReveal === false && !headlineAlreadyRevealed ? 0 : 1
     );
@@ -106,19 +143,15 @@ export const PropertyOverviewHeader = React.memo<PropertyOverviewHeaderProps>(
       }
 
       if (headlineAlreadyRevealed) {
-        // Cached card: Status, INR Price & Title already revealed by PropertyFluidLoader -> lock rock-solid
         headlineOpacity.value = 1;
-
         if (!animateDetailsOnReveal) {
           detailsOpacity.value = 0;
           return;
         }
-
         detailsOpacity.value = withTiming(1, {
           duration: 160,
           easing: Easing.out(Easing.cubic),
         });
-
         return () => {
           cancelAnimation(detailsOpacity);
         };
@@ -130,12 +163,10 @@ export const PropertyOverviewHeader = React.memo<PropertyOverviewHeaderProps>(
         return;
       }
 
-      // Cold deep link: clean opacity stagger for Headline -> Details (zero bounce)
       headlineOpacity.value = withTiming(1, {
         duration: 160,
         easing: Easing.out(Easing.cubic),
       });
-
       detailsOpacity.value = withDelay(
         35,
         withTiming(1, {
@@ -148,12 +179,7 @@ export const PropertyOverviewHeader = React.memo<PropertyOverviewHeaderProps>(
         cancelAnimation(headlineOpacity);
         cancelAnimation(detailsOpacity);
       };
-    }, [
-      animateDetailsOnReveal,
-      headlineAlreadyRevealed,
-      headlineOpacity,
-      detailsOpacity,
-    ]);
+    }, [animateDetailsOnReveal, headlineAlreadyRevealed, headlineOpacity, detailsOpacity]);
 
     const headlineRevealStyle = useAnimatedStyle(() => ({
       opacity: headlineOpacity.value,
@@ -163,49 +189,150 @@ export const PropertyOverviewHeader = React.memo<PropertyOverviewHeaderProps>(
       opacity: detailsOpacity.value,
     }));
 
+    const displayPrice =
+      currency === 'INR'
+        ? priceFormatted
+        : formatPriceInCurrency(price, currency, isRent ? 'RENT' : 'SALE', false);
+
+    const displayRate =
+      currency === 'INR'
+        ? ratePerSqft
+        : formatPerSqftInCurrency(price, areaSqft, currency, isRent ? 'RENT' : 'SALE');
+
+    const displayEmi = formatPriceInCurrency(estimatedMonthly, currency, 'RENT', false);
+
+    const effectiveCarpet = carpetAreaSqft ?? Math.round(areaSqft * 0.74);
+
     return (
-      <View style={styles.overviewBlock}>
-        {/* Live Status & Trust Row + Price (Wave 1) */}
+      <View
+        style={[
+          styles.overviewSheet,
+          { backgroundColor: colors.surface },
+        ]}
+      >
+        {/* Subtle Airbnb/Zillow Rounded Sheet Handle */}
+        <View style={styles.sheetHandleRow}>
+          <View style={[styles.sheetHandle, { backgroundColor: colors.borderHairline }]} />
+        </View>
+
+        {/* Status, RERA Verified & NRI Currency Switcher */}
         <Animated.View style={headlineRevealStyle}>
           <View style={styles.statusRow}>
             <View style={styles.statusPillGroup}>
-              <View style={[styles.statusBadge, isRent ? styles.statusBadgeRent : styles.statusBadgeSale]}>
-                <View
-                  style={[
-                    styles.statusDot,
-                    { backgroundColor: isRent ? '#059669' : '#e11d48' },
-                  ]}
-                />
-                <Text
-                  style={[
-                    styles.statusBadgeText,
-                    { color: isRent ? '#065f46' : '#9f1239' },
-                  ]}
-                >
+              <View
+                style={[
+                  styles.statusBadge,
+                  {
+                    backgroundColor: colors.brandSoft,
+                    borderColor: colors.brandBorder,
+                  },
+                ]}
+              >
+                <View style={[styles.statusDot, { backgroundColor: colors.brandPrimary }]} />
+                <Text style={[styles.statusBadgeText, { color: colors.brandPrimary }]}>
                   {isRent ? 'For Rent' : 'For Sale'}
                 </Text>
               </View>
 
               {propType ? (
-                <View style={styles.propTypePill}>
-                  <Text style={styles.propTypePillText}>{propType.replace('_', ' ')}</Text>
+                <View style={[styles.propTypePill, { backgroundColor: colors.surfaceSubtle }]}>
+                  <Text style={[styles.propTypePillText, { color: colors.inkSecondary }]}>
+                    {propType.replace('_', ' ')}
+                  </Text>
                 </View>
               ) : null}
             </View>
 
             {isVerified !== false && (
-              <View style={styles.reraVerifiedBadge}>
-                <Ionicons name="shield-checkmark" size={13} color="#059669" />
-                <Text style={styles.reraVerifiedText}>RERA Verified</Text>
-              </View>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                disabled={!onPressRera}
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  onPressRera?.();
+                }}
+                style={[
+                  styles.reraVerifiedBadge,
+                  { backgroundColor: colors.brandSoft, borderColor: colors.brandBorder },
+                ]}
+              >
+                <Ionicons name="shield-checkmark" size={12} color={colors.brandPrimary} />
+                <Text style={[styles.reraVerifiedText, { color: colors.brandPrimary }]}>
+                  RERA Verified
+                </Text>
+              </TouchableOpacity>
             )}
           </View>
 
-          {/* Zillow-Style Full Precision INR Price */}
-          <Text style={styles.price}>{priceFormatted}</Text>
+          {/* Price + Quick 1-Tap Call Button */}
+          <View style={styles.priceTopRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.price, { color: colors.inkPrimary }]}>{displayPrice}</Text>
+            </View>
+
+            {onPressCall && (
+              <TouchableOpacity
+                activeOpacity={0.82}
+                onPress={onPressCall}
+                accessibilityLabel="Call property advisor"
+                style={[
+                  styles.quickCallCircle,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderHairline,
+                  },
+                ]}
+              >
+                <Ionicons name="call-outline" size={17} color={colors.inkPrimary} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* NRI Display Currency Switcher */}
+          {onChangeCurrency && (
+            <View style={styles.currencySwitchRow}>
+              {DISPLAY_CURRENCY_OPTIONS.map((opt) => {
+                const active = opt.code === currency;
+                return (
+                  <TouchableOpacity
+                    key={opt.code}
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      onChangeCurrency(opt.code);
+                    }}
+                    style={[
+                      styles.currencyPill,
+                      {
+                        backgroundColor: active ? colors.brandSoft : colors.surfaceSubtle,
+                        borderColor: active ? colors.brandPrimary : colors.borderHairline,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.currencyPillText,
+                        { color: active ? colors.brandPrimary : colors.inkSecondary },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+
+              {typeof deltaPercent === 'number' && deltaPercent < 0 && (
+                <View style={[styles.valueBadge, { backgroundColor: colors.luxurySoft }]}>
+                  <Text style={[styles.valueBadgeText, { color: colors.luxuryAccent }]}>
+                    ↓ {Math.abs(deltaPercent)}% vs locality
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
         </Animated.View>
 
-        {/* Tappable Est. Monthly Payment Jump Link + Rate / sq.ft. (Wave 2) */}
+        {/* Tappable Est. Monthly Payment Jump Link + Rate / sq.ft. */}
         <Animated.View style={[styles.estPaymentRow, detailsRevealStyle]}>
           <TouchableOpacity
             onPress={onPressEstimatedMonthly}
@@ -213,86 +340,71 @@ export const PropertyOverviewHeader = React.memo<PropertyOverviewHeaderProps>(
             activeOpacity={0.75}
             style={styles.estPaymentLink}
           >
-            <Ionicons
-              name="calculator-outline"
-              size={14}
-              color="#e11d48"
-              style={{ marginRight: 5 }}
-            />
-            <Text style={styles.estPaymentText}>
-              Est. {formatINRFull(estimatedMonthly, 'RENT')}
+            <Text style={[styles.estPaymentText, { color: colors.brandPrimary }]}>
+              Est. {displayEmi}
             </Text>
-            <Ionicons
-              name="chevron-forward"
-              size={13}
-              color="#e11d48"
-              style={{ marginLeft: 2 }}
-            />
+            <Ionicons name="chevron-forward" size={13} color={colors.brandPrimary} />
           </TouchableOpacity>
 
-          {ratePerSqft ? <Text style={styles.ratePerSqftText}>• {ratePerSqft}</Text> : null}
+          {displayRate ? (
+            <Text style={[styles.ratePerSqftText, { color: colors.inkSecondary }]}>
+              · {displayRate}
+            </Text>
+          ) : null}
         </Animated.View>
 
         <Animated.View style={headlineRevealStyle}>
-          <Text style={styles.title}>{title}</Text>
+          <Text style={[styles.title, { color: colors.inkPrimary }]}>{title}</Text>
         </Animated.View>
 
         <Animated.View style={detailsRevealStyle}>
-          <View style={styles.addressRow}>
-            <Ionicons name="location" size={15} color="#e11d48" style={{ marginRight: 5 }} />
-            <Text style={styles.addressText}>{address}</Text>
+          <Text style={[styles.addressText, { color: colors.inkSecondary }]}>
+            {address} · Listed {listedDaysAgo}d ago · {viewsCount} views · {savesCount} saves
+          </Text>
+
+          {/* Calm Monochrome Airbnb-Style 4-Metric Spec Strip */}
+          <View
+            style={[
+              styles.monochromeSpecsBar,
+              {
+                borderTopColor: colors.borderHairline,
+                borderBottomColor: colors.borderHairline,
+              },
+            ]}
+          >
+            <View style={styles.specCell}>
+              <Ionicons name="bed-outline" size={18} color={colors.inkPrimary} />
+              <Text style={[styles.specValue, { color: colors.inkPrimary }]}>{bedrooms}</Text>
+              <Text style={[styles.specLabel, { color: colors.inkSecondary }]}>Beds</Text>
+            </View>
+            <View style={[styles.specDivider, { backgroundColor: colors.borderHairline }]} />
+            <View style={styles.specCell}>
+              <Ionicons name="water-outline" size={18} color={colors.inkPrimary} />
+              <Text style={[styles.specValue, { color: colors.inkPrimary }]}>{bathrooms}</Text>
+              <Text style={[styles.specLabel, { color: colors.inkSecondary }]}>Baths</Text>
+            </View>
+            <View style={[styles.specDivider, { backgroundColor: colors.borderHairline }]} />
+            <View style={styles.specCell}>
+              <Ionicons name="scan-outline" size={18} color={colors.inkPrimary} />
+              <Text style={[styles.specValue, { color: colors.inkPrimary }]}>
+                {areaSqft.toLocaleString('en-IN')}
+              </Text>
+              <Text style={[styles.specLabel, { color: colors.inkSecondary }]}>Sq.Ft.</Text>
+            </View>
+            <View style={[styles.specDivider, { backgroundColor: colors.borderHairline }]} />
+            <View style={styles.specCell}>
+              <Ionicons name="car-outline" size={18} color={colors.inkPrimary} />
+              <Text style={[styles.specValue, { color: colors.inkPrimary }]}>{parkingSpaces}</Text>
+              <Text style={[styles.specLabel, { color: colors.inkSecondary }]}>Parking</Text>
+            </View>
           </View>
 
-          {/* 4-Metric Bento Bar */}
-          <View style={styles.statsContainer}>
-            <View style={styles.statBox}>
-              <Ionicons name="bed-outline" size={20} color="#e11d48" style={styles.statIcon} />
-              <Text style={styles.statValue}>{bedrooms}</Text>
-              <Text style={styles.statLabel}>Beds</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statBox}>
-              <Ionicons name="water-outline" size={20} color="#e11d48" style={styles.statIcon} />
-              <Text style={styles.statValue}>{bathrooms}</Text>
-              <Text style={styles.statLabel}>Baths</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statBox}>
-              <Ionicons name="scan-outline" size={20} color="#e11d48" style={styles.statIcon} />
-              <Text style={styles.statValue}>{areaSqft.toLocaleString('en-IN')}</Text>
-              <Text style={styles.statLabel}>Sq.Ft.</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statBox}>
-              <Ionicons name="car-outline" size={20} color="#e11d48" style={styles.statIcon} />
-              <Text style={styles.statValue}>{parkingSpaces}</Text>
-              <Text style={styles.statLabel}>Parking</Text>
-            </View>
-          </View>
-
-          {/* Compact Key Facts Strip */}
-          <View style={styles.keyFactsWrap}>
-            <View style={styles.keyFactPill}>
-              <Ionicons name="calendar-outline" size={13} color="#475569" />
-              <Text style={styles.keyFactText}>Built {yearBuilt}</Text>
-            </View>
-            <View style={styles.keyFactPill}>
-              <Ionicons name="key-outline" size={13} color="#475569" />
-              <Text style={styles.keyFactText}>{possessionStatus}</Text>
-            </View>
-            <View style={styles.keyFactPill}>
-              <Ionicons name="compass-outline" size={13} color="#475569" />
-              <Text style={styles.keyFactText}>{facing}</Text>
-            </View>
-            <View style={styles.keyFactPill}>
-              <Ionicons name="sparkles-outline" size={13} color="#475569" />
-              <Text style={styles.keyFactText}>{furnishing}</Text>
-            </View>
-            <View style={styles.keyFactPill}>
-              <Ionicons name="document-text-outline" size={13} color="#475569" />
-              <Text style={styles.keyFactText}>{reraId}</Text>
-            </View>
-          </View>
+          {/* Compact Architectural Metadata Line */}
+          <Text style={[styles.carpetSummaryLine, { color: colors.inkSecondary }]}>
+            {effectiveCarpet.toLocaleString('en-IN')} sq.ft. Carpet
+            {floorNumber && totalFloors ? ` · Floor ${floorNumber}/${totalFloors}` : ''}
+            {` · ${facing.split('/')[0].trim()} · ${possessionStatus}`}
+          </Text>
         </Animated.View>
       </View>
     );
@@ -303,45 +415,87 @@ PropertyOverviewHeader.displayName = 'PropertyOverviewHeader';
 
 export interface PropertyDockedFooterProps {
   footerBottomPad: number;
+  priceCompact?: string;
+  emiSubtext?: string;
+  isRent?: boolean;
   onPressContact?: () => void;
   onPressTour?: () => void;
 }
 
 /**
- * Shared safe-area-aware 2-button bottom CTA bar (Contact Agent + Request a Tour).
+ * Airbnb × Zillow Frosted Docked Footer:
+ * Live Price + EMI on the left, crisp outlined Message button, and single solid
+ * Imperial Emerald Schedule Tour CTA on the right.
  */
 export const PropertyDockedFooter = React.memo<PropertyDockedFooterProps>(
-  ({ footerBottomPad, onPressContact, onPressTour }) => {
+  ({ footerBottomPad, priceCompact, emiSubtext, isRent, onPressContact, onPressTour }) => {
+    const { colors, isDark } = useAppTheme();
+
     return (
-      <View style={[styles.dockedFooter, { paddingBottom: footerBottomPad }]}>
+      <View
+        style={[
+          styles.dockedFooter,
+          {
+            paddingBottom: footerBottomPad,
+            backgroundColor: colors.surface,
+            borderTopColor: colors.borderHairline,
+            shadowColor: isDark ? '#000000' : '#1C1917',
+          },
+        ]}
+      >
+        {priceCompact ? (
+          <View style={styles.footerPriceCol}>
+            <Text style={[styles.footerPrice, { color: colors.inkPrimary }]} numberOfLines={1}>
+              {priceCompact}
+            </Text>
+            {emiSubtext ? (
+              <Text style={[styles.footerSub, { color: colors.inkSecondary }]} numberOfLines={1}>
+                {emiSubtext}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
         <TouchableOpacity
-          style={styles.dockedSecondaryButton}
+          style={[
+            styles.dockedSecondaryButton,
+            !priceCompact && { flex: 1 },
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.borderHairline,
+            },
+          ]}
           onPress={onPressContact}
           disabled={!onPressContact}
-          activeOpacity={0.84}
+          activeOpacity={0.82}
         >
           <Ionicons
             name="chatbubble-ellipses-outline"
-            size={18}
-            color="#0f172a"
-            style={{ marginRight: 7 }}
+            size={17}
+            color={colors.inkPrimary}
+            style={{ marginRight: 5 }}
           />
-          <Text style={styles.dockedSecondaryText}>Contact Agent</Text>
+          <Text style={[styles.dockedSecondaryText, { color: colors.inkPrimary }]}>
+            {isRent ? 'Check' : 'Message'}
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.dockedPrimaryButton}
+          style={[
+            styles.dockedPrimaryButton,
+            !priceCompact && { flex: 1.25 },
+            {
+              backgroundColor: colors.brandPrimary,
+              shadowColor: colors.brandPrimary,
+            },
+          ]}
           onPress={onPressTour}
           disabled={!onPressTour}
           activeOpacity={0.86}
         >
-          <Ionicons
-            name="calendar-outline"
-            size={18}
-            color="#ffffff"
-            style={{ marginRight: 7 }}
-          />
-          <Text style={styles.dockedPrimaryText}>Request a Tour</Text>
+          <Text style={[styles.dockedPrimaryText, { color: colors.brandForeground }]}>
+            Schedule Tour
+          </Text>
         </TouchableOpacity>
       </View>
     );
@@ -356,13 +510,9 @@ export interface PropertyOptimisticSnapshotProps {
   openProgress?: SharedValue<number>;
 }
 
-/**
- * Featherweight (<4ms) Frame-1 Optimistic Paint shell shown immediately as the
- * card expands into view, choreographing nav controls, price/specs, and docked
- * footer on the UI thread while keeping the hero photo sharp from Frame 1.
- */
 export const PropertyOptimisticSnapshot = React.memo<PropertyOptimisticSnapshotProps>(
   ({ property, onBack, openProgress }) => {
+    const { colors } = useAppTheme();
     const insets = useSafeAreaInsets();
     const topInset = insets.top > 0 ? insets.top : 12;
     const footerBottomPad = Math.max(insets.bottom, 12) + 6;
@@ -373,11 +523,7 @@ export const PropertyOptimisticSnapshot = React.memo<PropertyOptimisticSnapshotP
       const p = activeProgress.value;
       return {
         opacity: interpolate(p, [0.35, 0.85], [0, 1], Extrapolation.CLAMP),
-        transform: [
-          {
-            translateY: interpolate(p, [0.35, 0.9], [-8, 0], Extrapolation.CLAMP),
-          },
-        ],
+        transform: [{ translateY: interpolate(p, [0.35, 0.9], [-8, 0], Extrapolation.CLAMP) }],
       };
     });
 
@@ -385,11 +531,7 @@ export const PropertyOptimisticSnapshot = React.memo<PropertyOptimisticSnapshotP
       const p = activeProgress.value;
       return {
         opacity: interpolate(p, [0.16, 0.78], [0, 1], Extrapolation.CLAMP),
-        transform: [
-          {
-            translateY: interpolate(p, [0.12, 0.9], [22, 0], Extrapolation.CLAMP),
-          },
-        ],
+        transform: [{ translateY: interpolate(p, [0.12, 0.9], [22, 0], Extrapolation.CLAMP) }],
       };
     });
 
@@ -397,11 +539,7 @@ export const PropertyOptimisticSnapshot = React.memo<PropertyOptimisticSnapshotP
       const p = activeProgress.value;
       return {
         opacity: interpolate(p, [0.3, 0.88], [0, 1], Extrapolation.CLAMP),
-        transform: [
-          {
-            translateY: interpolate(p, [0.24, 0.94], [28, 0], Extrapolation.CLAMP),
-          },
-        ],
+        transform: [{ translateY: interpolate(p, [0.24, 0.94], [28, 0], Extrapolation.CLAMP) }],
       };
     });
 
@@ -425,8 +563,20 @@ export const PropertyOptimisticSnapshot = React.memo<PropertyOptimisticSnapshotP
         property?.thumbnailUrl ||
         DEFAULT_HERO_PHOTO;
 
+      const estimatedMonthly = estimateMonthlyPayment(price, listType, {
+        downPaymentPercent: 20,
+        annualInterestRate: 8.5,
+        tenureYears: 20,
+        hoaMonthly,
+        annualTaxRate: 0.004,
+        annualInsurance: Math.round(price * 0.001),
+        bedrooms,
+        parkingSpaces,
+      });
+
       return {
         isRent,
+        price,
         propType: property?.prop_type || 'APARTMENT',
         isVerified: property?.isVerified ?? true,
         title: property?.title || 'Sea-Facing Luxury Sky Residence',
@@ -444,23 +594,14 @@ export const PropertyOptimisticSnapshot = React.memo<PropertyOptimisticSnapshotP
         reraId: property?.reraId || cityDefaults.reraId,
         heroPhotoUrl,
         priceFormatted: formatINRFull(price, listType),
+        compactPrice: formatINRCompact(price, listType),
         ratePerSqft: formatINRPerSqft(price, areaSqft, listType),
-        estimatedMonthly: estimateMonthlyPayment(price, listType, {
-          downPaymentPercent: 20,
-          annualInterestRate: 8.5,
-          tenureYears: 20,
-          hoaMonthly,
-          annualTaxRate: 0.004,
-          annualInsurance: Math.round(price * 0.001),
-          bedrooms,
-          parkingSpaces,
-        }),
+        estimatedMonthly,
       };
     }, [property]);
 
     return (
-      <View style={styles.snapshotRoot}>
-        {/* Instant Cached Hero Photo */}
+      <View style={[styles.snapshotRoot, { backgroundColor: colors.surface }]}>
         <View style={styles.heroContainer}>
           <Image
             source={{ uri: snapshot.heroPhotoUrl }}
@@ -468,7 +609,6 @@ export const PropertyOptimisticSnapshot = React.memo<PropertyOptimisticSnapshotP
             resizeMode="cover"
           />
 
-          {/* Top Floating Nav Controls aligned identically to PropertyStickyNavBar */}
           <Animated.View
             pointerEvents="box-none"
             style={[
@@ -487,39 +627,32 @@ export const PropertyOptimisticSnapshot = React.memo<PropertyOptimisticSnapshotP
                   accessibilityRole="button"
                   accessibilityLabel="Go back"
                 >
-                  <Ionicons name="chevron-back" size={22} color="#0f172a" />
+                  <Ionicons name="chevron-back" size={22} color="#1C1917" />
                 </TouchableOpacity>
               </View>
 
               <View style={styles.navRightActions} pointerEvents="none">
                 <View style={styles.navButtonFrame}>
-                  <Ionicons
-                    name={Platform.OS === 'ios' ? 'share-outline' : 'share-social-outline'}
-                    size={19}
-                    color="#0f172a"
-                  />
+                  <Ionicons name="heart-outline" size={19} color="#1C1917" />
                 </View>
                 <View style={styles.navButtonFrame}>
-                  <Ionicons name="heart-outline" size={20} color="#0f172a" />
+                  <Ionicons
+                    name={Platform.OS === 'ios' ? 'share-outline' : 'share-social-outline'}
+                    size={18}
+                    color="#1C1917"
+                  />
                 </View>
               </View>
-            </View>
-          </Animated.View>
-
-          {/* Subtle Bottom Room Pill matching PropertyHeroParallaxCarousel */}
-          <Animated.View style={[styles.bottomOverlayRow, navCascadeStyle]} pointerEvents="none">
-            <View style={styles.roomCategoryPill}>
-              <Text style={styles.roomCategoryText}>Exterior</Text>
             </View>
           </Animated.View>
         </View>
 
         <Animated.View style={bodyCascadeStyle}>
-          {/* Immediate Above-the-Fold Overview */}
           <PropertyOverviewHeader
             isRent={snapshot.isRent}
             propType={snapshot.propType}
             isVerified={snapshot.isVerified}
+            price={snapshot.price}
             priceFormatted={snapshot.priceFormatted}
             estimatedMonthly={snapshot.estimatedMonthly}
             ratePerSqft={snapshot.ratePerSqft}
@@ -536,15 +669,17 @@ export const PropertyOptimisticSnapshot = React.memo<PropertyOptimisticSnapshotP
             reraId={snapshot.reraId}
           />
 
-          <View style={styles.sectionBandDivider} />
-
-          {/* Calm below-the-fold breathing placeholder */}
+          <View style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]} />
           <PropertyBelowFoldSkeleton />
         </Animated.View>
 
-        {/* Docked 2-Button Footer */}
         <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, footerCascadeStyle]}>
-          <PropertyDockedFooter footerBottomPad={footerBottomPad} />
+          <PropertyDockedFooter
+            footerBottomPad={footerBottomPad}
+            priceCompact={snapshot.compactPrice}
+            emiSubtext={`Est. ${formatINRCompact(snapshot.estimatedMonthly, 'RENT')}`}
+            isRent={snapshot.isRent}
+          />
         </Animated.View>
       </View>
     );
@@ -556,13 +691,12 @@ PropertyOptimisticSnapshot.displayName = 'PropertyOptimisticSnapshot';
 const styles = StyleSheet.create({
   snapshotRoot: {
     flex: 1,
-    backgroundColor: '#ffffff',
     overflow: 'hidden',
   },
   heroContainer: {
     width: '100%',
     height: HERO_HEIGHT,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#1C1917',
     position: 'relative',
   },
   heroImage: {
@@ -588,13 +722,13 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    backgroundColor: 'rgba(255, 255, 255, 0.90)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(15, 23, 42, 0.14)',
+    borderColor: 'rgba(28, 25, 23, 0.12)',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#0f172a',
+    shadowColor: '#1C1917',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
     shadowRadius: 5,
@@ -611,33 +745,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  bottomOverlayRow: {
-    position: 'absolute',
-    bottom: 14,
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  roomCategoryPill: {
-    backgroundColor: 'rgba(15, 23, 42, 0.68)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.28)',
-  },
-  roomCategoryText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  overviewBlock: {
-    backgroundColor: '#ffffff',
+  overviewSheet: {
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    marginTop: -22,
     paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 22,
+    paddingTop: 10,
+    paddingBottom: 18,
+  },
+  sheetHandleRow: {
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
   },
   statusRow: {
     flexDirection: 'row',
@@ -649,28 +772,20 @@ const styles = StyleSheet.create({
   statusPillGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
     paddingVertical: 4.5,
-    borderRadius: 16,
+    borderRadius: 999,
     borderWidth: 1,
   },
-  statusBadgeSale: {
-    backgroundColor: '#fff1f2',
-    borderColor: '#fecdd3',
-  },
-  statusBadgeRent: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#a7f3d0',
-  },
   statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    width: 6.5,
+    height: 6.5,
+    borderRadius: 3.25,
     marginRight: 6,
   },
   statusBadgeText: {
@@ -678,149 +793,146 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   propTypePill: {
-    backgroundColor: '#f1f5f9',
     paddingHorizontal: 9,
     paddingVertical: 4.5,
-    borderRadius: 12,
+    borderRadius: 999,
   },
   propTypePillText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#475569',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   reraVerifiedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ecfdf5',
     paddingHorizontal: 9,
     paddingVertical: 4.5,
-    borderRadius: 12,
+    borderRadius: 999,
+    borderWidth: 1,
     gap: 4,
   },
   reraVerifiedText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#065f46',
+  },
+  priceTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   price: {
     fontSize: 30,
-    color: '#0f172a',
     fontWeight: '900',
-    letterSpacing: -0.6,
+    letterSpacing: -0.7,
     fontVariant: ['tabular-nums'],
+  },
+  quickCallCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  currencySwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  currencyPill: {
+    paddingHorizontal: 8.5,
+    paddingVertical: 3.5,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  currencyPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  valueBadge: {
+    paddingHorizontal: 8.5,
+    paddingVertical: 3.5,
+    borderRadius: 8,
+    marginLeft: 'auto',
+  },
+  valueBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   estPaymentRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
+    gap: 6,
+    marginTop: 8,
     marginBottom: 12,
   },
   estPaymentLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff1f2',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#fecdd3',
+    gap: 2,
   },
   estPaymentText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '700',
-    color: '#be123c',
     fontVariant: ['tabular-nums'],
   },
   ratePerSqftText: {
     fontSize: 12.5,
     fontWeight: '600',
-    color: '#64748b',
     fontVariant: ['tabular-nums'],
   },
   title: {
     fontSize: 21,
     fontWeight: '800',
-    color: '#0f172a',
     lineHeight: 27,
-    letterSpacing: -0.3,
-    marginBottom: 6,
-  },
-  addressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
+    letterSpacing: -0.35,
+    marginBottom: 5,
   },
   addressText: {
-    fontSize: 13.5,
-    color: '#64748b',
+    fontSize: 13,
     fontWeight: '500',
-    flex: 1,
     lineHeight: 19,
+    marginBottom: 16,
   },
-  statsContainer: {
+  monochromeSpecsBar: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
     alignItems: 'center',
-    marginBottom: 14,
-    backgroundColor: '#f8fafc',
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
     paddingVertical: 13,
-    paddingHorizontal: 8,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
   },
-  statBox: {
-    alignItems: 'center',
+  specCell: {
     flex: 1,
+    alignItems: 'center',
+    gap: 2,
   },
-  statIcon: {
-    marginBottom: 4,
-  },
-  statDivider: {
+  specDivider: {
     width: 1,
-    height: 34,
-    backgroundColor: '#e2e8f0',
+    height: 30,
   },
-  statValue: {
-    fontSize: 16.5,
+  specValue: {
+    fontSize: 16,
     fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 1,
+    fontVariant: ['tabular-nums'],
+    marginTop: 2,
+  },
+  specLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  carpetSummaryLine: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 12,
     fontVariant: ['tabular-nums'],
   },
-  statLabel: {
-    fontSize: 11,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  keyFactsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-  },
-  keyFactPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    paddingHorizontal: 10,
-    paddingVertical: 5.5,
-    borderRadius: 10,
-    gap: 5,
-  },
-  keyFactText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  sectionBandDivider: {
-    height: 8,
-    backgroundColor: '#f1f5f9',
+  hairlineDivider: {
+    height: 1,
   },
   dockedFooter: {
     position: 'absolute',
@@ -828,53 +940,59 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    backgroundColor: '#ffffff',
+    paddingTop: 11,
     borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
-    shadowColor: '#0f172a',
     shadowOpacity: 0.08,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: -4 },
     elevation: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
+  },
+  footerPriceCol: {
+    flex: 1.05,
+    minWidth: 0,
+  },
+  footerPrice: {
+    fontSize: 16,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.3,
+  },
+  footerSub: {
+    fontSize: 11,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   dockedSecondaryButton: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ffffff',
-    borderWidth: 1.5,
-    borderColor: '#0f172a',
-    height: 48,
+    borderWidth: 1,
+    height: 46,
+    paddingHorizontal: 14,
     borderRadius: 14,
   },
   dockedSecondaryText: {
-    fontSize: 14.5,
+    fontSize: 13.5,
     fontWeight: '700',
-    color: '#0f172a',
   },
   dockedPrimaryButton: {
-    flex: 1.25,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#e11d48',
-    height: 48,
+    height: 46,
+    paddingHorizontal: 18,
     borderRadius: 14,
-    shadowColor: '#e11d48',
-    shadowOpacity: 0.28,
+    shadowOpacity: 0.24,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 3 },
     elevation: 4,
   },
   dockedPrimaryText: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '800',
-    color: '#ffffff',
   },
 });
 

@@ -26,6 +26,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { CategorizedMediaItem, MediaCategory } from '../../types/propertyDetails';
 import { triggerSelectionHaptic } from '../../utils/haptics';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
 const ALL_CATEGORIES: MediaCategory[] = [
   'All',
@@ -239,6 +240,7 @@ export function FullScreenPhotoGalleryModal({
 }: FullScreenPhotoGalleryModalProps) {
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const { colors } = useAppTheme();
 
   const [selectedCategory, setSelectedCategory] = useState<MediaCategory>('All');
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
@@ -515,8 +517,10 @@ export function FullScreenPhotoGalleryModal({
               {currentItem && (
                 <View style={styles.captionOverlay}>
                   <View style={styles.captionHeaderRow}>
-                    <View style={styles.categoryBadge}>
-                      <Text style={styles.categoryBadgeText}>{currentItem.category}</Text>
+                    <View style={[styles.categoryBadge, { backgroundColor: colors.brandPrimary }]}>
+                      <Text style={[styles.categoryBadgeText, { color: colors.brandForeground }]}>
+                        {currentItem.category}
+                      </Text>
                     </View>
                     <Text style={styles.captionIndexText}>
                       {currentIndex + 1} of {filteredMedia.length}
@@ -726,13 +730,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   categoryBadge: {
-    backgroundColor: 'rgba(225, 29, 72, 0.88)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
   },
   categoryBadgeText: {
-    color: '#ffffff',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.3,

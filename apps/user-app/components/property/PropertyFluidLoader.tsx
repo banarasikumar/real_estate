@@ -21,15 +21,10 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { formatINRFull } from '../../utils/currency';
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { formatINRCompact, formatINRFull } from '../../utils/currency';
 import { HERO_HEIGHT } from './PropertyHeroParallaxCarousel';
 import { PropertyDockedFooter } from './PropertyOptimisticSnapshot';
-
-const SHIMMER_COLORS = [
-  'rgba(255, 255, 255, 0)',
-  'rgba(255, 255, 255, 0.90)',
-  'rgba(255, 255, 255, 0)',
-] as const;
 
 export interface PropertyFluidLoaderProps {
   property?: Record<string, any> | null;
@@ -37,22 +32,16 @@ export interface PropertyFluidLoaderProps {
   isFadingOut?: boolean;
 }
 
-/**
- * Authentic 5G-Fast Natural Cross-Fade + Bento-Anchored Minimal Brand Rose Arc:
- * - Paired with Stack `animation: 'none'` and launched 1 frame later (`requestAnimationFrame`)
- *   from `opacity: 0` so Android Fabric renders the full shimmer-to-real transition.
- * - Brief 80ms shimmer yields cleanly to a pure opacity cross-fade (`0 -> 1` in 150ms)
- *   on the cached Hero photo (`fadeDuration={0}`), with zero zoom, bounce, or sheen flash.
- * - Status, Full INR Price (+115ms) and Title (+130ms) cross-fade directly over matching
- *   shimmer bars in 140ms — finishing ahead of the lower lazy shimmer.
- * - Ultra-minimal 34px Brand Rose arc (48px frosted halo, zero icon/text) floats neatly
- *   centered over the 4-Metric Bento Specs shimmer cells (~45px below Title).
- */
 export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
   ({ property, onBack, isFadingOut = false }) => {
+    const { colors, isDark } = useAppTheme();
     const insets = useSafeAreaInsets();
     const { width: windowWidth } = useWindowDimensions();
     const sweepWidth = Math.max(windowWidth, 320);
+
+    const shimmerColors: readonly [string, string, string] = isDark
+      ? ['rgba(255,255,255,0)', 'rgba(255,255,255,0.09)', 'rgba(255,255,255,0)']
+      : ['rgba(255,255,255,0)', 'rgba(255,255,255,0.88)', 'rgba(255,255,255,0)'];
 
     const topInset = insets.top > 0 ? insets.top : 12;
     const footerBottomPad = Math.max(insets.bottom, 12) + 6;
@@ -82,31 +71,17 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
       const rafId = requestAnimationFrame(() => {
         if (cancelled) return;
 
-        // Pure opacity cross-fade on Hero photo (80ms delay -> 150ms fade, zero zoom/bounce/sheen)
         heroOpacity.value = withDelay(
           80,
-          withTiming(1, {
-            duration: 150,
-            easing: Easing.out(Easing.cubic),
-          })
+          withTiming(1, { duration: 150, easing: Easing.out(Easing.cubic) })
         );
-
-        // Status + Full INR Price cross-fade (115ms delay -> 140ms fade, faster than lower shimmer)
         priceOpacity.value = withDelay(
           115,
-          withTiming(1, {
-            duration: 140,
-            easing: Easing.out(Easing.cubic),
-          })
+          withTiming(1, { duration: 140, easing: Easing.out(Easing.cubic) })
         );
-
-        // Title cross-fade (130ms delay -> 140ms fade)
         titleOpacity.value = withDelay(
           130,
-          withTiming(1, {
-            duration: 140,
-            easing: Easing.out(Easing.cubic),
-          })
+          withTiming(1, { duration: 140, easing: Easing.out(Easing.cubic) })
         );
       });
 
@@ -210,6 +185,7 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
         hasProperty,
         isRent,
         priceFormatted: formatINRFull(price, listType),
+        compactPrice: formatINRCompact(price, listType),
         title: property?.title || 'Sea-Facing Luxury Sky Residence',
         propType: property?.prop_type || 'APARTMENT',
         isVerified: property?.isVerified !== false,
@@ -218,19 +194,18 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
 
     return (
       <View
-        style={styles.root}
+        style={[styles.root, { backgroundColor: colors.surface }]}
         accessibilityElementsHidden={!onBack}
         importantForAccessibility={onBack ? 'auto' : 'no-hide-descendants'}
       >
-        {/* 1. Top 320px Hero Canvas: Brief Shimmer -> Pure Opacity Cross-Fade */}
-        <View style={styles.heroContainer}>
-          {/* Continuous 650ms shimmer behind the hero photo (serves cold links too) */}
+        {/* 1. Hero Canvas */}
+        <View style={[styles.heroContainer, { backgroundColor: colors.surfaceSubtle }]}>
           <Animated.View
             pointerEvents="none"
             style={[styles.shimmerBand, { width: sweepWidth * 0.64 }, shimmerStyle]}
           >
             <LinearGradient
-              colors={SHIMMER_COLORS}
+              colors={shimmerColors}
               start={{ x: 0, y: 0.4 }}
               end={{ x: 1, y: 0.6 }}
               style={StyleSheet.absoluteFill}
@@ -246,21 +221,21 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
                 resizeMode="cover"
               />
               <LinearGradient
-                colors={['rgba(15, 23, 42, 0.56)', 'rgba(15, 23, 42, 0.16)', 'rgba(15, 23, 42, 0)']}
+                colors={['rgba(28, 25, 23, 0.56)', 'rgba(28, 25, 23, 0.14)', 'rgba(28, 25, 23, 0)']}
                 locations={[0, 0.55, 1]}
                 style={styles.topScrim}
                 pointerEvents="none"
               />
               <LinearGradient
-                colors={['rgba(15, 23, 42, 0)', 'rgba(15, 23, 42, 0.24)', 'rgba(15, 23, 42, 0.64)']}
-                locations={[0, 0.5, 1]}
+                colors={['rgba(28, 25, 23, 0)', 'rgba(28, 25, 23, 0.28)', 'rgba(28, 25, 23, 0.72)']}
+                locations={[0, 0.45, 1]}
                 style={styles.bottomScrim}
                 pointerEvents="none"
               />
             </Animated.View>
           )}
 
-          {/* Top Floating Nav Bar aligned 1:1 with PropertyStickyNavBar */}
+          {/* Top Floating Nav */}
           <View
             pointerEvents="box-none"
             style={[styles.stickyNavBar, { paddingTop: topInset, height: topInset + 54 }]}
@@ -276,7 +251,7 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
                     accessibilityRole="button"
                     accessibilityLabel="Go back"
                   >
-                    <Ionicons name="chevron-back" size={22} color="#0f172a" />
+                    <Ionicons name="chevron-back" size={22} color="#1C1917" />
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -284,15 +259,19 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
               )}
 
               <View style={styles.navRightActions} pointerEvents="none">
-                <View style={styles.ghostCircle} />
+                <View style={styles.ghostPill} />
                 <View style={styles.ghostCircle} />
               </View>
             </View>
           </View>
         </View>
 
-        {/* 2. Top Overview Block: Shimmer-to-Real Cross-Fade on Status, Full INR Price & Title */}
-        <View style={styles.topOverviewBlock}>
+        {/* 2. Overlapping Rounded Sheet */}
+        <View style={[styles.topOverviewBlock, { backgroundColor: colors.surface }]}>
+          <View style={styles.sheetHandleRow}>
+            <View style={[styles.sheetHandle, { backgroundColor: colors.borderHairline }]} />
+          </View>
+
           {preview.hasProperty ? (
             <>
               <View style={styles.crossfadeSlot}>
@@ -302,16 +281,12 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
                 >
                   <View style={styles.placeholderStatusRow}>
                     <View style={styles.statusPillGroup}>
-                      <View style={[styles.blockBase, styles.coldStatusPill]} />
-                      <View style={[styles.blockBase, styles.coldTypePill]} />
+                      <View style={[styles.coldStatusPill, { backgroundColor: colors.surfaceSubtle }]} />
+                      <View style={[styles.coldTypePill, { backgroundColor: colors.surfaceSubtle }]} />
                     </View>
-                    <View style={[styles.blockBase, styles.coldReraPill]} />
+                    <View style={[styles.coldReraPill, { backgroundColor: colors.surfaceSubtle }]} />
                   </View>
-                  <View style={[styles.blockBase, styles.coldPriceBar]} />
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[styles.lightShimmerBar, shimmerStyle]}
-                  />
+                  <View style={[styles.coldPriceBar, { backgroundColor: colors.surfaceSubtle }]} />
                 </Animated.View>
 
                 <Animated.View style={priceRevealStyle}>
@@ -320,28 +295,21 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
                       <View
                         style={[
                           styles.statusBadge,
-                          preview.isRent ? styles.statusBadgeRent : styles.statusBadgeSale,
+                          {
+                            backgroundColor: colors.brandSoft,
+                            borderColor: colors.brandBorder,
+                          },
                         ]}
                       >
-                        <View
-                          style={[
-                            styles.statusDot,
-                            { backgroundColor: preview.isRent ? '#059669' : '#e11d48' },
-                          ]}
-                        />
-                        <Text
-                          style={[
-                            styles.statusBadgeText,
-                            { color: preview.isRent ? '#065f46' : '#9f1239' },
-                          ]}
-                        >
+                        <View style={[styles.statusDot, { backgroundColor: colors.brandPrimary }]} />
+                        <Text style={[styles.statusBadgeText, { color: colors.brandPrimary }]}>
                           {preview.isRent ? 'For Rent' : 'For Sale'}
                         </Text>
                       </View>
 
                       {preview.propType ? (
-                        <View style={styles.propTypePill}>
-                          <Text style={styles.propTypePillText}>
+                        <View style={[styles.propTypePill, { backgroundColor: colors.surfaceSubtle }]}>
+                          <Text style={[styles.propTypePillText, { color: colors.inkSecondary }]}>
                             {preview.propType.replace('_', ' ')}
                           </Text>
                         </View>
@@ -349,24 +317,31 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
                     </View>
 
                     {preview.isVerified && (
-                      <View style={styles.reraVerifiedBadge}>
-                        <Ionicons name="shield-checkmark" size={13} color="#059669" />
-                        <Text style={styles.reraVerifiedText}>RERA Verified</Text>
+                      <View
+                        style={[
+                          styles.reraVerifiedBadge,
+                          {
+                            backgroundColor: colors.brandSoft,
+                            borderColor: colors.brandBorder,
+                          },
+                        ]}
+                      >
+                        <Ionicons name="shield-checkmark" size={12} color={colors.brandPrimary} />
+                        <Text style={[styles.reraVerifiedText, { color: colors.brandPrimary }]}>
+                          RERA Verified
+                        </Text>
                       </View>
                     )}
                   </View>
 
-                  <Text style={styles.price}>{preview.priceFormatted}</Text>
+                  <Text style={[styles.price, { color: colors.inkPrimary }]}>
+                    {preview.priceFormatted}
+                  </Text>
                 </Animated.View>
               </View>
 
-              {/* Shimmering Est. Monthly spacer aligned 1:1 with live estPaymentRow */}
               <View style={styles.estShimmerWrap}>
-                <View style={[styles.blockBase, styles.estBar]} />
-                <Animated.View
-                  pointerEvents="none"
-                  style={[styles.lightShimmerBar, shimmerStyle]}
-                />
+                <View style={[styles.estBar, { backgroundColor: colors.surfaceSubtle }]} />
               </View>
 
               <View style={styles.crossfadeSlot}>
@@ -374,75 +349,53 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
                   pointerEvents="none"
                   style={[StyleSheet.absoluteFill, styles.placeholderClip, titlePlaceholderStyle]}
                 >
-                  <View style={[styles.blockBase, styles.titlePlaceholderBar]} />
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[styles.lightShimmerBar, shimmerStyle]}
-                  />
+                  <View style={[styles.titlePlaceholderBar, { backgroundColor: colors.surfaceSubtle }]} />
                 </Animated.View>
 
                 <Animated.View style={titleRevealStyle}>
-                  <Text style={styles.title}>{preview.title}</Text>
+                  <Text style={[styles.title, { color: colors.inkPrimary }]}>{preview.title}</Text>
                 </Animated.View>
               </View>
             </>
           ) : (
             <View style={styles.coldTopBlock}>
               <View style={styles.coldStatusRow}>
-                <View style={[styles.blockBase, styles.coldStatusPill]} />
-                <View style={[styles.blockBase, styles.coldTypePill]} />
+                <View style={[styles.coldStatusPill, { backgroundColor: colors.surfaceSubtle }]} />
+                <View style={[styles.coldTypePill, { backgroundColor: colors.surfaceSubtle }]} />
               </View>
-              <View style={[styles.blockBase, styles.coldPriceBar]} />
-              <View style={[styles.blockBase, styles.estBar]} />
-              <View style={[styles.blockBase, styles.coldTitleWide]} />
-              <View style={[styles.blockBase, styles.coldTitleShort]} />
-              <Animated.View
-                pointerEvents="none"
-                style={[styles.shimmerBand, { width: sweepWidth * 0.64 }, shimmerStyle]}
-              >
-                <LinearGradient
-                  colors={SHIMMER_COLORS}
-                  start={{ x: 0, y: 0.4 }}
-                  end={{ x: 1, y: 0.6 }}
-                  style={StyleSheet.absoluteFill}
-                />
-              </Animated.View>
+              <View style={[styles.coldPriceBar, { backgroundColor: colors.surfaceSubtle }]} />
+              <View style={[styles.estBar, { backgroundColor: colors.surfaceSubtle, marginTop: 8 }]} />
+              <View style={[styles.coldTitleWide, { backgroundColor: colors.surfaceSubtle, marginTop: 10 }]} />
+              <View style={[styles.coldTitleShort, { backgroundColor: colors.surfaceSubtle }]} />
             </View>
           )}
         </View>
 
-        {/* 3. Lower Shimmering Specs / Bento / Media Zone + Bento-Anchored Brand Rose Arc */}
-        <View style={styles.shimmerBody} pointerEvents="none">
+        {/* 3. Lower Shimmer + Imperial Emerald Arc */}
+        <View style={[styles.shimmerBody, { backgroundColor: colors.surface }]} pointerEvents="none">
           <View style={[styles.lowerShimmerLayer, { paddingBottom: 72 + footerBottomPad }]}>
             <View style={styles.lowerOverviewPad}>
-              <View style={[styles.blockBase, styles.addressBar]} />
+              <View style={[styles.addressBar, { backgroundColor: colors.surfaceSubtle }]} />
               <View style={styles.bentoRow}>
                 {[0, 1, 2, 3].map((idx) => (
-                  <View key={idx} style={[styles.blockBase, styles.bentoCell]} />
+                  <View key={idx} style={[styles.bentoCell, { backgroundColor: colors.surfaceSubtle }]} />
                 ))}
               </View>
-              <View style={styles.factsRow}>
-                <View style={[styles.blockBase, styles.factChipMedium]} />
-                <View style={[styles.blockBase, styles.factChipWide]} />
-                <View style={[styles.blockBase, styles.factChipShort]} />
-              </View>
             </View>
 
-            <View style={styles.sectionBandDivider} />
+            <View style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]} />
 
             <View style={styles.belowPreviewWrap}>
-              <View style={[styles.blockBase, styles.belowTitleBar]} />
-              <View style={[styles.blockBase, styles.segmentedBar]} />
-              <View style={[styles.blockBase, styles.belowTileBar]} />
+              <View style={[styles.belowTitleBar, { backgroundColor: colors.surfaceSubtle }]} />
+              <View style={[styles.belowTileBar, { backgroundColor: colors.surfaceSubtle }]} />
             </View>
 
-            {/* Brisk 650ms liquid diagonal shimmer wave across lower specs & media */}
             <Animated.View
               pointerEvents="none"
               style={[styles.shimmerBand, { width: sweepWidth * 0.64 }, shimmerStyle]}
             >
               <LinearGradient
-                colors={SHIMMER_COLORS}
+                colors={shimmerColors}
                 start={{ x: 0, y: 0.4 }}
                 end={{ x: 1, y: 0.6 }}
                 style={StyleSheet.absoluteFill}
@@ -450,18 +403,26 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
             </Animated.View>
           </View>
 
-          {/* Ultra-Minimal 34px Brand Rose Arc centered directly over Bento Specs (~45px below Title) */}
           <View style={styles.bentoArcSlot} pointerEvents="none">
-            <Animated.View style={[styles.arcHalo, spinnerContainerStyle]}>
+            <Animated.View
+              style={[
+                styles.arcHalo,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.brandBorder,
+                },
+                spinnerContainerStyle,
+              ]}
+            >
               <View style={styles.arcSvgBox}>
-                <View style={styles.arcTrack} />
+                <View style={[styles.arcTrack, { borderColor: colors.brandSoft }]} />
                 <Animated.View style={[StyleSheet.absoluteFill, orbitStyle]}>
                   <Svg width={34} height={34}>
                     <Circle
                       cx={17}
                       cy={17}
                       r={13.5}
-                      stroke="#e11d48"
+                      stroke={colors.brandPrimary}
                       strokeWidth={2.5}
                       strokeLinecap="round"
                       strokeDasharray="28 57"
@@ -474,8 +435,11 @@ export const PropertyFluidLoader = React.memo<PropertyFluidLoaderProps>(
           </View>
         </View>
 
-        {/* 4. Exact Pinned Docked Footer */}
-        <PropertyDockedFooter footerBottomPad={footerBottomPad} />
+        <PropertyDockedFooter
+          footerBottomPad={footerBottomPad}
+          priceCompact={preview.hasProperty ? preview.compactPrice : undefined}
+          isRent={preview.isRent}
+        />
       </View>
     );
   }
@@ -486,13 +450,11 @@ PropertyFluidLoader.displayName = 'PropertyFluidLoader';
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#ffffff',
     overflow: 'hidden',
   },
   heroContainer: {
     width: '100%',
     height: HERO_HEIGHT,
-    backgroundColor: '#e2e8f0',
     position: 'relative',
     overflow: 'hidden',
   },
@@ -512,7 +474,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: 92,
+    height: 116,
   },
   shimmerBand: {
     position: 'absolute',
@@ -521,25 +483,14 @@ const styles = StyleSheet.create({
     left: 0,
     zIndex: 10,
   },
-  lightShimmerBar: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    width: 84,
-    backgroundColor: 'rgba(255, 255, 255, 0.56)',
-    zIndex: 10,
-  },
   arcHalo: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
-    borderColor: 'rgba(225, 29, 72, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#0f172a',
+    shadowColor: '#1C1917',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.12,
     shadowRadius: 8,
@@ -557,7 +508,6 @@ const styles = StyleSheet.create({
     height: 29.5,
     borderRadius: 14.75,
     borderWidth: 2.5,
-    borderColor: '#ffe4e6',
   },
   stickyNavBar: {
     position: 'absolute',
@@ -580,11 +530,11 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: 'rgba(255, 255, 255, 0.92)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(15, 23, 42, 0.14)',
+    borderColor: 'rgba(28, 25, 23, 0.12)',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#0f172a',
+    shadowColor: '#1C1917',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
     shadowRadius: 5,
@@ -601,6 +551,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  ghostPill: {
+    width: 76,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+  },
   ghostCircle: {
     width: 40,
     height: 40,
@@ -608,9 +564,20 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.72)',
   },
   topOverviewBlock: {
-    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    marginTop: -22,
     paddingHorizontal: 20,
-    paddingTop: 18,
+    paddingTop: 10,
+  },
+  sheetHandleRow: {
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
   },
   crossfadeSlot: {
     position: 'relative',
@@ -627,7 +594,7 @@ const styles = StyleSheet.create({
   coldReraPill: {
     width: 92,
     height: 24,
-    borderRadius: 12,
+    borderRadius: 999,
   },
   titlePlaceholderBar: {
     width: '86%',
@@ -645,28 +612,20 @@ const styles = StyleSheet.create({
   statusPillGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
     paddingVertical: 4.5,
-    borderRadius: 16,
+    borderRadius: 999,
     borderWidth: 1,
   },
-  statusBadgeSale: {
-    backgroundColor: '#fff1f2',
-    borderColor: '#fecdd3',
-  },
-  statusBadgeRent: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#a7f3d0',
-  },
   statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    width: 6.5,
+    height: 6.5,
+    borderRadius: 3.25,
     marginRight: 6,
   },
   statusBadgeText: {
@@ -674,51 +633,46 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   propTypePill: {
-    backgroundColor: '#f1f5f9',
     paddingHorizontal: 9,
     paddingVertical: 4.5,
-    borderRadius: 12,
+    borderRadius: 999,
   },
   propTypePillText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#475569',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   reraVerifiedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ecfdf5',
     paddingHorizontal: 9,
     paddingVertical: 4.5,
-    borderRadius: 12,
+    borderRadius: 999,
+    borderWidth: 1,
     gap: 4,
   },
   reraVerifiedText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#065f46',
   },
   price: {
     fontSize: 30,
-    color: '#0f172a',
     fontWeight: '900',
-    letterSpacing: -0.6,
+    letterSpacing: -0.7,
     fontVariant: ['tabular-nums'],
   },
   estShimmerWrap: {
     position: 'relative',
     overflow: 'hidden',
-    marginTop: 4,
+    marginTop: 10,
     marginBottom: 12,
   },
   title: {
     fontSize: 21,
     fontWeight: '800',
-    color: '#0f172a',
     lineHeight: 27,
-    letterSpacing: -0.3,
+    letterSpacing: -0.35,
     marginBottom: 6,
   },
   coldTopBlock: {
@@ -733,12 +687,12 @@ const styles = StyleSheet.create({
   coldStatusPill: {
     width: 78,
     height: 24,
-    borderRadius: 12,
+    borderRadius: 999,
   },
   coldTypePill: {
     width: 88,
     height: 24,
-    borderRadius: 12,
+    borderRadius: 999,
   },
   coldPriceBar: {
     width: '56%',
@@ -762,7 +716,6 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
     overflow: 'hidden',
-    backgroundColor: '#ffffff',
   },
   lowerShimmerLayer: {
     flex: 1,
@@ -771,64 +724,40 @@ const styles = StyleSheet.create({
   },
   bentoArcSlot: {
     position: 'absolute',
-    top: 31, // exact height of addressBar (15) + marginBottom (16)
+    top: 30,
     left: 0,
     right: 0,
-    height: 68, // exact height of bentoCell / bentoRow
+    height: 68,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 25,
   },
   lowerOverviewPad: {
     paddingHorizontal: 20,
-    paddingBottom: 22,
-  },
-  blockBase: {
-    backgroundColor: '#e2e8f0',
+    paddingBottom: 20,
   },
   estBar: {
-    width: '58%',
-    height: 26,
-    borderRadius: 10,
+    width: '56%',
+    height: 22,
+    borderRadius: 8,
   },
   addressBar: {
-    width: '72%',
-    height: 15,
+    width: '74%',
+    height: 14,
     borderRadius: 5,
     marginBottom: 16,
   },
   bentoRow: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 14,
   },
   bentoCell: {
     flex: 1,
-    height: 68,
+    height: 62,
     borderRadius: 14,
   },
-  factsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  factChipMedium: {
-    width: 90,
-    height: 28,
-    borderRadius: 10,
-  },
-  factChipWide: {
-    width: 112,
-    height: 28,
-    borderRadius: 10,
-  },
-  factChipShort: {
-    width: 78,
-    height: 28,
-    borderRadius: 10,
-  },
-  sectionBandDivider: {
-    height: 8,
-    backgroundColor: '#f1f5f9',
+  hairlineDivider: {
+    height: 1,
   },
   belowPreviewWrap: {
     paddingHorizontal: 20,
@@ -840,16 +769,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     marginBottom: 14,
   },
-  segmentedBar: {
-    width: '100%',
-    height: 42,
-    borderRadius: 14,
-    marginBottom: 14,
-  },
   belowTileBar: {
     width: '100%',
     height: 160,
-    borderRadius: 14,
+    borderRadius: 16,
   },
 });
 

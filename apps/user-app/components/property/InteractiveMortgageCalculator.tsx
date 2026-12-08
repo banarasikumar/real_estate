@@ -20,34 +20,13 @@ import Svg, { Circle, G } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { EnrichedPropertyDetails } from '../../types/propertyDetails';
 import {
-  formatINRCompact,
-  formatINRFull,
+  DisplayCurrency,
+  estimateIndianClosingCosts,
   estimateMonthlyPayment,
+  formatPriceInCurrency,
 } from '../../utils/currency';
 import { triggerSelectionHaptic } from '../../utils/haptics';
-
-const COLORS = {
-  // SALE Colors
-  principalAndInterest: '#2563eb', // Royal Blue
-  propertyTaxes: '#e11d48',        // Brand Rose
-  homeInsurance: '#f59e0b',        // Amber
-  hoaFees: '#10b981',              // Emerald
-
-  // RENT Colors
-  monthlyRent: '#e11d48',          // Brand Rose
-  utilities: '#2563eb',            // Blue
-  rentersInsurance: '#f59e0b',     // Amber
-  parkingAmenity: '#10b981',       // Emerald
-
-  // Neutral UI
-  background: '#ffffff',
-  surfaceSubtle: '#f8fafc',
-  border: '#e2e8f0',
-  borderLight: '#f1f5f9',
-  textPrimary: '#0f172a',
-  textSecondary: '#64748b',
-  textMuted: '#94a3b8',
-};
+import { useAppTheme } from '../../theme/ThemeProvider';
 
 export type LoanTermType = '20-Year Fixed' | '15-Year Fixed' | '30-Year Fixed';
 
@@ -60,6 +39,7 @@ export interface InteractiveMortgageCalculatorProps {
     annualInsurance?: number;
     parkingSpaces?: number;
   };
+  currency?: DisplayCurrency;
   containerStyle?: StyleProp<ViewStyle>;
   defaultExpanded?: boolean;
 }
@@ -72,8 +52,11 @@ interface CostItem {
   percentage: number;
 }
 
-export function formatCurrency(amount: number): string {
-  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+export function formatCurrency(amount: number, currency: DisplayCurrency = 'INR'): string {
+  if (currency === 'INR') {
+    return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+  }
+  return formatPriceInCurrency(amount, currency, undefined, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -104,11 +87,13 @@ const IOSSlider: React.FC<IOSSliderProps> = React.memo(
     step,
     unit = '',
     prefix = '',
-    color = '#2563eb',
+    color,
     badge,
     onChange,
     formatDisplay,
   }) => {
+    const { colors } = useAppTheme();
+    const activeColor = color ?? colors.brandPrimary;
     const [trackWidth, setTrackWidth] = useState(240);
 
     const trackWidthShared = useSharedValue(240);
@@ -153,7 +138,11 @@ const IOSSlider: React.FC<IOSSliderProps> = React.memo(
           .failOffsetY([-12, 12])
           .onBegin(() => {
             'worklet';
-            thumbScale.value = withSpring(1.18, { damping: 16, stiffness: 320 });
+            thumbScale.value = withSpring(1.18, {
+              damping: 16,
+              stiffness: 320,
+              energyThreshold: 2e-5,
+            });
           })
           .onUpdate((e) => {
             'worklet';
@@ -175,7 +164,11 @@ const IOSSlider: React.FC<IOSSliderProps> = React.memo(
           })
           .onFinalize(() => {
             'worklet';
-            thumbScale.value = withSpring(1, { damping: 16, stiffness: 320 });
+            thumbScale.value = withSpring(1, {
+              damping: 16,
+              stiffness: 320,
+              energyThreshold: 2e-5,
+            });
           }),
       [
         trackWidthShared,
@@ -253,11 +246,21 @@ const IOSSlider: React.FC<IOSSliderProps> = React.memo(
       <View style={sliderStyles.container}>
         <View style={sliderStyles.headerRow}>
           <View style={sliderStyles.labelGroup}>
-            <Text style={sliderStyles.label} numberOfLines={1}>
+            <Text style={[sliderStyles.label, { color: colors.inkPrimary }]} numberOfLines={1}>
               {label}
             </Text>
             {badge ? (
-              <Text style={sliderStyles.badge} numberOfLines={1}>
+              <Text
+                style={[
+                  sliderStyles.badge,
+                  {
+                    color: colors.inkSecondary,
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderHairline,
+                  },
+                ]}
+                numberOfLines={1}
+              >
                 {badge}
               </Text>
             ) : null}
@@ -265,7 +268,7 @@ const IOSSlider: React.FC<IOSSliderProps> = React.memo(
 
           <View style={sliderStyles.valueGroup}>
             <TouchableOpacity
-              style={sliderStyles.stepButton}
+              style={[sliderStyles.stepButton, { backgroundColor: colors.surfaceSubtle }]}
               onPress={handleStepMinus}
               disabled={value <= min}
               activeOpacity={0.7}
@@ -274,18 +277,29 @@ const IOSSlider: React.FC<IOSSliderProps> = React.memo(
               <Ionicons
                 name="remove"
                 size={15}
-                color={value <= min ? COLORS.textMuted : COLORS.textPrimary}
+                color={value <= min ? colors.inkMuted : colors.inkPrimary}
               />
             </TouchableOpacity>
 
-            <View style={sliderStyles.valueDisplayBadge}>
-              <Text style={sliderStyles.valueText} numberOfLines={1}>
+            <View
+              style={[
+                sliderStyles.valueDisplayBadge,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.borderHairline,
+                },
+              ]}
+            >
+              <Text
+                style={[sliderStyles.valueText, { color: colors.inkPrimary }]}
+                numberOfLines={1}
+              >
                 {displayText}
               </Text>
             </View>
 
             <TouchableOpacity
-              style={sliderStyles.stepButton}
+              style={[sliderStyles.stepButton, { backgroundColor: colors.surfaceSubtle }]}
               onPress={handleStepPlus}
               disabled={value >= max}
               activeOpacity={0.7}
@@ -294,7 +308,7 @@ const IOSSlider: React.FC<IOSSliderProps> = React.memo(
               <Ionicons
                 name="add"
                 size={15}
-                color={value >= max ? COLORS.textMuted : COLORS.textPrimary}
+                color={value >= max ? colors.inkMuted : colors.inkPrimary}
               />
             </TouchableOpacity>
           </View>
@@ -305,11 +319,16 @@ const IOSSlider: React.FC<IOSSliderProps> = React.memo(
             style={[sliderStyles.trackTouchableArea, { minWidth: trackWidth > 0 ? undefined : 200 }]}
             onLayout={handleLayout}
           >
-            <View style={sliderStyles.trackBackground}>
+            <View
+              style={[
+                sliderStyles.trackBackground,
+                { backgroundColor: colors.borderHairline },
+              ]}
+            >
               <Animated.View
                 style={[
                   sliderStyles.trackActive,
-                  { backgroundColor: color },
+                  { backgroundColor: activeColor },
                   activeFillStyle,
                 ]}
               />
@@ -319,11 +338,15 @@ const IOSSlider: React.FC<IOSSliderProps> = React.memo(
               pointerEvents="none"
               style={[
                 sliderStyles.thumbKnob,
-                { borderColor: color },
+                {
+                  borderColor: activeColor,
+                  backgroundColor: colors.surface,
+                  shadowColor: colors.inkPrimary,
+                },
                 thumbAnimatedStyle,
               ]}
             >
-              <View style={[sliderStyles.thumbInnerDot, { backgroundColor: color }]} />
+              <View style={[sliderStyles.thumbInnerDot, { backgroundColor: activeColor }]} />
             </Animated.View>
           </View>
         </GestureDetector>
@@ -355,18 +378,15 @@ const sliderStyles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: COLORS.textPrimary,
   },
   badge: {
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.textSecondary,
-    backgroundColor: COLORS.surfaceSubtle,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    overflow: 'hidden',
   },
   valueGroup: {
     flexDirection: 'row',
@@ -374,26 +394,22 @@ const sliderStyles = StyleSheet.create({
     gap: 6,
   },
   valueDisplayBadge: {
-    backgroundColor: COLORS.surfaceSubtle,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     minWidth: 64,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: COLORS.border,
   },
   valueText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.textPrimary,
     fontVariant: ['tabular-nums'],
   },
   stepButton: {
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: '#f1f5f9',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -405,7 +421,6 @@ const sliderStyles = StyleSheet.create({
   trackBackground: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#e2e8f0',
     overflow: 'hidden',
     width: '100%',
   },
@@ -420,11 +435,9 @@ const sliderStyles = StyleSheet.create({
     width: THUMB_SIZE,
     height: THUMB_SIZE,
     borderRadius: THUMB_SIZE / 2,
-    backgroundColor: '#ffffff',
     borderWidth: 2.5,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.16,
     shadowRadius: 3,
@@ -438,15 +451,17 @@ const sliderStyles = StyleSheet.create({
 });
 
 // ---------------------------------------------------------------------------
-// Circular SVG Donut Chart Visualizer (Compact INR inside ring)
+// Circular SVG Donut Chart Visualizer (Compact currency inside ring)
 // ---------------------------------------------------------------------------
 interface SegmentedDonutVisualizerProps {
   items: CostItem[];
   totalMonthly: number;
+  currency: DisplayCurrency;
 }
 
 const SegmentedDonutVisualizer: React.FC<SegmentedDonutVisualizerProps> = React.memo(
-  ({ items, totalMonthly }) => {
+  ({ items, totalMonthly, currency }) => {
+    const { colors, tonalRamp } = useAppTheme();
     const size = 108;
     const strokeWidth = 13;
     const radius = (size - strokeWidth) / 2;
@@ -473,7 +488,7 @@ const SegmentedDonutVisualizer: React.FC<SegmentedDonutVisualizerProps> = React.
               cx={size / 2}
               cy={size / 2}
               r={radius}
-              stroke="#f1f5f9"
+              stroke={tonalRamp.track}
               strokeWidth={strokeWidth}
               fill="none"
             />
@@ -495,14 +510,14 @@ const SegmentedDonutVisualizer: React.FC<SegmentedDonutVisualizerProps> = React.
           </G>
         </Svg>
         <View style={donutStyles.centerContent}>
-          <Text style={donutStyles.centerLabel}>Per Mo</Text>
+          <Text style={[donutStyles.centerLabel, { color: colors.inkSecondary }]}>Per Mo</Text>
           <Text
-            style={donutStyles.centerAmount}
+            style={[donutStyles.centerAmount, { color: colors.inkPrimary }]}
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.75}
           >
-            {formatINRCompact(totalMonthly)}
+            {formatPriceInCurrency(totalMonthly, currency, undefined, true)}
           </Text>
         </View>
       </View>
@@ -529,14 +544,12 @@ const donutStyles = StyleSheet.create({
   centerLabel: {
     fontSize: 9.5,
     fontWeight: '700',
-    color: COLORS.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   centerAmount: {
     fontSize: 13.5,
     fontWeight: '800',
-    color: COLORS.textPrimary,
     marginTop: 1,
     fontVariant: ['tabular-nums'],
   },
@@ -546,8 +559,9 @@ const donutStyles = StyleSheet.create({
 // Segmented Cost Progress Bar Visualizer
 // ---------------------------------------------------------------------------
 const SegmentedCostBar: React.FC<{ items: CostItem[] }> = React.memo(({ items }) => {
+  const { tonalRamp } = useAppTheme();
   return (
-    <View style={barStyles.barTrack}>
+    <View style={[barStyles.barTrack, { backgroundColor: tonalRamp.track }]}>
       {items.map((item, index) => {
         if (item.percentage <= 0) return null;
         return (
@@ -577,7 +591,6 @@ const barStyles = StyleSheet.create({
   barTrack: {
     height: 9,
     borderRadius: 4.5,
-    backgroundColor: '#f1f5f9',
     flexDirection: 'row',
     overflow: 'hidden',
     marginVertical: 14,
@@ -592,12 +605,16 @@ const barStyles = StyleSheet.create({
 // ---------------------------------------------------------------------------
 export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculatorProps> = ({
   property,
+  currency = 'INR',
   containerStyle,
   defaultExpanded = false,
 }) => {
+  const { colors, shadows, tonalRamp } = useAppTheme();
+
   const initialMode = property?.list_type === 'RENT' ? 'RENT' : 'SALE';
   const [activeMode, setActiveMode] = useState<'SALE' | 'RENT'>(initialMode);
   const [isExpanded, setIsExpanded] = useState<boolean>(defaultExpanded);
+  const [isFemaleBuyer, setIsFemaleBuyer] = useState<boolean>(false);
 
   // Sync mode if property.list_type resolves asynchronously
   useEffect(() => {
@@ -614,6 +631,7 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
       damping: 20,
       stiffness: 320,
       mass: 0.45,
+      energyThreshold: 2e-5,
     });
   }, [activeMode, modeThumbX]);
 
@@ -651,7 +669,7 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
     property?.parkingSpaces && property.parkingSpaces > 0 ? 5000 : 0
   );
 
-  // SALE CALCULATIONS (aligned with shared estimateMonthlyPayment)
+  // SALE CALCULATIONS (aligned with shared estimateMonthlyPayment & Imperial Emerald tonal ramp)
   const saleCalculations = useMemo(() => {
     const downPaymentDollar = Math.round(homePrice * (downPaymentPercent / 100));
     const principal = Math.max(0, homePrice - downPaymentDollar);
@@ -697,28 +715,28 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
         id: 'pi',
         label: 'Principal & Interest',
         amount: piRounded,
-        color: COLORS.principalAndInterest,
+        color: colors.brandPrimary,
         percentage: totalMonthly > 0 ? (piRounded / totalMonthly) * 100 : 0,
       },
       {
         id: 'tax',
         label: 'Property Tax',
         amount: monthlyTax,
-        color: COLORS.propertyTaxes,
+        color: tonalRamp.mid,
         percentage: totalMonthly > 0 ? (monthlyTax / totalMonthly) * 100 : 0,
       },
       {
         id: 'ins',
         label: 'Home Insurance',
         amount: monthlyInsurance,
-        color: COLORS.homeInsurance,
+        color: colors.luxuryAccent,
         percentage: totalMonthly > 0 ? (monthlyInsurance / totalMonthly) * 100 : 0,
       },
       {
         id: 'hoa',
         label: 'Society Maintenance',
         amount: monthlyHOA,
-        color: COLORS.hoaFees,
+        color: tonalRamp.low,
         percentage: totalMonthly > 0 ? (monthlyHOA / totalMonthly) * 100 : 0,
       },
     ];
@@ -730,7 +748,18 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
       totalMonthly,
       items,
     };
-  }, [homePrice, downPaymentPercent, interestRate, loanTerm, property]);
+  }, [homePrice, downPaymentPercent, interestRate, loanTerm, property, colors, tonalRamp]);
+
+  // Indian State Stamp Duty & Registration Estimator
+  const closingCosts = useMemo(
+    () =>
+      estimateIndianClosingCosts(
+        homePrice,
+        property?.state || property?.city,
+        isFemaleBuyer
+      ),
+    [homePrice, property?.state, property?.city, isFemaleBuyer]
+  );
 
   // RENT CALCULATIONS
   const rentCalculations = useMemo(() => {
@@ -748,28 +777,28 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
         id: 'rent',
         label: 'Monthly Rent',
         amount: baseRent,
-        color: COLORS.monthlyRent,
+        color: colors.brandPrimary,
         percentage: totalMonthly > 0 ? (baseRent / totalMonthly) * 100 : 0,
       },
       {
         id: 'utilities',
         label: 'Estimated Utilities',
         amount: rentUtilities,
-        color: COLORS.utilities,
+        color: tonalRamp.mid,
         percentage: totalMonthly > 0 ? (rentUtilities / totalMonthly) * 100 : 0,
       },
       {
         id: 'renters_ins',
         label: "Renter's Insurance",
         amount: rentersInsurance,
-        color: COLORS.rentersInsurance,
+        color: colors.luxuryAccent,
         percentage: totalMonthly > 0 ? (rentersInsurance / totalMonthly) * 100 : 0,
       },
       {
         id: 'parking',
         label: 'Parking & Society Fee',
         amount: rentParkingFee,
-        color: COLORS.parkingAmenity,
+        color: tonalRamp.low,
         percentage: totalMonthly > 0 ? (rentParkingFee / totalMonthly) * 100 : 0,
       },
     ];
@@ -782,7 +811,7 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
       totalMoveIn,
       items,
     };
-  }, [homePrice, rentUtilities, rentersInsurance, rentParkingFee]);
+  }, [homePrice, rentUtilities, rentersInsurance, rentParkingFee, colors, tonalRamp]);
 
   const activeData = activeMode === 'SALE' ? saleCalculations : rentCalculations;
 
@@ -809,34 +838,58 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
 
   const drawerSummaryPreview =
     activeMode === 'SALE'
-      ? `${downPaymentPercent}% down · ${interestRate.toFixed(1)}% · ${saleCalculations.tenureYears} yr`
-      : `Move-in: ${formatINRCompact(rentCalculations.totalMoveIn)}`;
+      ? `${downPaymentPercent}% down · ${interestRate.toFixed(1)}% · ${saleCalculations.tenureYears} yr · ${closingCosts.stateLabel} stamp duty`
+      : `Move-in: ${formatPriceInCurrency(rentCalculations.totalMoveIn, currency, undefined, true)}`;
 
   return (
-    <View style={[styles.card, containerStyle]}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.borderHairline,
+        },
+        shadows.card,
+        containerStyle,
+      ]}
+    >
       {/* Header Bar with Title & Dual Mode Switcher */}
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
-          <View style={styles.iconCircle}>
+          <View style={[styles.iconCircle, { backgroundColor: colors.brandSoft }]}>
             <Ionicons
               name={activeMode === 'SALE' ? 'calculator-outline' : 'receipt-outline'}
               size={18}
-              color="#2563eb"
+              color={colors.brandPrimary}
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle} numberOfLines={1}>
+            <Text style={[styles.headerTitle, { color: colors.inkPrimary }]} numberOfLines={1}>
               {activeMode === 'SALE' ? 'EMI & Ownership Cost' : 'Monthly Rental Budget'}
             </Text>
-            <Text style={styles.headerSubtitle} numberOfLines={1}>
-              {activeMode === 'SALE' ? 'Interactive Indian Home Loan Estimator' : 'Rent, utilities & move-in summary'}
+            <Text
+              style={[styles.headerSubtitle, { color: colors.inkSecondary }]}
+              numberOfLines={1}
+            >
+              {activeMode === 'SALE'
+                ? 'Interactive Home Loan & Stamp Duty Estimator'
+                : 'Rent, utilities & zero-brokerage move-in'}
             </Text>
           </View>
         </View>
 
         {/* Dual Mode Switcher Pill */}
-        <View style={styles.modeSwitcher}>
-          <Animated.View style={[styles.modeSwitcherThumb, modeThumbAnimatedStyle]} />
+        <View style={[styles.modeSwitcher, { backgroundColor: colors.surfaceSubtle }]}>
+          <Animated.View
+            style={[
+              styles.modeSwitcherThumb,
+              {
+                backgroundColor: colors.surface,
+                shadowColor: colors.inkPrimary,
+              },
+              modeThumbAnimatedStyle,
+            ]}
+          />
           <TouchableOpacity
             style={styles.modeButton}
             onPress={() => handleToggleMode('SALE')}
@@ -845,6 +898,7 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
             <Text
               style={[
                 styles.modeButtonText,
+                { color: activeMode === 'SALE' ? colors.inkPrimary : colors.inkSecondary },
                 activeMode === 'SALE' && styles.modeButtonTextActive,
               ]}
             >
@@ -859,6 +913,7 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
             <Text
               style={[
                 styles.modeButtonText,
+                { color: activeMode === 'RENT' ? colors.inkPrimary : colors.inkSecondary },
                 activeMode === 'RENT' && styles.modeButtonTextActive,
               ]}
             >
@@ -873,28 +928,31 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
         <SegmentedDonutVisualizer
           items={activeData.items}
           totalMonthly={activeData.totalMonthly}
+          currency={currency}
         />
 
         <View style={styles.heroRightContent}>
-          <Text style={styles.heroSubLabel}>Estimated Total Monthly</Text>
+          <Text style={[styles.heroSubLabel, { color: colors.inkSecondary }]}>
+            Estimated Total Monthly
+          </Text>
           <View style={styles.heroNumberRow}>
             <Text
-              style={styles.heroAmount}
+              style={[styles.heroAmount, { color: colors.inkPrimary }]}
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.78}
             >
-              {formatINRFull(activeData.totalMonthly, 'RENT')}
+              {formatPriceInCurrency(activeData.totalMonthly, currency, 'RENT', false)}
             </Text>
           </View>
-          <Text style={styles.propertyPriceContext} numberOfLines={1}>
-            Based on {formatINRCompact(homePrice)}{' '}
+          <Text style={[styles.propertyPriceContext, { color: colors.inkSecondary }]} numberOfLines={1}>
+            Based on {formatPriceInCurrency(homePrice, currency, undefined, true)}{' '}
             {activeMode === 'SALE' ? 'listing price' : 'base rent'}
           </Text>
         </View>
       </View>
 
-      {/* Segmented Color Bar Visualizer */}
+      {/* Segmented Tonal Bar Visualizer */}
       <SegmentedCostBar items={activeData.items} />
 
       {/* Itemized Legend Rows */}
@@ -903,59 +961,83 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
           <View key={item.id} style={styles.legendRow}>
             <View style={styles.legendLeft}>
               <View style={[styles.legendDot, { backgroundColor: item.color }]} />
-              <Text style={styles.legendLabel}>{item.label}</Text>
-              <Text style={styles.legendPercent}>({item.percentage.toFixed(0)}%)</Text>
+              <Text style={[styles.legendLabel, { color: colors.inkPrimary }]}>{item.label}</Text>
+              <Text style={[styles.legendPercent, { color: colors.inkMuted }]}>
+                ({item.percentage.toFixed(0)}%)
+              </Text>
             </View>
-            <Text style={styles.legendAmount}>{formatCurrency(item.amount)}/mo</Text>
+            <Text style={[styles.legendAmount, { color: colors.inkPrimary }]}>
+              {formatCurrency(item.amount, currency)}/mo
+            </Text>
           </View>
         ))}
       </View>
 
       {/* Expandable Customize Drawer Trigger */}
       <TouchableOpacity
-        style={styles.customizeToggleRow}
+        style={[
+          styles.customizeToggleRow,
+          { borderTopColor: colors.borderHairline },
+        ]}
         onPress={handleToggleExpand}
         activeOpacity={0.82}
       >
         <View style={styles.customizeToggleLeft}>
-          <Ionicons name="options-outline" size={16} color="#0f172a" />
+          <Ionicons name="options-outline" size={16} color={colors.inkPrimary} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.customizeToggleTitle}>
+            <Text style={[styles.customizeToggleTitle, { color: colors.inkPrimary }]}>
               {activeMode === 'SALE'
-                ? 'Customize loan & down payment'
+                ? 'Customize loan, down payment & stamp duty'
                 : 'Adjust utilities & move-in costs'}
             </Text>
-            <Text style={styles.customizeToggleSub} numberOfLines={1}>
+            <Text
+              style={[styles.customizeToggleSub, { color: colors.inkSecondary }]}
+              numberOfLines={1}
+            >
               {drawerSummaryPreview}
             </Text>
           </View>
         </View>
         <Animated.View style={chevronAnimatedStyle}>
-          <Ionicons name="chevron-down" size={18} color="#475569" />
+          <Ionicons name="chevron-down" size={18} color={colors.inkSecondary} />
         </Animated.View>
       </TouchableOpacity>
 
       {/* Expandable Controls Drawer */}
       {isExpanded && (
-        <View style={styles.expandedDrawer}>
+        <View style={[styles.expandedDrawer, { borderTopColor: colors.borderHairline }]}>
           {activeMode === 'SALE' ? (
             <View style={styles.controlsSection}>
               <View style={styles.termSelectorContainer}>
-                <Text style={styles.controlLabel}>Loan Tenure</Text>
-                <View style={styles.termPillsGroup}>
+                <Text style={[styles.controlLabel, { color: colors.inkPrimary }]}>
+                  Loan Tenure
+                </Text>
+                <View style={[styles.termPillsGroup, { backgroundColor: colors.surfaceSubtle }]}>
                   {(['20-Year Fixed', '15-Year Fixed', '30-Year Fixed'] as LoanTermType[]).map(
                     (term) => {
                       const isSelected = loanTerm === term;
                       return (
                         <TouchableOpacity
                           key={term}
-                          style={[styles.termPill, isSelected && styles.termPillActive]}
+                          style={[
+                            styles.termPill,
+                            isSelected && [
+                              styles.termPillActive,
+                              {
+                                backgroundColor: colors.surface,
+                                shadowColor: colors.inkPrimary,
+                              },
+                            ],
+                          ]}
                           onPress={() => handleLoanTermChange(term)}
                           activeOpacity={0.8}
                         >
                           <Text
                             style={[
                               styles.termPillText,
+                              {
+                                color: isSelected ? colors.inkPrimary : colors.inkSecondary,
+                              },
                               isSelected && styles.termPillTextActive,
                             ]}
                           >
@@ -975,38 +1057,54 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
                 max={50}
                 step={1}
                 unit="%"
-                color={COLORS.principalAndInterest}
-                badge={formatINRCompact(saleCalculations.downPaymentDollar)}
+                color={colors.brandPrimary}
+                badge={formatPriceInCurrency(
+                  saleCalculations.downPaymentDollar,
+                  currency,
+                  undefined,
+                  true
+                )}
                 onChange={setDownPaymentPercent}
                 formatDisplay={(val) => `${val}%`}
               />
 
               <View style={styles.presetsRow}>
-                <Text style={styles.presetsLabel}>Presets:</Text>
+                <Text style={[styles.presetsLabel, { color: colors.inkSecondary }]}>
+                  Presets:
+                </Text>
                 <View style={styles.presetsChipsGroup}>
-                  {downPaymentPresets.map((pct) => (
-                    <TouchableOpacity
-                      key={pct}
-                      style={[
-                        styles.presetChip,
-                        downPaymentPercent === pct && styles.presetChipActive,
-                      ]}
-                      onPress={() => {
-                        triggerSelectionHaptic();
-                        setDownPaymentPercent(pct);
-                      }}
-                      activeOpacity={0.75}
-                    >
-                      <Text
+                  {downPaymentPresets.map((pct) => {
+                    const isSelected = downPaymentPercent === pct;
+                    return (
+                      <TouchableOpacity
+                        key={pct}
                         style={[
-                          styles.presetChipText,
-                          downPaymentPercent === pct && styles.presetChipTextActive,
+                          styles.presetChip,
+                          {
+                            backgroundColor: isSelected ? colors.brandSoft : colors.surfaceSubtle,
+                            borderColor: isSelected ? colors.brandPrimary : colors.borderHairline,
+                          },
                         ]}
+                        onPress={() => {
+                          triggerSelectionHaptic();
+                          setDownPaymentPercent(pct);
+                        }}
+                        activeOpacity={0.75}
                       >
-                        {pct}%
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        <Text
+                          style={[
+                            styles.presetChipText,
+                            {
+                              color: isSelected ? colors.brandPrimary : colors.inkSecondary,
+                            },
+                            isSelected && styles.presetChipTextActive,
+                          ]}
+                        >
+                          {pct}%
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               </View>
 
@@ -1017,19 +1115,113 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
                 max={12.0}
                 step={0.1}
                 unit="%"
-                color={COLORS.principalAndInterest}
+                color={colors.brandPrimary}
                 onChange={setInterestRate}
                 formatDisplay={(val) => `${val.toFixed(1)}%`}
               />
 
-              <View style={styles.loanSummaryBox}>
-                <Ionicons name="information-circle-outline" size={16} color="#64748b" />
-                <Text style={styles.loanSummaryText}>
+              <View
+                style={[
+                  styles.loanSummaryBox,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderHairline,
+                  },
+                ]}
+              >
+                <Ionicons name="information-circle-outline" size={16} color={colors.inkSecondary} />
+                <Text style={[styles.loanSummaryText, { color: colors.inkSecondary }]}>
                   Loan Principal:{' '}
-                  <Text style={styles.loanSummaryBold}>
-                    {formatINRCompact(saleCalculations.principal)}
+                  <Text style={[styles.loanSummaryBold, { color: colors.inkPrimary }]}>
+                    {formatPriceInCurrency(saleCalculations.principal, currency, undefined, true)}
                   </Text>{' '}
                   ({100 - downPaymentPercent}% financed)
+                </Text>
+              </View>
+
+              {/* Indian State Stamp Duty & Registration Estimator */}
+              <View
+                style={[
+                  styles.moveInCard,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderHairline,
+                  },
+                ]}
+              >
+                <View style={styles.moveInHeaderSplit}>
+                  <View style={styles.moveInHeaderLeft}>
+                    <Ionicons
+                      name="document-text-outline"
+                      size={16}
+                      color={colors.inkPrimary}
+                    />
+                    <Text style={[styles.moveInTitle, { color: colors.inkPrimary }]}>
+                      {closingCosts.stateLabel} Closing Costs
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.rebatePill,
+                      {
+                        backgroundColor: isFemaleBuyer ? colors.brandSoft : colors.surface,
+                        borderColor: isFemaleBuyer ? colors.brandBorder : colors.borderHairline,
+                      },
+                    ]}
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setIsFemaleBuyer((prev) => !prev);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons
+                      name={isFemaleBuyer ? 'checkmark-circle' : 'person-outline'}
+                      size={13}
+                      color={isFemaleBuyer ? colors.brandPrimary : colors.inkSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.rebatePillText,
+                        { color: isFemaleBuyer ? colors.brandPrimary : colors.inkSecondary },
+                      ]}
+                    >
+                      Female Buyer Rebate
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.moveInRow}>
+                  <Text style={[styles.moveInLabel, { color: colors.inkSecondary }]}>
+                    Stamp Duty ({closingCosts.stampDutyRatePct.toFixed(1)}%)
+                  </Text>
+                  <Text style={[styles.moveInValue, { color: colors.inkPrimary }]}>
+                    {formatPriceInCurrency(closingCosts.stampDutyAmount, currency, undefined, false)}
+                  </Text>
+                </View>
+
+                <View style={styles.moveInRow}>
+                  <Text style={[styles.moveInLabel, { color: colors.inkSecondary }]}>
+                    Registration Fee ({closingCosts.registrationRatePct.toFixed(1)}%)
+                  </Text>
+                  <Text style={[styles.moveInValue, { color: colors.inkPrimary }]}>
+                    {formatPriceInCurrency(closingCosts.registrationFee, currency, undefined, false)}
+                  </Text>
+                </View>
+
+                <View style={[styles.moveInDivider, { backgroundColor: colors.borderHairline }]} />
+
+                <View style={styles.moveInTotalRow}>
+                  <Text style={[styles.moveInTotalLabel, { color: colors.inkPrimary }]}>
+                    Est. Total Cash to Register
+                  </Text>
+                  <Text style={[styles.moveInTotalValue, { color: colors.brandPrimary }]}>
+                    {formatPriceInCurrency(closingCosts.totalClosingCost, currency, undefined, false)}
+                  </Text>
+                </View>
+
+                <Text style={[styles.legalNote, { color: colors.inkMuted }]}>
+                  {closingCosts.legalAndGstNote}
                 </Text>
               </View>
             </View>
@@ -1042,10 +1234,10 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
                 max={25000}
                 step={500}
                 prefix="₹"
-                color={COLORS.utilities}
+                color={tonalRamp.mid}
                 badge="Power & Water"
                 onChange={setRentUtilities}
-                formatDisplay={(val) => `${formatCurrency(val)}/mo`}
+                formatDisplay={(val) => `${formatCurrency(val, currency)}/mo`}
               />
 
               <IOSSlider
@@ -1055,9 +1247,9 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
                 max={5000}
                 step={100}
                 prefix="₹"
-                color={COLORS.rentersInsurance}
+                color={colors.luxuryAccent}
                 onChange={setRentersInsurance}
-                formatDisplay={(val) => `${formatCurrency(val)}/mo`}
+                formatDisplay={(val) => `${formatCurrency(val, currency)}/mo`}
               />
 
               <IOSSlider
@@ -1067,45 +1259,81 @@ export const InteractiveMortgageCalculator: React.FC<InteractiveMortgageCalculat
                 max={20000}
                 step={1000}
                 prefix="₹"
-                color={COLORS.parkingAmenity}
+                color={tonalRamp.low}
                 badge={rentParkingFee === 0 ? 'Included' : 'Reserved'}
                 onChange={setRentParkingFee}
-                formatDisplay={(val) => (val === 0 ? 'Free' : `${formatCurrency(val)}/mo`)}
+                formatDisplay={(val) => (val === 0 ? 'Free' : `${formatCurrency(val, currency)}/mo`)}
               />
 
-              <View style={styles.moveInCard}>
-                <View style={styles.moveInHeader}>
-                  <Ionicons name="key-outline" size={16} color="#0f172a" />
-                  <Text style={styles.moveInTitle}>Estimated Move-In Costs</Text>
+              <View
+                style={[
+                  styles.moveInCard,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderHairline,
+                  },
+                ]}
+              >
+                <View style={styles.moveInHeaderSplit}>
+                  <View style={styles.moveInHeaderLeft}>
+                    <Ionicons name="key-outline" size={16} color={colors.inkPrimary} />
+                    <Text style={[styles.moveInTitle, { color: colors.inkPrimary }]}>
+                      Estimated Move-In Costs
+                    </Text>
+                  </View>
+
+                  {property?.zeroBrokerage !== false && (
+                    <View
+                      style={[
+                        styles.zeroBrokerageBadge,
+                        {
+                          backgroundColor: colors.brandSoft,
+                          borderColor: colors.brandBorder,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.zeroBrokerageText, { color: colors.brandPrimary }]}>
+                        Zero Brokerage · ₹0
+                      </Text>
+                    </View>
+                  )}
                 </View>
 
                 <View style={styles.moveInRow}>
-                  <Text style={styles.moveInLabel}>First Month&apos;s Rent</Text>
-                  <Text style={styles.moveInValue}>
-                    {formatCurrency(rentCalculations.baseRent)}
+                  <Text style={[styles.moveInLabel, { color: colors.inkSecondary }]}>
+                    First Month&apos;s Rent
+                  </Text>
+                  <Text style={[styles.moveInValue, { color: colors.inkPrimary }]}>
+                    {formatCurrency(rentCalculations.baseRent, currency)}
                   </Text>
                 </View>
 
                 <View style={styles.moveInRow}>
-                  <Text style={styles.moveInLabel}>Security Deposit (2 Months)</Text>
-                  <Text style={styles.moveInValue}>
-                    {formatCurrency(rentCalculations.securityDeposit)}
+                  <Text style={[styles.moveInLabel, { color: colors.inkSecondary }]}>
+                    Security Deposit (2 Months)
+                  </Text>
+                  <Text style={[styles.moveInValue, { color: colors.inkPrimary }]}>
+                    {formatCurrency(rentCalculations.securityDeposit, currency)}
                   </Text>
                 </View>
 
                 <View style={styles.moveInRow}>
-                  <Text style={styles.moveInLabel}>Agreement & Society Move-In Fee</Text>
-                  <Text style={styles.moveInValue}>
-                    {formatCurrency(rentCalculations.applicationFee)}
+                  <Text style={[styles.moveInLabel, { color: colors.inkSecondary }]}>
+                    Agreement & Society Move-In Fee
+                  </Text>
+                  <Text style={[styles.moveInValue, { color: colors.inkPrimary }]}>
+                    {formatCurrency(rentCalculations.applicationFee, currency)}
                   </Text>
                 </View>
 
-                <View style={styles.moveInDivider} />
+                <View style={[styles.moveInDivider, { backgroundColor: colors.borderHairline }]} />
 
                 <View style={styles.moveInTotalRow}>
-                  <Text style={styles.moveInTotalLabel}>Total Due at Signing</Text>
-                  <Text style={styles.moveInTotalValue}>
-                    {formatCurrency(rentCalculations.totalMoveIn)}
+                  <Text style={[styles.moveInTotalLabel, { color: colors.inkPrimary }]}>
+                    Total Due at Signing
+                  </Text>
+                  <Text style={[styles.moveInTotalValue, { color: colors.brandPrimary }]}>
+                    {formatCurrency(rentCalculations.totalMoveIn, currency)}
                   </Text>
                 </View>
               </View>
@@ -1121,16 +1349,9 @@ export default InteractiveMortgageCalculator;
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: COLORS.background,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: COLORS.border,
     padding: 16,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
   },
   headerRow: {
     flexDirection: 'row',
@@ -1148,7 +1369,6 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#eff6ff',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 10,
@@ -1156,18 +1376,15 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 15.5,
     fontWeight: '700',
-    color: COLORS.textPrimary,
   },
   headerSubtitle: {
     fontSize: 11,
     fontWeight: '500',
-    color: COLORS.textSecondary,
     marginTop: 1,
   },
   modeSwitcher: {
     position: 'relative',
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
     borderRadius: 11,
     padding: 3,
     width: 102,
@@ -1178,9 +1395,7 @@ const styles = StyleSheet.create({
     bottom: 3,
     left: 3,
     width: 48,
-    backgroundColor: '#ffffff',
     borderRadius: 8,
-    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
@@ -1196,10 +1411,8 @@ const styles = StyleSheet.create({
   modeButtonText: {
     fontSize: 12,
     fontWeight: '600',
-    color: COLORS.textSecondary,
   },
   modeButtonTextActive: {
-    color: COLORS.textPrimary,
     fontWeight: '700',
   },
   heroSection: {
@@ -1215,7 +1428,6 @@ const styles = StyleSheet.create({
   heroSubLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -1227,13 +1439,11 @@ const styles = StyleSheet.create({
   heroAmount: {
     fontSize: 25,
     fontWeight: '800',
-    color: COLORS.textPrimary,
     letterSpacing: -0.5,
     fontVariant: ['tabular-nums'],
   },
   propertyPriceContext: {
     fontSize: 12,
-    color: COLORS.textSecondary,
     fontWeight: '500',
   },
   legendContainer: {
@@ -1260,17 +1470,14 @@ const styles = StyleSheet.create({
   legendLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: COLORS.textPrimary,
   },
   legendPercent: {
     fontSize: 11.5,
-    color: COLORS.textMuted,
     marginLeft: 5,
   },
   legendAmount: {
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.textPrimary,
     fontVariant: ['tabular-nums'],
   },
   customizeToggleRow: {
@@ -1278,7 +1485,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 2,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1293,19 +1499,16 @@ const styles = StyleSheet.create({
   customizeToggleTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.textPrimary,
   },
   customizeToggleSub: {
     fontSize: 11.5,
     fontWeight: '500',
-    color: COLORS.textSecondary,
     marginTop: 1,
   },
   expandedDrawer: {
     marginTop: 12,
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
   },
   controlsSection: {
     gap: 10,
@@ -1313,7 +1516,6 @@ const styles = StyleSheet.create({
   controlLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: COLORS.textPrimary,
     marginBottom: 6,
   },
   termSelectorContainer: {
@@ -1321,7 +1523,6 @@ const styles = StyleSheet.create({
   },
   termPillsGroup: {
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
     borderRadius: 10,
     padding: 3,
     gap: 2,
@@ -1333,8 +1534,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   termPillActive: {
-    backgroundColor: '#ffffff',
-    shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
@@ -1343,11 +1542,9 @@ const styles = StyleSheet.create({
   termPillText: {
     fontSize: 12,
     fontWeight: '600',
-    color: COLORS.textSecondary,
   },
   termPillTextActive: {
     fontWeight: '700',
-    color: COLORS.textPrimary,
   },
   presetsRow: {
     flexDirection: 'row',
@@ -1357,7 +1554,6 @@ const styles = StyleSheet.create({
   },
   presetsLabel: {
     fontSize: 11,
-    color: COLORS.textSecondary,
     fontWeight: '600',
     marginRight: 8,
   },
@@ -1370,81 +1566,95 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 7,
-    backgroundColor: COLORS.surfaceSubtle,
     borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  presetChipActive: {
-    backgroundColor: '#eff6ff',
-    borderColor: '#2563eb',
   },
   presetChipText: {
     fontSize: 11,
     fontWeight: '600',
-    color: COLORS.textSecondary,
   },
   presetChipTextActive: {
-    color: '#2563eb',
     fontWeight: '700',
   },
   loanSummaryBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surfaceSubtle,
     padding: 10,
     borderRadius: 10,
     marginTop: 2,
     gap: 6,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
   },
   loanSummaryText: {
     fontSize: 12,
-    color: COLORS.textSecondary,
     flex: 1,
   },
   loanSummaryBold: {
     fontWeight: '700',
-    color: COLORS.textPrimary,
   },
   moveInCard: {
-    backgroundColor: COLORS.surfaceSubtle,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.border,
     padding: 14,
     marginTop: 4,
     gap: 8,
   },
-  moveInHeader: {
+  moveInHeaderSplit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 2,
+    flexWrap: 'wrap',
+  },
+  moveInHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 2,
   },
   moveInTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.textPrimary,
+  },
+  rebatePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  rebatePillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  zeroBrokerageBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  zeroBrokerageText: {
+    fontSize: 10.5,
+    fontWeight: '700',
   },
   moveInRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   moveInLabel: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    flex: 1,
   },
   moveInValue: {
     fontSize: 12,
     fontWeight: '600',
-    color: COLORS.textPrimary,
     fontVariant: ['tabular-nums'],
   },
   moveInDivider: {
     height: 1,
-    backgroundColor: COLORS.border,
     marginVertical: 2,
   },
   moveInTotalRow: {
@@ -1455,12 +1665,15 @@ const styles = StyleSheet.create({
   moveInTotalLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.textPrimary,
   },
   moveInTotalValue: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#e11d48',
     fontVariant: ['tabular-nums'],
+  },
+  legalNote: {
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 2,
   },
 });

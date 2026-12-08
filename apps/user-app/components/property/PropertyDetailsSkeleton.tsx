@@ -18,12 +18,8 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-
-const SHIMMER_COLORS = [
-  'rgba(255, 255, 255, 0)',
-  'rgba(255, 255, 255, 0.90)',
-  'rgba(255, 255, 255, 0)',
-] as const;
+import { useAppTheme } from '../../theme/ThemeProvider';
+import { HERO_HEIGHT } from './PropertyHeroParallaxCarousel';
 
 function useDiagonalShimmerStyle(sweepWidth: number) {
   const shimmerProgress = useSharedValue(0);
@@ -57,7 +53,7 @@ function useCalmPulseStyle() {
 
   useEffect(() => {
     pulse.value = withRepeat(
-      withTiming(0.86, { duration: 900, easing: Easing.inOut(Easing.ease) }),
+      withTiming(0.84, { duration: 900, easing: Easing.inOut(Easing.ease) }),
       -1,
       true
     );
@@ -78,10 +74,6 @@ export interface FadeInSectionProps {
   onLayout?: ViewProps['onLayout'];
 }
 
-/**
- * Cleanly fades lazily mounted below-the-fold sections in on the GPU thread
- * so chunks transition naturally without abrupt pops or jumpy vertical slides.
- */
 export const FadeInSection = React.memo<FadeInSectionProps>(
   ({ children, duration = 160, translateYOffset = 0, onLayout }) => {
     const opacity = useSharedValue(0);
@@ -127,12 +119,9 @@ export interface PropertyDetailsFullSkeletonProps {
   onBack?: () => void;
 }
 
-/**
- * Calm breathing placeholder layout reserved for cold deep links when no
- * cached preview photo or price exists on Frame 1.
- */
 export const PropertyDetailsFullSkeleton = React.memo<PropertyDetailsFullSkeletonProps>(
   ({ onBack }) => {
+    const { colors } = useAppTheme();
     const insets = useSafeAreaInsets();
     const pulseStyle = useCalmPulseStyle();
 
@@ -141,13 +130,14 @@ export const PropertyDetailsFullSkeleton = React.memo<PropertyDetailsFullSkeleto
 
     return (
       <View
-        style={styles.fullRoot}
+        style={[styles.fullRoot, { backgroundColor: colors.surface }]}
         accessibilityElementsHidden={!onBack}
         importantForAccessibility={onBack ? 'auto' : 'no-hide-descendants'}
       >
-        {/* Hero Placeholder */}
-        <View style={styles.heroSkeleton}>
-          <Animated.View style={[StyleSheet.absoluteFill, styles.heroPulseFill, pulseStyle]} />
+        <View style={[styles.heroSkeleton, { backgroundColor: colors.surfaceSubtle }]}>
+          <Animated.View
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.borderHairline }, pulseStyle]}
+          />
           {onBack && (
             <TouchableOpacity
               onPress={onBack}
@@ -157,57 +147,50 @@ export const PropertyDetailsFullSkeleton = React.memo<PropertyDetailsFullSkeleto
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
-              <Ionicons name="chevron-back" size={22} color="#0f172a" />
+              <Ionicons name="chevron-back" size={22} color="#1C1917" />
             </TouchableOpacity>
           )}
-          <Animated.View
-            style={[styles.rightGhostActions, { top: topInset + 6 }, pulseStyle]}
-            pointerEvents="none"
-          >
-            <View style={styles.ghostActionCircle} />
-            <View style={styles.ghostActionCircle} />
-          </Animated.View>
         </View>
 
-        {/* Overview Placeholder */}
-        <Animated.View style={[styles.overviewWrap, pulseStyle]}>
+        <Animated.View
+          style={[styles.overviewWrap, { backgroundColor: colors.surface }, pulseStyle]}
+        >
           <View style={styles.statusRow}>
-            <View style={[styles.blockBase, styles.statusPill]} />
-            <View style={[styles.blockBase, styles.typePill]} />
+            <View style={[styles.statusPill, { backgroundColor: colors.surfaceSubtle }]} />
+            <View style={[styles.typePill, { backgroundColor: colors.surfaceSubtle }]} />
           </View>
-
-          <View style={[styles.blockBase, styles.priceBar]} />
-          <View style={[styles.blockBase, styles.estPill]} />
-          <View style={[styles.blockBase, styles.titleBarWide]} />
-          <View style={[styles.blockBase, styles.titleBarShort]} />
-          <View style={[styles.blockBase, styles.addressBar]} />
-
+          <View style={[styles.priceBar, { backgroundColor: colors.surfaceSubtle }]} />
+          <View style={[styles.estPill, { backgroundColor: colors.surfaceSubtle }]} />
+          <View style={[styles.titleBarWide, { backgroundColor: colors.surfaceSubtle }]} />
+          <View style={[styles.titleBarShort, { backgroundColor: colors.surfaceSubtle }]} />
           <View style={styles.bentoRow}>
             {[0, 1, 2, 3].map((idx) => (
-              <View key={idx} style={[styles.blockBase, styles.bentoCell]} />
+              <View
+                key={idx}
+                style={[styles.bentoCell, { backgroundColor: colors.surfaceSubtle }]}
+              />
             ))}
           </View>
-
-          <View style={styles.factsRow}>
-            <View style={[styles.blockBase, styles.factChipMedium]} />
-            <View style={[styles.blockBase, styles.factChipWide]} />
-            <View style={[styles.blockBase, styles.factChipShort]} />
-          </View>
         </Animated.View>
 
-        <View style={styles.bandDivider} />
+        <View style={[styles.bandDivider, { backgroundColor: colors.borderHairline }]} />
 
-        {/* Below-Fold Preview Placeholder */}
-        <Animated.View style={[styles.belowSectionWrap, pulseStyle]}>
-          <View style={[styles.blockBase, styles.sectionTitleBar]} />
-          <View style={[styles.blockBase, styles.segmentedBar]} />
-          <View style={[styles.blockBase, styles.mediaHeroTile]} />
-        </Animated.View>
-
-        {/* Docked 2-Button Footer Placeholder */}
-        <View style={[styles.dockedFooterSkeleton, { paddingBottom: footerBottomPad }]}>
-          <Animated.View style={[styles.blockBase, styles.footerSecondaryBtn, pulseStyle]} />
-          <Animated.View style={[styles.blockBase, styles.footerPrimaryBtn, pulseStyle]} />
+        <View
+          style={[
+            styles.dockedFooterSkeleton,
+            {
+              paddingBottom: footerBottomPad,
+              backgroundColor: colors.surface,
+              borderTopColor: colors.borderHairline,
+            },
+          ]}
+        >
+          <Animated.View
+            style={[styles.footerSecondaryBtn, { backgroundColor: colors.surfaceSubtle }, pulseStyle]}
+          />
+          <Animated.View
+            style={[styles.footerPrimaryBtn, { backgroundColor: colors.brandSoft }, pulseStyle]}
+          />
         </View>
       </View>
     );
@@ -216,39 +199,34 @@ export const PropertyDetailsFullSkeleton = React.memo<PropertyDetailsFullSkeleto
 
 PropertyDetailsFullSkeleton.displayName = 'PropertyDetailsFullSkeleton';
 
-/**
- * Brisk liquid diagonal shimmer placeholder shown below the overview divider
- * while Media, Description, Calculator, and Neighborhood sections mount quietly.
- */
 export const PropertyBelowFoldSkeleton = React.memo(function PropertyBelowFoldSkeleton() {
+  const { colors, isDark } = useAppTheme();
   const { width: windowWidth } = useWindowDimensions();
   const sweepWidth = Math.max(windowWidth, 320);
   const shimmerStyle = useDiagonalShimmerStyle(sweepWidth);
 
+  const shimmerColors: readonly [string, string, string] = isDark
+    ? ['rgba(255,255,255,0)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0)']
+    : ['rgba(255,255,255,0)', 'rgba(255,255,255,0.88)', 'rgba(255,255,255,0)'];
+
   return (
     <View
-      style={styles.belowRoot}
+      style={[styles.belowRoot, { backgroundColor: colors.surface }]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
       <View style={styles.belowSectionWrap}>
-        <View style={[styles.blockBase, styles.sectionTitleBar]} />
-        <View style={[styles.blockBase, styles.segmentedBar]} />
-        <View style={[styles.blockBase, styles.mediaHeroTile]} />
-
-        <View style={styles.mosaicRow}>
-          <View style={[styles.blockBase, styles.mosaicHalf]} />
-          <View style={[styles.blockBase, styles.mosaicHalf]} />
-        </View>
+        <View style={[styles.sectionTitleBar, { backgroundColor: colors.surfaceSubtle }]} />
+        <View style={[styles.mediaHeroTile, { backgroundColor: colors.surfaceSubtle }]} />
       </View>
 
-      <View style={styles.bandDivider} />
+      <View style={[styles.bandDivider, { backgroundColor: colors.borderHairline }]} />
 
       <View style={styles.belowSectionWrap}>
-        <View style={[styles.blockBase, styles.sectionTitleBar]} />
-        <View style={[styles.blockBase, styles.descLine1]} />
-        <View style={[styles.blockBase, styles.descLine2]} />
-        <View style={[styles.blockBase, styles.descLine3]} />
+        <View style={[styles.sectionTitleBar, { backgroundColor: colors.surfaceSubtle }]} />
+        <View style={[styles.descLine1, { backgroundColor: colors.surfaceSubtle }]} />
+        <View style={[styles.descLine2, { backgroundColor: colors.surfaceSubtle }]} />
+        <View style={[styles.descLine3, { backgroundColor: colors.surfaceSubtle }]} />
       </View>
 
       <Animated.View
@@ -256,7 +234,7 @@ export const PropertyBelowFoldSkeleton = React.memo(function PropertyBelowFoldSk
         style={[styles.shimmerBand, { width: sweepWidth * 0.64 }, shimmerStyle]}
       >
         <LinearGradient
-          colors={SHIMMER_COLORS}
+          colors={shimmerColors}
           start={{ x: 0, y: 0.4 }}
           end={{ x: 1, y: 0.6 }}
           style={StyleSheet.absoluteFill}
@@ -268,31 +246,26 @@ export const PropertyBelowFoldSkeleton = React.memo(function PropertyBelowFoldSk
 
 PropertyBelowFoldSkeleton.displayName = 'PropertyBelowFoldSkeleton';
 
-/**
- * Brisk liquid diagonal shimmer placeholder below Section 4 while Stage 2
- * (calculator, neighborhood scores, and representative card) finishes mounting.
- */
 export const PropertySecondaryBelowFoldSkeleton = React.memo(
   function PropertySecondaryBelowFoldSkeleton() {
+    const { colors, isDark } = useAppTheme();
     const { width: windowWidth } = useWindowDimensions();
     const sweepWidth = Math.max(windowWidth, 320);
     const shimmerStyle = useDiagonalShimmerStyle(sweepWidth);
 
+    const shimmerColors: readonly [string, string, string] = isDark
+      ? ['rgba(255,255,255,0)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0)']
+      : ['rgba(255,255,255,0)', 'rgba(255,255,255,0.88)', 'rgba(255,255,255,0)'];
+
     return (
       <View
-        style={styles.belowRoot}
+        style={[styles.belowRoot, { backgroundColor: colors.surface }]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
         <View style={styles.belowSectionWrap}>
-          <View style={[styles.blockBase, styles.sectionTitleBar]} />
-          <View style={[styles.blockBase, styles.calculatorPlaceholder]} />
-        </View>
-        <View style={styles.bandDivider} />
-        <View style={styles.belowSectionWrap}>
-          <View style={[styles.blockBase, styles.sectionTitleBar]} />
-          <View style={[styles.blockBase, styles.descLine1]} />
-          <View style={[styles.blockBase, styles.descLine2]} />
+          <View style={[styles.sectionTitleBar, { backgroundColor: colors.surfaceSubtle }]} />
+          <View style={[styles.calculatorPlaceholder, { backgroundColor: colors.surfaceSubtle }]} />
         </View>
 
         <Animated.View
@@ -300,7 +273,7 @@ export const PropertySecondaryBelowFoldSkeleton = React.memo(
           style={[styles.shimmerBand, { width: sweepWidth * 0.64 }, shimmerStyle]}
         >
           <LinearGradient
-            colors={SHIMMER_COLORS}
+            colors={shimmerColors}
             start={{ x: 0, y: 0.4 }}
             end={{ x: 1, y: 0.6 }}
             style={StyleSheet.absoluteFill}
@@ -316,10 +289,8 @@ PropertySecondaryBelowFoldSkeleton.displayName = 'PropertySecondaryBelowFoldSkel
 const styles = StyleSheet.create({
   fullRoot: {
     flex: 1,
-    backgroundColor: '#ffffff',
   },
   belowRoot: {
-    backgroundColor: '#ffffff',
     overflow: 'hidden',
     position: 'relative',
   },
@@ -329,17 +300,10 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
   },
-  blockBase: {
-    backgroundColor: '#e2e8f0',
-  },
   heroSkeleton: {
     width: '100%',
-    height: 320,
-    backgroundColor: '#f1f5f9',
+    height: HERO_HEIGHT,
     position: 'relative',
-  },
-  heroPulseFill: {
-    backgroundColor: '#e2e8f0',
   },
   backButton: {
     position: 'absolute',
@@ -351,22 +315,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rightGhostActions: {
-    position: 'absolute',
-    right: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  ghostActionCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.78)',
-  },
   overviewWrap: {
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    marginTop: -22,
     paddingHorizontal: 20,
-    paddingTop: 18,
+    paddingTop: 22,
     paddingBottom: 20,
   },
   statusRow: {
@@ -377,12 +331,12 @@ const styles = StyleSheet.create({
   statusPill: {
     width: 78,
     height: 24,
-    borderRadius: 12,
+    borderRadius: 999,
   },
   typePill: {
     width: 88,
     height: 24,
-    borderRadius: 12,
+    borderRadius: 999,
   },
   priceBar: {
     width: '56%',
@@ -392,8 +346,8 @@ const styles = StyleSheet.create({
   },
   estPill: {
     width: '62%',
-    height: 24,
-    borderRadius: 10,
+    height: 22,
+    borderRadius: 8,
     marginBottom: 14,
   },
   titleBarWide: {
@@ -406,46 +360,19 @@ const styles = StyleSheet.create({
     width: '64%',
     height: 20,
     borderRadius: 6,
-    marginBottom: 10,
-  },
-  addressBar: {
-    width: '74%',
-    height: 14,
-    borderRadius: 5,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   bentoRow: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 14,
   },
   bentoCell: {
     flex: 1,
-    height: 68,
+    height: 62,
     borderRadius: 14,
   },
-  factsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  factChipMedium: {
-    width: 90,
-    height: 28,
-    borderRadius: 10,
-  },
-  factChipWide: {
-    width: 112,
-    height: 28,
-    borderRadius: 10,
-  },
-  factChipShort: {
-    width: 78,
-    height: 28,
-    borderRadius: 10,
-  },
   bandDivider: {
-    height: 8,
-    backgroundColor: '#f1f5f9',
+    height: 1,
   },
   belowSectionWrap: {
     paddingHorizontal: 20,
@@ -457,26 +384,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     marginBottom: 14,
   },
-  segmentedBar: {
-    width: '100%',
-    height: 42,
-    borderRadius: 14,
-    marginBottom: 14,
-  },
   mediaHeroTile: {
     width: '100%',
-    height: 196,
-    borderRadius: 14,
-    marginBottom: 10,
-  },
-  mosaicRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  mosaicHalf: {
-    flex: 1,
-    height: 120,
-    borderRadius: 14,
+    height: 164,
+    borderRadius: 16,
   },
   descLine1: {
     width: '100%',
@@ -509,20 +420,17 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 16,
     paddingTop: 12,
-    backgroundColor: '#ffffff',
     borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
   },
   footerSecondaryBtn: {
     flex: 1,
-    height: 48,
+    height: 46,
     borderRadius: 14,
   },
   footerPrimaryBtn: {
     flex: 1.25,
-    height: 48,
+    height: 46,
     borderRadius: 14,
-    backgroundColor: '#fecdd3',
   },
 });
 

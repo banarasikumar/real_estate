@@ -15,11 +15,12 @@ import {
   TouchableOpacity,
   Alert,
   Linking,
+  Modal,
   StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -36,6 +37,7 @@ import {
   toggleSavedProperty,
   useAuth,
   trackPropertyView,
+  getOrCreateConversation,
 } from '@repo/api';
 import { findDemoPropertyById } from '../../data/mockProperties';
 import { getPropertyPreview } from '../../services/propertyPreviewCache';
@@ -46,24 +48,45 @@ import {
   PropertyStickyNavBar,
   FullScreenPhotoGalleryModal,
   InteractiveMortgageCalculator,
-  TabbedMediaViewer,
-  NeighborhoodScoresSection,
   TourBookingModal,
   ContactAgentModal,
   FadeInSection,
   PropertyFluidLoader,
   PropertyBelowFoldSkeleton,
-  PropertySecondaryBelowFoldSkeleton,
   PropertyOverviewHeader,
   PropertyDockedFooter,
+  PropertyStickyTabBar,
+  PropertyDetailTabKey,
+  PropertyAIConciergeStrip,
+  PropertyRarityCalloutCard,
+  PropertyRoomTourRail,
+  PropertyUnitsConfigTable,
+  PropertyValuationHistoryCard,
+  PropertyFactsAccordion,
+  PropertyRecentlyViewedCompare,
+  PropertyEmbeddedLocationCard,
+  PropertyAdvisorTrustCard,
+  PropertySimilarHomesRail,
+  ReraVerificationModal,
+  AmenitiesSheetModal,
+  FullScreenVideoTourModal,
+  Panorama360ViewerModal,
+  VirtualTourEmbedModal,
 } from '../../components/property';
 import {
-  formatINRFull,
-  formatINRCompact,
-  formatINRPerSqft,
+  DisplayCurrency,
   estimateMonthlyPayment,
+  formatPerSqftInCurrency,
+  formatPriceInCurrency,
 } from '../../utils/currency';
+import {
+  getRecentlyViewedProperties,
+  recordRecentlyViewedProperty,
+  type RecentlyViewedProperty,
+} from '../../utils/localPersistence';
+import { openPropertyInstant, pushChatRouteSync } from '../../utils/navigation';
 import { triggerSelectionHaptic } from '../../utils/haptics';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
 const FALLBACK_PROPERTY = {
   id: 'mum-luxury-1',
@@ -98,8 +121,10 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
   onBack,
 }) {
   const router = useRouter();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { colors, isDark, shadows } = useAppTheme();
 
   const initialProperty = useMemo(
     () => getPropertyPreview(propertyId) || findDemoPropertyById(propertyId) || null,
@@ -113,17 +138,38 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
   const [saving, setSaving] = useState(false);
   const [descExpanded, setDescExpanded] = useState(false);
   const [isStickySolid, setIsStickySolid] = useState(false);
+  const [isTabBarPinned, setIsTabBarPinned] = useState(false);
 
-  // Modals state
+  // PDP v2 Interactive State
+  const [activeTab, setActiveTab] = useState<PropertyDetailTabKey>('overview');
+  const [currency, setCurrency] = useState<DisplayCurrency>('INR');
+  const [recentViewed, setRecentViewed] = useState<RecentlyViewedProperty[]>(() =>
+    getRecentlyViewedProperties()
+  );
+  const [chatLoading, setChatLoading] = useState(false);
+
+  // On-demand Modals State
   const [galleryVisible, setGalleryVisible] = useState(false);
   const [galleryInitialIndex, setGalleryInitialIndex] = useState(0);
+  const [videoModalVisible, setVideoModalVisible] = useState(false);
+  const [panoramaModalVisible, setPanoramaModalVisible] = useState(false);
+  const [virtualTourVisible, setVirtualTourVisible] = useState(false);
+  const [reraModalVisible, setReraModalVisible] = useState(false);
+  const [amenitiesModalVisible, setAmenitiesModalVisible] = useState(false);
   const [tourBookingVisible, setTourBookingVisible] = useState(false);
   const [contactModalVisible, setContactModalVisible] = useState(false);
+  const [contactInitialMessage, setContactInitialMessage] = useState<string | undefined>(undefined);
+  const [floorPlanModalVisible, setFloorPlanModalVisible] = useState(false);
+  const [floorPlanInspectUrl, setFloorPlanInspectUrl] = useState<string | null>(null);
 
-  // Scroll & anchor measurements
+  // Scroll & Anchor Measurements
   const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
-  const [calculatorY, setCalculatorY] = useState(0);
-  const pendingScrollToCalcRef = useRef(false);
+  const [aiStripY, setAiStripY] = useState(0);
+  const [tabBarAnchorY, setTabBarAnchorY] = useState(0);
+  const [tabBodyAnchorY, setTabBodyAnchorY] = useState(0);
+  const [calcLocalY, setCalcLocalY] = useState(0);
+  const [floorPlanLocalY, setFloorPlanLocalY] = useState(0);
+  const pendingScrollTargetRef = useRef<'calculator' | 'floorPlan' | null>(null);
   const scrollY = useSharedValue(0);
 
   const navTotalHeight = (insets.top > 0 ? insets.top : 12) + 54;
@@ -143,6 +189,16 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
       }
     },
     [stickyThreshold]
+  );
+
+  useAnimatedReaction(
+    () => tabBarAnchorY > 0 && scrollY.value >= tabBarAnchorY - navTotalHeight,
+    (pinned, prevPinned) => {
+      if (pinned !== prevPinned && (prevPinned !== null || pinned)) {
+        runOnJS(setIsTabBarPinned)(pinned);
+      }
+    },
+    [tabBarAnchorY, navTotalHeight]
   );
 
   useEffect(() => {
@@ -183,7 +239,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
     };
   }, [propertyId, user, initialProperty]);
 
-  // Signal the Frame-1 skeleton shell once above-the-fold data has mounted
+  // Signal the Frame-1 fluid loader shell once above-the-fold data is ready
   useEffect(() => {
     if (!dataReady) return;
     let cancelled = false;
@@ -198,7 +254,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
     };
   }, [dataReady, onContentReady]);
 
-  // Chunked progressive mounting of below-the-fold sections after reveal
+  // Progressive below-the-fold reveal
   useEffect(() => {
     if (!dataReady || !isRevealed) return;
     if (belowFoldStage === 0) {
@@ -206,32 +262,63 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         startTransition(() => {
           setBelowFoldStage((prev) => (prev < 1 ? 1 : prev));
         });
-      }, 70);
-      return () => {
-        clearTimeout(timer);
-      };
+      }, 65);
+      return () => clearTimeout(timer);
     }
     if (belowFoldStage === 1) {
       const timer = setTimeout(() => {
         startTransition(() => {
           setBelowFoldStage((prev) => (prev < 2 ? 2 : prev));
         });
-      }, 105);
-      return () => {
-        clearTimeout(timer);
-      };
+      }, 100);
+      return () => clearTimeout(timer);
     }
   }, [dataReady, isRevealed, belowFoldStage]);
 
+  // Track server view event cleanly after initial animation settles
   useEffect(() => {
     if (!propertyId) return;
     const timer = setTimeout(() => {
       trackPropertyView(propertyId, user?.id);
     }, 500);
-    return () => {
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   }, [propertyId, user?.id]);
+
+  const prop = property || FALLBACK_PROPERTY;
+  const enriched = useMemo(() => getEnrichedPropertyDetails(prop), [prop]);
+  const isRent = enriched.list_type === 'RENT';
+
+  // Persist to Recently Viewed store once resolved
+  useEffect(() => {
+    if (!dataReady || !enriched?.id) return;
+    const updated = recordRecentlyViewedProperty({
+      id: enriched.id,
+      title: enriched.title,
+      price: enriched.price,
+      list_type: enriched.list_type,
+      prop_type: enriched.prop_type,
+      bedrooms: enriched.bedrooms,
+      bathrooms: enriched.bathrooms,
+      area_sqft: enriched.area_sqft,
+      address: enriched.address,
+      city: enriched.city,
+      imageUrl: enriched.categorizedMedia[0]?.url,
+    });
+    setRecentViewed(updated);
+  }, [
+    dataReady,
+    enriched.id,
+    enriched.title,
+    enriched.price,
+    enriched.list_type,
+    enriched.prop_type,
+    enriched.bedrooms,
+    enriched.bathrooms,
+    enriched.area_sqft,
+    enriched.address,
+    enriched.city,
+    enriched.categorizedMedia,
+  ]);
 
   const handleToggleSave = useCallback(async () => {
     if (!user) {
@@ -255,15 +342,12 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
     }
   }, [user, saving, propertyId]);
 
-  const prop = property || FALLBACK_PROPERTY;
-  const enriched = useMemo(() => getEnrichedPropertyDetails(prop), [prop]);
-  const isRent = enriched.list_type === 'RENT';
-
-  const priceFormatted = formatINRFull(enriched.price, enriched.list_type);
-  const compactPrice = formatINRCompact(enriched.price, enriched.list_type);
-  const ratePerSqft = formatINRPerSqft(
+  const priceFormatted = formatPriceInCurrency(enriched.price, currency, enriched.list_type, false);
+  const compactPrice = formatPriceInCurrency(enriched.price, currency, enriched.list_type, true);
+  const ratePerSqft = formatPerSqftInCurrency(
     enriched.price,
     enriched.area_sqft,
+    currency,
     enriched.list_type
   );
 
@@ -282,30 +366,97 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
     [enriched]
   );
 
+  const emiSubtext = isRent
+    ? 'Zero Brokerage'
+    : `Est. ${formatPriceInCurrency(estimatedMonthly, currency, 'RENT', true)}`;
+
+  const handleSelectTab = useCallback(
+    (nextTab: PropertyDetailTabKey) => {
+      if (nextTab === activeTab) return;
+      triggerSelectionHaptic();
+      setActiveTab(nextTab);
+      if (belowFoldStage < 1) {
+        setBelowFoldStage(1);
+      }
+      if (isTabBarPinned && tabBarAnchorY > 0) {
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, tabBarAnchorY - navTotalHeight),
+          animated: true,
+        });
+      }
+    },
+    [activeTab, belowFoldStage, isTabBarPinned, tabBarAnchorY, navTotalHeight]
+  );
+
+  const handleScrollToAI = useCallback(() => {
+    triggerSelectionHaptic();
+    if (aiStripY > 0) {
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, aiStripY - (navTotalHeight + 12)),
+        animated: true,
+      });
+    }
+  }, [aiStripY, navTotalHeight]);
+
   const handleScrollToCalculator = useCallback(() => {
     triggerSelectionHaptic();
-    if (belowFoldStage < 2) {
-      pendingScrollToCalcRef.current = true;
-      setBelowFoldStage(2);
+    if (activeTab !== 'overview') {
+      setActiveTab('overview');
+    }
+    if (belowFoldStage < 1) {
+      pendingScrollTargetRef.current = 'calculator';
+      setBelowFoldStage(1);
       return;
     }
-    if (calculatorY > 0) {
+    if (activeTab === 'overview' && tabBodyAnchorY > 0 && calcLocalY > 0) {
       scrollRef.current?.scrollTo({
-        y: Math.max(0, calculatorY - (navTotalHeight + 12)),
+        y: Math.max(0, tabBodyAnchorY + calcLocalY - (navTotalHeight + 52)),
         animated: true,
       });
+    } else {
+      pendingScrollTargetRef.current = 'calculator';
     }
-  }, [belowFoldStage, calculatorY, navTotalHeight]);
+  }, [activeTab, belowFoldStage, tabBodyAnchorY, calcLocalY, navTotalHeight]);
 
-  useEffect(() => {
-    if (pendingScrollToCalcRef.current && belowFoldStage >= 2 && calculatorY > 0) {
-      pendingScrollToCalcRef.current = false;
+  const handleJumpToFloorPlan = useCallback(() => {
+    triggerSelectionHaptic();
+    if (activeTab !== 'property') {
+      setActiveTab('property');
+    }
+    if (belowFoldStage < 1) {
+      pendingScrollTargetRef.current = 'floorPlan';
+      setBelowFoldStage(1);
+      return;
+    }
+    if (activeTab === 'property' && tabBodyAnchorY > 0 && floorPlanLocalY > 0) {
       scrollRef.current?.scrollTo({
-        y: Math.max(0, calculatorY - (navTotalHeight + 12)),
+        y: Math.max(0, tabBodyAnchorY + floorPlanLocalY - (navTotalHeight + 52)),
+        animated: true,
+      });
+    } else {
+      pendingScrollTargetRef.current = 'floorPlan';
+    }
+  }, [activeTab, belowFoldStage, tabBodyAnchorY, floorPlanLocalY, navTotalHeight]);
+
+  // Execute deferred anchor scroll after tab switch or progressive mount finishes layout
+  useEffect(() => {
+    const target = pendingScrollTargetRef.current;
+    if (!target || belowFoldStage < 1 || tabBodyAnchorY <= 0) return;
+
+    if (target === 'calculator' && activeTab === 'overview' && calcLocalY > 0) {
+      pendingScrollTargetRef.current = null;
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, tabBodyAnchorY + calcLocalY - (navTotalHeight + 52)),
+        animated: true,
+      });
+    } else if (target === 'floorPlan' && activeTab === 'property' && floorPlanLocalY > 0) {
+      pendingScrollTargetRef.current = null;
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, tabBodyAnchorY + floorPlanLocalY - (navTotalHeight + 52)),
         animated: true,
       });
     }
-  }, [belowFoldStage, calculatorY, navTotalHeight]);
+  }, [activeTab, belowFoldStage, tabBodyAnchorY, calcLocalY, floorPlanLocalY, navTotalHeight]);
 
   const handleOpenGallery = useCallback(
     (indexOrCategory: number | MediaCategory) => {
@@ -341,19 +492,50 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
     );
   }, [enriched.agent.phone, enriched.agent.name, enriched.title, enriched.address, compactPrice]);
 
+  const handleMessageInApp = useCallback(async () => {
+    triggerSelectionHaptic();
+    const ownerId = (prop as any)?.owner_id;
+    const targetPropertyId = propertyId || enriched.id;
+
+    if (user?.id && ownerId && !chatLoading) {
+      setChatLoading(true);
+      try {
+        const res = await getOrCreateConversation(targetPropertyId, user.id, ownerId);
+        if (res.success && res.data?.id) {
+          pushChatRouteSync(navigation, router, res.data.id);
+          return;
+        }
+      } catch (err) {
+        console.warn('Unable to open direct thread, falling back to enquiry modal:', err);
+      } finally {
+        setChatLoading(false);
+      }
+    }
+
+    setContactInitialMessage(undefined);
+    setContactModalVisible(true);
+  }, [prop, propertyId, enriched.id, user?.id, chatLoading, navigation, router]);
+
   if (!dataReady) {
     return null;
   }
 
   const footerBottomPad = Math.max(insets.bottom, 12) + 6;
-  const scrollBottomPad = 86 + footerBottomPad;
+  const scrollBottomPad = 92 + footerBottomPad;
   const heroPhotoUrl = enriched.categorizedMedia[0]?.url;
+  const activeFloorPlanImage = floorPlanInspectUrl || enriched.floorPlan.url;
+
+  const statusBarStyle = isStickySolid
+    ? isDark
+      ? 'light-content'
+      : 'dark-content'
+    : 'light-content';
 
   return (
-    <View style={styles.container}>
-      {isRevealed && <StatusBar barStyle={isStickySolid ? 'dark-content' : 'light-content'} />}
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
+      {isRevealed && <StatusBar barStyle={statusBarStyle} />}
 
-      {/* Pinned Sibling Sticky NavBar (always stays cleanly above scroll content on Android) */}
+      {/* Pinned Top Sticky NavBar */}
       <PropertyStickyNavBar
         scrollY={scrollY}
         title={enriched.title}
@@ -364,18 +546,43 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         isSaved={isSaved}
         onToggleSave={handleToggleSave}
         onBack={onBack}
+        onPressAI={handleScrollToAI}
         heroHeight={HERO_HEIGHT}
         pinToTop={false}
       />
+
+      {/* Pinned Floating 3-Tab Sub-Nav */}
+      {isTabBarPinned && (
+        <View
+          style={[
+            styles.pinnedTabBarWrap,
+            {
+              top: navTotalHeight,
+              backgroundColor: colors.surface,
+              borderBottomColor: colors.borderHairline,
+            },
+            shadows.card,
+          ]}
+        >
+          <PropertyStickyTabBar
+            activeTab={activeTab}
+            onSelectTab={handleSelectTab}
+            isRent={isRent}
+          />
+        </View>
+      )}
 
       <Animated.ScrollView
         ref={scrollRef}
         onScroll={scrollHandler}
         scrollEventThrottle={16}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: scrollBottomPad }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { backgroundColor: colors.canvas, paddingBottom: scrollBottomPad },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* 1. Edge-to-Edge Flat Hero Photo Carousel */}
+        {/* 1. Edge-to-Edge Flat Hero Photo Carousel with Dynamic Media Switchers */}
         <PropertyHeroParallaxCarousel
           media={enriched.categorizedMedia}
           title={enriched.title}
@@ -386,15 +593,30 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
           isSaved={isSaved}
           onToggleSave={handleToggleSave}
           onOpenGallery={(idx) => handleOpenGallery(idx)}
+          onBack={onBack}
+          onPressAI={handleScrollToAI}
+          videoCount={enriched.videoTours.length}
+          panoramaCount={enriched.panoramas360.length}
+          hasFloorPlan={Boolean(enriched.floorPlan?.url)}
+          has3DTour={enriched.hasReal3DTour}
+          onOpenVideo={() => setVideoModalVisible(true)}
+          onOpen360={() => setPanoramaModalVisible(true)}
+          onOpenFloorPlan={handleJumpToFloorPlan}
+          onOpen3DTour={() => {
+            if (enriched.hasReal3DTour && enriched.virtualTour?.tourUrl) {
+              setVirtualTourVisible(true);
+            }
+          }}
           scrollY={scrollY}
           showStickyNav={false}
         />
 
-        {/* 2. Above-the-Fold Zillow × Luxury Overview */}
+        {/* 2. Rounded Overlap Overview Header + NRI Currency Switcher + Monochrome Specs */}
         <PropertyOverviewHeader
           isRent={isRent}
           propType={enriched.prop_type}
           isVerified={enriched.isVerified}
+          price={enriched.price}
           priceFormatted={priceFormatted}
           estimatedMonthly={estimatedMonthly}
           ratePerSqft={ratePerSqft}
@@ -403,191 +625,447 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
           bedrooms={enriched.bedrooms}
           bathrooms={enriched.bathrooms}
           areaSqft={enriched.area_sqft}
+          carpetAreaSqft={enriched.carpetAreaSqft}
           parkingSpaces={enriched.parkingSpaces}
           yearBuilt={enriched.yearBuilt}
+          floorNumber={enriched.floorNumber}
+          totalFloors={enriched.totalFloors}
           possessionStatus={enriched.possessionStatus}
           facing={enriched.facing}
           furnishing={enriched.furnishing}
           reraId={enriched.reraId}
+          listedDaysAgo={enriched.listedDaysAgo}
+          viewsCount={enriched.viewsCount}
+          savesCount={enriched.savesCount}
+          deltaPercent={enriched.valuation.deltaPercent}
+          currency={currency}
+          onChangeCurrency={setCurrency}
           onPressEstimatedMonthly={handleScrollToCalculator}
+          onPressRera={() => setReraModalVisible(true)}
+          onPressCall={handleCallAgent}
           animateDetailsOnReveal={isRevealed}
           headlineAlreadyRevealed={Boolean(initialProperty)}
         />
 
-        <View style={styles.sectionBandDivider} />
+        <View style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]} />
 
-        {/* Wave 1 & Wave 2 as direct siblings under Animated.ScrollView for exact calculatorY */}
+        {/* 3. AI Concierge Interactive Strip */}
+        <View
+          style={{ backgroundColor: colors.surface }}
+          onLayout={(e) => setAiStripY(e.nativeEvent.layout.y)}
+        >
+          <PropertyAIConciergeStrip
+            property={enriched}
+            currency={currency}
+            onAskAdvisor={(prefillPrompt) => {
+              setContactInitialMessage(prefillPrompt);
+              setContactModalVisible(true);
+            }}
+          />
+        </View>
+
+        {/* 4. Inline Sticky 3-Tab Sub-Navigation Bar */}
+        <View
+          style={{ backgroundColor: colors.surface }}
+          onLayout={(e) => setTabBarAnchorY(e.nativeEvent.layout.y)}
+        >
+          <PropertyStickyTabBar
+            activeTab={activeTab}
+            onSelectTab={handleSelectTab}
+            isRent={isRent}
+          />
+        </View>
+
+        {/* 5. Below-the-Fold Tab Content + Shared Bottom Conversion Stack */}
         {belowFoldStage === 0 ? (
           <PropertyBelowFoldSkeleton />
         ) : (
-          <FadeInSection translateYOffset={0} duration={160}>
-            {/* 3. Tabbed Media Viewer (Photos | Floor Plan | 3D Tour) */}
-            <View style={styles.sectionBlock}>
-              <Text style={styles.sectionHeader}>Media &amp; Architectural Layout</Text>
-              <TabbedMediaViewer
-                categorizedMedia={enriched.categorizedMedia}
-                floorPlan={enriched.floorPlan}
-                virtualTour={enriched.virtualTour}
-                onOpenGallery={handleOpenGallery}
-                onLaunchVirtualTour={(url: string) => {
-                  Linking.openURL(url).catch(() =>
-                    Alert.alert('3D Virtual Tour', 'Could not open virtual tour link.')
-                  );
-                }}
-              />
-            </View>
-
-            <View style={styles.sectionBandDivider} />
-
-            {/* 4. Expandable Description & Curated Amenities */}
-            <View style={styles.sectionBlock}>
-              <Text style={styles.sectionHeader}>About this Property</Text>
-              <Text
-                style={styles.description}
-                numberOfLines={descExpanded ? undefined : 4}
-              >
-                {enriched.description}
-              </Text>
-              <TouchableOpacity
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  setDescExpanded((prev) => !prev);
-                }}
-                activeOpacity={0.75}
-                style={styles.readMoreButton}
-              >
-                <Text style={styles.readMoreText}>
-                  {descExpanded ? 'Show less' : 'Read full description'}
-                </Text>
-                <Ionicons
-                  name={descExpanded ? 'chevron-up' : 'chevron-down'}
-                  size={15}
-                  color="#e11d48"
-                  style={{ marginLeft: 4 }}
-                />
-              </TouchableOpacity>
-
-              <View style={styles.amenitiesGrid}>
-                {enriched.amenities.map((item, idx) => (
-                  <View key={`amenity-${idx}`} style={styles.amenityChip}>
-                    <Ionicons
-                      name={item.icon as any}
-                      size={15}
-                      color="#475569"
-                      style={{ marginRight: 6 }}
-                    />
-                    <Text style={styles.amenityChipText}>{item.label}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-
-            <View style={styles.sectionBandDivider} />
-          </FadeInSection>
-        )}
-
-        {belowFoldStage === 1 && <PropertySecondaryBelowFoldSkeleton />}
-
-        {belowFoldStage >= 2 && (
-          <FadeInSection
-            translateYOffset={0}
-            duration={160}
-            onLayout={(e) => setCalculatorY(e.nativeEvent.layout.y)}
+          <View
+            style={{ backgroundColor: colors.surface }}
+            onLayout={(e) => setTabBodyAnchorY(e.nativeEvent.layout.y)}
           >
-            {/* 5. Monthly Payment & Expenses Calculator */}
-            <View style={styles.sectionBlock}>
-              <Text style={styles.sectionHeader}>Monthly Payment &amp; Expenses</Text>
-              <InteractiveMortgageCalculator property={enriched} defaultExpanded={false} />
-            </View>
+            <FadeInSection translateYOffset={0} duration={160}>
+              {activeTab === 'overview' && (
+                <View>
+                  <PropertyRarityCalloutCard
+                    rarityHighlight={enriched.rarityHighlight}
+                    whatsSpecialTags={enriched.whatsSpecialTags}
+                    description={enriched.description}
+                    expanded={descExpanded}
+                    onToggleExpanded={() => setDescExpanded((prev) => !prev)}
+                  />
 
-            <View style={styles.sectionBandDivider} />
+                  <View
+                    style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]}
+                  />
 
-            {/* 6. Neighborhood & Local Schools */}
-            <View style={styles.sectionBlock}>
-              <Text style={styles.sectionHeader}>Neighborhood &amp; Schools</Text>
-              <NeighborhoodScoresSection
-                neighborhood={enriched.neighborhood}
-                schools={enriched.schools}
-                address={enriched.address}
-                city={enriched.city}
-                onExploreMap={() => router.push('/(tabs)')}
-              />
-            </View>
+                  <PropertyUnitsConfigTable
+                    units={enriched.availableUnits}
+                    isRent={isRent}
+                    currency={currency}
+                    floorPlanUrl={enriched.floorPlan.url}
+                    onInspectFloorPlan={(url) => {
+                      setFloorPlanInspectUrl(url);
+                      setFloorPlanModalVisible(true);
+                    }}
+                    onEnquireUnit={(unitLabel) => {
+                      const advisorFirst = enriched.agent.name.split(' ')[0] || 'Advisor';
+                      setContactInitialMessage(
+                        `Hi ${advisorFirst}, please share availability and pricing details for ${unitLabel} at ${enriched.title}.`
+                      );
+                      setContactModalVisible(true);
+                    }}
+                  />
 
-            <View style={styles.sectionBandDivider} />
+                  <View
+                    style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]}
+                  />
 
-            {/* 7. Listing Representative with Direct Call & WhatsApp Actions */}
-            <View style={styles.sectionBlock}>
-              <Text style={styles.sectionHeader}>Listing Representative</Text>
-              <View style={styles.agentCard}>
-                <View style={styles.agentHeaderRow}>
-                  <View style={styles.agentAvatarWrap}>
-                    <Image source={{ uri: enriched.agent.avatarUrl }} style={styles.agentAvatar} />
-                    <View style={styles.agentVerifiedDot}>
-                      <Ionicons name="checkmark" size={10} color="#ffffff" />
-                    </View>
+                  <PropertyValuationHistoryCard
+                    valuation={enriched.valuation}
+                    isRent={isRent}
+                    currency={currency}
+                    areaSqft={enriched.area_sqft}
+                  />
+
+                  <View
+                    style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]}
+                  />
+
+                  <View
+                    style={[styles.sectionBlock, { backgroundColor: colors.surface }]}
+                    onLayout={(e) => setCalcLocalY(e.nativeEvent.layout.y)}
+                  >
+                    <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>
+                      Monthly Payment &amp; Expenses
+                    </Text>
+                    <InteractiveMortgageCalculator
+                      property={enriched}
+                      currency={currency}
+                      defaultExpanded={false}
+                    />
                   </View>
+                </View>
+              )}
 
-                  <View style={styles.agentInfo}>
-                    <View style={styles.agentNameRow}>
-                      <Text style={styles.agentName} numberOfLines={1}>
-                        {enriched.agent.name}
-                      </Text>
-                      <View style={styles.superAgentPill}>
+              {activeTab === 'property' && (
+                <View>
+                  <PropertyRoomTourRail
+                    media={enriched.categorizedMedia}
+                    rooms={enriched.floorPlan.rooms}
+                    onPressRoom={(category) => handleOpenGallery(category)}
+                    onViewAllPhotos={() => handleOpenGallery(0)}
+                  />
+
+                  <View
+                    style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]}
+                  />
+
+                  {/* Architectural Floor Plan CAD & Immersive 3-Tier Media Tours */}
+                  <View
+                    style={[styles.sectionBlock, { backgroundColor: colors.surface }]}
+                    onLayout={(e) => setFloorPlanLocalY(e.nativeEvent.layout.y)}
+                  >
+                    <View style={styles.sectionHeaderSplit}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>
+                          Architectural Floor Plan
+                        </Text>
+                        <Text style={[styles.sectionSub, { color: colors.inkSecondary }]}>
+                          {enriched.floorPlan.dimensions}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        style={[
+                          styles.inspectChip,
+                          {
+                            backgroundColor: colors.surfaceSubtle,
+                            borderColor: colors.borderHairline,
+                          },
+                        ]}
+                        onPress={() => {
+                          triggerSelectionHaptic();
+                          setFloorPlanInspectUrl(enriched.floorPlan.url);
+                          setFloorPlanModalVisible(true);
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="expand-outline" size={14} color={colors.inkPrimary} />
+                        <Text style={[styles.inspectChipText, { color: colors.inkPrimary }]}>
+                          Inspect CAD
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <TouchableOpacity
+                      activeOpacity={0.92}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        setFloorPlanInspectUrl(enriched.floorPlan.url);
+                        setFloorPlanModalVisible(true);
+                      }}
+                      style={[
+                        styles.blueprintCard,
+                        {
+                          backgroundColor: colors.executiveBg,
+                          borderColor: colors.borderHairline,
+                        },
+                      ]}
+                    >
+                      <Image
+                        source={{ uri: enriched.floorPlan.url }}
+                        style={styles.blueprintThumb}
+                        resizeMode="cover"
+                      />
+                      <View
+                        style={[
+                          styles.blueprintBadge,
+                          { backgroundColor: colors.glassDark, borderColor: colors.glassDarkBorder },
+                        ]}
+                      >
                         <Ionicons
                           name="checkmark-circle"
-                          size={11}
-                          color="#ffffff"
-                          style={{ marginRight: 3 }}
+                          size={13}
+                          color={colors.executiveAccent}
                         />
-                        <Text style={styles.superAgentText}>Premier Advisor</Text>
+                        <Text style={[styles.blueprintBadgeText, { color: colors.executiveText }]}>
+                          Verified Floor Plan · Tap to zoom
+                        </Text>
                       </View>
+                    </TouchableOpacity>
+
+                    {/* Compact 2-column room dimension grid */}
+                    <View style={styles.roomsGrid}>
+                      {enriched.floorPlan.rooms.map((room, idx) => (
+                        <View
+                          key={`cad-room-${idx}`}
+                          style={[
+                            styles.roomTile,
+                            {
+                              backgroundColor: colors.surfaceSubtle,
+                              borderColor: colors.borderHairline,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[styles.roomTileName, { color: colors.inkPrimary }]}
+                            numberOfLines={1}
+                          >
+                            {room.name}
+                          </Text>
+                          <Text style={[styles.roomTileSize, { color: colors.inkSecondary }]}>
+                            {room.size} · {room.sqft} sq.ft.
+                          </Text>
+                        </View>
+                      ))}
                     </View>
 
-                    <Text style={styles.agentAgency} numberOfLines={1}>
-                      {enriched.agent.agency}
-                    </Text>
+                    {/* 3-Tier Immersive Tours Row (only renders available media) */}
+                    {(enriched.videoTours.length > 0 ||
+                      enriched.panoramas360.length > 0 ||
+                      (enriched.hasReal3DTour && Boolean(enriched.virtualTour?.tourUrl))) && (
+                      <View style={styles.mediaLaunchRow}>
+                        {enriched.videoTours.length > 0 && (
+                          <TouchableOpacity
+                            style={[
+                              styles.mediaLaunchChip,
+                              {
+                                backgroundColor: colors.brandSoft,
+                                borderColor: colors.brandBorder,
+                              },
+                            ]}
+                            onPress={() => {
+                              triggerSelectionHaptic();
+                              setVideoModalVisible(true);
+                            }}
+                            activeOpacity={0.82}
+                          >
+                            <Ionicons name="videocam" size={15} color={colors.brandPrimary} />
+                            <Text
+                              style={[styles.mediaLaunchText, { color: colors.brandPrimary }]}
+                            >
+                              Video Walkthrough ({enriched.videoTours.length})
+                            </Text>
+                          </TouchableOpacity>
+                        )}
 
-                    <View style={styles.agentRatingRow}>
-                      <Ionicons name="star" size={13} color="#f59e0b" />
-                      <Text style={styles.agentRatingText} numberOfLines={1}>
-                        {enriched.agent.rating} ({enriched.agent.reviewCount} reviews) •{' '}
-                        {enriched.agent.license}
+                        {enriched.panoramas360.length > 0 && (
+                          <TouchableOpacity
+                            style={[
+                              styles.mediaLaunchChip,
+                              {
+                                backgroundColor: colors.surfaceSubtle,
+                                borderColor: colors.borderHairline,
+                              },
+                            ]}
+                            onPress={() => {
+                              triggerSelectionHaptic();
+                              setPanoramaModalVisible(true);
+                            }}
+                            activeOpacity={0.82}
+                          >
+                            <MaterialCommunityIcons
+                              name="rotate-360"
+                              size={16}
+                              color={colors.inkPrimary}
+                            />
+                            <Text style={[styles.mediaLaunchText, { color: colors.inkPrimary }]}>
+                              360° Rooms ({enriched.panoramas360.length})
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+
+                        {enriched.hasReal3DTour && Boolean(enriched.virtualTour?.tourUrl) && (
+                          <TouchableOpacity
+                            style={[
+                              styles.mediaLaunchChip,
+                              {
+                                backgroundColor: colors.surfaceSubtle,
+                                borderColor: colors.borderHairline,
+                              },
+                            ]}
+                            onPress={() => {
+                              triggerSelectionHaptic();
+                              setVirtualTourVisible(true);
+                            }}
+                            activeOpacity={0.82}
+                          >
+                            <Ionicons name="cube-outline" size={15} color={colors.inkPrimary} />
+                            <Text style={[styles.mediaLaunchText, { color: colors.inkPrimary }]}>
+                              3D / VR Tour
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    )}
+                  </View>
+
+                  <View
+                    style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]}
+                  />
+
+                  {/* Calm Monochrome Top Amenities + Sheet Trigger */}
+                  <View style={[styles.sectionBlock, { backgroundColor: colors.surface }]}>
+                    <View style={styles.sectionHeaderSplit}>
+                      <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>
+                        Society &amp; Home Amenities
+                      </Text>
+                      <Text style={[styles.sectionSub, { color: colors.inkSecondary }]}>
+                        {enriched.amenities.length} included
                       </Text>
                     </View>
+
+                    <View style={styles.amenitiesGrid}>
+                      {enriched.amenities.slice(0, 6).map((item, idx) => (
+                        <View
+                          key={`amenity-${idx}`}
+                          style={[
+                            styles.amenityChip,
+                            {
+                              backgroundColor: colors.surfaceSubtle,
+                              borderColor: colors.borderHairline,
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name={item.icon as any}
+                            size={15}
+                            color={colors.inkPrimary}
+                            style={{ marginRight: 6 }}
+                          />
+                          <Text style={[styles.amenityChipText, { color: colors.inkPrimary }]}>
+                            {item.label}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.showAllAmenitiesButton,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.borderHairline,
+                        },
+                      ]}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        setAmenitiesModalVisible(true);
+                      }}
+                      activeOpacity={0.82}
+                    >
+                      <Text
+                        style={[styles.showAllAmenitiesText, { color: colors.inkPrimary }]}
+                      >
+                        Show all amenities
+                      </Text>
+                    </TouchableOpacity>
                   </View>
-                </View>
 
-                <View style={styles.agentActionsRow}>
-                  <TouchableOpacity
-                    style={styles.agentCallButton}
-                    onPress={handleCallAgent}
-                    activeOpacity={0.82}
-                  >
-                    <Ionicons name="call-outline" size={16} color="#0f172a" />
-                    <Text style={styles.agentCallText}>Call Advisor</Text>
-                  </TouchableOpacity>
+                  <View
+                    style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]}
+                  />
 
-                  <TouchableOpacity
-                    style={styles.agentWhatsappButton}
-                    onPress={handleWhatsAppAgent}
-                    activeOpacity={0.82}
-                  >
-                    <Ionicons name="logo-whatsapp" size={17} color="#15803d" />
-                    <Text style={styles.agentWhatsappText}>WhatsApp</Text>
-                  </TouchableOpacity>
+                  <PropertyFactsAccordion
+                    sections={enriched.factsSections}
+                    livingEssentials={enriched.livingEssentials}
+                  />
+
+                  <View
+                    style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]}
+                  />
+
+                  <PropertyRecentlyViewedCompare
+                    currentProperty={enriched}
+                    recentItems={recentViewed}
+                    currency={currency}
+                    onPressProperty={(p) => openPropertyInstant(navigation, router, p)}
+                  />
                 </View>
-              </View>
-            </View>
-          </FadeInSection>
+              )}
+
+              {activeTab === 'location' && (
+                <PropertyEmbeddedLocationCard
+                  property={enriched}
+                  onOpenFullMap={() => router.push('/(tabs)')}
+                  onOpenReraModal={() => setReraModalVisible(true)}
+                />
+              )}
+
+              {/* Shared Bottom Conversion Stack */}
+              <View style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]} />
+
+              <PropertyAdvisorTrustCard
+                agent={enriched.agent}
+                onMessageInApp={handleMessageInApp}
+                onCall={handleCallAgent}
+                onWhatsApp={handleWhatsAppAgent}
+                loadingChat={chatLoading}
+              />
+
+              <View style={[styles.hairlineDivider, { backgroundColor: colors.borderHairline }]} />
+
+              <PropertySimilarHomesRail
+                currentId={enriched.id}
+                city={enriched.city}
+                listType={isRent ? 'RENT' : 'SALE'}
+                currency={currency}
+                onPressProperty={(p) => openPropertyInstant(navigation, router, p)}
+              />
+            </FadeInSection>
+          </View>
         )}
       </Animated.ScrollView>
 
-      {/* Clean Zillow 2-Button Docked Footer */}
+      {/* Clean Docked Footer */}
       <PropertyDockedFooter
         footerBottomPad={footerBottomPad}
+        priceCompact={compactPrice}
+        emiSubtext={emiSubtext}
+        isRent={isRent}
         onPressContact={() => {
           triggerSelectionHaptic();
+          setContactInitialMessage(undefined);
           setContactModalVisible(true);
         }}
         onPressTour={() => {
@@ -596,7 +1074,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         }}
       />
 
-      {/* Fullscreen OLED Photo Lightbox (mounted strictly on demand) */}
+      {/* Fullscreen OLED Photo Lightbox (on demand) */}
       {galleryVisible && (
         <FullScreenPhotoGalleryModal
           visible={galleryVisible}
@@ -606,7 +1084,61 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         />
       )}
 
-      {/* Tour Booking Bottom Sheet (mounted strictly on demand) */}
+      {/* Fullscreen Video Walkthrough Modal (on demand) */}
+      {videoModalVisible && (
+        <FullScreenVideoTourModal
+          visible={videoModalVisible}
+          onClose={() => setVideoModalVisible(false)}
+          videos={enriched.videoTours}
+          propertyTitle={enriched.title}
+          onScheduleTour={() => {
+            setVideoModalVisible(false);
+            setTourBookingVisible(true);
+          }}
+        />
+      )}
+
+      {/* Self-Hosted 360 Panorama Viewer Modal (on demand) */}
+      {panoramaModalVisible && (
+        <Panorama360ViewerModal
+          visible={panoramaModalVisible}
+          onClose={() => setPanoramaModalVisible(false)}
+          panoramas={enriched.panoramas360}
+          propertyTitle={enriched.title}
+        />
+      )}
+
+      {/* Optional 3D / VR Virtual Tour Modal (guarded by real verified tour URL) */}
+      {virtualTourVisible &&
+        enriched.hasReal3DTour &&
+        Boolean(enriched.virtualTour?.tourUrl) && (
+          <VirtualTourEmbedModal
+            visible={virtualTourVisible}
+            onClose={() => setVirtualTourVisible(false)}
+            tourUrl={enriched.virtualTour!.tourUrl}
+            title={enriched.virtualTour?.title || '3D Virtual Walkthrough'}
+          />
+        )}
+
+      {/* RERA Verification Modal (on demand) */}
+      {reraModalVisible && (
+        <ReraVerificationModal
+          visible={reraModalVisible}
+          onClose={() => setReraModalVisible(false)}
+          property={enriched}
+        />
+      )}
+
+      {/* Full Categorized Amenities Sheet Modal (on demand) */}
+      {amenitiesModalVisible && (
+        <AmenitiesSheetModal
+          visible={amenitiesModalVisible}
+          onClose={() => setAmenitiesModalVisible(false)}
+          groups={enriched.categorizedAmenities}
+        />
+      )}
+
+      {/* Tour Booking Bottom Sheet (on demand) */}
       {tourBookingVisible && (
         <TourBookingModal
           visible={tourBookingVisible}
@@ -624,12 +1156,16 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         />
       )}
 
-      {/* Contact Agent Bottom Sheet (mounted strictly on demand) */}
+      {/* Contact Advisor / Check Availability Bottom Sheet (on demand) */}
       {contactModalVisible && (
         <ContactAgentModal
           visible={contactModalVisible}
-          onClose={() => setContactModalVisible(false)}
-          mode="contact"
+          onClose={() => {
+            setContactModalVisible(false);
+            setContactInitialMessage(undefined);
+          }}
+          mode={isRent ? 'availability' : 'contact'}
+          listType={enriched.list_type}
           propertyId={propertyId || enriched.id}
           propertyTitle={enriched.title}
           propertyPriceFormatted={priceFormatted}
@@ -638,11 +1174,38 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
           agentAvatarUrl={enriched.agent.avatarUrl}
           agentAgency={enriched.agent.agency}
           ownerId={(prop as any)?.owner_id}
+          initialMessage={contactInitialMessage}
           onChatWithAgent={() => {
             setContactModalVisible(false);
             router.push('/(tabs)/messages');
           }}
         />
+      )}
+
+      {/* Lightweight Fullscreen CAD Floor Plan Inspection Modal */}
+      {floorPlanModalVisible && (
+        <Modal
+          visible={floorPlanModalVisible}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          onRequestClose={() => setFloorPlanModalVisible(false)}
+        >
+          <View style={styles.cadModalBackdrop}>
+            <TouchableOpacity
+              style={[styles.cadModalCloseBtn, { top: Math.max(insets.top, 20) + 10 }]}
+              onPress={() => setFloorPlanModalVisible(false)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="close" size={23} color="#FFFFFF" />
+            </TouchableOpacity>
+            <Image
+              source={{ uri: activeFloorPlanImage }}
+              style={styles.cadModalImage}
+              resizeMode="contain"
+            />
+          </View>
+        </Modal>
       )}
     </View>
   );
@@ -650,17 +1213,15 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
 
 /**
  * Featherweight Frame-1 Fluid Loader Shell:
- * - Opaque white canvas with instant stack presentation prevents Android Mapbox WebView
- *   re-compositing jitter and keeps hardware Back navigation rock-solid.
- * - Brief 80ms shimmer yields cleanly via pure opacity fades to the cached Hero photo
- *   (fadeDuration={0}, zero zoom/sheen) followed by Status, Full INR Price (+115ms) and
- *   Title (+130ms), while an ultra-minimal 34px Brand Rose arc spins over the Bento Specs
- *   shimmer below (~360ms hold -> 160ms cross-dissolve).
+ * - Opaque Warm Limestone / Espresso canvas with instant stack presentation prevents
+ *   Android Mapbox WebView re-compositing jitter and keeps hardware Back navigation instantaneous.
+ * - Brief fluid loader cross-dissolves cleanly (360ms hold -> 160ms fade) into PDP v2.
  */
 export default function PropertyDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const propertyId = Array.isArray(id) ? id[0] : id;
+  const { colors, isDark } = useAppTheme();
 
   const previewProperty = useMemo(
     () => getPropertyPreview(propertyId) || findDemoPropertyById(propertyId) || null,
@@ -771,9 +1332,11 @@ export default function PropertyDetailScreen() {
   }));
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       {!isFadingOut && showSkeleton && (
-        <StatusBar barStyle={hasPreviewPhoto ? 'light-content' : 'dark-content'} />
+        <StatusBar
+          barStyle={hasPreviewPhoto ? 'light-content' : isDark ? 'light-content' : 'dark-content'}
+        />
       )}
 
       {shouldMountContent && (
@@ -807,7 +1370,6 @@ export default function PropertyDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff',
   },
   contentLayer: {
     flex: 1,
@@ -816,42 +1378,119 @@ const styles = StyleSheet.create({
     zIndex: 100,
     elevation: 30,
   },
-  scrollContent: {
-    backgroundColor: '#ffffff',
+  pinnedTabBarWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    zIndex: 15,
+    elevation: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  sectionBandDivider: {
-    height: 8,
-    backgroundColor: '#f1f5f9',
+  scrollContent: {},
+  hairlineDivider: {
+    height: StyleSheet.hairlineWidth,
   },
   sectionBlock: {
-    backgroundColor: '#ffffff',
     paddingHorizontal: 20,
-    paddingVertical: 22,
+    paddingVertical: 20,
   },
-  sectionHeader: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 14,
-    letterSpacing: -0.3,
-  },
-  description: {
-    fontSize: 14.5,
-    lineHeight: 22.5,
-    color: '#334155',
-  },
-  readMoreButton: {
+  sectionHeaderSplit: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    paddingVertical: 6,
-    marginTop: 4,
-    marginBottom: 14,
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 12,
   },
-  readMoreText: {
-    fontSize: 13.5,
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  sectionSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  inspectChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  inspectChipText: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#e11d48',
+  },
+  blueprintCard: {
+    width: '100%',
+    height: 196,
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  blueprintThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  blueprintBadge: {
+    position: 'absolute',
+    bottom: 10,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  blueprintBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  roomsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
+  },
+  roomTile: {
+    width: '48.6%',
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 10,
+  },
+  roomTileName: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  roomTileSize: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  mediaLaunchRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 14,
+  },
+  mediaLaunchChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  mediaLaunchText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   amenitiesGrid: {
     flexDirection: 'row',
@@ -861,135 +1500,46 @@ const styles = StyleSheet.create({
   amenityChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     paddingHorizontal: 11,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: 18,
   },
   amenityChipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#334155',
   },
-  agentCard: {
-    backgroundColor: '#f8fafc',
-    padding: 16,
-    borderRadius: 18,
+  showAllAmenitiesButton: {
+    marginTop: 14,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    gap: 14,
-  },
-  agentHeaderRow: {
-    flexDirection: 'row',
+    paddingVertical: 12,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  agentAvatarWrap: {
-    position: 'relative',
-    marginRight: 13,
+  showAllAmenitiesText: {
+    fontSize: 13.5,
+    fontWeight: '700',
   },
-  agentAvatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#e2e8f0',
+  cadModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(10, 10, 10, 0.96)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  agentVerifiedDot: {
+  cadModalCloseBtn: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: '#10b981',
-    borderWidth: 2,
-    borderColor: '#ffffff',
+    right: 18,
+    zIndex: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  agentInfo: {
-    flex: 1,
-  },
-  agentNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 2,
-  },
-  agentName: {
-    fontSize: 15.5,
-    fontWeight: '800',
-    color: '#0f172a',
-    flexShrink: 1,
-  },
-  superAgentPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#e11d48',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  superAgentText: {
-    color: '#ffffff',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  agentAgency: {
-    fontSize: 12,
-    color: '#64748b',
-    fontWeight: '500',
-    marginBottom: 4,
-  },
-  agentRatingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  agentRatingText: {
-    fontSize: 11.5,
-    color: '#475569',
-    fontWeight: '600',
-    marginLeft: 4,
-    flexShrink: 1,
-  },
-  agentActionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  agentCallButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    paddingVertical: 10,
-    borderRadius: 12,
-    gap: 6,
-  },
-  agentCallText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  agentWhatsappButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f0fdf4',
-    borderWidth: 1,
-    borderColor: '#bbf7d0',
-    paddingVertical: 10,
-    borderRadius: 12,
-    gap: 6,
-  },
-  agentWhatsappText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#15803d',
+  cadModalImage: {
+    width: '100%',
+    height: '80%',
   },
 });

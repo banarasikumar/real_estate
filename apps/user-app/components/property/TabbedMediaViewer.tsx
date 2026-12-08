@@ -26,6 +26,7 @@ import {
   MediaCategory,
 } from '../../types/propertyDetails';
 import { triggerSelectionHaptic } from '../../utils/haptics';
+import { useAppTheme } from '../../theme/ThemeProvider';
 
 export type MediaTabType = 'photos' | 'floorPlan' | 'virtualTour';
 
@@ -83,6 +84,7 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
 }) => {
   const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { colors, shadows } = useAppTheme();
 
   const [containerWidth, setContainerWidth] = useState(Math.max(260, windowWidth - 40));
   const [segmentTrackWidth, setSegmentTrackWidth] = useState(Math.max(252, windowWidth - 48));
@@ -127,6 +129,7 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
           damping: 20,
           stiffness: 320,
           mass: 0.5,
+          energyThreshold: 2e-5,
         });
       }
     },
@@ -195,16 +198,29 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
   const remainingCount = Math.max(0, filteredMedia.length - MAX_PREVIEW_TILES);
 
   return (
-    <View style={styles.container} onLayout={handleContainerLayout}>
+    <View style={[styles.container, { backgroundColor: colors.surface }]} onLayout={handleContainerLayout}>
       {/* UI-Thread Reanimated Segmented Control */}
       <View style={styles.segmentedControlContainer}>
-        <View style={styles.segmentedPillBackground} onLayout={handleSegmentTrackLayout}>
+        <View
+          style={[
+            styles.segmentedPillBackground,
+            {
+              backgroundColor: colors.surfaceSubtle,
+              borderColor: colors.borderHairline,
+            },
+          ]}
+          onLayout={handleSegmentTrackLayout}
+        >
           {tabWidth > 0 && (
             <Animated.View
               pointerEvents="none"
               style={[
                 styles.segmentActiveThumb,
-                { width: tabWidth },
+                {
+                  width: tabWidth,
+                  backgroundColor: colors.surface,
+                  shadowColor: colors.inkPrimary,
+                },
                 animatedSliderStyle,
               ]}
             />
@@ -218,12 +234,13 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
             <Ionicons
               name={activeTab === 'photos' ? 'camera' : 'camera-outline'}
               size={15}
-              color={activeTab === 'photos' ? '#0f172a' : '#64748b'}
+              color={activeTab === 'photos' ? colors.brandPrimary : colors.inkSecondary}
               style={styles.segmentIcon}
             />
             <Text
               style={[
                 styles.segmentText,
+                { color: activeTab === 'photos' ? colors.inkPrimary : colors.inkSecondary },
                 activeTab === 'photos' && styles.segmentTextActive,
               ]}
             >
@@ -239,12 +256,13 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
             <MaterialCommunityIcons
               name="floor-plan"
               size={15}
-              color={activeTab === 'floorPlan' ? '#0f172a' : '#64748b'}
+              color={activeTab === 'floorPlan' ? colors.brandPrimary : colors.inkSecondary}
               style={styles.segmentIcon}
             />
             <Text
               style={[
                 styles.segmentText,
+                { color: activeTab === 'floorPlan' ? colors.inkPrimary : colors.inkSecondary },
                 activeTab === 'floorPlan' && styles.segmentTextActive,
               ]}
             >
@@ -260,12 +278,13 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
             <Ionicons
               name={activeTab === 'virtualTour' ? 'cube' : 'cube-outline'}
               size={15}
-              color={activeTab === 'virtualTour' ? '#0f172a' : '#64748b'}
+              color={activeTab === 'virtualTour' ? colors.brandPrimary : colors.inkSecondary}
               style={styles.segmentIcon}
             />
             <Text
               style={[
                 styles.segmentText,
+                { color: activeTab === 'virtualTour' ? colors.inkPrimary : colors.inkSecondary },
                 activeTab === 'virtualTour' && styles.segmentTextActive,
               ]}
             >
@@ -287,13 +306,19 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
               activeOpacity={0.8}
               style={[
                 styles.categoryChip,
-                selectedPhotoCategory === 'All' && styles.categoryChipActive,
+                {
+                  backgroundColor: selectedPhotoCategory === 'All' ? colors.inkPrimary : colors.surfaceSubtle,
+                  borderColor: selectedPhotoCategory === 'All' ? colors.inkPrimary : colors.borderHairline,
+                },
               ]}
               onPress={() => handleCategoryPress('All')}
             >
               <Text
                 style={[
                   styles.categoryChipText,
+                  {
+                    color: selectedPhotoCategory === 'All' ? colors.surface : colors.inkSecondary,
+                  },
                   selectedPhotoCategory === 'All' && styles.categoryChipTextActive,
                 ]}
               >
@@ -308,12 +333,19 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
                 <TouchableOpacity
                   key={cat}
                   activeOpacity={0.8}
-                  style={[styles.categoryChip, isSelected && styles.categoryChipActive]}
+                  style={[
+                    styles.categoryChip,
+                    {
+                      backgroundColor: isSelected ? colors.inkPrimary : colors.surfaceSubtle,
+                      borderColor: isSelected ? colors.inkPrimary : colors.borderHairline,
+                    },
+                  ]}
                   onPress={() => handleCategoryPress(cat)}
                 >
                   <Text
                     style={[
                       styles.categoryChipText,
+                      { color: isSelected ? colors.surface : colors.inkSecondary },
                       isSelected && styles.categoryChipTextActive,
                     ]}
                   >
@@ -324,7 +356,7 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
             })}
           </ScrollView>
 
-          {/* Pixel-exact 2-column Mosaic capped at 5 tiles */}
+          {/* 2-column Mosaic capped at 5 tiles */}
           <View style={styles.photoGrid}>
             {visibleMedia.map((item, index) => {
               const isFullWidth =
@@ -338,6 +370,7 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
                   activeOpacity={0.88}
                   style={[
                     styles.photoGridItem,
+                    { backgroundColor: colors.surfaceSubtle },
                     isFullWidth
                       ? styles.photoGridItemLarge
                       : { width: halfTileWidth, height: 124 },
@@ -351,7 +384,7 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
                   />
 
                   <LinearGradient
-                    colors={['rgba(15, 23, 42, 0)', 'rgba(15, 23, 42, 0.72)']}
+                    colors={['rgba(18, 17, 16, 0)', 'rgba(18, 17, 16, 0.72)']}
                     style={styles.photoGradientScrim}
                     pointerEvents="none"
                   />
@@ -363,8 +396,15 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
                     </View>
                   ) : (
                     <View style={styles.photoOverlayMeta} pointerEvents="none">
-                      <View style={styles.photoCategoryBadge}>
-                        <Text style={styles.photoCategoryBadgeText}>{item.category}</Text>
+                      <View
+                        style={[
+                          styles.photoCategoryBadge,
+                          { backgroundColor: colors.glassLight },
+                        ]}
+                      >
+                        <Text style={[styles.photoCategoryBadgeText, { color: colors.inkPrimary }]}>
+                          {item.category}
+                        </Text>
                       </View>
                       {item.caption && isFullWidth ? (
                         <Text style={styles.photoCaption} numberOfLines={1}>
@@ -379,7 +419,13 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
           </View>
 
           <TouchableOpacity
-            style={styles.viewAllGalleryButton}
+            style={[
+              styles.viewAllGalleryButton,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.borderHairline,
+              },
+            ]}
             onPress={() => {
               triggerSelectionHaptic();
               const firstIdx =
@@ -395,14 +441,19 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
             }}
             activeOpacity={0.82}
           >
-            <Ionicons name="images-outline" size={18} color="#0f172a" style={{ marginRight: 8 }} />
-            <Text style={styles.viewAllGalleryText}>
+            <Ionicons
+              name="images-outline"
+              size={18}
+              color={colors.inkPrimary}
+              style={{ marginRight: 8 }}
+            />
+            <Text style={[styles.viewAllGalleryText, { color: colors.inkPrimary }]}>
               View All {categorizedMedia.length} Photos in Lightbox
             </Text>
             <Ionicons
               name="chevron-forward"
               size={16}
-              color="#64748b"
+              color={colors.inkSecondary}
               style={{ marginLeft: 'auto' }}
             />
           </TouchableOpacity>
@@ -412,15 +463,33 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
       {/* Content for Floor Plan Tab */}
       {activeTab === 'floorPlan' && (
         <View style={styles.tabContent}>
-          <View style={styles.dimensionPillCard}>
+          <View
+            style={[
+              styles.dimensionPillCard,
+              {
+                backgroundColor: colors.brandSoft,
+                borderColor: colors.brandBorder,
+              },
+            ]}
+          >
             <View style={styles.dimensionPillBadge}>
-              <MaterialCommunityIcons name="ruler-square" size={18} color="#0284c7" />
-              <Text style={styles.dimensionPillText}>
+              <MaterialCommunityIcons
+                name="ruler-square"
+                size={18}
+                color={colors.brandPrimary}
+              />
+              <Text style={[styles.dimensionPillText, { color: colors.brandPrimary }]}>
                 {floorPlan.dimensions || `${floorPlan.totalSqft} sq.ft.`}
               </Text>
             </View>
             <TouchableOpacity
-              style={styles.zoomToggleButton}
+              style={[
+                styles.zoomToggleButton,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.borderHairline,
+                },
+              ]}
               onPress={() => {
                 triggerSelectionHaptic();
                 setIsBlueprintZoomed((prev) => !prev);
@@ -430,9 +499,9 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
               <Ionicons
                 name={isBlueprintZoomed ? 'contract-outline' : 'expand-outline'}
                 size={15}
-                color="#0f172a"
+                color={colors.inkPrimary}
               />
-              <Text style={styles.zoomToggleText}>
+              <Text style={[styles.zoomToggleText, { color: colors.inkPrimary }]}>
                 {isBlueprintZoomed ? 'Fit' : 'Expand'}
               </Text>
             </TouchableOpacity>
@@ -447,6 +516,10 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
             }}
             style={[
               styles.blueprintWrapper,
+              {
+                backgroundColor: colors.executiveBg,
+                borderColor: colors.borderHairline,
+              },
               isBlueprintZoomed && styles.blueprintWrapperZoomed,
             ]}
           >
@@ -458,14 +531,14 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
               ]}
               resizeMode="contain"
             />
-            <View style={styles.blueprintWatermark}>
+            <View style={[styles.blueprintWatermark, { backgroundColor: colors.glassDark }]}>
               <Ionicons
                 name="checkmark-circle"
                 size={13}
-                color="#10b981"
+                color={colors.executiveAccent}
                 style={{ marginRight: 4 }}
               />
-              <Text style={styles.blueprintWatermarkText}>
+              <Text style={[styles.blueprintWatermarkText, { color: colors.executiveText }]}>
                 Architectural CAD • Tap to inspect
               </Text>
             </View>
@@ -474,14 +547,18 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
           <View style={styles.roomBreakdownSection}>
             <View style={styles.sectionHeaderRow}>
               <View>
-                <Text style={styles.sectionTitle}>Room Dimensions</Text>
-                <Text style={styles.sectionSubtitle}>
+                <Text style={[styles.sectionTitle, { color: colors.inkPrimary }]}>
+                  Room Dimensions
+                </Text>
+                <Text style={[styles.sectionSubtitle, { color: colors.inkSecondary }]}>
                   Laser-measured interior room proportions
                 </Text>
               </View>
-              <View style={styles.totalAreaBadge}>
-                <Text style={styles.totalAreaBadgeLabel}>Carpet / Total</Text>
-                <Text style={styles.totalAreaBadgeValue}>
+              <View style={[styles.totalAreaBadge, { backgroundColor: colors.surfaceSubtle }]}>
+                <Text style={[styles.totalAreaBadgeLabel, { color: colors.inkSecondary }]}>
+                  Carpet / Total
+                </Text>
+                <Text style={[styles.totalAreaBadgeValue, { color: colors.inkPrimary }]}>
                   {floorPlan.totalSqft.toLocaleString('en-IN')} sq.ft.
                 </Text>
               </View>
@@ -491,7 +568,14 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
               {floorPlan.rooms.map((room, idx) => (
                 <View
                   key={`room-${idx}`}
-                  style={[styles.roomDimensionCard, { width: halfTileWidth }]}
+                  style={[
+                    styles.roomDimensionCard,
+                    {
+                      width: halfTileWidth,
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.borderHairline,
+                    },
+                  ]}
                 >
                   <View style={styles.roomCardHeader}>
                     <MaterialCommunityIcons
@@ -510,17 +594,29 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
                           : 'sofa-outline'
                       }
                       size={17}
-                      color="#0284c7"
+                      color={colors.inkPrimary}
                     />
-                    <Text style={styles.roomName} numberOfLines={1}>
+                    <Text style={[styles.roomName, { color: colors.inkPrimary }]} numberOfLines={1}>
                       {room.name}
                     </Text>
                   </View>
                   <View style={styles.roomMetricsRow}>
-                    <View style={styles.dimensionTag}>
-                      <Text style={styles.dimensionTagText}>{room.size}</Text>
+                    <View
+                      style={[
+                        styles.dimensionTag,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.borderHairline,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.dimensionTagText, { color: colors.inkPrimary }]}>
+                        {room.size}
+                      </Text>
                     </View>
-                    <Text style={styles.roomSqftText}>{room.sqft} sq.ft.</Text>
+                    <Text style={[styles.roomSqftText, { color: colors.inkSecondary }]}>
+                      {room.sqft} sq.ft.
+                    </Text>
                   </View>
                 </View>
               ))}
@@ -533,7 +629,7 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
       {activeTab === 'virtualTour' && (
         <View style={styles.tabContent}>
           <TouchableOpacity
-            style={styles.virtualTourCard}
+            style={[styles.virtualTourCard, { backgroundColor: colors.executiveBg }]}
             activeOpacity={0.92}
             onPress={handleLaunch3D}
           >
@@ -543,24 +639,51 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
               resizeMode="cover"
             />
             <LinearGradient
-              colors={['rgba(15, 23, 42, 0.4)', 'rgba(15, 23, 42, 0.72)']}
+              colors={['rgba(18, 17, 16, 0.4)', 'rgba(18, 17, 16, 0.72)']}
               style={StyleSheet.absoluteFill}
               pointerEvents="none"
             />
 
-            <View style={styles.tour360Badge}>
-              <MaterialCommunityIcons name="rotate-3d-variant" size={16} color="#ffffff" />
-              <Text style={styles.tour360BadgeText}>360° IMMERSIVE TOUR</Text>
+            <View
+              style={[
+                styles.tour360Badge,
+                {
+                  backgroundColor: colors.glassDark,
+                  borderColor: colors.glassDarkBorder,
+                },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="rotate-3d-variant"
+                size={16}
+                color={colors.executiveText}
+              />
+              <Text style={[styles.tour360BadgeText, { color: colors.executiveText }]}>
+                360° IMMERSIVE TOUR
+              </Text>
             </View>
 
-            <View style={styles.tourProviderPill}>
-              <Text style={styles.tourProviderText}>{virtualTour.provider}</Text>
+            <View style={[styles.tourProviderPill, { backgroundColor: colors.glassLight }]}>
+              <Text style={[styles.tourProviderText, { color: colors.inkPrimary }]}>
+                {virtualTour.provider}
+              </Text>
             </View>
 
             <View style={styles.playButtonContainer}>
               <View style={styles.playButtonOuterRing}>
-                <View style={styles.playButtonInnerCircle}>
-                  <Ionicons name="play" size={26} color="#ffffff" style={{ marginLeft: 3 }} />
+                <View
+                  style={[
+                    styles.playButtonInnerCircle,
+                    { backgroundColor: colors.brandPrimary },
+                    shadows.floating,
+                  ]}
+                >
+                  <Ionicons
+                    name="play"
+                    size={26}
+                    color={colors.brandForeground}
+                    style={{ marginLeft: 3 }}
+                  />
                 </View>
               </View>
               <Text style={styles.playButtonTitle}>{virtualTour.title}</Text>
@@ -571,38 +694,83 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
           </TouchableOpacity>
 
           <View style={styles.tourFeaturesRow}>
-            <View style={styles.tourFeatureItem}>
-              <View style={[styles.tourFeatureIconBox, { backgroundColor: '#eff6ff' }]}>
-                <Ionicons name="cube-outline" size={18} color="#2563eb" />
+            <View
+              style={[
+                styles.tourFeatureItem,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.borderHairline,
+                },
+              ]}
+            >
+              <View style={[styles.tourFeatureIconBox, { backgroundColor: colors.surface }]}>
+                <Ionicons name="cube-outline" size={18} color={colors.inkPrimary} />
               </View>
-              <Text style={styles.tourFeatureTitle}>Dollhouse 3D</Text>
-              <Text style={styles.tourFeatureDesc}>Full spatial layout</Text>
+              <Text style={[styles.tourFeatureTitle, { color: colors.inkPrimary }]}>
+                Dollhouse 3D
+              </Text>
+              <Text style={[styles.tourFeatureDesc, { color: colors.inkSecondary }]}>
+                Full spatial layout
+              </Text>
             </View>
 
-            <View style={styles.tourFeatureItem}>
-              <View style={[styles.tourFeatureIconBox, { backgroundColor: '#f0fdf4' }]}>
-                <MaterialCommunityIcons name="tape-measure" size={18} color="#16a34a" />
+            <View
+              style={[
+                styles.tourFeatureItem,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.borderHairline,
+                },
+              ]}
+            >
+              <View style={[styles.tourFeatureIconBox, { backgroundColor: colors.surface }]}>
+                <MaterialCommunityIcons
+                  name="tape-measure"
+                  size={18}
+                  color={colors.inkPrimary}
+                />
               </View>
-              <Text style={styles.tourFeatureTitle}>Measure Tool</Text>
-              <Text style={styles.tourFeatureDesc}>Check furniture fit</Text>
+              <Text style={[styles.tourFeatureTitle, { color: colors.inkPrimary }]}>
+                Measure Tool
+              </Text>
+              <Text style={[styles.tourFeatureDesc, { color: colors.inkSecondary }]}>
+                Check furniture fit
+              </Text>
             </View>
 
-            <View style={styles.tourFeatureItem}>
-              <View style={[styles.tourFeatureIconBox, { backgroundColor: '#faf5ff' }]}>
-                <Ionicons name="glasses-outline" size={18} color="#9333ea" />
+            <View
+              style={[
+                styles.tourFeatureItem,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.borderHairline,
+                },
+              ]}
+            >
+              <View style={[styles.tourFeatureIconBox, { backgroundColor: colors.surface }]}>
+                <Ionicons name="glasses-outline" size={18} color={colors.inkPrimary} />
               </View>
-              <Text style={styles.tourFeatureTitle}>VR Ready</Text>
-              <Text style={styles.tourFeatureDesc}>Headset compatible</Text>
+              <Text style={[styles.tourFeatureTitle, { color: colors.inkPrimary }]}>VR Ready</Text>
+              <Text style={[styles.tourFeatureDesc, { color: colors.inkSecondary }]}>
+                Headset compatible
+              </Text>
             </View>
           </View>
 
           <TouchableOpacity
-            style={styles.tourLaunchButton}
+            style={[styles.tourLaunchButton, { backgroundColor: colors.brandPrimary }]}
             onPress={handleLaunch3D}
             activeOpacity={0.85}
           >
-            <Ionicons name="scan-outline" size={19} color="#ffffff" style={{ marginRight: 8 }} />
-            <Text style={styles.tourLaunchButtonText}>Launch 3D Walkthrough</Text>
+            <Ionicons
+              name="scan-outline"
+              size={19}
+              color={colors.brandForeground}
+              style={{ marginRight: 8 }}
+            />
+            <Text style={[styles.tourLaunchButtonText, { color: colors.brandForeground }]}>
+              Launch 3D Walkthrough
+            </Text>
           </TouchableOpacity>
         </View>
       )}
@@ -624,7 +792,7 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
             onPress={() => setFullscreenModalVisible(false)}
             activeOpacity={0.8}
           >
-            <Ionicons name="close" size={24} color="#ffffff" />
+            <Ionicons name="close" size={24} color="#FFFFFF" />
           </TouchableOpacity>
           {activeModalImage && (
             <Image
@@ -640,29 +808,23 @@ export const TabbedMediaViewer: React.FC<TabbedMediaViewerProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: {
-    backgroundColor: '#ffffff',
-  },
+  container: {},
   segmentedControlContainer: {
     marginBottom: 14,
   },
   segmentedPillBackground: {
     position: 'relative',
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
     borderRadius: 16,
     padding: 4,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
   },
   segmentActiveThumb: {
     position: 'absolute',
     top: 4,
     bottom: 4,
     left: 4,
-    backgroundColor: '#ffffff',
     borderRadius: 12,
-    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -683,10 +845,8 @@ const styles = StyleSheet.create({
   segmentText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
   },
   segmentTextActive: {
-    color: '#0f172a',
     fontWeight: '700',
   },
   tabContent: {
@@ -697,24 +857,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   categoryChip: {
-    backgroundColor: '#f8fafc',
     paddingHorizontal: 12,
     paddingVertical: 6.5,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  categoryChipActive: {
-    backgroundColor: '#0f172a',
-    borderColor: '#0f172a',
   },
   categoryChipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748b',
   },
   categoryChipTextActive: {
-    color: '#ffffff',
     fontWeight: '700',
   },
   photoGrid: {
@@ -725,7 +877,6 @@ const styles = StyleSheet.create({
   photoGridItem: {
     borderRadius: 14,
     overflow: 'hidden',
-    backgroundColor: '#e2e8f0',
     position: 'relative',
   },
   photoGridItemLarge: {
@@ -751,7 +902,6 @@ const styles = StyleSheet.create({
   },
   photoCategoryBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 6,
@@ -760,29 +910,28 @@ const styles = StyleSheet.create({
   photoCategoryBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#0f172a',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   photoCaption: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 11.5,
     fontWeight: '600',
   },
   morePhotosOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(15, 23, 42, 0.62)',
+    backgroundColor: 'rgba(18, 17, 16, 0.62)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   morePhotosCount: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 18,
     fontWeight: '800',
     letterSpacing: -0.3,
   },
   morePhotosLabel: {
-    color: '#e2e8f0',
+    color: '#F5F4F0',
     fontSize: 11,
     fontWeight: '600',
     marginTop: 2,
@@ -790,9 +939,7 @@ const styles = StyleSheet.create({
   viewAllGalleryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 14,
@@ -801,18 +948,15 @@ const styles = StyleSheet.create({
   viewAllGalleryText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
   },
   dimensionPillCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#f0f9ff',
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: '#bae6fd',
     marginBottom: 12,
   },
   dimensionPillBadge: {
@@ -825,35 +969,29 @@ const styles = StyleSheet.create({
   dimensionPillText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#0369a1',
     flexShrink: 1,
   },
   zoomToggleButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
     gap: 4,
   },
   zoomToggleText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#0f172a',
   },
   blueprintWrapper: {
     width: '100%',
-    backgroundColor: '#0f172a',
     borderRadius: 16,
     overflow: 'hidden',
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#1e293b',
   },
   blueprintWrapperZoomed: {
     height: 360,
@@ -873,13 +1011,11 @@ const styles = StyleSheet.create({
     right: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
   },
   blueprintWatermarkText: {
-    color: '#cbd5e1',
     fontSize: 10,
     fontWeight: '600',
   },
@@ -895,15 +1031,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
   },
   sectionSubtitle: {
     fontSize: 11,
-    color: '#64748b',
     marginTop: 1,
   },
   totalAreaBadge: {
-    backgroundColor: '#f1f5f9',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
@@ -911,14 +1044,12 @@ const styles = StyleSheet.create({
   },
   totalAreaBadgeLabel: {
     fontSize: 9,
-    color: '#64748b',
     textTransform: 'uppercase',
     fontWeight: '600',
   },
   totalAreaBadgeValue: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#0f172a',
   },
   roomDimensionsGrid: {
     flexDirection: 'row',
@@ -926,11 +1057,9 @@ const styles = StyleSheet.create({
     gap: GRID_GAP,
   },
   roomDimensionCard: {
-    backgroundColor: '#f8fafc',
     borderRadius: 12,
     padding: 11,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
   },
   roomCardHeader: {
     flexDirection: 'row',
@@ -941,7 +1070,6 @@ const styles = StyleSheet.create({
   roomName: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#0f172a',
     flex: 1,
   },
   roomMetricsRow: {
@@ -950,21 +1078,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   dimensionTag: {
-    backgroundColor: '#ffffff',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
   },
   dimensionTagText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#334155',
   },
   roomSqftText: {
     fontSize: 11,
-    color: '#64748b',
     fontWeight: '500',
   },
   virtualTourCard: {
@@ -973,7 +1097,6 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#0f172a',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -988,16 +1111,13 @@ const styles = StyleSheet.create({
     left: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
     gap: 6,
   },
   tour360BadgeText: {
-    color: '#ffffff',
     fontSize: 10.5,
     fontWeight: '700',
     letterSpacing: 0.5,
@@ -1006,7 +1126,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 14,
     right: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
@@ -1014,7 +1133,6 @@ const styles = StyleSheet.create({
   tourProviderText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#0f172a',
   },
   playButtonContainer: {
     alignItems: 'center',
@@ -1034,25 +1152,19 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: '#e11d48',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 6,
   },
   playButtonTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#FFFFFF',
     textAlign: 'center',
     marginBottom: 2,
   },
   playButtonSubtitle: {
     fontSize: 12,
-    color: '#e2e8f0',
+    color: '#F5F4F0',
     textAlign: 'center',
   },
   tourFeaturesRow: {
@@ -1063,12 +1175,10 @@ const styles = StyleSheet.create({
   },
   tourFeatureItem: {
     flex: 1,
-    backgroundColor: '#f8fafc',
     borderRadius: 14,
     padding: 11,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
   },
   tourFeatureIconBox: {
     width: 34,
@@ -1081,12 +1191,10 @@ const styles = StyleSheet.create({
   tourFeatureTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#0f172a',
     textAlign: 'center',
   },
   tourFeatureDesc: {
     fontSize: 10,
-    color: '#64748b',
     textAlign: 'center',
     marginTop: 2,
   },
@@ -1094,13 +1202,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0f172a',
     paddingVertical: 14,
     borderRadius: 14,
     marginTop: 12,
   },
   tourLaunchButtonText: {
-    color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
   },
