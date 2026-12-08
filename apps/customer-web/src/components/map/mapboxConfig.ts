@@ -49,10 +49,10 @@ export const FLY_TO_3D_PITCH = 45;
 export const FLY_TO_3D_ZOOM = 16.5;
 
 // Configure Mapbox Standard 3D Basemap properties
-export function configureStandardStyle(map: mapboxgl.Map) {
+export function configureStandardStyle(map: mapboxgl.Map, isDark: boolean = false) {
   if (typeof (map as any).setConfigProperty === "function") {
     try {
-      (map as any).setConfigProperty("basemap", "lightPreset", "day");
+      (map as any).setConfigProperty("basemap", "lightPreset", isDark ? "night" : "day");
       (map as any).setConfigProperty("basemap", "show3dObjects", true);
     } catch (err) {
       console.warn("[Mapbox Standard Config Notice]:", err);

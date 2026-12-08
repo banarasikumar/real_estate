@@ -7,9 +7,10 @@ import { useRouter } from "next/navigation";
 
 interface SavePropertyButtonProps {
   propertyId: string;
+  compact?: boolean;
 }
 
-export default function SavePropertyButton({ propertyId }: SavePropertyButtonProps) {
+export default function SavePropertyButton({ propertyId, compact = false }: SavePropertyButtonProps) {
   const { session } = useAuth();
   const [isSaved, setIsSaved] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -31,13 +32,12 @@ export default function SavePropertyButton({ propertyId }: SavePropertyButtonPro
       router.push("/login");
       return;
     }
-    
+
     // Optimistic update
     setIsSaved(!isSaved);
-    
+
     const result = await toggleSavedProperty(session.user.id, propertyId);
     if (!result.success) {
-      // Revert if failed
       setIsSaved(result.isSaved);
     }
   };
@@ -46,15 +46,21 @@ export default function SavePropertyButton({ propertyId }: SavePropertyButtonPro
 
   return (
     <button
+      type="button"
       onClick={handleToggle}
-      className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors ${
-        isSaved 
-          ? "bg-red-50 text-red-600 border border-red-200" 
-          : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"
-      }`}
+      aria-label={isSaved ? "Remove from saved properties" : "Save property"}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold border transition-all cursor-pointer backdrop-blur-md active:scale-95 ${
+        compact ? "p-2.5" : "px-4 py-2 text-sm"
+      } bg-white/90 dark:bg-[#181614]/90 border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] shadow-xs`}
     >
-      <Heart className={`w-5 h-5 ${isSaved ? "fill-current" : ""}`} />
-      {isSaved ? "Saved" : "Save"}
+      <Heart
+        className={`w-4 h-4 transition-colors ${
+          isSaved
+            ? "fill-[#E11D48] text-[#E11D48] dark:fill-[#F43F5E] dark:text-[#F43F5E]"
+            : "text-[#57534E] dark:text-[#A8A29E]"
+        }`}
+      />
+      {!compact && <span>{isSaved ? "Saved" : "Save"}</span>}
     </button>
   );
 }

@@ -64,18 +64,22 @@ export default function EnquiryForm({ propertyId, ownerId }: EnquiryFormProps) {
   };
 
   return (
-    <div className="bg-white p-6 rounded-2xl shadow-lg border border-slate-200 sticky top-8">
-      <h3 className="text-xl font-bold text-slate-900 mb-2">Interested in this property?</h3>
-      <p className="text-slate-500 mb-6">Contact the seller to get more details and schedule a viewing.</p>
-      
+    <div className="bg-white dark:bg-[#181614] p-6 rounded-2xl shadow-card border border-[#E7E5E0] dark:border-[#2E2B27] sticky top-8">
+      <h3 className="text-xl font-bold text-[#1C1917] dark:text-[#F5F4F0] mb-2">
+        Interested in this property?
+      </h3>
+      <p className="text-[#57534E] dark:text-[#A8A29E] mb-6 text-sm">
+        Contact the advisor directly to request floor plans, RERA docs, or a private viewing.
+      </p>
+
       {success && (
-        <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl space-y-2">
+        <div className="mb-6 p-4 bg-[#EEF7F4] dark:bg-[#132A24] border border-[#CBE5DC] dark:border-[#1F4B3F] text-[#0D5C4B] dark:text-[#2EC4A0] rounded-xl space-y-2">
           <p className="font-semibold text-sm">Your enquiry has been sent successfully!</p>
           {createdConvId ? (
             <div className="pt-1">
               <Link
                 href={`/messages?conversationId=${createdConvId}`}
-                className="inline-flex items-center gap-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg transition-colors shadow-sm"
+                className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] px-3 py-2 rounded-lg transition-colors shadow-xs"
               >
                 Open Live Chat with Seller &rarr;
               </Link>
@@ -84,74 +88,85 @@ export default function EnquiryForm({ propertyId, ownerId }: EnquiryFormProps) {
             <div className="pt-1">
               <Link
                 href="/messages"
-                className="inline-flex items-center gap-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg transition-colors shadow-sm"
+                className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] px-3 py-2 rounded-lg transition-colors shadow-xs"
               >
                 View Messages Inbox &rarr;
               </Link>
             </div>
           ) : (
-            <p className="text-xs text-emerald-700">
-              <Link href="/login" className="underline font-semibold">Sign in</Link> to continue this conversation via live real-time messaging.
+            <p className="text-xs text-[#0D5C4B] dark:text-[#2EC4A0]">
+              <Link href="/login" className="underline font-semibold">
+                Sign in
+              </Link>{" "}
+              to continue this conversation via live real-time messaging.
             </p>
           )}
         </div>
       )}
-      
+
       {error && (
-        <div className="mb-4 p-4 bg-red-50 text-red-700 rounded-xl text-sm border border-red-200">
+        <div className="mb-4 p-4 bg-red-50 dark:bg-red-950/40 text-[#C53030] dark:text-[#F87171] rounded-xl text-sm border border-red-200 dark:border-red-900/50">
           {error}
         </div>
       )}
 
       <form className="space-y-4" onSubmit={handleSubmit}>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Your Name</label>
-          <input 
-            type="text" 
-            placeholder="John Doe" 
+          <label className="block text-sm font-semibold text-[#1C1917] dark:text-[#F5F4F0] mb-1">
+            Your Name
+          </label>
+          <input
+            type="text"
+            placeholder="Aarav Mehta"
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
-            className="w-full px-4 py-3 rounded-lg border border-slate-300 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none transition-all"
+            className="w-full px-4 py-3 rounded-xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] placeholder:text-[#78716C] dark:placeholder:text-[#A8A29E] focus:ring-2 focus:ring-[#0D5C4B]/25 dark:focus:ring-[#2EC4A0]/25 focus:border-[#0D5C4B] dark:focus:border-[#2EC4A0] outline-none transition-all"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Email Address</label>
-          <input 
-            type="email" 
-            placeholder="john@example.com" 
+          <label className="block text-sm font-semibold text-[#1C1917] dark:text-[#F5F4F0] mb-1">
+            Email Address
+          </label>
+          <input
+            type="email"
+            placeholder="aarav@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full px-4 py-3 rounded-lg border border-slate-300 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none transition-all"
+            className="w-full px-4 py-3 rounded-xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] placeholder:text-[#78716C] dark:placeholder:text-[#A8A29E] focus:ring-2 focus:ring-[#0D5C4B]/25 dark:focus:ring-[#2EC4A0]/25 focus:border-[#0D5C4B] dark:focus:border-[#2EC4A0] outline-none transition-all"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Phone Number</label>
-          <input 
-            type="tel" 
-            placeholder="+91 98765 43210" 
+          <label className="block text-sm font-semibold text-[#1C1917] dark:text-[#F5F4F0] mb-1">
+            Phone Number
+          </label>
+          <input
+            type="tel"
+            placeholder="+91 98765 43210"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             required
-            className="w-full px-4 py-3 rounded-lg border border-slate-300 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none transition-all"
+            className="w-full px-4 py-3 rounded-xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] placeholder:text-[#78716C] dark:placeholder:text-[#A8A29E] focus:ring-2 focus:ring-[#0D5C4B]/25 dark:focus:ring-[#2EC4A0]/25 focus:border-[#0D5C4B] dark:focus:border-[#2EC4A0] outline-none transition-all"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Message</label>
-          <textarea 
+          <label className="block text-sm font-semibold text-[#1C1917] dark:text-[#F5F4F0] mb-1">
+            Message
+          </label>
+          <textarea
             rows={4}
-            placeholder="I am interested in this property and would like to schedule a viewing..."
+            placeholder="I am interested in this residence and would like to schedule a private viewing..."
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             required
-            className="w-full px-4 py-3 rounded-lg border border-slate-300 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none transition-all resize-none"
-          ></textarea>
+            className="w-full px-4 py-3 rounded-xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] placeholder:text-[#78716C] dark:placeholder:text-[#A8A29E] focus:ring-2 focus:ring-[#0D5C4B]/25 dark:focus:ring-[#2EC4A0]/25 focus:border-[#0D5C4B] dark:focus:border-[#2EC4A0] outline-none transition-all resize-none"
+          />
         </div>
-        <button 
+        <button
           type="submit"
           disabled={loading}
-          className="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-4 rounded-lg shadow-md hover:shadow-lg transition-all disabled:opacity-50"
+          className="w-full bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] font-bold py-4 rounded-xl shadow-md hover:shadow-lg transition-all disabled:opacity-50 cursor-pointer"
         >
           {loading ? "Sending..." : "Send Enquiry & Start Chat"}
         </button>

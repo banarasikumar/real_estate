@@ -33,16 +33,18 @@ export const ChatPdfPreviewModal: React.FC<ChatPdfPreviewModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden border border-slate-200"
+        className="bg-white dark:bg-[#181614] rounded-2xl shadow-2xl w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden border border-[#E7E5E0] dark:border-[#2E2B27]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
+        <div className="px-4 py-3 border-b border-[#E7E5E0] dark:border-[#2E2B27] flex items-center justify-between gap-3 bg-[#FAF9F6] dark:bg-[#22201D]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center flex-shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] flex items-center justify-center flex-shrink-0">
               <FileText className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-semibold text-slate-900 truncate">{fileName}</h3>
+            <h3 className="text-sm font-semibold text-[#1C1917] dark:text-[#F5F4F0] truncate">
+              {fileName}
+            </h3>
           </div>
 
           <div className="flex items-center gap-2 flex-shrink-0">
@@ -50,7 +52,7 @@ export const ChatPdfPreviewModal: React.FC<ChatPdfPreviewModalProps> = ({
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#181614] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Open Tab</span>
@@ -58,7 +60,7 @@ export const ChatPdfPreviewModal: React.FC<ChatPdfPreviewModalProps> = ({
             <a
               href={url}
               download={fileName}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download</span>
@@ -66,7 +68,7 @@ export const ChatPdfPreviewModal: React.FC<ChatPdfPreviewModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors"
+              className="p-1.5 rounded-lg text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F4F0] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] transition-colors cursor-pointer"
               title="Close"
             >
               <X className="w-5 h-5" />
@@ -75,7 +77,7 @@ export const ChatPdfPreviewModal: React.FC<ChatPdfPreviewModalProps> = ({
         </div>
 
         {/* Inline PDF Frame */}
-        <div className="flex-1 bg-slate-100">
+        <div className="flex-1 bg-[#F4F2ED] dark:bg-[#121110]">
           <iframe
             src={url}
             title={fileName}

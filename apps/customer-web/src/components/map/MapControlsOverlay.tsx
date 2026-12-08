@@ -46,9 +46,9 @@ export const MapControlsOverlay: React.FC<MapControlsOverlayProps> = ({
       {/* Drawing Instructions Banner (Top Center while drawing) */}
       {isDrawingMode && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-auto">
-          <div className="bg-slate-900/90 text-white backdrop-blur-md px-4 py-2 rounded-full shadow-xl border border-white/10 flex items-center gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="bg-[#1C1917]/95 text-white backdrop-blur-md px-4 py-2 rounded-full shadow-xl border border-white/10 flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+              <span className="w-2 h-2 rounded-full bg-[#2EC4A0] animate-ping" />
               <span className="text-xs font-semibold">
                 Draw a shape around the area you want to search
               </span>
@@ -56,7 +56,7 @@ export const MapControlsOverlay: React.FC<MapControlsOverlayProps> = ({
             <button
               type="button"
               onClick={onCancelDraw}
-              className="text-xs font-bold text-slate-300 hover:text-white px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+              className="text-xs font-bold text-[#A8A29E] hover:text-white px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
             >
               Cancel
             </button>
@@ -67,21 +67,19 @@ export const MapControlsOverlay: React.FC<MapControlsOverlayProps> = ({
       {/* Top-Center Floating Pill Container: Draw Tool | Search as I move | Clear Badge */}
       {!isDrawingMode && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
-          <div className="bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-lg border border-slate-200/90 flex items-center gap-3 transition-all hover:shadow-xl">
-            {/* ✏️ Draw Button */}
+          <div className="bg-white/95 dark:bg-[#181614]/95 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-lg border border-[#E7E5E0] dark:border-[#2E2B27] flex items-center gap-3 transition-all hover:shadow-xl">
             <button
               type="button"
               onClick={onStartDraw}
-              className="group flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full transition-all cursor-pointer text-slate-700 hover:text-rose-600 hover:bg-rose-50 active:scale-95"
+              className="group flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full transition-all cursor-pointer text-[#1C1917] dark:text-[#F5F4F0] hover:text-[#0D5C4B] dark:hover:text-[#2EC4A0] hover:bg-[#EEF7F4] dark:hover:bg-[#132A24] active:scale-95"
               title="Draw a custom boundary to filter listings"
             >
-              <Pencil className="w-3.5 h-3.5 text-slate-500 group-hover:text-rose-600 transition-colors" />
+              <Pencil className="w-3.5 h-3.5 text-[#57534E] dark:text-[#A8A29E] group-hover:text-[#0D5C4B] dark:group-hover:text-[#2EC4A0] transition-colors" />
               <span>Draw</span>
             </button>
 
-            <span className="text-slate-200 font-light select-none">|</span>
+            <span className="text-[#E7E5E0] dark:text-[#2E2B27] font-light select-none">|</span>
 
-            {/* "Search as I move the map" Tactile Micro-Switch Toggle */}
             <div
               onClick={() => onToggleSearchAsMapMoves(!searchAsMapMoves)}
               className="flex items-center gap-2 cursor-pointer select-none group"
@@ -89,7 +87,7 @@ export const MapControlsOverlay: React.FC<MapControlsOverlayProps> = ({
             >
               <div
                 className={`relative inline-flex h-4 w-7 shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out ${
-                  searchAsMapMoves ? "bg-rose-600" : "bg-slate-300"
+                  searchAsMapMoves ? "bg-[#0D5C4B] dark:bg-[#2EC4A0]" : "bg-[#E7E5E0] dark:bg-[#2E2B27]"
                 }`}
               >
                 <span
@@ -98,22 +96,21 @@ export const MapControlsOverlay: React.FC<MapControlsOverlayProps> = ({
                   }`}
                 />
               </div>
-              <span className="text-xs font-semibold text-slate-800 whitespace-nowrap group-hover:text-rose-600 transition-colors">
+              <span className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F4F0] whitespace-nowrap group-hover:text-[#0D5C4B] dark:group-hover:text-[#2EC4A0] transition-colors">
                 Search as I move the map
               </span>
             </div>
 
-            {/* If boundary drawn: Clear Area pill button */}
             {hasDrawnPolygon && (
               <>
-                <span className="text-slate-200 font-light select-none">|</span>
+                <span className="text-[#E7E5E0] dark:text-[#2E2B27] font-light select-none">|</span>
                 <button
                   type="button"
                   onClick={onClearBoundary}
-                  className="flex items-center gap-1.5 text-xs font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-3 py-1 rounded-full transition-all cursor-pointer active:scale-95"
+                  className="flex items-center gap-1.5 text-xs font-bold text-[#0D5C4B] dark:text-[#2EC4A0] bg-[#EEF7F4] dark:bg-[#132A24] border border-[#CBE5DC] dark:border-[#1F4B3F] px-3 py-1 rounded-full transition-all cursor-pointer active:scale-95"
                   title="Clear active boundary polygon"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#0D5C4B] dark:bg-[#2EC4A0]" />
                   <span>Boundary Active</span>
                   <X className="w-3 h-3 ml-0.5" />
                 </button>
@@ -123,18 +120,18 @@ export const MapControlsOverlay: React.FC<MapControlsOverlayProps> = ({
         </div>
       )}
 
-      {/* Top-Right: Segmented Pill [ 🗺️ 3D Streets | 🛰️ 3D Satellite ] */}
+      {/* Top-Right: Segmented Pill [ 3D Streets | 3D Satellite ] */}
       <div className="absolute top-4 right-4 z-30 pointer-events-auto">
-        <div className="bg-white/95 backdrop-blur-md rounded-full shadow-lg border border-slate-200/90 p-1 flex items-center gap-1 transition-all hover:shadow-xl">
+        <div className="bg-white/95 dark:bg-[#181614]/95 backdrop-blur-md rounded-full shadow-lg border border-[#E7E5E0] dark:border-[#2E2B27] p-1 flex items-center gap-1 transition-all hover:shadow-xl">
           <button
             type="button"
             onClick={() => onMapStyleChange("streets")}
             className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-full transition-all cursor-pointer ${
               mapStyleKey === "streets"
-                ? "bg-slate-900 text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                ? "bg-[#1C1917] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C] shadow-xs"
+                : "text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F4F0]"
             }`}
-            title="Mapbox Standard 3D Streets with architectural buildings & lighting"
+            title="Mapbox Standard 3D Streets"
           >
             <span>🗺️</span>
             <span className="hidden sm:inline">3D Streets</span>
@@ -144,10 +141,10 @@ export const MapControlsOverlay: React.FC<MapControlsOverlayProps> = ({
             onClick={() => onMapStyleChange("satellite")}
             className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-full transition-all cursor-pointer ${
               mapStyleKey === "satellite"
-                ? "bg-slate-900 text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                ? "bg-[#1C1917] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C] shadow-xs"
+                : "text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F4F0]"
             }`}
-            title="Mapbox Standard 3D Satellite with photorealistic aerial imagery"
+            title="Mapbox Standard 3D Satellite"
           >
             <span>🛰️</span>
             <span className="hidden sm:inline">3D Satellite</span>
@@ -155,73 +152,61 @@ export const MapControlsOverlay: React.FC<MapControlsOverlayProps> = ({
         </div>
       </div>
 
-      {/* Floating HUD on Right: Dedicated 3D Toggle Pill + Vertical Control Cluster */}
+      {/* Floating HUD on Right */}
       <div className="absolute top-16 right-4 flex flex-col items-end gap-2.5 z-30 pointer-events-auto">
-        {/* Dedicated 3D / 2D Perspective Toggle Pill */}
         <button
           type="button"
           onClick={onToggle3D}
-          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black tracking-tight transition-all duration-300 shadow-md cursor-pointer select-none active:scale-95 ${
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold tracking-tight transition-all duration-300 shadow-md cursor-pointer select-none active:scale-95 ${
             is3D
-              ? "bg-gradient-to-r from-rose-600 to-rose-700 text-white shadow-rose-600/30 ring-2 ring-rose-400/60"
-              : "bg-white/95 backdrop-blur-md text-slate-700 border border-slate-200 hover:text-rose-600 hover:border-rose-300"
+              ? "bg-[#0D5C4B] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C] ring-2 ring-[#2EC4A0]/50"
+              : "bg-white/95 dark:bg-[#181614]/95 backdrop-blur-md text-[#1C1917] dark:text-[#F5F4F0] border border-[#E7E5E0] dark:border-[#2E2B27] hover:border-[#0D5C4B] dark:hover:border-[#2EC4A0]"
           }`}
-          title={is3D ? "Click to flatten camera to 2D bird's-eye view" : "Click to tilt camera into 3D perspective view (55°)"}
+          title={is3D ? "Flatten camera to 2D" : "Tilt camera into 3D perspective"}
         >
           <Box className={`w-4 h-4 transition-transform duration-300 ${is3D ? "rotate-12 scale-110" : ""}`} />
           <span>{is3D ? "3D Active" : "3D View"}</span>
-          {is3D && (
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse ml-0.5" />
-          )}
+          {is3D && <span className="w-1.5 h-1.5 rounded-full bg-[#D6B074] animate-pulse ml-0.5" />}
         </button>
 
-        {/* Vertical Control Cluster (Zoom +, Zoom -, Dynamic True North Needle, Fit All) */}
-        <div className="flex flex-col bg-white/95 backdrop-blur-md rounded-xl shadow-md border border-slate-200 overflow-hidden divide-y divide-slate-100">
-          {/* Zoom In */}
+        {/* Vertical Control Cluster */}
+        <div className="flex flex-col bg-white/95 dark:bg-[#181614]/95 backdrop-blur-md rounded-xl shadow-md border border-[#E7E5E0] dark:border-[#2E2B27] overflow-hidden divide-y divide-[#E7E5E0] dark:divide-[#2E2B27]">
           <button
             type="button"
             onClick={onZoomIn}
-            className="p-2.5 text-slate-700 hover:text-rose-600 hover:bg-slate-50 transition-colors flex items-center justify-center cursor-pointer"
+            className="p-2.5 text-[#1C1917] dark:text-[#F5F4F0] hover:text-[#0D5C4B] dark:hover:text-[#2EC4A0] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] transition-colors flex items-center justify-center cursor-pointer"
             title="Zoom in"
           >
             <Plus className="w-4 h-4" />
           </button>
-
-          {/* Zoom Out */}
           <button
             type="button"
             onClick={onZoomOut}
-            className="p-2.5 text-slate-700 hover:text-rose-600 hover:bg-slate-50 transition-colors flex items-center justify-center cursor-pointer"
+            className="p-2.5 text-[#1C1917] dark:text-[#F5F4F0] hover:text-[#0D5C4B] dark:hover:text-[#2EC4A0] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] transition-colors flex items-center justify-center cursor-pointer"
             title="Zoom out"
           >
             <Minus className="w-4 h-4" />
           </button>
-
-          {/* True North Navigation Compass with Custom Rotating Dual Needle */}
           <button
             type="button"
             onClick={onResetNorth}
-            className="p-2.5 text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors flex items-center justify-center cursor-pointer group"
-            title={bearing !== 0 ? `Bearing: ${bearing}°. Click to reset to true North.` : "Aligned with North. Click to reset."}
+            className="p-2.5 text-[#1C1917] dark:text-[#F5F4F0] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] transition-colors flex items-center justify-center cursor-pointer"
+            title={bearing !== 0 ? `Bearing: ${bearing}°. Reset North.` : "Aligned with North."}
           >
             <div
               className="w-4 h-4 flex items-center justify-center transition-transform duration-200"
               style={{ transform: `rotate(${-bearing}deg)` }}
             >
               <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor">
-                {/* North Needle (Solid Red) */}
-                <polygon points="12,2 16,12 12,9 8,12" fill="#e11d48" stroke="#be123c" strokeWidth="0.5" />
-                {/* South Needle (Slate) */}
-                <polygon points="12,22 16,12 12,9 8,12" fill="#94a3b8" stroke="#64748b" strokeWidth="0.5" />
+                <polygon points="12,2 16,12 12,9 8,12" fill="#0D5C4B" stroke="#084235" strokeWidth="0.5" />
+                <polygon points="12,22 16,12 12,9 8,12" fill="#A8A29E" stroke="#78716C" strokeWidth="0.5" />
               </svg>
             </div>
           </button>
-
-          {/* Fit All Properties in View */}
           <button
             type="button"
             onClick={onFitAll}
-            className="p-2.5 text-slate-700 hover:text-rose-600 hover:bg-slate-50 transition-colors flex items-center justify-center cursor-pointer"
+            className="p-2.5 text-[#1C1917] dark:text-[#F5F4F0] hover:text-[#0D5C4B] dark:hover:text-[#2EC4A0] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] transition-colors flex items-center justify-center cursor-pointer"
             title="Fit all property markers in viewport"
           >
             <Maximize2 className="w-4 h-4" />

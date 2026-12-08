@@ -1,5 +1,5 @@
 import React from "react";
-import { Search, MapPin, Bed, Bath, Square, Sparkles, Building2, Home, Compass } from "lucide-react";
+import { Search, MapPin, Bed, Bath, Square, Sparkles, Compass, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { getPublishedProperties } from "@repo/api";
 import SafeImage from "../components/SafeImage";
@@ -41,7 +41,7 @@ const MOCK_PROPERTIES = [
   },
   {
     id: "prop-4",
-    title: "Cozy Furnished Studio near Metro Station",
+    title: "Designer Residence near Metro Corridor",
     address: "Indiranagar, Bangalore",
     price: 35000,
     beds: 1,
@@ -64,49 +64,49 @@ export default async function CustomerHomePage() {
   }
 
   return (
-    <div className="flex flex-col w-full">
-      {/* Hero Section */}
-      <section className="relative flex min-h-[560px] w-full flex-col items-center justify-center bg-slate-950 px-4 py-20 text-center overflow-hidden">
+    <div className="flex flex-col w-full bg-[#FAF9F6] dark:bg-[#121110] transition-colors duration-200">
+      {/* Executive Warm Obsidian Hero */}
+      <section className="relative flex min-h-[560px] w-full flex-col items-center justify-center bg-[#1C1917] px-4 py-20 text-center overflow-hidden">
         <div className="absolute inset-0 z-0">
           <img
             src="https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1600&q=80"
-            alt="Hero Background"
-            className="h-full w-full object-cover opacity-30 scale-105 animate-in fade-in duration-1000"
+            alt="Luxury architectural residence"
+            className="h-full w-full object-cover opacity-30 scale-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#1C1917] via-[#1C1917]/55 to-[#1C1917]/30" />
         </div>
 
         <div className="z-10 flex max-w-3xl flex-col items-center gap-6">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-rose-300 text-xs font-semibold">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-[#D6B074]/30 text-[#D6B074] text-xs font-bold tracking-wide">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Direct from Verified Owners · Zero Brokerage Spam</span>
+            <span>Direct from Verified Owners · Zero Buyer Brokerage</span>
           </div>
 
-          <h1 className="text-4xl font-black tracking-tight text-white sm:text-5xl lg:text-6xl drop-shadow-sm">
-            Find a home you'll <span className="text-rose-500">truly love</span>.
+          <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
+            Curated homes crafted for <span className="text-[#2EC4A0]">lasting value</span>.
           </h1>
-          <p className="text-base text-slate-300 sm:text-lg max-w-xl">
-            Explore verified listings across Mumbai, Bangalore, Delhi & beyond with interactive maps and 3D previews.
+          <p className="text-base text-[#E7E5E0] sm:text-lg max-w-xl">
+            Explore RERA-verified luxury residences across Mumbai, Bengaluru &amp; Delhi NCR with video tours and transparent closing costs.
           </p>
 
           {/* Search Form */}
           <form
             action="/search"
             method="GET"
-            className="mt-4 flex w-full max-w-2xl items-center rounded-full bg-white p-2 shadow-2xl border border-slate-200/50"
+            className="mt-4 flex w-full max-w-2xl items-center rounded-full bg-white dark:bg-[#181614] p-2 shadow-2xl border border-[#E7E5E0] dark:border-[#2E2B27]"
           >
             <div className="flex flex-1 items-center px-4">
-              <Search className="h-5 w-5 text-slate-400 flex-shrink-0" />
+              <Search className="h-5 w-5 text-[#78716C] dark:text-[#A8A29E] flex-shrink-0" />
               <input
                 type="text"
                 name="q"
-                placeholder="Search city (e.g. Mumbai, Bangalore, Delhi) or locality..."
-                className="w-full bg-transparent px-3 py-2 text-sm font-medium text-slate-900 outline-none placeholder:text-slate-400"
+                placeholder="Search city (e.g. Mumbai, Bengaluru, Delhi) or locality..."
+                className="w-full bg-transparent px-3 py-2 text-sm font-medium text-[#1C1917] dark:text-[#F5F4F0] outline-none placeholder:text-[#78716C] dark:placeholder:text-[#A8A29E]"
               />
             </div>
             <button
               type="submit"
-              className="rounded-full bg-rose-600 px-7 py-3 text-sm font-bold text-white transition-all hover:bg-rose-700 shadow-md active:scale-95 cursor-pointer"
+              className="rounded-full bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] px-7 py-3 text-sm font-bold text-white dark:text-[#0A221C] transition-all shadow-md active:scale-95 cursor-pointer"
             >
               Search
             </button>
@@ -114,7 +114,7 @@ export default async function CustomerHomePage() {
 
           {/* Quick Search Tags */}
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2 text-xs">
-            <span className="text-slate-400 font-medium mr-1">Popular:</span>
+            <span className="text-[#A8A29E] font-medium mr-1">Popular:</span>
             <Link
               href="/search?q=Mumbai"
               className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur-sm border border-white/10 transition-colors"
@@ -125,23 +125,23 @@ export default async function CustomerHomePage() {
               href="/search?q=Bangalore"
               className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur-sm border border-white/10 transition-colors"
             >
-              Bangalore
+              Bengaluru
             </Link>
             <Link
               href="/search?q=Delhi"
               className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur-sm border border-white/10 transition-colors"
             >
-              Delhi
+              Delhi NCR
             </Link>
             <Link
               href="/search?listType=SALE"
-              className="px-3 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/30 transition-colors"
+              className="px-3 py-1 rounded-full bg-[#0D5C4B]/40 hover:bg-[#0D5C4B]/60 text-[#2EC4A0] border border-[#2EC4A0]/35 transition-colors font-semibold"
             >
               Buy Homes
             </Link>
             <Link
               href="/search?listType=RENT"
-              className="px-3 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/30 transition-colors"
+              className="px-3 py-1 rounded-full bg-[#0D5C4B]/40 hover:bg-[#0D5C4B]/60 text-[#2EC4A0] border border-[#2EC4A0]/35 transition-colors font-semibold"
             >
               Rentals
             </Link>
@@ -159,16 +159,20 @@ export default async function CustomerHomePage() {
       <section className="container mx-auto px-4 py-16 max-w-7xl">
         <div className="mb-8 flex items-end justify-between">
           <div>
-            <div className="flex items-center gap-2 text-rose-600 font-bold text-xs uppercase tracking-wider mb-1">
+            <div className="flex items-center gap-2 text-[#0D5C4B] dark:text-[#2EC4A0] font-bold text-xs uppercase tracking-wider mb-1">
               <Compass className="w-4 h-4" />
               <span>Hand-picked listings</span>
             </div>
-            <h2 className="text-3xl font-extrabold tracking-tight text-slate-900">Featured Properties</h2>
-            <p className="mt-1 text-sm text-slate-600">Discover top-rated homes with verified ownership.</p>
+            <h2 className="text-3xl font-extrabold tracking-tight text-[#1C1917] dark:text-[#F5F4F0]">
+              Featured Residences
+            </h2>
+            <p className="mt-1 text-sm text-[#57534E] dark:text-[#A8A29E]">
+              Discover verified homes with architectural tours and transparent stamp duty estimates.
+            </p>
           </div>
           <Link
             href="/search"
-            className="hidden sm:inline-flex items-center gap-1 text-sm font-bold text-rose-600 hover:text-rose-700 transition-colors"
+            className="hidden sm:inline-flex items-center gap-1 text-sm font-bold text-[#0D5C4B] dark:text-[#2EC4A0] hover:underline transition-colors"
           >
             <span>Explore all on map</span>
             <span>&rarr;</span>
@@ -188,45 +192,47 @@ export default async function CustomerHomePage() {
               <Link
                 href={`/property/${property.id}`}
                 key={property.id}
-                className="group flex flex-col bg-white rounded-3xl border border-slate-200/90 overflow-hidden shadow-xs hover:shadow-xl hover:border-slate-300 transition-all duration-300 cursor-pointer"
+                className="group flex flex-col bg-white dark:bg-[#181614] rounded-3xl border border-[#E7E5E0] dark:border-[#2E2B27] overflow-hidden shadow-card hover:shadow-floating transition-all duration-300 cursor-pointer"
               >
-                <div className="relative aspect-[16/11] overflow-hidden bg-slate-100">
+                <div className="relative aspect-[16/11] overflow-hidden bg-[#F4F2ED] dark:bg-[#22201D]">
                   <SafeImage
                     src={displayImg}
                     alt={property.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   {property.isVerified && (
-                    <div className="absolute top-4 left-4 bg-emerald-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow-md flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" />
+                    <div className="absolute top-4 left-4 bg-[#FAF5EC] text-[#855D2B] border border-[#E9D9BF] text-xs font-bold px-3 py-1 rounded-full shadow-sm flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5" />
                       <span>Verified</span>
                     </div>
                   )}
-                  <div className="absolute bottom-4 left-4 bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-xl shadow-md border border-white/50">
-                    <span className="font-extrabold text-slate-900 text-base">{displayPrice}</span>
+                  <div className="absolute bottom-4 left-4 bg-white/95 dark:bg-[#181614]/95 backdrop-blur-md px-3.5 py-1.5 rounded-xl shadow-md border border-[#E7E5E0] dark:border-[#2E2B27]">
+                    <span className="font-extrabold text-[#1C1917] dark:text-[#F5F4F0] text-base tabular-nums">
+                      {displayPrice}
+                    </span>
                   </div>
                 </div>
 
                 <div className="p-5 flex flex-col flex-1">
-                  <h3 className="font-bold text-base text-slate-900 mb-1 line-clamp-1 group-hover:text-rose-600 transition-colors">
+                  <h3 className="font-bold text-base text-[#1C1917] dark:text-[#F5F4F0] mb-1 line-clamp-1 group-hover:text-[#0D5C4B] dark:group-hover:text-[#2EC4A0] transition-colors">
                     {property.title}
                   </h3>
-                  <div className="flex items-center text-slate-500 text-xs mb-4">
-                    <MapPin className="w-3.5 h-3.5 mr-1 flex-shrink-0 text-slate-400" />
+                  <div className="flex items-center text-[#57534E] dark:text-[#A8A29E] text-xs mb-4">
+                    <MapPin className="w-3.5 h-3.5 mr-1 flex-shrink-0 text-[#78716C] dark:text-[#A8A29E]" />
                     <span className="truncate">{property.address || "Prime Location"}</span>
                   </div>
 
-                  <div className="mt-auto grid grid-cols-3 gap-3 pt-4 border-t border-slate-100 text-xs">
-                    <div className="flex items-center gap-1.5 text-slate-700 font-medium">
-                      <Bed className="w-4 h-4 text-slate-400" />
+                  <div className="mt-auto grid grid-cols-3 gap-3 pt-4 border-t border-[#E7E5E0] dark:border-[#2E2B27] text-xs">
+                    <div className="flex items-center gap-1.5 text-[#1C1917] dark:text-[#F5F4F0] font-medium">
+                      <Bed className="w-4 h-4 text-[#78716C] dark:text-[#A8A29E]" />
                       <span>{property.bedrooms || property.beds || "-"} Beds</span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-slate-700 font-medium">
-                      <Bath className="w-4 h-4 text-slate-400" />
+                    <div className="flex items-center gap-1.5 text-[#1C1917] dark:text-[#F5F4F0] font-medium">
+                      <Bath className="w-4 h-4 text-[#78716C] dark:text-[#A8A29E]" />
                       <span>{property.bathrooms || property.baths || "-"} Baths</span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-slate-700 font-medium">
-                      <Square className="w-4 h-4 text-slate-400" />
+                    <div className="flex items-center gap-1.5 text-[#1C1917] dark:text-[#F5F4F0] font-medium">
+                      <Square className="w-4 h-4 text-[#78716C] dark:text-[#A8A29E]" />
                       <span>{property.area_sqft || property.sqft || "-"} sqft</span>
                     </div>
                   </div>
@@ -239,7 +245,7 @@ export default async function CustomerHomePage() {
         <div className="mt-10 flex justify-center sm:hidden">
           <Link
             href="/search"
-            className="w-full text-center rounded-2xl bg-rose-600 px-8 py-3.5 text-sm font-bold text-white hover:bg-rose-700 shadow-md transition-colors"
+            className="w-full text-center rounded-2xl bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] px-8 py-3.5 text-sm font-bold text-white dark:text-[#0A221C] shadow-md transition-colors"
           >
             Explore all on Map
           </Link>

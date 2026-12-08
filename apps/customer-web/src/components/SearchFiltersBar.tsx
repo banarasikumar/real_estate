@@ -3,18 +3,21 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   Search,
-  SlidersHorizontal,
   X,
   ChevronDown,
   RotateCcw,
   IndianRupee,
   Bed,
-  Bath,
   Home,
   Building,
   Sparkles,
   Check,
+  Video,
+  ShieldCheck,
 } from "lucide-react";
+import { formatPriceLabel } from "../utils/formatters";
+
+export { formatPriceLabel };
 
 export interface SearchFiltersState {
   query: string;
@@ -22,8 +25,10 @@ export interface SearchFiltersState {
   propType: "ALL" | "APARTMENT" | "HOUSE" | "VILLA" | "COMMERCIAL";
   minPrice?: number;
   maxPrice?: number;
-  bedrooms?: number | string; // 'any' | 1 | 2 | 3 | 4 | 5
-  bathrooms?: number | string; // 'any' | 1 | 2 | 3 | 4
+  bedrooms?: number | string;
+  bathrooms?: number | string;
+  hasVideoTour?: boolean;
+  reraOnly?: boolean;
 }
 
 export interface SearchFiltersBarProps {
@@ -94,20 +99,15 @@ const PROPERTY_TYPES = [
   { label: "Commercial Office / Shop", value: "COMMERCIAL" as const, icon: Building },
 ];
 
-import { formatPriceLabel } from "../utils/formatters";
-export { formatPriceLabel };
-
 export default function SearchFiltersBar({
   filters,
   onChange,
   onReset,
-  totalResults,
   className = "",
 }: SearchFiltersBarProps) {
   const [searchInput, setSearchInput] = useState(filters.query || "");
-  const [openPopover, setOpenPopover] = useState<"price" | "beds" | "type" | "more" | null>(null);
+  const [openPopover, setOpenPopover] = useState<"price" | "beds" | "type" | null>(null);
 
-  // Temporary state inside popovers before user clicks apply
   const [tempMinPrice, setTempMinPrice] = useState<number | undefined>(filters.minPrice);
   const [tempMaxPrice, setTempMaxPrice] = useState<number | undefined>(filters.maxPrice);
   const [tempBeds, setTempBeds] = useState<number | string>(filters.bedrooms || "any");
@@ -115,12 +115,10 @@ export default function SearchFiltersBar({
 
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  // Keep search input in sync if parent updates it
   useEffect(() => {
     setSearchInput(filters.query || "");
   }, [filters.query]);
 
-  // Close popovers on click outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
@@ -133,52 +131,34 @@ export default function SearchFiltersBar({
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onChange({
-      ...filters,
-      query: searchInput.trim(),
-    });
+    onChange({ ...filters, query: searchInput.trim() });
   };
 
   const handleClearSearch = () => {
     setSearchInput("");
-    onChange({
-      ...filters,
-      query: "",
-    });
+    onChange({ ...filters, query: "" });
   };
 
   const handleListTypeChange = (type: "ALL" | "SALE" | "RENT") => {
-    onChange({
-      ...filters,
-      listType: type,
-    });
+    onChange({ ...filters, listType: type });
   };
 
-  const handlePropTypeSelect = (type: "ALL" | "APARTMENT" | "HOUSE" | "VILLA" | "COMMERCIAL") => {
-    onChange({
-      ...filters,
-      propType: type,
-    });
+  const handlePropTypeSelect = (
+    type: "ALL" | "APARTMENT" | "HOUSE" | "VILLA" | "COMMERCIAL"
+  ) => {
+    onChange({ ...filters, propType: type });
     setOpenPopover(null);
   };
 
   const handleApplyPrice = () => {
-    onChange({
-      ...filters,
-      minPrice: tempMinPrice,
-      maxPrice: tempMaxPrice,
-    });
+    onChange({ ...filters, minPrice: tempMinPrice, maxPrice: tempMaxPrice });
     setOpenPopover(null);
   };
 
   const handleClearPrice = () => {
     setTempMinPrice(undefined);
     setTempMaxPrice(undefined);
-    onChange({
-      ...filters,
-      minPrice: undefined,
-      maxPrice: undefined,
-    });
+    onChange({ ...filters, minPrice: undefined, maxPrice: undefined });
     setOpenPopover(null);
   };
 
@@ -194,22 +174,20 @@ export default function SearchFiltersBar({
   const handleClearBedsBaths = () => {
     setTempBeds("any");
     setTempBaths("any");
-    onChange({
-      ...filters,
-      bedrooms: undefined,
-      bathrooms: undefined,
-    });
+    onChange({ ...filters, bedrooms: undefined, bathrooms: undefined });
     setOpenPopover(null);
   };
 
   const hasActiveFilters = Boolean(
     filters.query ||
-    filters.listType !== "ALL" ||
-    filters.propType !== "ALL" ||
-    filters.minPrice ||
-    filters.maxPrice ||
-    (filters.bedrooms && filters.bedrooms !== "any") ||
-    (filters.bathrooms && filters.bathrooms !== "any")
+      filters.listType !== "ALL" ||
+      filters.propType !== "ALL" ||
+      filters.minPrice ||
+      filters.maxPrice ||
+      (filters.bedrooms && filters.bedrooms !== "any") ||
+      (filters.bathrooms && filters.bathrooms !== "any") ||
+      filters.hasVideoTour ||
+      filters.reraOnly
   );
 
   const handleResetAll = () => {
@@ -231,11 +209,12 @@ export default function SearchFiltersBar({
         maxPrice: undefined,
         bedrooms: undefined,
         bathrooms: undefined,
+        hasVideoTour: false,
+        reraOnly: false,
       });
     }
   };
 
-  // Label computations for filter buttons
   const isPriceActive = Boolean(filters.minPrice || filters.maxPrice);
   const priceButtonText = () => {
     if (filters.minPrice && filters.maxPrice) {
@@ -248,16 +227,12 @@ export default function SearchFiltersBar({
 
   const isBedsActive = Boolean(
     (filters.bedrooms && filters.bedrooms !== "any") ||
-    (filters.bathrooms && filters.bathrooms !== "any")
+      (filters.bathrooms && filters.bathrooms !== "any")
   );
   const bedsButtonText = () => {
     const parts: string[] = [];
-    if (filters.bedrooms && filters.bedrooms !== "any") {
-      parts.push(`${filters.bedrooms}+ Beds`);
-    }
-    if (filters.bathrooms && filters.bathrooms !== "any") {
-      parts.push(`${filters.bathrooms}+ Baths`);
-    }
+    if (filters.bedrooms && filters.bedrooms !== "any") parts.push(`${filters.bedrooms}+ Beds`);
+    if (filters.bathrooms && filters.bathrooms !== "any") parts.push(`${filters.bathrooms}+ Baths`);
     return parts.length > 0 ? parts.join(", ") : "Beds & Baths";
   };
 
@@ -267,77 +242,67 @@ export default function SearchFiltersBar({
   const minPresets = filters.listType === "RENT" ? RENT_PRESETS_MIN : PRICE_PRESETS_MIN;
   const maxPresets = filters.listType === "RENT" ? RENT_PRESETS_MAX : PRICE_PRESETS_MAX;
 
+  const activePillCls =
+    "bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] border-[#CBE5DC] dark:border-[#1F4B3F] font-bold";
+  const idlePillCls =
+    "bg-white dark:bg-[#181614] text-[#57534E] dark:text-[#A8A29E] border-[#E7E5E0] dark:border-[#2E2B27] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D]";
+
   return (
-    <div ref={popoverRef} className={`w-full bg-white relative ${className}`}>
-      {/* Top Main Filter Row */}
+    <div ref={popoverRef} className={`w-full bg-white dark:bg-[#181614] relative ${className}`}>
       <div className="flex flex-wrap items-center gap-2.5 pb-2">
-        {/* Search Input Box */}
+        {/* Search Input */}
         <form
           onSubmit={handleSearchSubmit}
           className="relative flex-1 min-w-[220px] max-w-full sm:max-w-xs md:max-w-sm"
         >
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#78716C] dark:text-[#A8A29E] pointer-events-none" />
           <input
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="City, locality, project or keyword..."
-            className="w-full pl-9 pr-8 py-2 bg-slate-50 hover:bg-slate-100/80 focus:bg-white text-sm font-medium text-slate-900 placeholder:text-slate-400 rounded-full border border-slate-200 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 outline-none transition-all"
+            className="w-full pl-9 pr-8 py-2 bg-[#FAF9F6] dark:bg-[#22201D] focus:bg-white dark:focus:bg-[#181614] text-sm font-medium text-[#1C1917] dark:text-[#F5F4F0] placeholder:text-[#78716C] dark:placeholder:text-[#A8A29E] rounded-full border border-[#E7E5E0] dark:border-[#2E2B27] focus:border-[#0D5C4B] dark:focus:border-[#2EC4A0] focus:ring-2 focus:ring-[#0D5C4B]/20 dark:focus:ring-[#2EC4A0]/20 outline-none transition-all"
           />
           {searchInput && (
             <button
               type="button"
               onClick={handleClearSearch}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-200 transition-colors"
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#78716C] hover:text-[#1C1917] dark:hover:text-[#F5F4F0] rounded-full hover:bg-[#F4F2ED] dark:hover:bg-[#22201D] transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           )}
         </form>
 
-        {/* Buy / Rent Switch Toggle */}
-        <div className="inline-flex p-1 bg-slate-100 rounded-full border border-slate-200/80 select-none">
-          <button
-            type="button"
-            onClick={() => handleListTypeChange("ALL")}
-            className={`px-3 py-1 text-xs font-semibold rounded-full transition-all ${
-              filters.listType === "ALL"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            All
-          </button>
-          <button
-            type="button"
-            onClick={() => handleListTypeChange("SALE")}
-            className={`px-3 py-1 text-xs font-semibold rounded-full transition-all ${
-              filters.listType === "SALE"
-                ? "bg-rose-600 text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Buy
-          </button>
-          <button
-            type="button"
-            onClick={() => handleListTypeChange("RENT")}
-            className={`px-3 py-1 text-xs font-semibold rounded-full transition-all ${
-              filters.listType === "RENT"
-                ? "bg-rose-600 text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Rent
-          </button>
+        {/* Buy / Rent Switch */}
+        <div className="inline-flex p-1 bg-[#F4F2ED] dark:bg-[#22201D] rounded-full border border-[#E7E5E0] dark:border-[#2E2B27] select-none">
+          {(["ALL", "SALE", "RENT"] as const).map((type) => {
+            const active = filters.listType === type;
+            return (
+              <button
+                key={type}
+                type="button"
+                onClick={() => handleListTypeChange(type)}
+                className={`px-3 py-1 text-xs font-semibold rounded-full transition-all cursor-pointer ${
+                  active
+                    ? type === "ALL"
+                      ? "bg-white dark:bg-[#181614] text-[#1C1917] dark:text-[#F5F4F0] shadow-xs"
+                      : "bg-[#0D5C4B] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C] shadow-xs"
+                    : "text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F4F0]"
+                }`}
+              >
+                {type === "ALL" ? "All" : type === "SALE" ? "Buy" : "Rent"}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Divider */}
-        <div className="h-6 w-px bg-slate-200 hidden sm:block" />
+        <div className="h-6 w-px bg-[#E7E5E0] dark:bg-[#2E2B27] hidden sm:block" />
 
         {/* Filter Buttons */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
-          {/* Price Range Button */}
+          {/* Price Range */}
           <div className="relative">
             <button
               type="button"
@@ -346,30 +311,29 @@ export default function SearchFiltersBar({
                 setTempMaxPrice(filters.maxPrice);
                 setOpenPopover(openPopover === "price" ? null : "price");
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all whitespace-nowrap ${
-                isPriceActive
-                  ? "bg-rose-50 text-rose-700 border-rose-300 font-semibold ring-1 ring-rose-300"
-                  : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                isPriceActive ? activePillCls : idlePillCls
               }`}
             >
               <IndianRupee className="w-3.5 h-3.5" />
               <span>{priceButtonText()}</span>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                className={`w-3.5 h-3.5 opacity-70 transition-transform ${
                   openPopover === "price" ? "rotate-180" : ""
                 }`}
               />
             </button>
 
-            {/* Price Popover */}
             {openPopover === "price" && (
-              <div className="absolute left-0 top-full mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <h4 className="text-sm font-bold text-slate-900">Price Range</h4>
+              <div className="absolute left-0 top-full mt-2 w-80 bg-white dark:bg-[#181614] rounded-2xl border border-[#E7E5E0] dark:border-[#2E2B27] shadow-2xl p-4 z-50">
+                <div className="flex items-center justify-between pb-3 border-b border-[#E7E5E0] dark:border-[#2E2B27]">
+                  <h4 className="text-sm font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                    Price Range
+                  </h4>
                   <button
                     type="button"
                     onClick={() => setOpenPopover(null)}
-                    className="p-1 text-slate-400 hover:text-slate-600 rounded-full"
+                    className="p-1 text-[#78716C] hover:text-[#1C1917] dark:hover:text-[#F5F4F0] rounded-full cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -377,7 +341,7 @@ export default function SearchFiltersBar({
 
                 <div className="grid grid-cols-2 gap-3 my-4">
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                    <label className="block text-xs font-medium text-[#57534E] dark:text-[#A8A29E] mb-1">
                       Minimum Price
                     </label>
                     <input
@@ -387,7 +351,7 @@ export default function SearchFiltersBar({
                       onChange={(e) =>
                         setTempMinPrice(e.target.value ? Number(e.target.value) : undefined)
                       }
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:border-rose-500 focus:ring-1 focus:ring-rose-500 outline-none"
+                      className="w-full px-3 py-2 text-xs bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] rounded-xl focus:border-[#0D5C4B] dark:focus:border-[#2EC4A0] outline-none"
                     />
                     <div className="mt-2 flex flex-wrap gap-1 max-h-24 overflow-y-auto no-scrollbar">
                       {minPresets.map((preset) => (
@@ -395,10 +359,8 @@ export default function SearchFiltersBar({
                           key={preset.label}
                           type="button"
                           onClick={() => setTempMinPrice(preset.value)}
-                          className={`text-[11px] px-2 py-0.5 rounded-md border transition-colors ${
-                            tempMinPrice === preset.value
-                              ? "bg-rose-100 text-rose-800 border-rose-300 font-medium"
-                              : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                          className={`text-[11px] px-2 py-0.5 rounded-md border transition-colors cursor-pointer ${
+                            tempMinPrice === preset.value ? activePillCls : idlePillCls
                           }`}
                         >
                           {preset.label}
@@ -408,7 +370,7 @@ export default function SearchFiltersBar({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                    <label className="block text-xs font-medium text-[#57534E] dark:text-[#A8A29E] mb-1">
                       Maximum Price
                     </label>
                     <input
@@ -418,7 +380,7 @@ export default function SearchFiltersBar({
                       onChange={(e) =>
                         setTempMaxPrice(e.target.value ? Number(e.target.value) : undefined)
                       }
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:border-rose-500 focus:ring-1 focus:ring-rose-500 outline-none"
+                      className="w-full px-3 py-2 text-xs bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] rounded-xl focus:border-[#0D5C4B] dark:focus:border-[#2EC4A0] outline-none"
                     />
                     <div className="mt-2 flex flex-wrap gap-1 max-h-24 overflow-y-auto no-scrollbar">
                       {maxPresets.map((preset) => (
@@ -426,10 +388,8 @@ export default function SearchFiltersBar({
                           key={preset.label}
                           type="button"
                           onClick={() => setTempMaxPrice(preset.value)}
-                          className={`text-[11px] px-2 py-0.5 rounded-md border transition-colors ${
-                            tempMaxPrice === preset.value
-                              ? "bg-rose-100 text-rose-800 border-rose-300 font-medium"
-                              : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                          className={`text-[11px] px-2 py-0.5 rounded-md border transition-colors cursor-pointer ${
+                            tempMaxPrice === preset.value ? activePillCls : idlePillCls
                           }`}
                         >
                           {preset.label}
@@ -439,18 +399,18 @@ export default function SearchFiltersBar({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                <div className="flex items-center justify-between pt-3 border-t border-[#E7E5E0] dark:border-[#2E2B27]">
                   <button
                     type="button"
                     onClick={handleClearPrice}
-                    className="text-xs font-medium text-slate-600 hover:text-slate-900 px-2 py-1"
+                    className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F4F0] px-2 py-1 cursor-pointer"
                   >
                     Clear
                   </button>
                   <button
                     type="button"
                     onClick={handleApplyPrice}
-                    className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
+                    className="px-4 py-1.5 bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
                   >
                     Apply Price
                   </button>
@@ -459,7 +419,7 @@ export default function SearchFiltersBar({
             )}
           </div>
 
-          {/* Beds & Baths Button */}
+          {/* Beds & Baths */}
           <div className="relative">
             <button
               type="button"
@@ -468,30 +428,29 @@ export default function SearchFiltersBar({
                 setTempBaths(filters.bathrooms || "any");
                 setOpenPopover(openPopover === "beds" ? null : "beds");
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all whitespace-nowrap ${
-                isBedsActive
-                  ? "bg-rose-50 text-rose-700 border-rose-300 font-semibold ring-1 ring-rose-300"
-                  : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                isBedsActive ? activePillCls : idlePillCls
               }`}
             >
               <Bed className="w-3.5 h-3.5" />
               <span>{bedsButtonText()}</span>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                className={`w-3.5 h-3.5 opacity-70 transition-transform ${
                   openPopover === "beds" ? "rotate-180" : ""
                 }`}
               />
             </button>
 
-            {/* Beds & Baths Popover */}
             {openPopover === "beds" && (
-              <div className="absolute left-0 top-full mt-2 w-72 bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <h4 className="text-sm font-bold text-slate-900">Beds & Bathrooms</h4>
+              <div className="absolute left-0 top-full mt-2 w-72 bg-white dark:bg-[#181614] rounded-2xl border border-[#E7E5E0] dark:border-[#2E2B27] shadow-2xl p-4 z-50">
+                <div className="flex items-center justify-between pb-3 border-b border-[#E7E5E0] dark:border-[#2E2B27]">
+                  <h4 className="text-sm font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                    Beds &amp; Bathrooms
+                  </h4>
                   <button
                     type="button"
                     onClick={() => setOpenPopover(null)}
-                    className="p-1 text-slate-400 hover:text-slate-600 rounded-full"
+                    className="p-1 text-[#78716C] hover:text-[#1C1917] dark:hover:text-[#F5F4F0] rounded-full cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -499,17 +458,19 @@ export default function SearchFiltersBar({
 
                 <div className="my-4 space-y-4">
                   <div>
-                    <span className="block text-xs font-semibold text-slate-700 mb-2">Bedrooms</span>
+                    <span className="block text-xs font-semibold text-[#57534E] dark:text-[#A8A29E] mb-2">
+                      Bedrooms
+                    </span>
                     <div className="grid grid-cols-5 gap-1.5">
                       {BED_OPTIONS.map((opt) => (
                         <button
                           key={opt.value}
                           type="button"
                           onClick={() => setTempBeds(opt.value)}
-                          className={`py-1.5 text-xs font-medium rounded-lg border transition-all text-center ${
+                          className={`py-1.5 text-xs font-semibold rounded-lg border transition-all text-center cursor-pointer ${
                             String(tempBeds) === String(opt.value)
-                              ? "bg-rose-600 text-white border-rose-600 shadow-sm"
-                              : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                              ? "bg-[#0D5C4B] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C] border-transparent"
+                              : idlePillCls
                           }`}
                         >
                           {opt.label}
@@ -519,17 +480,19 @@ export default function SearchFiltersBar({
                   </div>
 
                   <div>
-                    <span className="block text-xs font-semibold text-slate-700 mb-2">Bathrooms</span>
+                    <span className="block text-xs font-semibold text-[#57534E] dark:text-[#A8A29E] mb-2">
+                      Bathrooms
+                    </span>
                     <div className="grid grid-cols-5 gap-1.5">
                       {BATH_OPTIONS.map((opt) => (
                         <button
                           key={opt.value}
                           type="button"
                           onClick={() => setTempBaths(opt.value)}
-                          className={`py-1.5 text-xs font-medium rounded-lg border transition-all text-center ${
+                          className={`py-1.5 text-xs font-semibold rounded-lg border transition-all text-center cursor-pointer ${
                             String(tempBaths) === String(opt.value)
-                              ? "bg-rose-600 text-white border-rose-600 shadow-sm"
-                              : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                              ? "bg-[#0D5C4B] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C] border-transparent"
+                              : idlePillCls
                           }`}
                         >
                           {opt.label}
@@ -539,18 +502,18 @@ export default function SearchFiltersBar({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                <div className="flex items-center justify-between pt-3 border-t border-[#E7E5E0] dark:border-[#2E2B27]">
                   <button
                     type="button"
                     onClick={handleClearBedsBaths}
-                    className="text-xs font-medium text-slate-600 hover:text-slate-900 px-2 py-1"
+                    className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F4F0] px-2 py-1 cursor-pointer"
                   >
                     Clear
                   </button>
                   <button
                     type="button"
                     onClick={handleApplyBedsBaths}
-                    className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
+                    className="px-4 py-1.5 bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
                   >
                     Apply
                   </button>
@@ -559,30 +522,29 @@ export default function SearchFiltersBar({
             )}
           </div>
 
-          {/* Property Type Dropdown */}
+          {/* Property Type */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setOpenPopover(openPopover === "type" ? null : "type")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all whitespace-nowrap ${
-                isTypeActive
-                  ? "bg-rose-50 text-rose-700 border-rose-300 font-semibold ring-1 ring-rose-300"
-                  : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                isTypeActive ? activePillCls : idlePillCls
               }`}
             >
               <Home className="w-3.5 h-3.5" />
-              <span>{selectedPropTypeObj ? selectedPropTypeObj.label.split(" ")[0] : "Property Type"}</span>
+              <span>
+                {selectedPropTypeObj ? selectedPropTypeObj.label.split(" ")[0] : "Property Type"}
+              </span>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                className={`w-3.5 h-3.5 opacity-70 transition-transform ${
                   openPopover === "type" ? "rotate-180" : ""
                 }`}
               />
             </button>
 
-            {/* Property Type Dropdown Menu */}
             {openPopover === "type" && (
-              <div className="absolute left-0 top-full mt-2 w-64 bg-white rounded-2xl border border-slate-200 shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
-                <div className="px-3 py-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+              <div className="absolute left-0 top-full mt-2 w-64 bg-white dark:bg-[#181614] rounded-2xl border border-[#E7E5E0] dark:border-[#2E2B27] shadow-2xl p-2 z-50">
+                <div className="px-3 py-2 text-xs font-bold text-[#78716C] dark:text-[#A8A29E] uppercase tracking-wider">
                   Select Property Type
                 </div>
                 <div className="space-y-1">
@@ -594,17 +556,23 @@ export default function SearchFiltersBar({
                         key={type.value}
                         type="button"
                         onClick={() => handlePropTypeSelect(type.value)}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left ${
+                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left cursor-pointer ${
                           isSelected
-                            ? "bg-rose-50 text-rose-700 font-semibold"
-                            : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                            ? "bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] font-semibold"
+                            : "text-[#1C1917] dark:text-[#F5F4F0] hover:bg-[#F4F2ED] dark:hover:bg-[#22201D]"
                         }`}
                       >
                         <div className="flex items-center gap-2.5">
-                          <IconComp className={`w-4 h-4 ${isSelected ? "text-rose-600" : "text-slate-400"}`} />
+                          <IconComp
+                            className={`w-4 h-4 ${
+                              isSelected ? "text-[#0D5C4B] dark:text-[#2EC4A0]" : "text-[#78716C]"
+                            }`}
+                          />
                           <span>{type.label}</span>
                         </div>
-                        {isSelected && <Check className="w-4 h-4 text-rose-600" />}
+                        {isSelected && (
+                          <Check className="w-4 h-4 text-[#0D5C4B] dark:text-[#2EC4A0]" />
+                        )}
                       </button>
                     );
                   })}
@@ -613,12 +581,38 @@ export default function SearchFiltersBar({
             )}
           </div>
 
+          {/* Video Tour Filter Toggle */}
+          <button
+            type="button"
+            onClick={() => onChange({ ...filters, hasVideoTour: !filters.hasVideoTour })}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all whitespace-nowrap cursor-pointer ${
+              filters.hasVideoTour ? activePillCls : idlePillCls
+            }`}
+          >
+            <Video className="w-3.5 h-3.5" />
+            <span>Video Tour</span>
+          </button>
+
+          {/* RERA Verified Toggle */}
+          <button
+            type="button"
+            onClick={() => onChange({ ...filters, reraOnly: !filters.reraOnly })}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all whitespace-nowrap cursor-pointer ${
+              filters.reraOnly
+                ? "bg-[#FAF5EC] dark:bg-[#282117] text-[#855D2B] dark:text-[#D6B074] border-[#E9D9BF] dark:border-[#473923] font-bold"
+                : idlePillCls
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>RERA Verified</span>
+          </button>
+
           {/* Reset Filters Button */}
           {hasActiveFilters && (
             <button
               type="button"
               onClick={handleResetAll}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-all shadow-xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-[#0D5C4B] dark:text-[#2EC4A0] bg-[#EEF7F4] dark:bg-[#132A24] hover:opacity-85 border border-[#CBE5DC] dark:border-[#1F4B3F] transition-all cursor-pointer"
               title="Reset all active filters"
             >
               <RotateCcw className="w-3.5 h-3.5" />

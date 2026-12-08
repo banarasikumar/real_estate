@@ -3,10 +3,11 @@ import React from "react";
 import { AuthProvider } from "@repo/api";
 import { Navbar } from "../components/Navbar";
 import { BottomNav } from "../components/BottomNav";
+import { WebThemeProvider } from "../components/WebThemeProvider";
 
 export const metadata = {
-  title: "Real Estate MVP | Find Your Dream Property",
-  description: "Discover, search, and save properties effortlessly.",
+  title: "Real Estate MVP | Imperial Emerald Luxury Homes",
+  description: "Discover RERA-verified luxury residences, villas, and rentals with transparent pricing.",
 };
 
 export default function RootLayout({
@@ -21,6 +22,15 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
+                try {
+                  var pref = window.localStorage.getItem('re-theme-pref');
+                  var isDark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                  if (isDark) {
+                    document.documentElement.classList.add('dark');
+                  } else {
+                    document.documentElement.classList.remove('dark');
+                  }
+                } catch (e) {}
                 try {
                   function cleanBis() {
                     var els = document.querySelectorAll('[bis_skin_checked], [bis_frame_id]');
@@ -56,24 +66,40 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-screen bg-slate-50 flex flex-col" suppressHydrationWarning>
-        <AuthProvider>
-          <Navbar />
-          {/* Main Content */}
-          <main className="flex-1 flex flex-col pb-20 md:pb-0" suppressHydrationWarning>
-            {children}
-          </main>
+      <body
+        className="min-h-screen bg-[#FAF9F6] dark:bg-[#121110] text-[#1C1917] dark:text-[#F5F4F0] flex flex-col transition-colors duration-200"
+        suppressHydrationWarning
+      >
+        <WebThemeProvider>
+          <AuthProvider>
+            <Navbar />
+            {/* Main Content */}
+            <main className="flex-1 flex flex-col pb-20 md:pb-0" suppressHydrationWarning>
+              {children}
+            </main>
 
-          {/* Footer */}
-          <footer className="bg-white border-t py-8 mt-auto hidden md:block" suppressHydrationWarning>
-            <div className="container mx-auto px-4 text-center text-sm text-slate-500" suppressHydrationWarning>
-              &copy; {new Date().getFullYear()} Real Estate App MVP. All rights reserved.
-            </div>
-          </footer>
+            {/* Footer */}
+            <footer
+              className="bg-white dark:bg-[#181614] border-t border-[#E7E5E0] dark:border-[#2E2B27] py-8 mt-auto hidden md:block transition-colors duration-200"
+              suppressHydrationWarning
+            >
+              <div
+                className="container mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-[#57534E] dark:text-[#A8A29E]"
+                suppressHydrationWarning
+              >
+                <span>
+                  &copy; {new Date().getFullYear()} Real Estate App MVP. Crafted in Warm Limestone &amp; Imperial Emerald.
+                </span>
+                <span className="text-xs text-[#78716C] dark:text-[#A8A29E]">
+                  Zero Buyer Brokerage &middot; RERA Verified Listings
+                </span>
+              </div>
+            </footer>
 
-          {/* Mobile Bottom Navigation */}
-          <BottomNav />
-        </AuthProvider>
+            {/* Mobile Bottom Navigation */}
+            <BottomNav />
+          </AuthProvider>
+        </WebThemeProvider>
       </body>
     </html>
   );

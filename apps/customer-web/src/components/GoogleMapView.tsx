@@ -535,16 +535,16 @@ export default function GoogleMapView({
         if (!this.div) return;
         const isDark = this.currentMapType === "satellite";
         const pillClass = this.isHighlighted
-          ? "bg-rose-600 text-white shadow-xl scale-110 ring-3 ring-white ring-offset-2 ring-offset-rose-600"
+          ? "bg-[#1C1917] text-white shadow-xl scale-110 ring-2 ring-[#2EC4A0]"
           : isDark
-          ? "bg-slate-900/90 text-white border border-slate-700 shadow-md hover:scale-105 hover:bg-slate-800 backdrop-blur-sm"
-          : "bg-white text-slate-900 border border-slate-300 shadow-md hover:scale-105 hover:bg-slate-50";
+          ? "bg-[#2EC4A0] text-[#0A221C] border border-[#179B7C] shadow-md hover:scale-105"
+          : "bg-[#0D5C4B] text-white border border-[#084235] shadow-md hover:scale-105 hover:bg-[#084235]";
 
         const caretColor = this.isHighlighted
-          ? "bg-rose-600"
+          ? "bg-[#1C1917]"
           : isDark
-          ? "bg-slate-900 border-r border-b border-slate-700"
-          : "bg-white border-r border-b border-slate-300";
+          ? "bg-[#2EC4A0]"
+          : "bg-[#0D5C4B]";
 
         this.div.innerHTML = `
           <button type="button" class="group relative flex items-center justify-center font-bold px-3 py-1.5 rounded-full text-xs transition-all duration-200 ${pillClass}">
@@ -983,10 +983,10 @@ export default function GoogleMapView({
                       type="button"
                       className={`group relative flex items-center justify-center font-bold px-3 py-1.5 rounded-full text-xs transition-all duration-200 ${
                         isHighlighted
-                          ? "bg-rose-600 text-white shadow-xl scale-115 ring-3 ring-white/90 ring-offset-2 ring-offset-rose-600"
+                          ? "bg-[#1C1917] text-white shadow-xl scale-115 ring-2 ring-[#2EC4A0]"
                           : mapType === "satellite"
-                          ? "bg-slate-900/90 text-white border border-slate-700 shadow-md hover:scale-105 hover:bg-slate-800 backdrop-blur-sm"
-                          : "bg-white text-slate-900 border border-slate-300/90 shadow-md hover:scale-105 hover:bg-slate-50"
+                          ? "bg-[#2EC4A0] text-[#0A221C] border border-[#179B7C] shadow-md hover:scale-105"
+                          : "bg-[#0D5C4B] text-white border border-[#084235] shadow-md hover:scale-105 hover:bg-[#084235]"
                       }`}
                     >
                       <span>{property.pricePill}</span>
@@ -995,10 +995,10 @@ export default function GoogleMapView({
                       <div
                         className={`absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 transition-colors ${
                           isHighlighted
-                            ? "bg-rose-600"
+                            ? "bg-[#1C1917]"
                             : mapType === "satellite"
-                            ? "bg-slate-900"
-                            : "bg-white border-r border-b border-slate-300"
+                            ? "bg-[#2EC4A0]"
+                            : "bg-[#0D5C4B]"
                         }`}
                       />
                     </button>
@@ -1011,15 +1011,15 @@ export default function GoogleMapView({
 
       {/* Floating Toggle Pill: "Search as I move the map" (Top Center) */}
       <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
-        <div className="bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-lg border border-slate-200/90 flex items-center gap-2 transition-all hover:shadow-xl">
+        <div className="bg-white/95 dark:bg-[#181614]/95 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-lg border border-[#E7E5E0] dark:border-[#2E2B27] flex items-center gap-2 transition-all hover:shadow-xl">
           <label className="flex items-center gap-2 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={isSearchAsMapMoves}
               onChange={(e) => handleToggleSearchAsMapMoves(e.target.checked)}
-              className="w-4 h-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300 cursor-pointer accent-rose-600"
+              className="w-4 h-4 rounded text-[#0D5C4B] focus:ring-[#0D5C4B] border-[#E7E5E0] cursor-pointer accent-[#0D5C4B] dark:accent-[#2EC4A0]"
             />
-            <span className="text-xs font-semibold text-slate-800 whitespace-nowrap">
+            <span className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F4F0] whitespace-nowrap">
               Search as I move the map
             </span>
           </label>
@@ -1040,8 +1040,8 @@ export default function GoogleMapView({
 
       {!isValidApiKey && !billingErrorDetected && (
         <div className="absolute top-4 left-4 z-30 max-w-[200px] sm:max-w-xs pointer-events-none hidden sm:block">
-          <div className="inline-flex items-center gap-2 bg-slate-900/85 backdrop-blur-md text-white text-[11px] font-medium px-3 py-1.5 rounded-full shadow-lg border border-white/10">
-            <Info className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+          <div className="inline-flex items-center gap-2 bg-[#1C1917]/90 backdrop-blur-md text-white text-[11px] font-medium px-3 py-1.5 rounded-full shadow-lg border border-white/10">
+            <Info className="w-3.5 h-3.5 text-[#2EC4A0] shrink-0" />
             <span className="truncate">
               Tip: Add NEXT_PUBLIC_GOOGLE_MAPS_API_KEY in .env.local to activate official Google Maps tiles
             </span>
@@ -1126,7 +1126,7 @@ export default function GoogleMapView({
       {/* Interactive Micro-Card Preview Popup directly on the map */}
       {activeProperty && (
         <div
-          className="absolute bottom-5 left-1/2 -translate-x-1/2 w-[92%] sm:w-84 md:w-88 max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-40 animate-in fade-in slide-in-from-bottom-3 duration-200"
+          className="absolute bottom-5 left-1/2 -translate-x-1/2 w-[92%] sm:w-84 md:w-88 max-w-sm bg-white dark:bg-[#181614] rounded-2xl shadow-2xl border border-[#E7E5E0] dark:border-[#2E2B27] overflow-hidden z-40"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Close button (✕) */}
@@ -1136,7 +1136,7 @@ export default function GoogleMapView({
               setActiveProperty(null);
               if (onSelectProperty) onSelectProperty(null);
             }}
-            className="absolute top-2.5 right-2.5 z-20 p-1.5 rounded-full bg-slate-900/60 hover:bg-slate-900/80 text-white backdrop-blur-md transition-colors cursor-pointer"
+            className="absolute top-2.5 right-2.5 z-20 p-1.5 rounded-full bg-[#1C1917]/75 hover:bg-[#1C1917] text-white backdrop-blur-md transition-colors cursor-pointer"
             title="Close preview"
           >
             <X className="w-3.5 h-3.5" />
@@ -1144,7 +1144,7 @@ export default function GoogleMapView({
 
           <Link href={`/property/${activeProperty.id}`} className="flex group">
             {/* Thumbnail */}
-            <div className="relative w-32 h-28 sm:w-36 sm:h-32 flex-shrink-0 bg-slate-100 overflow-hidden">
+            <div className="relative w-32 h-28 sm:w-36 sm:h-32 flex-shrink-0 bg-[#F4F2ED] dark:bg-[#22201D] overflow-hidden">
               <SafeImage
                 src={
                   activeProperty.property_media?.[0]?.url ||
@@ -1155,7 +1155,7 @@ export default function GoogleMapView({
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               />
               {activeProperty.isVerified && (
-                <div className="absolute top-2 left-2 bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full shadow-xs flex items-center gap-0.5">
+                <div className="absolute top-2 left-2 bg-[#FAF5EC] text-[#855D2B] border border-[#E9D9BF] text-[9px] font-bold px-1.5 py-0.5 rounded-full shadow-xs flex items-center gap-0.5">
                   <ShieldCheck className="w-2.5 h-2.5" />
                   <span>Verified</span>
                 </div>
@@ -1165,20 +1165,20 @@ export default function GoogleMapView({
             {/* Content Details */}
             <div className="p-3 flex-1 flex flex-col justify-between min-w-0">
               <div>
-                <div className="text-base font-extrabold text-slate-900 mb-0.5">
+                <div className="text-base font-extrabold text-[#1C1917] dark:text-[#F5F4F0] mb-0.5 tabular-nums">
                   {formatPricePill(activeProperty.price)}
                 </div>
-                <h4 className="text-xs font-semibold text-slate-800 line-clamp-1 group-hover:text-rose-600 transition-colors">
+                <h4 className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F4F0] line-clamp-1 group-hover:text-[#0D5C4B] dark:group-hover:text-[#2EC4A0] transition-colors">
                   {activeProperty.title}
                 </h4>
-                <p className="text-[11px] text-slate-500 line-clamp-1 flex items-center mt-0.5">
-                  <MapPin className="w-3 h-3 mr-0.5 flex-shrink-0 text-slate-400" />
+                <p className="text-[11px] text-[#57534E] dark:text-[#A8A29E] line-clamp-1 flex items-center mt-0.5">
+                  <MapPin className="w-3 h-3 mr-0.5 flex-shrink-0 text-[#78716C]" />
                   {activeProperty.address || "Prime Location"}
                 </p>
               </div>
 
               {/* Amenities */}
-              <div className="flex items-center gap-3 text-[11px] text-slate-600 pt-1.5 border-t border-slate-100">
+              <div className="flex items-center gap-3 text-[11px] text-[#57534E] dark:text-[#A8A29E] pt-1.5 border-t border-[#E7E5E0] dark:border-[#2E2B27]">
                 {activeProperty.bedrooms !== undefined && activeProperty.bedrooms !== null && (
                   <div className="flex items-center gap-1 font-medium">
                     <Bed className="w-3.5 h-3.5 text-slate-400" />

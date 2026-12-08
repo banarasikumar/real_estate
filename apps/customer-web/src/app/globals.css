@@ -2,16 +2,45 @@
 @source "../../../../packages/ui/src";
 @import "../../../../packages/theme/styles/tokens.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --shadow-card: 0 2px 12px rgba(28, 25, 23, 0.06);
+  --shadow-floating: 0 12px 32px rgba(28, 25, 23, 0.14);
+}
+
 @layer base {
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
   * {
     border-color: var(--border);
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-[#FAF9F6] text-[#1C1917] antialiased;
-  }
-  .dark body {
-    @apply bg-[#121110] text-[#F5F4F0];
+    background-color: var(--re-canvas);
+    color: var(--re-ink-primary);
+    @apply antialiased;
   }
 }
 

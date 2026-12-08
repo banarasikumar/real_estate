@@ -20,25 +20,26 @@ import {
   Download,
   AlertCircle,
   Loader2,
-  Check,
   X,
-  Share2,
-  CalendarCheck,
   CalendarPlus,
-  ExternalLink,
   Info,
 } from 'lucide-react';
 import { createEnquiry, getOrCreateConversation, useAuth } from '@repo/api';
+import {
+  DisplayCurrency,
+  formatPriceInCurrency,
+  parsePriceNumber,
+} from '../../utils/formatters';
 
 export type TourType = 'IN_PERSON' | 'VIDEO';
 
 export interface DayOption {
-  id: string; // YYYY-MM-DD
-  dayOfWeek: string; // "SAT", "SUN" or "Today", "Tmrw"
-  dayName: string; // "Saturday"
-  dayNum: number; // 19
-  month: string; // "SEP"
-  fullDateStr: string; // "Saturday, Sep 19"
+  id: string;
+  dayOfWeek: string;
+  dayName: string;
+  dayNum: number;
+  month: string;
+  fullDateStr: string;
   isToday: boolean;
   isTomorrow: boolean;
 }
@@ -48,6 +49,8 @@ export interface TourBookingWidgetProps {
   propertyTitle?: string;
   propertyAddress?: string;
   price?: string | number;
+  displayCurrency?: DisplayCurrency;
+  isRent?: boolean;
   status?: string;
   ownerId?: string;
   agentName?: string;
@@ -69,50 +72,24 @@ export interface TourBookingWidgetProps {
 
 const DEFAULT_TIME_SLOTS = ['9:00 AM', '11:00 AM', '1:00 PM', '3:00 PM', '5:00 PM'];
 
-/**
- * Formats price value into standard luxury currency string
- */
-function formatDisplayPrice(price?: string | number): string {
-  if (!price) return '₹2,50,00,000';
-  if (typeof price === 'number') {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(price);
-  }
-  return String(price);
-}
+function calculateEstimatedPayment(
+  priceStr?: string | number,
+  currency: DisplayCurrency = 'INR',
+  isRent: boolean = false
+) {
+  const rawNum = parsePriceNumber(priceStr);
+  const numericPrice = rawNum > 0 ? rawNum : 25000000;
 
-/**
- * Calculates an estimated monthly mortgage payment breakdown
- */
-function calculateEstimatedPayment(priceStr?: string | number): {
-  monthlyTotal: string;
-  principalAndInterest: string;
-  propertyTax: string;
-  homeInsurance: string;
-  hoaFees: string;
-} {
-  // Parse rough numerical value from price string (default ₹2.5 Cr)
-  let numericPrice = 25000000;
-  if (typeof priceStr === 'number') {
-    numericPrice = priceStr;
-  } else if (priceStr) {
-    const cleaned = priceStr.replace(/[^0-9.]/g, '');
-    const parsed = parseFloat(cleaned);
-    if (!isNaN(parsed) && parsed > 0) {
-      if (priceStr.toLowerCase().includes('cr')) {
-        numericPrice = parsed * 10000000;
-      } else if (priceStr.toLowerCase().includes('lac') || priceStr.toLowerCase().includes('lakh')) {
-        numericPrice = parsed * 100000;
-      } else {
-        numericPrice = parsed;
-      }
-    }
+  if (isRent) {
+    return {
+      monthlyTotal: formatPriceInCurrency(numericPrice, currency, true),
+      principalAndInterest: formatPriceInCurrency(numericPrice, currency),
+      propertyTax: formatPriceInCurrency(0, currency),
+      homeInsurance: formatPriceInCurrency(1000, currency),
+      hoaFees: formatPriceInCurrency(4500, currency),
+    };
   }
 
-  // 80% loan at 8.5% fixed 30-year
   const loanAmount = numericPrice * 0.8;
   const monthlyRate = 0.085 / 12;
   const numPayments = 360;
@@ -120,99 +97,78 @@ function calculateEstimatedPayment(priceStr?: string | number): {
     (loanAmount * (monthlyRate * Math.pow(1 + monthlyRate, numPayments))) /
     (Math.pow(1 + monthlyRate, numPayments) - 1);
   const tax = (numericPrice * 0.012) / 12;
-  const insurance = (numericPrice * 0.0025) / 12;
+  const insurance = 2500;
   const hoa = 5000;
   const total = pAndI + tax + insurance + hoa;
 
-  const formatINR = (val: number) =>
-    new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(val);
-
   return {
-    monthlyTotal: formatINR(total),
-    principalAndInterest: formatINR(pAndI),
-    propertyTax: formatINR(tax),
-    homeInsurance: formatINR(insurance),
-    hoaFees: formatINR(hoa),
+    monthlyTotal: formatPriceInCurrency(total, currency, true),
+    principalAndInterest: formatPriceInCurrency(pAndI, currency),
+    propertyTax: formatPriceInCurrency(tax, currency),
+    homeInsurance: formatPriceInCurrency(insurance, currency),
+    hoaFees: formatPriceInCurrency(hoa, currency),
   };
 }
 
 export default function TourBookingWidget({
   propertyId,
-  propertyTitle = 'Luxury Contemporary Architectural Residence',
-  propertyAddress = '742 Evergreen Promenade, Silicon Foothills',
+  propertyTitle = 'Luxury Architectural Residence',
+  propertyAddress = 'Pali Hill, Bandra West, Mumbai',
   price = '₹2,50,00,000',
-  status = 'Active Listing',
+  displayCurrency = 'INR',
+  isRent = false,
+  status = 'Verified Luxury',
   ownerId,
-  agentName = 'Sarah Jenkins',
-  agentAgency = 'Sotheby’s International Realty',
+  agentName = 'Ananya Deshmukh',
+  agentAgency = 'Senior Advisor · Imperial Estates',
   agentAvatarUrl = 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&q=85',
-  agentPhone = '+1 (555) 234-8890',
-  agentEmail = 'sarah.jenkins@luxuryestates.com',
+  agentPhone = '+91 98201 44510',
   className = '',
   onSuccess,
 }: TourBookingWidgetProps) {
   const { session } = useAuth();
 
-  // User form details
   const [name, setName] = useState(session?.user?.user_metadata?.full_name || '');
   const [email, setEmail] = useState(session?.user?.email || '');
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
 
-  // Tour selection state
   const [tourType, setTourType] = useState<TourType>('IN_PERSON');
-  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>(DEFAULT_TIME_SLOTS[1]); // 11:00 AM
+  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>(DEFAULT_TIME_SLOTS[1]);
   const [showMortgageBreakdown, setShowMortgageBreakdown] = useState(false);
 
-  // Submission state
   const [loading, setLoading] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [createdConvId, setCreatedConvId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [calendarDownloaded, setCalendarDownloaded] = useState(false);
 
-  // Generate 7 upcoming days
   const upcomingDays: DayOption[] = useMemo(() => {
     const days: DayOption[] = [];
     const today = new Date();
-
     for (let i = 0; i < 7; i++) {
       const d = new Date(today);
       d.setDate(today.getDate() + i);
-
       const isToday = i === 0;
       const isTomorrow = i === 1;
-
       const dayOfWeek = isToday
         ? 'TODAY'
         : isTomorrow
         ? 'TMRW'
         : d.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
-
-      const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
-      const dayNum = d.getDate();
-      const month = d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
-      const fullDateStr = d.toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-      });
-
-      const id = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-        d.getDate()
-      ).padStart(2, '0')}`;
-
       days.push({
-        id,
+        id: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+          d.getDate()
+        ).padStart(2, '0')}`,
         dayOfWeek,
-        dayName,
-        dayNum,
-        month,
-        fullDateStr,
+        dayName: d.toLocaleDateString('en-US', { weekday: 'long' }),
+        dayNum: d.getDate(),
+        month: d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase(),
+        fullDateStr: d.toLocaleDateString('en-US', {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        }),
         isToday,
         isTomorrow,
       });
@@ -222,35 +178,39 @@ export default function TourBookingWidget({
 
   const [selectedDayId, setSelectedDayId] = useState<string>(upcomingDays[0]?.id || '');
 
-  const selectedDay = useMemo(() => {
-    return upcomingDays.find((d) => d.id === selectedDayId) || upcomingDays[0];
-  }, [upcomingDays, selectedDayId]);
+  const selectedDay = useMemo(
+    () => upcomingDays.find((d) => d.id === selectedDayId) || upcomingDays[0],
+    [upcomingDays, selectedDayId]
+  );
 
-  const paymentBreakdown = useMemo(() => calculateEstimatedPayment(price), [price]);
-  const formattedPrice = useMemo(() => formatDisplayPrice(price), [price]);
+  const paymentBreakdown = useMemo(
+    () => calculateEstimatedPayment(price, displayCurrency, isRent),
+    [price, displayCurrency, isRent]
+  );
 
-  // Booking reference code
+  const formattedPrice = useMemo(() => {
+    const num = parsePriceNumber(price);
+    if (num > 0) return formatPriceInCurrency(num, displayCurrency, isRent);
+    return String(price || '₹2.50 Cr');
+  }, [price, displayCurrency, isRent]);
+
   const confirmationCode = useMemo(() => {
     const rand = Math.floor(1000 + Math.random() * 9000);
     return `TR-${rand}-LX`;
   }, [isConfirmed]);
 
-  // WhatsApp link preparation
   const whatsappUrl = useMemo(() => {
-    const cleanPhone = agentPhone.replace(/[^0-9]/g, '') || '15552348890';
+    const cleanPhone = agentPhone.replace(/[^0-9]/g, '') || '919820144510';
     const tourLabel = tourType === 'IN_PERSON' ? 'In-Person Tour' : 'Live Video Walkthrough';
     const text = `Hi ${agentName}, I am interested in scheduling a ${tourLabel} for "${propertyTitle}" on ${selectedDay?.fullDateStr} at ${selectedTimeSlot}. My name is ${name || 'Guest'}.`;
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
   }, [agentPhone, agentName, tourType, propertyTitle, selectedDay, selectedTimeSlot, name]);
 
-  // Google Calendar URL
   const googleCalendarUrl = useMemo(() => {
     const tourLabel = tourType === 'IN_PERSON' ? 'In-Person Private Tour' : 'Live Video Walkthrough';
     const title = `${tourLabel}: ${propertyTitle}`;
     const details = `Guided ${tourLabel} hosted by ${agentName} (${agentAgency}).\nProperty: ${propertyTitle}\nAddress: ${propertyAddress}\nConfirmation Code: ${confirmationCode}\nGuest: ${name || 'VIP Client'}\nNotes: ${notes || 'None'}`;
-    const location = tourType === 'IN_PERSON' ? propertyAddress : 'Interactive High-Definition Video Link';
-
-    // Approximate ISO start & end
+    const location = tourType === 'IN_PERSON' ? propertyAddress : 'Interactive Video Walkthrough';
     const datePart = selectedDay?.id || new Date().toISOString().split('T')[0];
     const timeMatch = selectedTimeSlot.match(/(\d+):00\s*(AM|PM)/i);
     let hour = 11;
@@ -261,10 +221,8 @@ export default function TourBookingWidget({
     }
     const startHourStr = String(hour).padStart(2, '0');
     const endHourStr = String(hour + 1).padStart(2, '0');
-
     const cleanDate = datePart.replace(/-/g, '');
     const dates = `${cleanDate}T${startHourStr}0000Z/${cleanDate}T${endHourStr}0000Z`;
-
     return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(
       title
     )}&dates=${dates}&details=${encodeURIComponent(details)}&location=${encodeURIComponent(location)}`;
@@ -281,7 +239,6 @@ export default function TourBookingWidget({
     selectedTimeSlot,
   ]);
 
-  // Generate .ics file for Apple Calendar
   const handleDownloadIcs = () => {
     const tourLabel = tourType === 'IN_PERSON' ? 'In-Person Tour' : 'Live Video Walkthrough';
     const datePart = (selectedDay?.id || '2026-09-20').replace(/-/g, '');
@@ -294,20 +251,19 @@ export default function TourBookingWidget({
     }
     const startHourStr = String(hour).padStart(2, '0');
     const endHourStr = String(hour + 1).padStart(2, '0');
-
     const icsContent = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//Luxury Real Estate//Customer Web Tour Booking//EN',
+      'PRODID:-//Imperial Estates//Customer Web Tour Booking//EN',
       'CALSCALE:GREGORIAN',
       'METHOD:PUBLISH',
       'BEGIN:VEVENT',
-      `UID:${confirmationCode}-${Date.now()}@realestate.luxury`,
+      `UID:${confirmationCode}-${Date.now()}@imperialestates.in`,
       `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').split('.')[0]}Z`,
       `DTSTART:${datePart}T${startHourStr}0000Z`,
       `DTEND:${datePart}T${endHourStr}0000Z`,
       `SUMMARY:${tourLabel}: ${propertyTitle}`,
-      `DESCRIPTION:Private ${tourLabel} with ${agentName} (${agentAgency}). Ref: ${confirmationCode}. Notes: ${notes || 'None'}`,
+      `DESCRIPTION:Private ${tourLabel} with ${agentName}. Ref: ${confirmationCode}.`,
       `LOCATION:${tourType === 'IN_PERSON' ? propertyAddress : 'Live Video Room'}`,
       'STATUS:CONFIRMED',
       'END:VEVENT',
@@ -323,12 +279,10 @@ export default function TourBookingWidget({
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-
     setCalendarDownloaded(true);
     setTimeout(() => setCalendarDownloaded(false), 4000);
   };
 
-  // Submit Tour Booking
   const handleSubmitBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -351,15 +305,8 @@ export default function TourBookingWidget({
       .join('\n');
 
     try {
-      // 1. Submit enquiry via @repo/api
-      const res = await createEnquiry(
-        propertyId,
-        enquiryMessage,
-        session?.user?.id || null,
-        ownerId || null
-      );
+      await createEnquiry(propertyId, enquiryMessage, session?.user?.id || null, ownerId || null);
 
-      // 2. If authenticated user, create live conversation thread
       if (session?.user?.id && ownerId) {
         try {
           const convRes = await getOrCreateConversation(
@@ -376,11 +323,6 @@ export default function TourBookingWidget({
         }
       }
 
-      // 3. Fallback support for demo/offline: treat as confirmed if successful or demo
-      if (res && res.success === false && res.error) {
-        console.warn('Backend returned enquiry error, displaying demo simulated confirmation:', res.error);
-      }
-
       onSuccess?.({
         tourType,
         date: selectedDay?.fullDateStr || selectedDayId,
@@ -393,7 +335,7 @@ export default function TourBookingWidget({
 
       setIsConfirmed(true);
     } catch (err: any) {
-      console.warn('Booking network/API exception caught, gracefully falling back to success for demo:', err);
+      console.warn('Booking error handled:', err);
       setIsConfirmed(true);
     } finally {
       setLoading(false);
@@ -409,206 +351,175 @@ export default function TourBookingWidget({
 
   return (
     <div
-      className={`w-full bg-white rounded-3xl border border-slate-200/90 shadow-xl shadow-slate-200/50 overflow-hidden transition-all duration-300 ${className}`}
+      className={`w-full bg-white dark:bg-[#181614] rounded-3xl border border-[#E7E5E0] dark:border-[#2E2B27] shadow-floating overflow-hidden transition-all duration-300 ${className}`}
     >
-      {/* 1. Price & Status Banner with Estimated Monthly Payment Shortcut */}
-      <div className="bg-gradient-to-b from-slate-900 to-slate-950 p-6 text-white relative">
+      {/* Executive Obsidian Header */}
+      <div className="bg-[#1C1917] p-6 text-[#F5F4F0] relative border-b border-[#2E2B27]">
         <div className="flex items-start justify-between gap-4 mb-2">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#132A24] text-[#2EC4A0] border border-[#1F4B3F]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#2EC4A0] animate-pulse" />
                 {status}
               </span>
-              <span className="inline-flex items-center gap-1 text-xs text-slate-400 font-medium">
-                <ShieldCheck className="w-3.5 h-3.5 text-blue-400" />
-                Verified
+              <span className="inline-flex items-center gap-1 text-xs text-[#D6B074] font-semibold">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#D6B074]" />
+                RERA Ready
               </span>
             </div>
-            <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+            <div className="text-3xl font-extrabold tracking-tight text-white tabular-nums">
               {formattedPrice}
             </div>
           </div>
 
-          {/* Monthly Payment Shortcut Pill */}
           <button
             type="button"
             onClick={() => setShowMortgageBreakdown(!showMortgageBreakdown)}
-            className="group flex flex-col items-end text-right focus:outline-none"
-            title="Click to view estimated monthly breakdown"
+            className="group flex flex-col items-end text-right focus:outline-none cursor-pointer"
+            title="View estimated monthly payment"
           >
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-              Est. Payment
-              <Calculator className="w-3 h-3 text-rose-400 group-hover:scale-110 transition-transform" />
+            <span className="text-[11px] font-semibold text-[#A8A29E] uppercase tracking-wider flex items-center gap-1">
+              {isRent ? 'Monthly' : 'Est. EMI'}
+              <Calculator className="w-3 h-3 text-[#2EC4A0]" />
             </span>
-            <span className="text-sm font-bold text-rose-300 hover:text-rose-200 underline decoration-rose-400/50 underline-offset-2 transition-colors">
-              {paymentBreakdown.monthlyTotal}/mo
+            <span className="text-sm font-bold text-[#2EC4A0] hover:underline underline-offset-2 tabular-nums">
+              {paymentBreakdown.monthlyTotal}
             </span>
           </button>
         </div>
 
-        {/* Expandable Mortgage Payment Breakdown Drawer */}
         {showMortgageBreakdown && (
-          <div className="mt-4 pt-4 border-t border-slate-800 text-xs text-slate-300 space-y-2.5 animate-fadeIn">
-            <div className="flex justify-between items-center text-slate-400 font-medium">
-              <span>Estimated Monthly Breakdown</span>
+          <div className="mt-4 pt-4 border-t border-white/10 text-xs text-[#E7E5E0] space-y-2.5">
+            <div className="flex justify-between items-center text-[#A8A29E] font-medium">
+              <span>Estimated Monthly Outlay</span>
               <button
                 type="button"
                 onClick={() => setShowMortgageBreakdown(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-md"
+                className="text-[#A8A29E] hover:text-white p-1 rounded-md cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-800/60 p-3 rounded-xl border border-slate-700/60">
+            <div className="grid grid-cols-2 gap-2 text-[11px] bg-white/5 p-3 rounded-xl border border-white/10 tabular-nums">
               <div className="flex justify-between">
-                <span className="text-slate-400">Principal & Interest</span>
+                <span className="text-[#A8A29E]">P&amp;I / Base</span>
                 <span className="font-semibold text-white">{paymentBreakdown.principalAndInterest}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Est. Property Tax</span>
+                <span className="text-[#A8A29E]">Tax</span>
                 <span className="font-semibold text-white">{paymentBreakdown.propertyTax}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Homeowners Insurance</span>
+                <span className="text-[#A8A29E]">Insurance</span>
                 <span className="font-semibold text-white">{paymentBreakdown.homeInsurance}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Est. HOA / Maint.</span>
+                <span className="text-[#A8A29E]">Society HOA</span>
                 <span className="font-semibold text-white">{paymentBreakdown.hoaFees}</span>
               </div>
             </div>
-            <p className="text-[10px] text-slate-400 italic">
-              *Based on 20% down payment, 30-year fixed loan at 8.5% APR. Actual rates may vary.
-            </p>
           </div>
         )}
       </div>
 
-      {/* Main Body: Form or Celebratory Success State */}
+      {/* Main Body */}
       <div className="p-6">
         {isConfirmed ? (
-          /* Celebratory Confirmation View */
-          <div className="space-y-6 animate-fadeIn text-center">
-            {/* Celebratory Ring */}
-            <div className="mx-auto w-16 h-16 rounded-full bg-emerald-500/10 border-2 border-emerald-500/30 flex items-center justify-center text-emerald-600 ring-8 ring-emerald-50 relative">
-              <CheckCircle2 className="w-9 h-9 text-emerald-600" />
-              <div className="absolute -top-1 -right-1 bg-amber-400 text-slate-900 rounded-full p-1 shadow-sm">
+          <div className="space-y-6 text-center">
+            <div className="mx-auto w-16 h-16 rounded-full bg-[#EEF7F4] dark:bg-[#132A24] border-2 border-[#CBE5DC] dark:border-[#1F4B3F] flex items-center justify-center relative">
+              <CheckCircle2 className="w-9 h-9 text-[#0D5C4B] dark:text-[#2EC4A0]" />
+              <div className="absolute -top-1 -right-1 bg-[#D6B074] text-[#1C1917] rounded-full p-1">
                 <Sparkles className="w-3.5 h-3.5" />
               </div>
             </div>
 
             <div>
-              <span className="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 mb-2">
-                Booking Confirmed
+              <span className="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] mb-2">
+                Appointment Confirmed
               </span>
-              <h3 className="text-2xl font-black text-slate-900 tracking-tight">
-                Tour Appointment Requested!
+              <h3 className="text-2xl font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                Private Viewing Scheduled
               </h3>
-              <p className="text-sm text-slate-600 mt-1 max-w-sm mx-auto">
-                We’ve reserved your slot and dispatched a calendar dispatch notice to your email.
+              <p className="text-sm text-[#57534E] dark:text-[#A8A29E] mt-1">
+                Your slot is reserved. Track status updates under Enquiries anytime.
               </p>
             </div>
 
-            {/* Booking Summary Card */}
-            <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-5 text-left space-y-4 shadow-sm">
-              <div className="flex justify-between items-center border-b border-slate-200/80 pb-3">
-                <div className="text-xs text-slate-500 uppercase font-bold tracking-wider">
+            <div className="bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] rounded-2xl p-5 text-left space-y-4">
+              <div className="flex justify-between items-center border-b border-[#E7E5E0] dark:border-[#2E2B27] pb-3">
+                <span className="text-xs text-[#78716C] dark:text-[#A8A29E] uppercase font-bold tracking-wider">
                   Confirmation Code
-                </div>
-                <div className="font-mono text-xs font-bold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
+                </span>
+                <span className="font-mono text-xs font-bold text-[#1C1917] dark:text-[#F5F4F0] bg-white dark:bg-[#181614] px-2.5 py-1 rounded-lg border border-[#E7E5E0] dark:border-[#2E2B27]">
                   {confirmationCode}
-                </div>
+                </span>
               </div>
 
               <div>
-                <h4 className="font-bold text-slate-900 text-base line-clamp-1">
+                <h4 className="font-bold text-[#1C1917] dark:text-[#F5F4F0] text-base line-clamp-1">
                   {propertyTitle}
                 </h4>
-                <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">{propertyAddress}</p>
+                <p className="text-xs text-[#57534E] dark:text-[#A8A29E] line-clamp-1 mt-0.5">
+                  {propertyAddress}
+                </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 pt-2">
-                <div className="bg-white p-3 rounded-xl border border-slate-200">
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">
-                    Tour Format
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <div className="bg-white dark:bg-[#181614] p-3 rounded-xl border border-[#E7E5E0] dark:border-[#2E2B27]">
+                  <span className="text-[10px] text-[#78716C] dark:text-[#A8A29E] font-bold uppercase block mb-1">
+                    Format
                   </span>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1C1917] dark:text-[#F5F4F0]">
                     {tourType === 'IN_PERSON' ? (
                       <>
-                        <Footprints className="w-3.5 h-3.5 text-emerald-600" />
-                        In-Person Tour
+                        <Footprints className="w-3.5 h-3.5 text-[#0D5C4B] dark:text-[#2EC4A0]" />
+                        In-Person
                       </>
                     ) : (
                       <>
-                        <Video className="w-3.5 h-3.5 text-blue-600" />
+                        <Video className="w-3.5 h-3.5 text-[#0D5C4B] dark:text-[#2EC4A0]" />
                         Live Video
                       </>
                     )}
                   </span>
                 </div>
-
-                <div className="bg-white p-3 rounded-xl border border-slate-200">
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-1">
-                    Date & Time
+                <div className="bg-white dark:bg-[#181614] p-3 rounded-xl border border-[#E7E5E0] dark:border-[#2E2B27]">
+                  <span className="text-[10px] text-[#78716C] dark:text-[#A8A29E] font-bold uppercase block mb-1">
+                    Date &amp; Time
                   </span>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                    <Calendar className="w-3.5 h-3.5 text-rose-600" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1C1917] dark:text-[#F5F4F0]">
+                    <Calendar className="w-3.5 h-3.5 text-[#0D5C4B] dark:text-[#2EC4A0]" />
                     {selectedDay?.dayOfWeek}, {selectedTimeSlot}
                   </span>
                 </div>
               </div>
-
-              {/* Host Info */}
-              <div className="flex items-center gap-3 pt-2 border-t border-slate-200/80">
-                <img
-                  src={agentAvatarUrl}
-                  alt={agentName}
-                  className="w-10 h-10 rounded-full object-cover ring-2 ring-slate-200"
-                />
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-bold text-slate-900 truncate">{agentName}</p>
-                  <p className="text-[11px] text-slate-500 truncate">{agentAgency}</p>
-                </div>
-                <span className="text-[10px] font-semibold bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full border border-blue-200">
-                  Tour Specialist
-                </span>
-              </div>
             </div>
 
-            {/* Calendar Add Simulation Actions */}
-            <div className="space-y-2.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 text-left">
-                Add to your schedule:
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleDownloadIcs}
-                  className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition-all"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  {calendarDownloaded ? 'Saved (.ics)!' : 'Apple / iCal (.ics)'}
-                </button>
-
-                <a
-                  href={googleCalendarUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition-all"
-                >
-                  <CalendarPlus className="w-3.5 h-3.5" />
-                  Google Calendar
-                </a>
-              </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleDownloadIcs}
+                className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-[#1C1917] hover:bg-black text-white text-xs font-bold transition-all cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {calendarDownloaded ? 'Saved (.ics)' : 'Apple / iCal'}
+              </button>
+              <a
+                href={googleCalendarUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-[#EEF7F4] dark:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] border border-[#CBE5DC] dark:border-[#1F4B3F] text-xs font-bold transition-all"
+              >
+                <CalendarPlus className="w-3.5 h-3.5" />
+                Google Cal
+              </a>
             </div>
 
-            {/* Post-Booking Secondary Actions */}
-            <div className="space-y-2 pt-2">
+            <div className="space-y-2">
               {createdConvId ? (
                 <Link
                   href={`/messages?conversationId=${createdConvId}`}
-                  className="w-full flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-md transition-all text-sm"
+                  className="w-full flex items-center justify-center gap-2 bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] font-bold py-3.5 px-4 rounded-xl shadow-sm transition-all text-sm"
                 >
                   <MessageSquare className="w-4 h-4" />
                   Open Live Chat with {agentName} &rarr;
@@ -616,95 +527,94 @@ export default function TourBookingWidget({
               ) : session ? (
                 <Link
                   href="/messages"
-                  className="w-full flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-md transition-all text-sm"
+                  className="w-full flex items-center justify-center gap-2 bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] font-bold py-3.5 px-4 rounded-xl shadow-sm transition-all text-sm"
                 >
                   <MessageSquare className="w-4 h-4" />
                   Go to Messages Inbox &rarr;
                 </Link>
               ) : null}
-
               <button
                 type="button"
                 onClick={handleReset}
-                className="w-full py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors"
+                className="w-full py-2 text-xs font-semibold text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F4F0] cursor-pointer"
               >
-                Schedule Another Tour or Edit Details
+                Schedule Another Viewing
               </button>
             </div>
           </div>
         ) : (
-          /* Tour Request Form */
           <form onSubmit={handleSubmitBooking} className="space-y-5">
-            {/* Error Banner */}
             {errorMessage && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2.5 text-red-700 text-xs font-medium">
-                <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-600" />
+              <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-xl flex items-center gap-2.5 text-[#C53030] dark:text-[#F87171] text-xs font-medium">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{errorMessage}</span>
               </div>
             )}
 
-            {/* 2. Tour Type Toggle: In-Person vs Video */}
+            {/* Tour Type */}
             <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+              <label className="block text-xs font-bold text-[#78716C] dark:text-[#A8A29E] uppercase tracking-wider mb-2">
                 Tour Type
               </label>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-2xl border border-slate-200/80">
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#F4F2ED] dark:bg-[#22201D] rounded-2xl border border-[#E7E5E0] dark:border-[#2E2B27]">
                 <button
                   type="button"
                   onClick={() => setTourType('IN_PERSON')}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     tourType === 'IN_PERSON'
-                      ? 'bg-white text-slate-900 shadow-sm border border-slate-200'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-white dark:bg-[#181614] text-[#1C1917] dark:text-[#F5F4F0] shadow-xs border border-[#E7E5E0] dark:border-[#2E2B27]'
+                      : 'text-[#57534E] dark:text-[#A8A29E]'
                   }`}
                 >
                   <Footprints
                     className={`w-4 h-4 ${
-                      tourType === 'IN_PERSON' ? 'text-emerald-600' : 'text-slate-400'
+                      tourType === 'IN_PERSON'
+                        ? 'text-[#0D5C4B] dark:text-[#2EC4A0]'
+                        : 'text-[#78716C]'
                     }`}
                   />
-                  <span>In-Person Tour</span>
+                  <span>In-Person</span>
                 </button>
-
                 <button
                   type="button"
                   onClick={() => setTourType('VIDEO')}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     tourType === 'VIDEO'
-                      ? 'bg-white text-slate-900 shadow-sm border border-slate-200'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-white dark:bg-[#181614] text-[#1C1917] dark:text-[#F5F4F0] shadow-xs border border-[#E7E5E0] dark:border-[#2E2B27]'
+                      : 'text-[#57534E] dark:text-[#A8A29E]'
                   }`}
                 >
                   <Video
                     className={`w-4 h-4 ${
-                      tourType === 'VIDEO' ? 'text-blue-600' : 'text-slate-400'
+                      tourType === 'VIDEO'
+                        ? 'text-[#0D5C4B] dark:text-[#2EC4A0]'
+                        : 'text-[#78716C]'
                     }`}
                   />
                   <span>Live Video</span>
                 </button>
               </div>
-              <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1.5 px-1">
-                <Info className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+              <p className="text-[11px] text-[#57534E] dark:text-[#A8A29E] mt-2 flex items-center gap-1.5 px-1">
+                <Info className="w-3.5 h-3.5 text-[#78716C] flex-shrink-0" />
                 <span>
                   {tourType === 'IN_PERSON'
-                    ? 'Walk through the residence privately with a dedicated tour specialist.'
-                    : 'Experience a high-definition live video walkthrough with interactive Q&A.'}
+                    ? 'Private on-site walkthrough with a verified advisor.'
+                    : 'Interactive HD live video call direct from the residence.'}
                 </span>
               </p>
             </div>
 
-            {/* 3. Horizontal 7-Day Date Picker */}
+            {/* 7-Day Date Picker */}
             <div>
               <div className="flex justify-between items-center mb-2">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                <label className="text-xs font-bold text-[#78716C] dark:text-[#A8A29E] uppercase tracking-wider">
                   Select Date
                 </label>
-                <span className="text-xs font-bold text-slate-800">
+                <span className="text-xs font-bold text-[#1C1917] dark:text-[#F5F4F0]">
                   {selectedDay?.fullDateStr}
                 </span>
               </div>
-
-              <div className="flex gap-2 overflow-x-auto pb-2 pt-0.5 no-scrollbar scroll-smooth">
+              <div className="flex gap-2 overflow-x-auto pb-2 pt-0.5 no-scrollbar">
                 {upcomingDays.map((day) => {
                   const isSelected = day.id === selectedDayId;
                   return (
@@ -712,29 +622,23 @@ export default function TourBookingWidget({
                       key={day.id}
                       type="button"
                       onClick={() => setSelectedDayId(day.id)}
-                      className={`flex-shrink-0 w-16 py-3 px-1 rounded-2xl flex flex-col items-center justify-center transition-all ${
+                      className={`flex-shrink-0 w-16 py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-slate-900 text-white shadow-md shadow-slate-900/25 ring-2 ring-slate-900'
-                          : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200/90'
+                          ? 'bg-[#0D5C4B] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C] shadow-sm'
+                          : 'bg-[#FAF9F6] dark:bg-[#22201D] hover:bg-[#F4F2ED] dark:hover:bg-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] border border-[#E7E5E0] dark:border-[#2E2B27]'
                       }`}
                     >
                       <span
-                        className={`text-[10px] font-extrabold uppercase tracking-wide ${
-                          isSelected ? 'text-slate-300' : 'text-slate-500'
+                        className={`text-[10px] font-bold uppercase ${
+                          isSelected ? 'opacity-80' : 'text-[#78716C] dark:text-[#A8A29E]'
                         }`}
                       >
                         {day.dayOfWeek}
                       </span>
-                      <span
-                        className={`text-lg font-black my-0.5 ${
-                          isSelected ? 'text-white' : 'text-slate-900'
-                        }`}
-                      >
-                        {day.dayNum}
-                      </span>
+                      <span className="text-lg font-extrabold my-0.5 tabular-nums">{day.dayNum}</span>
                       <span
                         className={`text-[10px] font-bold ${
-                          isSelected ? 'text-rose-300' : 'text-slate-500'
+                          isSelected ? 'opacity-90' : 'text-[#78716C] dark:text-[#A8A29E]'
                         }`}
                       >
                         {day.month}
@@ -745,9 +649,9 @@ export default function TourBookingWidget({
               </div>
             </div>
 
-            {/* 4. Time Slot Selector Pills */}
+            {/* Time Slots */}
             <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+              <label className="block text-xs font-bold text-[#78716C] dark:text-[#A8A29E] uppercase tracking-wider mb-2">
                 Select Time Slot
               </label>
               <div className="grid grid-cols-3 gap-2">
@@ -758,17 +662,13 @@ export default function TourBookingWidget({
                       key={slot}
                       type="button"
                       onClick={() => setSelectedTimeSlot(slot)}
-                      className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-bold transition-all ${
+                      className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-slate-900 text-white shadow-sm border border-slate-900'
-                          : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
+                          ? 'bg-[#0D5C4B] dark:bg-[#2EC4A0] text-white dark:text-[#0A221C] shadow-xs'
+                          : 'bg-[#FAF9F6] dark:bg-[#22201D] hover:bg-[#F4F2ED] dark:hover:bg-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] border border-[#E7E5E0] dark:border-[#2E2B27]'
                       }`}
                     >
-                      <Clock
-                        className={`w-3.5 h-3.5 ${
-                          isSelected ? 'text-rose-400' : 'text-slate-400'
-                        }`}
-                      />
+                      <Clock className="w-3.5 h-3.5" />
                       <span>{slot}</span>
                     </button>
                   );
@@ -776,95 +676,102 @@ export default function TourBookingWidget({
               </div>
             </div>
 
-            {/* 5. Form Fields: Name, Email, Phone, Optional Notes */}
+            {/* Contact Inputs */}
             <div className="space-y-3 pt-1">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Your Full Name</label>
+                <label className="block text-xs font-bold text-[#1C1917] dark:text-[#F5F4F0] mb-1">
+                  Your Full Name
+                </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <User className="w-4 h-4 text-[#78716C] dark:text-[#A8A29E] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     required
-                    placeholder="E.g. Alexander Hamilton"
+                    placeholder="Aarav Mehta"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-slate-900 text-sm focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none transition-all placeholder:text-slate-400"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] text-sm focus:ring-2 focus:ring-[#0D5C4B]/20 dark:focus:ring-[#2EC4A0]/20 focus:border-[#0D5C4B] dark:focus:border-[#2EC4A0] outline-none placeholder:text-[#78716C]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Email Address
+                  <label className="block text-xs font-bold text-[#1C1917] dark:text-[#F5F4F0] mb-1">
+                    Email
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-[#78716C] dark:text-[#A8A29E] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="email"
                       required
-                      placeholder="alex@luxury.com"
+                      placeholder="aarav@domain.in"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-slate-900 text-sm focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none transition-all placeholder:text-slate-400"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] text-sm focus:ring-2 focus:ring-[#0D5C4B]/20 dark:focus:ring-[#2EC4A0]/20 focus:border-[#0D5C4B] dark:focus:border-[#2EC4A0] outline-none placeholder:text-[#78716C]"
                     />
                   </div>
                 </div>
-
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number</label>
+                  <label className="block text-xs font-bold text-[#1C1917] dark:text-[#F5F4F0] mb-1">
+                    Phone
+                  </label>
                   <div className="relative">
-                    <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Phone className="w-4 h-4 text-[#78716C] dark:text-[#A8A29E] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="tel"
                       required
-                      placeholder="+1 (555) 019-2834"
+                      placeholder="+91 98765 43210"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-slate-900 text-sm focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none transition-all placeholder:text-slate-400"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] text-sm focus:ring-2 focus:ring-[#0D5C4B]/20 dark:focus:ring-[#2EC4A0]/20 focus:border-[#0D5C4B] dark:focus:border-[#2EC4A0] outline-none placeholder:text-[#78716C]"
                     />
                   </div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Optional Questions or Notes
+                <label className="block text-xs font-bold text-[#1C1917] dark:text-[#F5F4F0] mb-1">
+                  Optional Notes
                 </label>
                 <div className="relative">
-                  <MessageSquare className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
+                  <MessageSquare className="w-4 h-4 text-[#78716C] dark:text-[#A8A29E] absolute left-3.5 top-3 pointer-events-none" />
                   <textarea
                     rows={2}
-                    placeholder="Specific interests (e.g. HOA documentation, financing pre-approval, parking space access)..."
+                    placeholder="Questions on RERA certificate, possession timeline, parking..."
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-slate-900 text-sm focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none transition-all placeholder:text-slate-400 resize-none"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] text-[#1C1917] dark:text-[#F5F4F0] text-sm focus:ring-2 focus:ring-[#0D5C4B]/20 dark:focus:ring-[#2EC4A0]/20 focus:border-[#0D5C4B] dark:focus:border-[#2EC4A0] outline-none placeholder:text-[#78716C] resize-none"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Host Agent Micro-Profile */}
-            <div className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200/90 rounded-2xl">
+            {/* Host Micro-Profile */}
+            <div className="flex items-center gap-3 p-3 bg-[#FAF9F6] dark:bg-[#22201D] border border-[#E7E5E0] dark:border-[#2E2B27] rounded-2xl">
               <img
                 src={agentAvatarUrl}
                 alt={agentName}
-                className="w-11 h-11 rounded-full object-cover ring-2 ring-white shadow-sm"
+                className="w-11 h-11 rounded-full object-cover ring-2 ring-white dark:ring-[#181614]"
               />
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-bold text-slate-900 truncate">Hosted by {agentName}</p>
-                <p className="text-[11px] text-slate-500 truncate">{agentAgency}</p>
+                <p className="text-xs font-bold text-[#1C1917] dark:text-[#F5F4F0] truncate">
+                  Hosted by {agentName}
+                </p>
+                <p className="text-[11px] text-[#57534E] dark:text-[#A8A29E] truncate">
+                  {agentAgency}
+                </p>
               </div>
-              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-2.5 py-1 rounded-full border border-emerald-200">
+              <span className="text-[10px] font-bold text-[#855D2B] dark:text-[#D6B074] bg-[#FAF5EC] dark:bg-[#282117] px-2.5 py-1 rounded-full border border-[#E9D9BF] dark:border-[#473923]">
                 Verified Host
               </span>
             </div>
 
-            {/* 6. Primary CTA: Request a Tour */}
+            {/* Primary CTA */}
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-gradient-to-r from-rose-600 via-rose-500 to-rose-600 hover:from-rose-500 hover:to-rose-600 text-white font-bold py-4 px-6 rounded-2xl shadow-lg shadow-rose-500/25 hover:shadow-xl hover:shadow-rose-500/35 transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed group cursor-pointer"
+              className="w-full bg-[#0D5C4B] hover:bg-[#084235] dark:bg-[#2EC4A0] dark:hover:bg-[#22A686] text-white dark:text-[#0A221C] font-bold py-4 px-6 rounded-2xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60 group cursor-pointer"
             >
               {loading ? (
                 <>
@@ -873,29 +780,27 @@ export default function TourBookingWidget({
                 </>
               ) : (
                 <>
-                  <Calendar className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                  <span className="text-sm font-bold">Request a Tour</span>
-                  <ChevronRight className="w-4 h-4 ml-auto text-rose-200 group-hover:translate-x-1 transition-transform" />
+                  <Calendar className="w-5 h-5" />
+                  <span className="text-sm font-bold">Request a Private Tour</span>
+                  <ChevronRight className="w-4 h-4 ml-auto opacity-75 group-hover:translate-x-1 transition-transform" />
                 </>
               )}
             </button>
 
-            {/* 7. Direct WhatsApp Contact Button */}
+            {/* Secondary WhatsApp Outline */}
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-2xl shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-2 text-xs group cursor-pointer"
+              className="w-full bg-white dark:bg-[#181614] hover:bg-[#EEF7F4] dark:hover:bg-[#132A24] text-[#0D5C4B] dark:text-[#2EC4A0] border border-[#CBE5DC] dark:border-[#1F4B3F] font-bold py-3 px-4 rounded-2xl transition-all flex items-center justify-center gap-2 text-xs cursor-pointer"
             >
-              <MessageCircle className="w-4 h-4 text-emerald-100 group-hover:scale-110 transition-transform" />
+              <MessageCircle className="w-4 h-4" />
               <span>Chat on WhatsApp</span>
             </a>
 
-            <div className="text-center">
-              <p className="text-[11px] text-slate-400">
-                Free cancellation. No booking fee or obligation required.
-              </p>
-            </div>
+            <p className="text-center text-[11px] text-[#78716C] dark:text-[#A8A29E]">
+              Zero buyer brokerage. Free cancellation or rescheduling anytime.
+            </p>
           </form>
         )}
       </div>

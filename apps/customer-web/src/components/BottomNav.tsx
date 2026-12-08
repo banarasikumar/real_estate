@@ -16,21 +16,21 @@ export function BottomNav() {
     return pathname.startsWith(href);
   };
 
+  const tabCls = (active: boolean) =>
+    `flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-90 select-none ${
+      active
+        ? "text-[#0D5C4B] dark:text-[#2EC4A0] font-semibold"
+        : "text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F4F0] font-medium"
+    }`;
+
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-2 shadow-lg"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-[#181614]/95 backdrop-blur-xl border-t border-[#E7E5E0] dark:border-[#2E2B27] px-2 py-2 shadow-lg transition-colors duration-200"
     >
       <div className={`grid items-center ${session ? "grid-cols-5" : "grid-cols-3"} max-w-md mx-auto`}>
         {/* Explore */}
-        <Link
-          href="/"
-          className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-90 select-none ${
-            isActiveTab("/")
-              ? "text-rose-600 font-semibold"
-              : "text-slate-500 hover:text-slate-800 font-medium"
-          }`}
-        >
+        <Link href="/" className={tabCls(isActiveTab("/"))}>
           <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 24 24"
@@ -48,14 +48,7 @@ export function BottomNav() {
         </Link>
 
         {/* Saved */}
-        <Link
-          href="/saved"
-          className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-90 select-none ${
-            isActiveTab("/saved")
-              ? "text-rose-600 font-semibold"
-              : "text-slate-500 hover:text-slate-800 font-medium"
-          }`}
-        >
+        <Link href="/saved" className={tabCls(isActiveTab("/saved"))}>
           <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 24 24"
@@ -74,14 +67,7 @@ export function BottomNav() {
         {session ? (
           <>
             {/* Enquiries */}
-            <Link
-              href="/enquiries"
-              className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-90 select-none ${
-                isActiveTab("/enquiries")
-                  ? "text-rose-600 font-semibold"
-                  : "text-slate-500 hover:text-slate-800 font-medium"
-              }`}
-            >
+            <Link href="/enquiries" className={tabCls(isActiveTab("/enquiries"))}>
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
@@ -102,14 +88,7 @@ export function BottomNav() {
             </Link>
 
             {/* Messages */}
-            <Link
-              href="/messages"
-              className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-90 select-none ${
-                isActiveTab("/messages")
-                  ? "text-rose-600 font-semibold"
-                  : "text-slate-500 hover:text-slate-800 font-medium"
-              }`}
-            >
+            <Link href="/messages" className={tabCls(isActiveTab("/messages"))}>
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
@@ -126,14 +105,7 @@ export function BottomNav() {
             </Link>
 
             {/* Profile */}
-            <Link
-              href="/profile"
-              className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-90 select-none ${
-                isActiveTab("/profile")
-                  ? "text-rose-600 font-semibold"
-                  : "text-slate-500 hover:text-slate-800 font-medium"
-              }`}
-            >
+            <Link href="/profile" className={tabCls(isActiveTab("/profile"))}>
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
@@ -152,14 +124,7 @@ export function BottomNav() {
           </>
         ) : (
           /* Log in */
-          <Link
-            href="/login"
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-90 select-none ${
-              isActiveTab("/login") || isActiveTab("/signup")
-                ? "text-rose-600 font-semibold"
-                : "text-slate-500 hover:text-slate-800 font-medium"
-            }`}
-          >
+          <Link href="/login" className={tabCls(isActiveTab("/login") || isActiveTab("/signup"))}>
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"

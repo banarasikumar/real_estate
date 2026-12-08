@@ -35,31 +35,31 @@ export const MessageStatusTicks: React.FC<MessageStatusTicksProps> = ({
     return (
       <span
         title="Sending message..."
-        className={`inline-flex items-center text-rose-200/90 ml-1 ${className}`}
+        className={`inline-flex items-center text-white/75 dark:text-[#0A221C]/70 ml-1 ${className}`}
       >
         <Clock className="w-3.5 h-3.5 animate-pulse" />
       </span>
     );
   }
 
-  // If read: Sky-blue double checkmarks
+  // If read: High-contrast Champagne Bronze / Deep Emerald double checkmarks
   if (isRead) {
     return (
       <span
         title="Read by recipient"
-        className={`inline-flex items-center text-sky-300 ml-1 ${className}`}
+        className={`inline-flex items-center text-[#A7F3D0] dark:text-[#064E3B] ml-1 ${className}`}
       >
         <CheckCheck className="w-4 h-4" />
       </span>
     );
   }
 
-  // If delivered: Double Checkmarks (Delivered to recipient)
+  // If delivered: Double Checkmarks
   if (deliveredAt || status === 'delivered') {
     return (
       <span
         title="Delivered to recipient"
-        className={`inline-flex items-center text-white/95 ml-1 ${className}`}
+        className={`inline-flex items-center text-white dark:text-[#0A221C] ml-1 ${className}`}
       >
         <CheckCheck className="w-4 h-4" />
       </span>
@@ -70,7 +70,7 @@ export const MessageStatusTicks: React.FC<MessageStatusTicksProps> = ({
   return (
     <span
       title="Sent to server"
-      className={`inline-flex items-center text-rose-200/90 ml-1 ${className}`}
+      className={`inline-flex items-center text-white/80 dark:text-[#0A221C]/75 ml-1 ${className}`}
     >
       <Check className="w-3.5 h-3.5" />
     </span>
