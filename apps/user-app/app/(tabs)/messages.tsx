@@ -420,15 +420,6 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const { conversations: threads, unreadCounts, bootstrapped } = useInboxStore(user?.id);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Hydrate disk cache & pre-warm shared chat canvas immediately on Messages visit
-  useMemo(() => {
-    warmChatCanvas();
-    if (user?.id) {
-      hydrateUserChatFromDisk(user.id);
-    }
-    return true;
-  }, [user?.id]);
-
   const loadingThreads = Boolean(user?.id && !bootstrapped && threads.length === 0);
 
   // Local visibility / block filters persisted via FileSystem
