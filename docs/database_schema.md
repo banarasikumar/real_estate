@@ -1,14 +1,14 @@
 # Database Schema & Backend Reference (Supabase / PostgreSQL)
 
-> **Last Updated**: December 7, 2026  
-> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000015`  
+> **Last Updated**: December 11, 2026  
+> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000016`  
 > **Related Docs**: [System Architecture](./system_architecture.md) · [PROJECT_STATUS](../PROJECT_STATUS.md)
 
 The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Functions) with Row Level Security (RLS) enforced at the database layer across all roles (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`).
 
 ---
 
-## 1. Migration Index (16 Migrations)
+## 1. Migration Index (17 Migrations)
 
 | Migration File | Summary of Changes |
 |---|---|
@@ -28,6 +28,7 @@ The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Fu
 | `00000000000013_property_recommendations.sql` | Helper indexes + `get_property_recommendations(UUID, INT, TEXT)` hybrid recommendation RPC |
 | `00000000000014_rich_media_chat.sql` | Rich media `messages` columns (`message_type`, `attachments` JSONB, `client_temp_id`), constraints, `is_conversation_participant_text()`, private `chat_attachments` bucket & Storage RLS |
 | `00000000000015_fast_inbox_bootstrap_rpc.sql` | Adds composite `idx_messages_conv_created_desc` + partial `idx_messages_conv_unread_fast` indexes and single-round-trip `get_inbox_bootstrap(INT)` RPC |
+| `00000000000016_property_rich_media_and_pdp_v2.sql` | Wave M0: adds 4-tier `property_media` columns (`media_kind`, `thumbnail_url`, `room_category`, `duration_sec`, `caption`), India PDP v2 `properties` columns (`virtual_tour_url`, `floor_plan_url`, `rera_id`, `carpet_area_sqft`, `facing`, `possession_status`, `total_floors`, `ownership_type`, `hoa_monthly`), public `50 MB` `property_videos` bucket & Storage RLS |
 
 ---
 
@@ -51,13 +52,15 @@ Extends `auth.users(id)` (auto-created via `on_auth_user_created` -> `handle_new
 - **Columns**: `id` (UUID PK), `full_name`, `phone_number`, `role` (`user_role`, default `'USER'`), `subscription` (`subscription_tier`, default `'FREE'`), `company_name`, `avatar_url`, `push_token` (added in `000006`), `created_at`, `updated_at`.
 
 ### `properties`
-Core listings table (supports standalone listings, multi-unit towers, child units, soft delete, and admin deed verification).
+Core listings table (supports standalone listings, multi-unit towers, child units, soft delete, admin deed verification, and India PDP v2 specs).
 - **Base Columns**: `id` (UUID PK), `owner_id` (FK -> `profiles.id`), `title`, `description`, `prop_type` (`property_type`), `list_type` (`listing_type`), `price`, `area_sqft`, `bedrooms`, `bathrooms`, `furnishing` (`furnishing_status`), `address`, `city`, `state`, `zip_code`, `latitude`, `longitude`, `status` (`property_status`, default `'DRAFT'`), `created_at`, `updated_at`.
 - **Lifecycle & Verification (`000002`, `000005`, `000011`)**: `is_approved` (`BOOLEAN`), `deleted_at` (`TIMESTAMPTZ`), `is_verified` (`BOOLEAN`), `deed_url` (`TEXT`), `verification_notes` (`TEXT`).
 - **Multi-Unit Complexes (`000010`)**: `parent_property_id` (self-FK -> `properties.id`), `is_complex` (`BOOLEAN`), `complex_name` (`TEXT`), `total_units` (`INT`), `footprint_polygon` (`JSONB`), `unit_number` (`TEXT`), `floor_number` (`INT`), `availability_status` (`'AVAILABLE' | 'RESERVED' | 'SOLD' | 'RENTED'`).
+- **India PDP v2 & Rich Media URLs (`000016`)**: `virtual_tour_url` (`TEXT`), `floor_plan_url` (`TEXT`), `rera_id` (`TEXT`), `carpet_area_sqft` (`NUMERIC`), `facing` (`TEXT`), `possession_status` (`TEXT`), `total_floors` (`INT`), `ownership_type` (`TEXT`), `hoa_monthly` (`NUMERIC`). *(Note: `packages/api/src/properties.ts` handles PostgreSQL `42703` undefined-column fallback if querying an un-migrated target instance.)*
 
 ### `property_media`
 - **Columns**: `id` (UUID PK), `property_id` (FK -> `properties.id`), `url`, `type` (`media_type`), `is_featured`, `display_order`, `created_at`.
+- **Wave M0 Rich Media (`000016`)**: `media_kind` (`'PHOTO' | 'VIDEO' | 'PANORAMA_360' | 'FLOOR_PLAN'`, default `'PHOTO'`), `thumbnail_url` (`TEXT`), `room_category` (`TEXT`), `duration_sec` (`INT`), `caption` (`TEXT`).
 
 ### `enquiries`
 - **Columns**: `id` (UUID PK), `property_id` (FK -> `properties.id`), `user_id` (nullable FK -> `profiles.id` for guest leads; auto-populated by `trg_set_enquiry_owner_id`), `owner_id` (FK -> `profiles.id`), `message`, `status` (`enquiry_status`), `created_at`, `updated_at`.
@@ -107,6 +110,7 @@ Core listings table (supports standalone listings, multi-unit towers, child unit
 
 - **Storage Buckets**:
   - `property_images` (public read, owner/admin write).
+  - `property_videos` (`public = true`, `50 MB` / `52428800` bytes cap, explicit MIME allowlist for `video/mp4`, `video/quicktime`, `video/webm`; public `SELECT`, authenticated `INSERT` / `UPDATE` / `DELETE` RLS policies added in `000016`).
   - `chat_attachments` (`public = false`, `15 MB` file limit, explicit MIME allowlist for JPEG/PNG/WebP/HEIC, M4A/AAC/WAV/MP3/WebM/OGG, and PDF/DOC/DOCX/XLS/XLSX; `SELECT`/`INSERT` RLS scoped via `is_conversation_participant_text((storage.foldername(name))[1])`; `DELETE` allowed for uploader `owner = auth.uid()`).
 - **Realtime Enabled Tables** (`supabase_realtime` publication): `conversations`, `messages`, `enquiries`, `saved_searches`, `notifications`, `search_regions`.
 - **RLS Highlights**:

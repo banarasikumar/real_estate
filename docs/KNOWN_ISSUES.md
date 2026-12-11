@@ -1,6 +1,6 @@
 # Known Issues & Technical Debt
 
-> **Last Verified**: December 7, 2026 (Post-Instant Fluid Chat & Messaging Polish on `perf/user-app-instant-fluid-chat` `cbc6700`)  
+> **Last Verified**: December 11, 2026 (Post-Adriatic Atelier Monorepo Theme & `main` Promotion `294a28a`)  
 > **Related Docs**: [PROJECT_STATUS.md](../PROJECT_STATUS.md) · [ROADMAP.md](../ROADMAP.md)
 
 This tracker records active operational action items, resolved stabilization issues, and known environment gotchas.
@@ -9,11 +9,27 @@ This tracker records active operational action items, resolved stabilization iss
 
 ## Active Action Items
 
-### Credential Rotation Reminder (Post-Cleanup)
+### 1. Apply Wave M0 Rich Media Migration (`00000000000016`) on Target Supabase
+- **Severity**: High (Production Database Deployment)
+- **Context**: `supabase/migrations/00000000000016_property_rich_media_and_pdp_v2.sql` adds `property_media` rich media columns (`media_kind`, `thumbnail_url`, `room_category`, `duration_sec`, `caption`), India PDP v2 columns on `properties` (`rera_id`, `carpet_area_sqft`, `facing`, `possession_status`, `total_floors`, `ownership_type`, `hoa_monthly`, `virtual_tour_url`, `floor_plan_url`), and the `property_videos` storage bucket.
+- **Workaround in Place**: [`packages/api/src/properties.ts`](../packages/api/src/properties.ts) catches PostgreSQL `42703` undefined-column errors so listings still read cleanly against older DB schemas.
+- **Action Required**: Run `npm run db:push` against your target Supabase project before enabling 4-tier video/360° uploads and PDP v2 fields in production.
+
+### 2. Credential Rotation Reminder (Post-Cleanup)
 - **Severity**: High (Operational Security)
 - **Context**: Prior to Phase 5.5, source files (`apps/user-app/app.json`, `apps/admin-panel/src/app/login/page.tsx`, and 5 `scripts/*.mjs` files) contained hardcoded Google Maps, Supabase (`service_role` / `anon`), and Super Admin credentials that remain in earlier git history.
 - **Status**: All hardcoded secrets have been removed from the working codebase (`SECRET_HITS: 0` across source & doc files).
 - **Action Required**: Rotate those keys and the Super Admin password in your Supabase / Google Cloud dashboards before production launch.
+
+---
+
+## Resolved in Adriatic Atelier Theme & Wave M0–M5 Overhaul (Dec 8–11, 2026)
+
+| Issue | Resolution |
+|---|---|
+| **Map pin visibility vs street/park/dark map tiles** | Upgraded markers in `MobileMapboxView.tsx`, `MapboxView.tsx`, and `GoogleMapView.tsx` to **Solid Signature Map Pins** (`#CA452E` Terracotta Coral unselected on street/satellite maps, `#38BAC8` Sea-Glass Cyan with `#0B1618` ink on dark maps, `#0D6E7A` Basalt Lagoon selected) defined cleanly in [`packages/theme/src/palettes.ts`](../packages/theme/src/palettes.ts). |
+| **Dark-mode primary foreground contrast on Sea-Glass Cyan (`#38BAC8`)** | Enforced `#0B1618` deep ink (`7.90:1` AAA contrast) and `#289CA9` hover/pressed states across `@real-estate/theme`, `@real-estate/ui`, `customer-web`, `admin-panel`, `user-app`, and `owner-app`, while intentionally preserving deep `#0D6E7A` + white ink on outgoing chat bubbles (`messages/page.tsx`, `ChatMediaBubble.tsx`) for crisp read-tick legibility. |
+| **Duplicate mobile palette definitions & legacy `$` INR formatting regressions** | Consolidated [`apps/user-app/theme/tokens.ts`](../apps/user-app/theme/tokens.ts) and [`apps/owner-app/theme/tokens.ts`](../apps/owner-app/theme/tokens.ts) to import directly from `@real-estate/theme`, fixed legacy `$` INR display strings in `owner-app` & `admin-panel`, and added PostgreSQL `42703` fallback in [`packages/api/src/properties.ts`](../packages/api/src/properties.ts). |
 
 ---
 
@@ -33,8 +49,8 @@ This tracker records active operational action items, resolved stabilization iss
 | Issue | Resolution |
 |---|---|
 | **Missing `next/*` modules in web apps** | Removed partial/corrupt `next` & `.next` dirs, reinstalled cleanly, and verified `customer-web` + `admin-panel` `type-check` and Next.js `16.4.6` Turbopack builds pass (`2/2`). |
-| **Expo 58 / RN 0.88.1 TypeScript errors** | Fixed `ColorValue` in `(tabs)/_layout.tsx`, removed deprecated `StatusBar` props (`foryou.tsx`, `index.tsx`, `FullScreenPhotoGalleryModal.tsx`), added `<Stack id={undefined}>` / `<Tabs id={undefined}>` in `owner-app`, migrated refs to `ComponentRef<typeof ...>`, and typed `<WebView<{}>>` for `react-native-webview@14.0.1` (`5/5` workspaces pass `npm run type-check`). |
-| **Deleted `package-lock.json` & no-op CI type-check** | Regenerated `package-lock.json`, restored intact `@turbo/windows-64` & `@next/swc-win32-x64-msvc` binaries, and wired `type-check` into [`turbo.json`](../turbo.json), root [`package.json`](../package.json), and all 5 workspace manifests. |
+| **Expo 58 / RN 0.88.1 TypeScript errors** | Fixed `ColorValue` in `(tabs)/_layout.tsx`, removed deprecated `StatusBar` props (`foryou.tsx`, `index.tsx`, `FullScreenPhotoGalleryModal.tsx`), added `<Stack id={undefined}>` / `<Tabs id={undefined}>` in `owner-app`, migrated refs to `ComponentRef<typeof ...>`, and typed `<WebView<{}>>` for `react-native-webview@14.0.1` (`6/6` workspace `type-check` tasks pass `npm run type-check`). |
+| **Deleted `package-lock.json` & no-op CI type-check** | Regenerated `package-lock.json`, restored intact `@turbo/windows-64` & `@next/swc-win32-x64-msvc` binaries, and wired `type-check` into [`turbo.json`](../turbo.json), root [`package.json`](../package.json), and workspace manifests. |
 | **Hardcoded API keys & credentials** | Replaced `apps/user-app/app.json` with [`apps/user-app/app.config.ts`](../apps/user-app/app.config.ts), cleared pre-filled login state in [`apps/admin-panel/src/app/login/page.tsx`](../apps/admin-panel/src/app/login/page.tsx), and updated all 5 `scripts/*.mjs` files to require env vars. |
 
 ---

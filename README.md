@@ -1,6 +1,6 @@
 # Real Estate Platform Monorepo
 
-A multi-role, India-localized luxury real estate marketplace connecting **Property Seekers**, **Property Owners**, and **Platform Administrators** on a shared Supabase + PostgreSQL backend, Mapbox GL JS v3 mapping engine, and Turborepo workspace.
+A multi-role, India-localized luxury real estate marketplace connecting **Property Seekers**, **Property Owners**, and **Platform Administrators** on a shared Supabase + PostgreSQL backend, Mapbox GL JS v3 mapping engine, shared `@real-estate/theme` (**Adriatic Atelier** Light & Deep Basalt Dark 4-role design system with Solid Signature Map Pins), and Turborepo workspace.
 
 ---
 
@@ -10,11 +10,11 @@ Read these files in order — they are structured so you do not need to scan the
 
 | Document | Purpose | When to Read |
 |---|---|---|
-| [**PROJECT_STATUS.md**](./PROJECT_STATUS.md) | Live system health, `tsc` results, recent commits, active ports, and session rules | Start of every session |
-| [**ROADMAP.md**](./ROADMAP.md) | Completed phases (1–5.5 + Phase 6 Chat, Waves 0–3 & Fluid Chat Polish), remaining Wave 4/Phase 6 items, and launch prep | Planning next work |
-| [**docs/KNOWN_ISSUES.md**](./docs/KNOWN_ISSUES.md) | Operational credential reminders, resolved stabilization log, and Expo 58 / RN 0.88 environment gotchas | Before fixing builds or deploying |
-| [**docs/system_architecture.md**](./docs/system_architecture.md) | Monorepo layout, architecture diagram, all app routes, `@repo/api` modules, and scripts | Navigating or adding features |
-| [**docs/database_schema.md**](./docs/database_schema.md) | All 16 SQL migrations, tables, RLS roles, Postgres RPCs, Realtime tables, and Edge Function | Touching backend, SQL, or types |
+| [**PROJECT_STATUS.md**](./PROJECT_STATUS.md) | Live system health, `tsc` & Next.js build results, recent commits, active ports, and session rules | Start of every session |
+| [**ROADMAP.md**](./ROADMAP.md) | Completed phases (Phases 1–5.5, Rich Media Chat, User App UI/UX Waves 0–4, Master Overhaul Waves M0–M5, Adriatic Atelier theme), remaining items, and launch prep | Planning next work |
+| [**docs/KNOWN_ISSUES.md**](./docs/KNOWN_ISSUES.md) | Operational credential/migration reminders, resolved stabilization log, and Expo 58 / RN 0.88 environment gotchas | Before fixing builds or deploying |
+| [**docs/system_architecture.md**](./docs/system_architecture.md) | Monorepo layout, architecture diagram, all app routes, `@repo/api` / `@real-estate/theme` modules, and scripts | Navigating or adding features |
+| [**docs/database_schema.md**](./docs/database_schema.md) | All 17 SQL migrations, tables, RLS roles, Postgres RPCs, Storage buckets, Realtime tables, and Edge Function | Touching backend, SQL, or types |
 | [**MVP Quotation PDF**](./docs/Real%20Estate%20App%20MVP%20Quotatation%2016%20Aug%202026.pdf) | Original commercial scope, roles, timelines, and handover terms (Aug 16, 2026) | Checking contractual scope |
 
 ---
@@ -23,14 +23,15 @@ Read these files in order — they are structured so you do not need to scan the
 
 | Workspace | Package Name | Purpose | Key Stack & Versions | Default Port |
 |---|---|---|---|---|
-| `apps/user-app` | `user-app` | Property Seeker mobile app (discovery map, AI feed, saved portal, property details, concierge inbox & pre-warmed fluid chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router, Reanimated `4.7.1`, RNGH `~3.3.0`, `app.config.ts` | `8081` |
-| `apps/owner-app` | `owner-app` | Property Owner mobile app (listing wizard, Mapbox pin/footprint, multi-unit towers, analytics, fluid chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router | `8082` |
-| `apps/customer-web` | `customer-web` | Public SEO-friendly discovery web portal | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3000` |
-| `apps/admin-panel` | `admin-panel` | Admin & Super Admin moderation, deed verification, boundary polygon manager, user roles | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3001` |
-| `packages/api` | `@repo/api` | Shared Supabase client, auth provider, unified `chatStore`, WhatsApp `textFormatting`, queries, mutations, analytics, recommendations, demo data | `@supabase/supabase-js` `^2.39.0`, TypeScript `^5.3.3` | — |
+| `apps/user-app` | `user-app` | Property Seeker mobile app (discovery map, AI feed, saved portal, PDP v2 + 4-tier media, concierge inbox & pre-warmed fluid chat, Light/Dark/System theme) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router, Reanimated `4.7.1`, RNGH `~3.3.0`, `app.config.ts` | `8081` |
+| `apps/owner-app` | `owner-app` | Property Owner mobile app (listing wizard, 4-tier `<PropertyMediaUploader>`, Mapbox pin/footprint, multi-unit towers, analytics, fluid chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router | `8082` |
+| `apps/customer-web` | `customer-web` | Public SEO-friendly discovery & editorial web portal (Mapbox 3D map, PDP v2, SVG mortgage calc, WebThemeProvider Dark Mode, realtime chat) | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3000` |
+| `apps/admin-panel` | `admin-panel` | Admin & Super Admin moderation (4-tier media/RERA inspection, deed verification, boundary polygon manager, user roles) | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3001` |
+| `packages/theme` | `@real-estate/theme` | Shared Adriatic Atelier 4-role palettes (`ADRIATIC_ATELIER_LIGHT` / `DARK`), tonal ramps, Solid Signature Map Pins, CSS variables (`styles/tokens.css`), radii, spacing, and Reanimated springs | TypeScript `^5.3.3` | — |
+| `packages/api` | `@repo/api` | Shared Supabase client, auth provider, unified `chatStore`, WhatsApp `textFormatting`, queries (`42703` fallback), 4-tier media storage, analytics, recommendations, demo data | `@supabase/supabase-js` `^2.39.0`, TypeScript `^5.3.3` | — |
 | `packages/types` | `@real-estate/types` | Shared TypeScript types (`Role`, `PropertyStatus`, `UserProfile`, `Conversation`, `ChatMessage`) | TypeScript | — |
-| `packages/ui` | `@real-estate/ui` | Shared UI primitives (`Badge`, `Button`, `Input`, `PropertyCard`, `FilterBar`) | Tailwind CSS `^4.3.3`, `lucide-react` | — |
-| `supabase/` | — | Backend database schema (16 migrations) + `match-saved-searches` Deno Edge Function | PostgreSQL, RLS, Supabase Realtime, Deno | — |
+| `packages/ui` | `@real-estate/ui` | Shared cross-app web UI primitives (`Badge`, `Button`, `Input`, `PropertyCard`, `FilterBar`) | Tailwind CSS `^4.3.3`, `lucide-react` | — |
+| `supabase/` | — | Backend database schema (17 migrations: `00000000000000`–`00000000000016`) + `match-saved-searches` Deno Edge Function | PostgreSQL, RLS, Supabase Realtime, Deno | — |
 
 ---
 
@@ -56,6 +57,7 @@ npm run build
 npm run lint
 
 # Type-check individual workspaces
+npx tsc --noEmit --project packages/theme/tsconfig.json
 npx tsc --noEmit --project packages/api/tsconfig.json
 npx tsc --noEmit --project apps/user-app/tsconfig.json
 npx tsc --noEmit --project apps/owner-app/tsconfig.json

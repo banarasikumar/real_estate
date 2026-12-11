@@ -1,9 +1,9 @@
 # System Architecture
 
-> **Last Updated**: December 7, 2026  
+> **Last Updated**: December 11, 2026  
 > **Related Docs**: [README](../README.md) · [PROJECT_STATUS](../PROJECT_STATUS.md) · [Database Schema](./database_schema.md) · [Known Issues](./KNOWN_ISSUES.md)
 
-This document maps the real monorepo architecture, client applications, route structure, shared `@repo/api` modules, utility scripts, and deployment pipelines.
+This document maps the real monorepo architecture, client applications, route structure, shared `@repo/api` and `@real-estate/theme` modules, utility scripts, and deployment pipelines.
 
 ---
 
@@ -20,6 +20,7 @@ flowchart TD
 
     subgraph Shared["Shared Workspace Packages"]
         API["packages/api (@repo/api)"]
+        THEME["packages/theme (@real-estate/theme)"]
         TYPES["packages/types (@real-estate/types)"]
         UI["packages/ui (@real-estate/ui)"]
     end
@@ -28,7 +29,7 @@ flowchart TD
         AUTH["Supabase Auth (JWT + Roles)"]
         PG["PostgreSQL + RLS + RPCs"]
         RT["Supabase Realtime"]
-        STOR["Supabase Storage (property_images, chat_attachments)"]
+        STOR["Supabase Storage (property_images, property_videos, chat_attachments)"]
         EDGE["Deno Edge Function\nmatch-saved-searches"]
         MAP["Mapbox GL JS v3\n(3D Map + Polygons)"]
         EXPO["Expo Push Service"]
@@ -38,6 +39,11 @@ flowchart TD
     OA --> API
     CW --> API
     AP --> API
+
+    UA --> THEME
+    OA --> THEME
+    CW --> THEME
+    AP --> THEME
 
     UA --> TYPES
     OA --> TYPES
@@ -76,15 +82,16 @@ real_estate/
 │   ├── customer-web/               # Public SEO-friendly discovery portal (Next.js 16.4.6)
 │   └── admin-panel/                # Moderation, region polygons & RBAC dashboard (Next.js 16.4.6)
 ├── packages/
-│   ├── api/                        # @repo/api — Supabase client, queries, mutations, analytics, demo data
+│   ├── api/                        # @repo/api — Supabase client, queries, mutations, 4-tier storage, analytics, demo data
+│   ├── theme/                      # @real-estate/theme — Adriatic Atelier 4-role Light/Dark palettes, Solid Signature Pins, CSS tokens & springs
 │   ├── types/                      # @real-estate/types — Shared TS types
-│   └── ui/                         # @real-estate/ui — Shared cross-platform UI components
-├── scripts/                        # DB push, super-admin seeding, coordinate backfill & E2E verification
+│   └── ui/                         # @real-estate/ui — Shared cross-app Tailwind v4 UI components
+├── scripts/                        # DB push, super-admin seeding, coordinate backfill, wallpaper baker & E2E verification
 ├── supabase/
 │   ├── config.toml                 # Supabase CLI config
 │   ├── functions/
 │   │   └── match-saved-searches/   # Deno Edge Function (saved search filter + polygon matching)
-│   └── migrations/                 # 16 SQL migrations (00000000000000 .. 00000000000015)
+│   └── migrations/                 # 17 SQL migrations (00000000000000 .. 00000000000016)
 ├── docs/                           # Architecture, DB schema, known issues, quotation PDF
 ├── .replit / replit.nix            # Replit multi-port dev runtime (Node.js 20)
 ├── turbo.json                      # Turborepo task graph (build, type-check, lint, dev)
@@ -101,58 +108,66 @@ real_estate/
 - **Routes (`apps/user-app/app/`)**:
   - `index.tsx` — Entry / auth redirect
   - `notifications.tsx` — Real-time notifications feed
-  - `(tabs)/index.tsx` — Map Discovery + Mapbox GL JS v3 + Zillow tri-state bottom sheet + Lasso Draw
-  - `(tabs)/foryou.tsx` — Redesigned "Curated for You" AI Recommendations feed (collapsible mist-feathered header, multi-photo editorial cards, `ForYouSkeleton`)
-  - `(tabs)/saved.tsx` — Redesigned `Saved Homes | Saved Searches` portal (`AnimatedSegmentedControl`, multi-photo cards, Indian search seeds, `SavedSkeleton`)
-  - `(tabs)/enquiries.tsx` — Sent enquiries & scheduled tours
-  - `(tabs)/messages.tsx` — Concierge seeker ↔ owner inbox (memoised `ResidenceCard` with UI-thread `Gesture.Tap()` Obsidian Ink Wash press feedback, `AuthSheetModal`, `MessagesSkeleton`, quiet top-6 prefetch, live stripped preview sync)
-  - `(tabs)/profile.tsx` — User profile & settings
+  - `(tabs)/index.tsx` — Map Discovery + Mapbox GL JS v3 (`lightPreset` Light/Dark, Solid Signature Map Pins, `Video Tour` / `RERA` quick filters) + Zillow tri-state bottom sheet + Lasso Draw
+  - `(tabs)/foryou.tsx` — "Curated for You" AI Recommendations feed (collapsible mist-feathered header, multi-photo editorial cards, `ForYouSkeleton`)
+  - `(tabs)/saved.tsx` — `Saved Homes | Saved Searches` portal (`AnimatedSegmentedControl`, multi-photo cards, Indian search seeds, `SavedSkeleton`)
+  - `(tabs)/enquiries.tsx` — Sent enquiries & scheduled tours (INR stepper + 1-tap Open Chat)
+  - `(tabs)/messages.tsx` — Concierge seeker <-> owner inbox (memoised `ResidenceCard` with UI-thread `Gesture.Tap()` Obsidian Ink Wash press feedback, `AuthSheetModal`, `MessagesSkeleton`, quiet top-6 prefetch, live stripped preview sync)
+  - `(tabs)/profile.tsx` — User profile, Light/Dark/System appearance switcher (`ThemeProvider.tsx`), & settings
   - `chat/[id].tsx` + `components/chat/PersistentChatOverlay.tsx` + `components/chat/ChatThreadCanvas.tsx` — Pre-warmed persistent overlay + deep-link route featuring 60/120Hz iOS ProMotion `-24%` parallax & full-width swipe-back, Person-First steady header + zero-gap collapsible Property Drawer, pre-baked multi-DPI WebP doodle wallpapers, in-tree attachment/template popovers, dynamic `onLayout` dock spacing, live WhatsApp text formatting (`FormattedChatText.tsx`), inverted virtualized `Animated.FlatList`, iOS Launch & Glide send/receive animations, and dual-sender default timestamps
-  - `property/[id].tsx` — Luxury Property Details (edge-to-edge hero, `PropertyFluidLoader` 5G cross-fade + bento arc, `GestureHandlerRootView` lightbox, `Gesture.Pan` INR mortgage calc, floor plan/3D tour, scores, `ContactAgentModal`, tour modal, view telemetry)
-- **Key Modules**: `theme/tokens.ts`, `components/navigation/PremiumTabBar.tsx`, `components/navigation/LazyTabScreen.tsx`, `components/navigation/TabLoadingSkeleton.tsx`, `components/navigation/TabSkeletons.tsx`, `components/ui/*` (`FloatingCollapsibleHeader.tsx`, `AnimatedSegmentedControl.tsx`, `SwipeableCardPhotoCarousel.tsx`, `SpringHeartButton.tsx`, `ShimmerCanvas.tsx`, `TactilePressable.tsx`), `components/auth/AuthSheetModal.tsx`, `components/MobileMapboxView.tsx`, `components/MobileTriStateBottomSheet.tsx`, `components/MobileTouchDrawOverlay.tsx`, `components/MobileBuildingDrawer.tsx`, `components/MobileSaveSearchModal.tsx`, `components/MobileSearchModal.tsx`, `components/MobileFilterModal.tsx`, `components/RecommendationEditorialCard.tsx`, `components/chat/*` (`PersistentChatOverlay.tsx`, `ChatThreadCanvas.tsx`, `FormattedChatText.tsx`, `ChatWallpaper.tsx`, `ChatOptionsModal.tsx`, `ChatTemplatesSheet.tsx`, `chatTemplates.ts`, `ChatAttachmentSheet.tsx`, `ChatMediaBubble.tsx`, `VoiceNoteRecorderBar.tsx`, `VoiceNoteBubble.tsx`, `ChatImageLightboxModal.tsx`, `StagedAttachmentsTray.tsx`), `components/property/*` (`PropertyFluidLoader.tsx`, `PropertyOptimisticSnapshot.tsx`, `PropertyDetailsSkeleton.tsx`, `ContactAgentModal.tsx`), `services/chatOverlayController.ts`, `services/savedSearchesStore.ts`, `services/propertyPreviewCache.ts`, `services/chatThreadCache.ts`, `assets/wallpapers/*.webp`, `utils/navigation.ts`, `utils/bootstrapAuthStorage.ts`, `utils/localPersistence.ts`, `utils/fastDateFormat.ts`, `utils/perfTrace.ts`, `utils/markerClustering.ts`, `utils/currency.ts`, `utils/haptics.ts`, `data/searchRegions.ts`, `data/mockProperties.ts`.
+  - `property/[id].tsx` — Flagship Property Details v2 (edge-to-edge hero, `PropertyStickyNavBar`, `PropertyFluidLoader` 5G cross-fade + bento Basalt Lagoon arc, 4-tier media pipeline, `GestureHandlerRootView` lightbox, `Gesture.Pan` INR + NRI currency mortgage & Stamp Duty calculator, RERA verification modal, Valuation History, Rarity Callout, Recently Viewed compare, tour booking modal, view telemetry)
+- **Key Modules**: `theme/tokens.ts` (re-exporting `@real-estate/theme` Adriatic Atelier tokens), `theme/ThemeProvider.tsx`, `components/navigation/PremiumTabBar.tsx`, `components/navigation/LazyTabScreen.tsx`, `components/navigation/TabLoadingSkeleton.tsx`, `components/navigation/TabSkeletons.tsx`, `components/ui/*` (`FloatingCollapsibleHeader.tsx`, `AnimatedSegmentedControl.tsx`, `SwipeableCardPhotoCarousel.tsx`, `SpringHeartButton.tsx`, `ShimmerCanvas.tsx`, `TactilePressable.tsx`), `components/auth/AuthSheetModal.tsx`, `components/MobileMapboxView.tsx`, `components/MobileTriStateBottomSheet.tsx`, `components/MobileTouchDrawOverlay.tsx`, `components/MobileBuildingDrawer.tsx`, `components/MobileSaveSearchModal.tsx`, `components/MobileSearchModal.tsx`, `components/MobileFilterModal.tsx`, `components/RecommendationEditorialCard.tsx`, `components/chat/*`, `components/property/*` (`PropertyFluidLoader.tsx`, `PropertyOptimisticSnapshot.tsx`, `PropertyDetailsSkeleton.tsx`, `PropertyStickyTabBar.tsx`, `PropertyUnitsConfigTable.tsx`, `PropertyValuationHistoryCard.tsx`, `PropertyRarityCalloutCard.tsx`, `PropertyFactsAccordion.tsx`, `PropertyEmbeddedLocationCard.tsx`, `PropertyAdvisorTrustCard.tsx`, `PropertySimilarHomesRail.tsx`, `PropertyRecentlyViewedCompare.tsx`, `TabbedMediaViewer.tsx`, `InteractiveMortgageCalculator.tsx`, `NeighborhoodScoresSection.tsx`, `FullScreenPhotoGalleryModal.tsx`, `FullScreenVideoTourModal.tsx`, `Panorama360ViewerModal.tsx`, `VirtualTourEmbedModal.tsx`, `AmenitiesSheetModal.tsx`, `ReraVerificationModal.tsx`, `ContactAgentModal.tsx`, `TourBookingModal.tsx`), `types/propertyDetails.ts`, `services/*`, `assets/wallpapers/*.webp`, `utils/*` (`navigation.ts`, `bootstrapAuthStorage.ts`, `localPersistence.ts`, `fastDateFormat.ts`, `perfTrace.ts`, `markerClustering.ts`, `currency.ts`, `haptics.ts`), `data/searchRegions.ts`, `data/mockProperties.ts`.
 
 ### `apps/owner-app` (Owner Mobile — Expo Router)
 - **Routes (`apps/owner-app/app/`)**:
   - `index.tsx` / `login.tsx` — Entry & owner authentication
-  - `(tabs)/index.tsx` — Apple HIG Owner Analytics Dashboard (KPIs, SVG trend chart, funnel, market comps, top properties)
+  - `(tabs)/index.tsx` — Apple HIG Executive Obsidian Owner Analytics Dashboard (KPIs, SVG trend chart, funnel, market comps, top properties, strict INR formatting)
   - `(tabs)/properties.tsx` — Owner inventory list with multi-unit badges & edit/manage links
-  - `(tabs)/create-property.tsx` — Property/Complex creation wizard with interactive mini-map & multi-unit toggle
+  - `(tabs)/create-property.tsx` — Property/Complex creation wizard with 4-tier `<PropertyMediaUploader>`, RERA & luxury spec forms, interactive mini-map & multi-unit toggle
   - `(tabs)/enquiries.tsx` — Segmented `Live Chats | Tour Requests` portal
   - `(tabs)/profile.tsx` — Owner profile & business details
   - `complex/[id].tsx` — Multi-unit tower inventory & unit availability manager
-  - `edit-property/[id].tsx` — Edit existing listing
-- **Key Modules**: `components/OwnerMapPinPickerModal.tsx`, `components/OwnerChatSheetModal.tsx`, `components/ImageCropperModal.tsx`, `components/MessageStatusTicks.tsx`, `components/chat/*`, `components/analytics/*`, `utils/chatLocalCache.ts`.
+  - `edit-property/[id].tsx` — Edit existing listing & rich media
+- **Key Modules**: `theme/tokens.ts` (`@real-estate/theme` + `OWNER_COLORS`), `components/PropertyMediaUploader.tsx`, `components/OwnerMapPinPickerModal.tsx`, `components/OwnerChatSheetModal.tsx`, `components/ImageCropperModal.tsx`, `components/MessageStatusTicks.tsx`, `components/chat/*`, `components/analytics/*`, `utils/chatLocalCache.ts`.
 
 ### `apps/customer-web` (Public Discovery Web — Next.js App Router)
 - **Routes (`apps/customer-web/src/app/`)**:
   - `page.tsx` — Landing / featured properties
   - `(auth)/login/page.tsx` & `(auth)/signup/page.tsx` — Authentication
-  - `search/page.tsx` — Interactive Mapbox 3D discovery & filters
-  - `property/[id]/page.tsx` — Luxury property detail (TabbedMediaViewer, SVG mortgage calculator, TourBookingWidget, NeighborhoodScores, view telemetry)
+  - `search/page.tsx` — Interactive Mapbox 3D / Google Maps fallback discovery & filters with Solid Signature Map Pins
+  - `property/[id]/page.tsx` — Editorial Luxury Property Detail (`PropertyDetailClientShell.tsx`, `TabbedMediaViewer`, SVG `InteractiveMortgageCalculator`, `TourBookingWidget`, `NeighborhoodScores`, `SavePropertyButton`, view telemetry)
   - `saved/page.tsx`, `enquiries/page.tsx`, `messages/page.tsx`, `profile/page.tsx` — Authenticated seeker workflows
-- **Key Modules**: `src/components/MapboxView.tsx`, `src/components/map/*`, `src/components/property/*`, `src/components/chat/*`, `src/utils/formatters.ts`.
+- **Key Modules**: `src/app/globals.css` (`@custom-variant dark` + `@real-estate/theme/styles/tokens.css`), `src/components/WebThemeProvider.tsx`, `src/components/Navbar.tsx`, `src/components/BottomNav.tsx`, `src/components/SavePropertyButton.tsx`, `src/components/MapboxView.tsx`, `src/components/GoogleMapView.tsx`, `src/components/map/*`, `src/components/property/*`, `src/components/chat/*`, `src/utils/formatters.ts`.
 
 ### `apps/admin-panel` (Admin Dashboard — Next.js App Router)
 - **Routes (`apps/admin-panel/src/app/`)**:
   - `login/page.tsx` — Admin authentication
-  - `page.tsx` — Overview & quick `ApprovalDashboard`
-  - `properties/page.tsx` — Full `ModerationQueue` (filters, photo lightbox, deed verification, approve/reject)
+  - `page.tsx` — Executive Obsidian overview & quick `ApprovalDashboard` (strict INR formatting)
+  - `properties/page.tsx` — Full `ModerationQueue` (filters, 4-tier media/RERA pills, photo lightbox, deed verification, approve/reject)
   - `properties/pending/page.tsx` — Pending approval queue view
-  - `regions/page.tsx` — `CityBoundaryManager` (Mapbox GL JS v3 polygon drawing, GIS stats, ray-casting tester)
+  - `regions/page.tsx` — `CityBoundaryManager` (Mapbox GL JS v3 Basalt Lagoon polygon drawing, GIS stats, ray-casting tester)
   - `users/page.tsx` — Super Admin user & role management
-- **Key Modules**: `src/components/AdminAuthGuard.tsx`, `src/components/ModerationQueue.tsx`, `src/components/CityBoundaryManager.tsx`, `src/components/ApprovalDashboard.tsx`.
+- **Key Modules**: `src/app/globals.css`, `src/components/AdminAuthGuard.tsx`, `src/components/ModerationQueue.tsx`, `src/components/CityBoundaryManager.tsx`, `src/components/ApprovalDashboard.tsx`.
 
 ---
 
-## 4. Shared `@repo/api` Modules (`packages/api/src/`)
+## 4. Shared `@repo/api` & `@real-estate/theme` Modules
 
+### `packages/theme/src/` & `styles/`
+| Artifact | Responsibility |
+|---|---|
+| `src/palettes.ts` | `ADRIATIC_ATELIER_LIGHT`, `ADRIATIC_ATELIER_DARK` (including `#0B1618` dark primary ink on `#38BAC8`), `ADRIATIC_ATELIER_TONAL_RAMP`, `ADRIATIC_ATELIER_MAP_PINS` (`THEME_PALETTES`, plus backward-compat aliases) |
+| `src/tokens.ts` | Shared `RADII`, `SPACING`, `TIMINGS`, and Reanimated `SPRINGS` (`iosPush`, `iosMessage`, `iosMessageGlide`, `iosButtonPress`) |
+| `styles/tokens.css` | Light (`:root`) & Dark (`.dark`) CSS custom properties consumed by Next.js Tailwind v4 web apps |
+
+### `packages/api/src/` (`@repo/api`)
 | Module | Responsibility |
 |---|---|
 | `client.ts` | Singleton `createClient` reading `NEXT_PUBLIC_SUPABASE_*` / `EXPO_PUBLIC_SUPABASE_*` (including `PUBLISHABLE_KEY` fallback) with pluggable persistent storage adapter (`registerAuthStorage` / `AuthStorageAdapter`) |
 | `auth.ts` / `AuthProvider.tsx` | Auth helpers, role resolution, and React `AuthProvider` context |
-| `database.types.ts` | TypeScript interfaces matching Supabase tables, enums, `SearchRegion`, etc. |
-| `properties.ts` | Listing queries (including spatial bounds, complex units), creation, edits, soft delete, admin moderation & deed verification |
-| `storage.ts` | Image & attachment upload/management against Supabase `property_images` and private `chat_attachments` (signed URL cache) buckets |
+| `database.types.ts` | TypeScript interfaces matching Supabase tables, enums, `MediaKind`, `SearchRegion`, PDP v2 columns |
+| `properties.ts` | Listing queries (including spatial bounds, complex units), creation, edits, soft delete, admin moderation, deed verification, and PostgreSQL `42703` missing-column backward-compatibility fallback |
+| `storage.ts` | Image, attachment & 4-tier walkthrough video upload/management against `property_images`, `property_videos`, and private `chat_attachments` (signed URL cache) + 3D tour HTTPS domain allowlist |
 | `enquiries.ts` | Tour bookings & lead enquiries queries/status updates |
 | `chat.ts` | Conversations & real-time messages CRUD (text + rich media attachments), `getInboxBootstrap`, `hydrateLatestConversationPreviews`, and delivery/read status updates |
 | `chatStore.ts` / `useChatStore.ts` | Atomic `useSyncExternalStore` chat inbox & thread store with LRU caching, persistence bridges, and `client_temp_id` reconciliation preservation |
@@ -185,4 +200,4 @@ real_estate/
 ### Build & Deployment
 - **Turborepo ([`turbo.json`](../turbo.json))**: Tasks `build` (`dependsOn: ["^build"]`), `type-check`, `lint`, and `dev` (`persistent: true`, uncached).
 - **Mobile Builds**: EAS profiles (`development`, `preview`, `production`) configured in `apps/user-app/eas.json` and `apps/owner-app/eas.json`.
-- **CI (`.github/workflows/ci.yml`)**: Runs on `main` push/PR (`npm ci`, `npm run type-check`, and `npx turbo run build --filter=admin-panel --filter=customer-web`); verified passing (`5/5` type-checks + `2/2` Next.js production builds).
+- **CI (`.github/workflows/ci.yml`)**: Runs on `main` push/PR (`npm ci`, `npm run type-check --if-present`, and `npx turbo run build --filter=admin-panel --filter=customer-web`); verified passing (**6/6** `type-check` targets across 8 workspace packages + **2/2** Next.js production builds).
