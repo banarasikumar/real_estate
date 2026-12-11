@@ -62,13 +62,13 @@ export default function UsersAdminPage() {
   const getRoleBadge = (role: string) => {
     switch (role) {
       case "SUPER_ADMIN":
-        return "bg-[#FBF4E8] text-[#B5813C] border-[#EDD9BC]";
+        return "bg-[#FAF2E6] text-[#946526] border-[#E7D4B6]";
       case "ADMIN":
-        return "bg-[#FFF0F3] text-[#D61F4C] border-[#F7C6D2]";
+        return "bg-[#E7F4F5] text-[#0D6E7A] border-[#B5DCE0]";
       case "OWNER":
-        return "bg-[#1B1618] text-[#FDF9FA] border-[#3A2F35]";
+        return "bg-[#161A1B] text-[#F2F6F7] border-[#2A393F]";
       default:
-        return "bg-[#F5EFEA] text-[#6D6266] border-[#EAE2DA]";
+        return "bg-[#F1ECE4] text-[#3E484B] border-[#E4DDD2]";
     }
   };
 
@@ -77,27 +77,27 @@ export default function UsersAdminPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-bold text-[#D61F4C] uppercase tracking-wider mb-1">
+          <div className="flex items-center gap-2 text-xs font-bold text-[#0D6E7A] uppercase tracking-wider mb-1">
             <Shield className="w-4 h-4" />
             <span>Role-Based Access Control</span>
           </div>
-          <h2 className="text-2xl font-black text-[#1B1618] tracking-tight">
+          <h2 className="text-2xl font-black text-[#161A1B] tracking-tight">
             User & Admin Management
           </h2>
-          <p className="text-sm text-[#6D6266] mt-0.5">
+          <p className="text-sm text-[#3E484B] mt-0.5">
             View registered platform accounts and manage administrative privileges.
           </p>
         </div>
 
         {/* Search */}
         <div className="relative w-full sm:w-72">
-          <Search className="absolute left-3.5 top-3 w-4 h-4 text-[#83777C]" />
+          <Search className="absolute left-3.5 top-3 w-4 h-4 text-[#5E6668]" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by name or role..."
-            className="w-full bg-[#FFFFFF] border border-[#EAE2DA] rounded-xl pl-10 pr-4 py-2 text-sm text-[#1B1618] placeholder:text-[#B0A4A9] outline-none focus:border-[#D61F4C] focus:ring-2 focus:ring-[#D61F4C]/20 shadow-xs"
+            className="w-full bg-[#FFFFFF] border border-[#E4DDD2] rounded-xl pl-10 pr-4 py-2 text-sm text-[#161A1B] placeholder:text-[#8A9294] outline-none focus:border-[#0D6E7A] focus:ring-2 focus:ring-[#0D6E7A]/20 shadow-xs"
           />
         </div>
       </div>
@@ -107,12 +107,12 @@ export default function UsersAdminPage() {
         <div
           className={`p-4 rounded-xl flex items-center gap-2.5 text-xs font-semibold ${
             feedback.type === "success"
-              ? "bg-[#EDF7F3] text-[#1A6B54] border border-[#C5E5D9]"
+              ? "bg-[#EBF5F0] text-[#1F6B52] border border-[#BFE0D2]"
               : "bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]"
           }`}
         >
           {feedback.type === "success" ? (
-            <Check className="w-4 h-4 text-[#1A6B54]" />
+            <Check className="w-4 h-4 text-[#1F6B52]" />
           ) : (
             <AlertCircle className="w-4 h-4 text-[#B91C1C]" />
           )}
@@ -121,20 +121,20 @@ export default function UsersAdminPage() {
       )}
 
       {/* Table Card */}
-      <div className="bg-[#FFFFFF] rounded-2xl border border-[#EAE2DA] shadow-xs overflow-hidden">
+      <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4DDD2] shadow-xs overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center p-16">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#D61F4C]" />
+            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#0D6E7A]" />
           </div>
         ) : filteredProfiles.length === 0 ? (
-          <div className="text-center p-12 text-[#83777C] text-sm">
+          <div className="text-center p-12 text-[#5E6668] text-sm">
             No users found matching your search.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#F5EFEA] text-[#6D6266] text-xs uppercase tracking-wider border-b border-[#EAE2DA]">
+                <tr className="bg-[#F1ECE4] text-[#3E484B] text-xs uppercase tracking-wider border-b border-[#E4DDD2]">
                   <th className="py-4 px-6 font-semibold">User</th>
                   <th className="py-4 px-6 font-semibold">Role</th>
                   <th className="py-4 px-6 font-semibold">User ID</th>
@@ -142,28 +142,28 @@ export default function UsersAdminPage() {
                   <th className="py-4 px-6 font-semibold text-right">Role Assignment</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#EAE2DA]/60 text-sm">
+              <tbody className="divide-y divide-[#E4DDD2]/60 text-sm">
                 {filteredProfiles.map((user) => {
                   const isCurrentUser = session?.user?.id === user.id;
                   const isBusy = updatingId === user.id;
 
                   return (
-                    <tr key={user.id} className="hover:bg-[#FDFBF7] transition-colors">
+                    <tr key={user.id} className="hover:bg-[#FAF7F2] transition-colors">
                       <td className="py-4 px-6">
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-[#F5EFEA] border border-[#EAE2DA] flex items-center justify-center font-bold text-[#1B1618] text-xs">
+                          <div className="w-9 h-9 rounded-full bg-[#F1ECE4] border border-[#E4DDD2] flex items-center justify-center font-bold text-[#161A1B] text-xs">
                             {user.full_name ? user.full_name.charAt(0).toUpperCase() : "U"}
                           </div>
                           <div>
-                            <p className="font-bold text-[#1B1618] flex items-center gap-1.5">
+                            <p className="font-bold text-[#161A1B] flex items-center gap-1.5">
                               <span>{user.full_name || "Unnamed Account"}</span>
                               {isCurrentUser && (
-                                <span className="text-[10px] bg-[#FFF0F3] text-[#D61F4C] border border-[#F7C6D2] px-1.5 py-0.5 rounded font-bold">
+                                <span className="text-[10px] bg-[#E7F4F5] text-[#0D6E7A] border border-[#B5DCE0] px-1.5 py-0.5 rounded font-bold">
                                   You
                                 </span>
                               )}
                             </p>
-                            <p className="text-xs text-[#83777C] font-mono">
+                            <p className="text-xs text-[#5E6668] font-mono">
                               {user.phone_number || "No phone recorded"}
                             </p>
                           </div>
@@ -180,11 +180,11 @@ export default function UsersAdminPage() {
                         </span>
                       </td>
 
-                      <td className="py-4 px-6 font-mono text-xs text-[#83777C]">
+                      <td className="py-4 px-6 font-mono text-xs text-[#5E6668]">
                         {user.id.substring(0, 8)}...
                       </td>
 
-                      <td className="py-4 px-6 text-xs text-[#6D6266]">
+                      <td className="py-4 px-6 text-xs text-[#3E484B]">
                         {new Date(user.created_at).toLocaleDateString()}
                       </td>
 
@@ -195,7 +195,7 @@ export default function UsersAdminPage() {
                               value={user.role}
                               disabled={isBusy}
                               onChange={(e) => handleRoleChange(user.id, e.target.value)}
-                              className="text-xs font-semibold bg-[#FFFFFF] border border-[#EAE2DA] rounded-lg px-2.5 py-1.5 text-[#1B1618] outline-none focus:border-[#D61F4C] cursor-pointer shadow-xs disabled:opacity-50"
+                              className="text-xs font-semibold bg-[#FFFFFF] border border-[#E4DDD2] rounded-lg px-2.5 py-1.5 text-[#161A1B] outline-none focus:border-[#0D6E7A] cursor-pointer shadow-xs disabled:opacity-50"
                             >
                               <option value="USER">USER</option>
                               <option value="OWNER">OWNER</option>
@@ -204,7 +204,7 @@ export default function UsersAdminPage() {
                             </select>
                           </div>
                         ) : (
-                          <span className="text-xs text-[#83777C] italic">
+                          <span className="text-xs text-[#5E6668] italic">
                             {isCurrentUser ? "Self (Cannot modify)" : "Super Admin only"}
                           </span>
                         )}

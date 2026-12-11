@@ -61,19 +61,19 @@ export default function ApprovalDashboard() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[300px]">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#D61F4C]"></div>
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#0D6E7A]"></div>
       </div>
     );
   }
 
   if (properties.length === 0) {
     return (
-      <div className="bg-[#FFFFFF] rounded-2xl border border-[#EAE2DA] shadow-sm p-12 text-center">
-        <div className="w-14 h-14 bg-[#FFF0F3] border border-[#F7C6D2] rounded-full flex items-center justify-center mx-auto mb-4 text-[#D61F4C]">
+      <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4DDD2] shadow-sm p-12 text-center">
+        <div className="w-14 h-14 bg-[#E7F4F5] border border-[#B5DCE0] rounded-full flex items-center justify-center mx-auto mb-4 text-[#0D6E7A]">
           <Sparkles className="w-7 h-7" />
         </div>
-        <h3 className="text-xl font-bold text-[#1B1618] mb-1">No Pending Approvals</h3>
-        <p className="text-sm text-[#83777C]">
+        <h3 className="text-xl font-bold text-[#161A1B] mb-1">No Pending Approvals</h3>
+        <p className="text-sm text-[#5E6668]">
           All property listings are currently reviewed and published. New owner submissions will appear here automatically.
         </p>
       </div>
@@ -84,14 +84,14 @@ export default function ApprovalDashboard() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-[#1B1618]">Pending Review Queue</h2>
-          <p className="text-sm text-[#83777C]">
+          <h2 className="text-xl font-bold text-[#161A1B]">Pending Review Queue</h2>
+          <p className="text-sm text-[#5E6668]">
             {properties.length} listing{properties.length === 1 ? '' : 's'} awaiting admin verification
           </p>
         </div>
         <button
           onClick={fetchPendingProperties}
-          className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#EAE2DA] hover:bg-[#F5EFEA] text-[#6D6266] transition cursor-pointer"
+          className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#E4DDD2] hover:bg-[#F1ECE4] text-[#3E484B] transition cursor-pointer"
         >
           Refresh Queue
         </button>
@@ -107,11 +107,11 @@ export default function ApprovalDashboard() {
           return (
             <div
               key={property.id}
-              className="bg-[#FFFFFF] rounded-2xl border border-[#EAE2DA] shadow-xs overflow-hidden flex flex-col md:flex-row transition hover:shadow-md"
+              className="bg-[#FFFFFF] rounded-2xl border border-[#E4DDD2] shadow-xs overflow-hidden flex flex-col md:flex-row transition hover:shadow-md"
             >
               {/* Photo Area (4:3 gallery) */}
-              <div className="md:w-72 lg:w-80 bg-[#F5EFEA] flex flex-col flex-shrink-0">
-                <div className="relative aspect-[4/3] w-full bg-[#F5EFEA] overflow-hidden">
+              <div className="md:w-72 lg:w-80 bg-[#F1ECE4] flex flex-col flex-shrink-0">
+                <div className="relative aspect-[4/3] w-full bg-[#F1ECE4] overflow-hidden">
                   {displayImg ? (
                     <img
                       src={displayImg}
@@ -119,18 +119,18 @@ export default function ApprovalDashboard() {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-[#83777C] text-xs">
+                    <div className="w-full h-full flex items-center justify-center text-[#5E6668] text-xs">
                       No Photo Available
                     </div>
                   )}
-                  <div className="absolute top-2.5 left-2.5 bg-[#FBF4E8]/95 backdrop-blur-xs text-[#B5813C] border border-[#EDD9BC] text-xs font-bold px-2.5 py-0.5 rounded-md shadow-xs">
+                  <div className="absolute top-2.5 left-2.5 bg-[#FAF2E6]/95 backdrop-blur-xs text-[#946526] border border-[#E7D4B6] text-xs font-bold px-2.5 py-0.5 rounded-md shadow-xs">
                     Pending Approval
                   </div>
                 </div>
 
                 {/* Thumbnails strip */}
                 {media.length > 1 && (
-                  <div className="p-2.5 flex items-center gap-2 overflow-x-auto bg-[#FDFBF7] border-t border-[#EAE2DA]">
+                  <div className="p-2.5 flex items-center gap-2 overflow-x-auto bg-[#FAF7F2] border-t border-[#E4DDD2]">
                     {media.map((m, idx) => (
                       <button
                         key={idx}
@@ -138,7 +138,7 @@ export default function ApprovalDashboard() {
                           setActiveImageIndex((prev) => ({ ...prev, [property.id]: idx }))
                         }
                         className={`w-12 h-9 rounded-md overflow-hidden border-2 flex-shrink-0 transition cursor-pointer ${
-                          idx === currentImgIdx ? 'border-[#D61F4C] scale-105' : 'border-transparent opacity-60 hover:opacity-100'
+                          idx === currentImgIdx ? 'border-[#0D6E7A] scale-105' : 'border-transparent opacity-60 hover:opacity-100'
                         }`}
                       >
                         <img src={m.url} alt={`Thumb ${idx + 1}`} className="w-full h-full object-cover" />
@@ -153,48 +153,48 @@ export default function ApprovalDashboard() {
                 <div>
                   <div className="flex items-start justify-between gap-4 mb-2">
                     <div>
-                      <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#83777C] uppercase tracking-wider mb-1">
+                      <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#5E6668] uppercase tracking-wider mb-1">
                         <span>{property.prop_type || 'Property'}</span>
                         <span>•</span>
                         <span>For {property.list_type || 'Sale'}</span>
                       </div>
-                      <h3 className="text-lg font-bold text-[#1B1618] line-clamp-1">{property.title}</h3>
+                      <h3 className="text-lg font-bold text-[#161A1B] line-clamp-1">{property.title}</h3>
                     </div>
                     <div className="text-right flex-shrink-0">
-                      <span className="text-xl font-extrabold text-[#D61F4C]">
+                      <span className="text-xl font-extrabold text-[#0D6E7A]">
                         ₹{property.price?.toLocaleString('en-IN')}
                       </span>
                     </div>
                   </div>
 
                   {property.address && (
-                    <div className="flex items-center text-xs text-[#83777C] mb-3">
-                      <MapPin className="w-3.5 h-3.5 mr-1 text-[#B0A4A9]" />
+                    <div className="flex items-center text-xs text-[#5E6668] mb-3">
+                      <MapPin className="w-3.5 h-3.5 mr-1 text-[#8A9294]" />
                       <span>{property.address}</span>
                     </div>
                   )}
 
                   {property.description && (
-                    <p className="text-sm text-[#6D6266] line-clamp-2 mb-4">{property.description}</p>
+                    <p className="text-sm text-[#3E484B] line-clamp-2 mb-4">{property.description}</p>
                   )}
 
                   {/* Specs */}
-                  <div className="flex items-center gap-4 text-xs text-[#6D6266] pt-3 border-t border-[#EAE2DA]">
+                  <div className="flex items-center gap-4 text-xs text-[#3E484B] pt-3 border-t border-[#E4DDD2]">
                     {property.bedrooms ? (
                       <div className="flex items-center gap-1.5 font-medium">
-                        <Bed className="w-4 h-4 text-[#83777C]" />
+                        <Bed className="w-4 h-4 text-[#5E6668]" />
                         <span>{property.bedrooms} Beds</span>
                       </div>
                     ) : null}
                     {property.bathrooms ? (
                       <div className="flex items-center gap-1.5 font-medium">
-                        <Bath className="w-4 h-4 text-[#83777C]" />
+                        <Bath className="w-4 h-4 text-[#5E6668]" />
                         <span>{property.bathrooms} Baths</span>
                       </div>
                     ) : null}
                     {property.area_sqft ? (
                       <div className="flex items-center gap-1.5 font-medium">
-                        <Square className="w-4 h-4 text-[#83777C]" />
+                        <Square className="w-4 h-4 text-[#5E6668]" />
                         <span>{property.area_sqft} sqft</span>
                       </div>
                     ) : null}
@@ -202,7 +202,7 @@ export default function ApprovalDashboard() {
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center justify-end gap-3 pt-5 border-t border-[#EAE2DA] mt-4">
+                <div className="flex items-center justify-end gap-3 pt-5 border-t border-[#E4DDD2] mt-4">
                   <button
                     onClick={() => handleReject(property.id)}
                     disabled={isBusy}
@@ -215,7 +215,7 @@ export default function ApprovalDashboard() {
                   <button
                     onClick={() => handleApprove(property.id)}
                     disabled={isBusy}
-                    className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-xl text-white bg-[#1A6B54] hover:bg-[#145542] shadow-xs transition disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-xl text-white bg-[#1F6B52] hover:bg-[#185641] shadow-xs transition disabled:opacity-50 cursor-pointer"
                   >
                     {isBusy ? (
                       <span>Approving...</span>

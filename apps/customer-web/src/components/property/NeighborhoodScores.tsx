@@ -190,7 +190,7 @@ const DEFAULT_HIGHLIGHTS: HighlightTag[] = [
 ];
 
 function getHighlightIcon(iconName: HighlightTag['iconName']) {
-  const iconCls = 'w-4 h-4 text-[#D61F4C] dark:text-[#F43F68]';
+  const iconCls = 'w-4 h-4 text-[#0D6E7A] dark:text-[#38BAC8]';
   switch (iconName) {
     case 'ShoppingCart':
       return <ShoppingCart className={iconCls} />;
@@ -201,7 +201,7 @@ function getHighlightIcon(iconName: HighlightTag['iconName']) {
     case 'Train':
       return <Train className={iconCls} />;
     case 'Zap':
-      return <Zap className="w-4 h-4 text-[#B5813C] dark:text-[#E0B06A]" />;
+      return <Zap className="w-4 h-4 text-[#946526] dark:text-[#D9A760]" />;
     default:
       return <MapPin className={iconCls} />;
   }
@@ -233,30 +233,30 @@ export default function NeighborhoodScores({
 
   return (
     <div
-      className={`w-full bg-white dark:bg-[#1C171A] rounded-3xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-card p-6 sm:p-8 space-y-8 ${className}`}
+      className={`w-full bg-white dark:bg-[#151E22] rounded-3xl border border-[#E4DDD2] dark:border-[#2A393F] shadow-card p-6 sm:p-8 space-y-8 ${className}`}
     >
       {/* Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#EAE2DA] dark:border-[#3A2F35] pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E4DDD2] dark:border-[#2A393F] pb-6">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#EDF7F3] dark:bg-[#122B24] text-[#1A6B54] dark:text-[#34D399] border border-[#C5E5D9] dark:border-[#235244]">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#EBF5F0] dark:bg-[#122B22] text-[#1F6B52] dark:text-[#3AC494] border border-[#BFE0D2] dark:border-[#215240]">
               <Award className="w-3.5 h-3.5" />
               Verified Neighborhood Intelligence
             </span>
-            <span className="text-xs text-[#83777C] dark:text-[#B8A7AE] font-medium">
+            <span className="text-xs text-[#5E6668] dark:text-[#97A8AE] font-medium">
               Updated Weekly
             </span>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-[#1B1618] dark:text-[#FDF9FA] tracking-tight">
+          <h2 className="text-2xl sm:text-3xl font-bold text-[#161A1B] dark:text-[#F2F6F7] tracking-tight">
             Neighborhood Scores &amp; Insights
           </h2>
-          <p className="text-sm text-[#6D6266] dark:text-[#B8A7AE] mt-1">
+          <p className="text-sm text-[#3E484B] dark:text-[#97A8AE] mt-1">
             Walkability, transit connectivity, and educational institutions near {address}.
           </p>
         </div>
 
         {/* View Segmented Switch */}
-        <div className="flex items-center bg-[#F5EFEA] dark:bg-[#261F23] p-1 rounded-2xl border border-[#EAE2DA] dark:border-[#3A2F35] self-start sm:self-auto">
+        <div className="flex items-center bg-[#F1ECE4] dark:bg-[#1D292E] p-1 rounded-2xl border border-[#E4DDD2] dark:border-[#2A393F] self-start sm:self-auto">
           {[
             { id: 'all', label: 'Overview' },
             { id: 'schools', label: `Schools (${schools.length})` },
@@ -268,8 +268,8 @@ export default function NeighborhoodScores({
               onClick={() => setActiveTab(tab.id as any)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === tab.id
-                  ? 'bg-white dark:bg-[#1C171A] text-[#1B1618] dark:text-[#FDF9FA] shadow-xs border border-[#EAE2DA] dark:border-[#3A2F35]'
-                  : 'text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA]'
+                  ? 'bg-white dark:bg-[#151E22] text-[#161A1B] dark:text-[#F2F6F7] shadow-xs border border-[#E4DDD2] dark:border-[#2A393F]'
+                  : 'text-[#3E484B] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7]'
               }`}
             >
               {tab.label}
@@ -278,14 +278,14 @@ export default function NeighborhoodScores({
         </div>
       </div>
 
-      {/* 1. Mobility Score Cards (Emerald Tonal Rings) */}
+      {/* 1. Mobility Score Cards (Adriatic Tonal Rings) */}
       {(activeTab === 'all' || activeTab === 'highlights') && (
         <div>
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#83777C] dark:text-[#B8A7AE]">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#5E6668] dark:text-[#97A8AE]">
               Mobility &amp; Environmental Scores
             </h3>
-            <span className="text-xs text-[#83777C] dark:text-[#B8A7AE]">Scores out of 100</span>
+            <span className="text-xs text-[#5E6668] dark:text-[#97A8AE]">Scores out of 100</span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -293,25 +293,25 @@ export default function NeighborhoodScores({
               const isBronze = item.tone === 'bronze';
               const ringColor = isBronze
                 ? isDark
-                  ? '#E0B06A'
-                  : '#B5813C'
+                  ? '#D9A760'
+                  : '#946526'
                 : item.tone === 'mid'
                 ? isDark
-                  ? '#179B7C'
-                  : '#1E7D68'
+                  ? '#3AC494'
+                  : '#1F6B52'
                 : isDark
-                ? '#F43F68'
-                : '#D61F4C';
+                ? '#38BAC8'
+                : '#0D6E7A';
 
-              const trackColor = isDark ? '#3A2F35' : '#EAE2DA';
+              const trackColor = isDark ? '#2A393F' : '#E4DDD2';
 
               return (
                 <div
                   key={item.id}
                   className={`p-5 rounded-3xl border shadow-xs transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 flex flex-col justify-between ${
                     isBronze
-                      ? 'bg-[#FBF4E8]/70 dark:bg-[#2E2316]/60 border-[#EDD9BC] dark:border-[#4D3A22]'
-                      : 'bg-[#FFF0F3]/70 dark:bg-[#351722]/60 border-[#F7C6D2] dark:border-[#5E2538]'
+                      ? 'bg-[#FAF2E6]/70 dark:bg-[#272015]/60 border-[#E7D4B6] dark:border-[#4A3B22]'
+                      : 'bg-[#E7F4F5]/70 dark:bg-[#112D32]/60 border-[#B5DCE0] dark:border-[#1F4E56]'
                   }`}
                 >
                   <div>
@@ -319,23 +319,23 @@ export default function NeighborhoodScores({
                       <div>
                         <div className="flex items-center gap-1.5 mb-1.5">
                           {item.id === 'walk' && (
-                            <Footprints className="w-4 h-4 text-[#D61F4C] dark:text-[#F43F68]" />
+                            <Footprints className="w-4 h-4 text-[#0D6E7A] dark:text-[#38BAC8]" />
                           )}
                           {item.id === 'transit' && (
-                            <Train className="w-4 h-4 text-[#D61F4C] dark:text-[#F43F68]" />
+                            <Train className="w-4 h-4 text-[#0D6E7A] dark:text-[#38BAC8]" />
                           )}
                           {item.id === 'bike' && (
-                            <Bike className="w-4 h-4 text-[#B5813C] dark:text-[#E0B06A]" />
+                            <Bike className="w-4 h-4 text-[#946526] dark:text-[#D9A760]" />
                           )}
-                          <span className="text-xs font-bold text-[#6D6266] dark:text-[#B8A7AE]">
+                          <span className="text-xs font-bold text-[#3E484B] dark:text-[#97A8AE]">
                             {item.title}
                           </span>
                         </div>
                         <span
                           className={`inline-block text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full ${
                             isBronze
-                              ? 'bg-[#B5813C] dark:bg-[#E0B06A] text-white dark:text-[#120F11]'
-                              : 'bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white'
+                              ? 'bg-[#946526] dark:bg-[#D9A760] text-white dark:text-[#0E1417]'
+                              : 'bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618]'
                           }`}
                         >
                           {item.label}
@@ -366,33 +366,33 @@ export default function NeighborhoodScores({
                             className="transition-all duration-1000 ease-out"
                           />
                         </svg>
-                        <div className="absolute inset-0 flex flex-col items-center justify-center text-[#1B1618] dark:text-[#FDF9FA]">
+                        <div className="absolute inset-0 flex flex-col items-center justify-center text-[#161A1B] dark:text-[#F2F6F7]">
                           <span className="text-base font-extrabold leading-none tabular-nums">
                             {item.score}
                           </span>
-                          <span className="text-[9px] font-bold text-[#83777C] dark:text-[#B8A7AE]">
+                          <span className="text-[9px] font-bold text-[#5E6668] dark:text-[#97A8AE]">
                             /100
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE] font-medium leading-relaxed mb-4">
+                    <p className="text-xs text-[#3E484B] dark:text-[#97A8AE] font-medium leading-relaxed mb-4">
                       “{item.description}”
                     </p>
                   </div>
 
-                  <div className="pt-3 border-t border-[#EAE2DA]/70 dark:border-[#3A2F35] space-y-1.5">
+                  <div className="pt-3 border-t border-[#E4DDD2]/70 dark:border-[#2A393F] space-y-1.5">
                     {item.highlights.map((h, i) => (
                       <div
                         key={i}
-                        className="flex items-center gap-1.5 text-[11px] text-[#6D6266] dark:text-[#B8A7AE]"
+                        className="flex items-center gap-1.5 text-[11px] text-[#3E484B] dark:text-[#97A8AE]"
                       >
                         <CheckCircle2
                           className={`w-3.5 h-3.5 flex-shrink-0 ${
                             isBronze
-                              ? 'text-[#B5813C] dark:text-[#E0B06A]'
-                              : 'text-[#D61F4C] dark:text-[#F43F68]'
+                              ? 'text-[#946526] dark:text-[#D9A760]'
+                              : 'text-[#0D6E7A] dark:text-[#38BAC8]'
                           }`}
                         />
                         <span className="font-medium truncate">{h}</span>
@@ -412,16 +412,16 @@ export default function NeighborhoodScores({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
-                <GraduationCap className="w-5 h-5 text-[#D61F4C] dark:text-[#F43F68]" />
-                <h3 className="text-lg font-bold text-[#1B1618] dark:text-[#FDF9FA]">
+                <GraduationCap className="w-5 h-5 text-[#0D6E7A] dark:text-[#38BAC8]" />
+                <h3 className="text-lg font-bold text-[#161A1B] dark:text-[#F2F6F7]">
                   Leading Schools &amp; Campuses
                 </h3>
               </div>
-              <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE] mt-0.5">
+              <p className="text-xs text-[#3E484B] dark:text-[#97A8AE] mt-0.5">
                 Prominent international and ICSE/CBSE institutions near this residence.
               </p>
             </div>
-            <span className="text-xs font-bold text-[#B5813C] dark:text-[#E0B06A] bg-[#FBF4E8] dark:bg-[#2E2316] px-3 py-1 rounded-full border border-[#EDD9BC] dark:border-[#4D3A22] self-start sm:self-auto">
+            <span className="text-xs font-bold text-[#946526] dark:text-[#D9A760] bg-[#FAF2E6] dark:bg-[#272015] px-3 py-1 rounded-full border border-[#E7D4B6] dark:border-[#4A3B22] self-start sm:self-auto">
               Top Rated Education Hub
             </span>
           </div>
@@ -430,41 +430,41 @@ export default function NeighborhoodScores({
             {schools.map((school) => (
               <div
                 key={school.id}
-                className="p-4 rounded-2xl border border-[#EAE2DA] dark:border-[#3A2F35] bg-[#FDFBF7] dark:bg-[#261F23] hover:border-[#D61F4C]/40 dark:hover:border-[#F43F68]/40 transition-all flex items-start justify-between gap-4 group"
+                className="p-4 rounded-2xl border border-[#E4DDD2] dark:border-[#2A393F] bg-[#FAF7F2] dark:bg-[#1D292E] hover:border-[#0D6E7A]/40 dark:hover:border-[#38BAC8]/40 transition-all flex items-start justify-between gap-4 group"
               >
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-[#F5EFEA] dark:bg-[#1C171A] text-[#1B1618] dark:text-[#FDF9FA] border border-[#EAE2DA] dark:border-[#3A2F35]">
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-[#F1ECE4] dark:bg-[#151E22] text-[#161A1B] dark:text-[#F2F6F7] border border-[#E4DDD2] dark:border-[#2A393F]">
                       {school.type}
                     </span>
-                    <span className="text-[11px] font-semibold text-[#6D6266] dark:text-[#B8A7AE]">
+                    <span className="text-[11px] font-semibold text-[#3E484B] dark:text-[#97A8AE]">
                       Grades {school.grades}
                     </span>
                     {school.ratingBadge && (
-                      <span className="hidden sm:inline-block text-[10px] font-bold text-[#D61F4C] dark:text-[#F43F68] bg-[#FFF0F3] dark:bg-[#351722] px-2 py-0.5 rounded-md">
+                      <span className="hidden sm:inline-block text-[10px] font-bold text-[#0D6E7A] dark:text-[#38BAC8] bg-[#E7F4F5] dark:bg-[#112D32] px-2 py-0.5 rounded-md">
                         {school.ratingBadge}
                       </span>
                     )}
                   </div>
 
-                  <h4 className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA] group-hover:text-[#D61F4C] dark:group-hover:text-[#F43F68] transition-colors truncate">
+                  <h4 className="text-sm font-bold text-[#161A1B] dark:text-[#F2F6F7] group-hover:text-[#0D6E7A] dark:group-hover:text-[#38BAC8] transition-colors truncate">
                     {school.name}
                   </h4>
 
-                  <div className="flex items-center gap-3 mt-2 text-xs text-[#6D6266] dark:text-[#B8A7AE]">
+                  <div className="flex items-center gap-3 mt-2 text-xs text-[#3E484B] dark:text-[#97A8AE]">
                     <span className="flex items-center gap-1 font-medium">
-                      <MapPin className="w-3.5 h-3.5 text-[#83777C] dark:text-[#B8A7AE]" />
+                      <MapPin className="w-3.5 h-3.5 text-[#5E6668] dark:text-[#97A8AE]" />
                       {school.distance} away
                     </span>
                     {school.studentsPerTeacher && (
-                      <span className="text-[#83777C] dark:text-[#B8A7AE]">
+                      <span className="text-[#5E6668] dark:text-[#97A8AE]">
                         • {school.studentsPerTeacher}
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white min-w-[50px] shadow-xs">
+                <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] min-w-[50px] shadow-xs">
                   <span className="text-base font-extrabold leading-none tabular-nums">
                     {school.score}
                   </span>
@@ -484,12 +484,12 @@ export default function NeighborhoodScores({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-[#B5813C] dark:text-[#E0B06A]" />
-                <h3 className="text-lg font-bold text-[#1B1618] dark:text-[#FDF9FA]">
+                <Sparkles className="w-5 h-5 text-[#946526] dark:text-[#D9A760]" />
+                <h3 className="text-lg font-bold text-[#161A1B] dark:text-[#F2F6F7]">
                   Local Lifestyle Highlights
                 </h3>
               </div>
-              <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE] mt-0.5">
+              <p className="text-xs text-[#3E484B] dark:text-[#97A8AE] mt-0.5">
                 Curated daily conveniences and lifestyle landmarks within walking distance.
               </p>
             </div>
@@ -502,8 +502,8 @@ export default function NeighborhoodScores({
                   onClick={() => setSelectedHighlightCategory(cat)}
                   className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-all whitespace-nowrap cursor-pointer ${
                     selectedHighlightCategory === cat
-                      ? 'bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white'
-                      : 'bg-[#F5EFEA] dark:bg-[#261F23] text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA]'
+                      ? 'bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618]'
+                      : 'bg-[#F1ECE4] dark:bg-[#1D292E] text-[#3E484B] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7]'
                   }`}
                 >
                   {cat}
@@ -516,22 +516,22 @@ export default function NeighborhoodScores({
             {filteredHighlights.map((tag) => (
               <div
                 key={tag.id}
-                className="flex items-center gap-3 p-3.5 rounded-2xl border border-[#EAE2DA] dark:border-[#3A2F35] bg-[#FDFBF7] dark:bg-[#261F23] hover:border-[#D61F4C]/40 dark:hover:border-[#F43F68]/40 hover:shadow-xs transition-all group"
+                className="flex items-center gap-3 p-3.5 rounded-2xl border border-[#E4DDD2] dark:border-[#2A393F] bg-[#FAF7F2] dark:bg-[#1D292E] hover:border-[#0D6E7A]/40 dark:hover:border-[#38BAC8]/40 hover:shadow-xs transition-all group"
               >
-                <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#1C171A] border border-[#EAE2DA] dark:border-[#3A2F35] flex items-center justify-center group-hover:scale-105 transition-transform flex-shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#151E22] border border-[#E4DDD2] dark:border-[#2A393F] flex items-center justify-center group-hover:scale-105 transition-transform flex-shrink-0">
                   {getHighlightIcon(tag.iconName)}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h5 className="text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA]">
+                    <h5 className="text-xs font-bold text-[#161A1B] dark:text-[#F2F6F7]">
                       {tag.name}
                     </h5>
-                    <span className="text-[10px] font-bold text-[#83777C] dark:text-[#B8A7AE] uppercase">
+                    <span className="text-[10px] font-bold text-[#5E6668] dark:text-[#97A8AE] uppercase">
                       {tag.category}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 text-[11px] text-[#6D6266] dark:text-[#B8A7AE] mt-0.5">
-                    <span className="font-semibold text-[#1B1618] dark:text-[#FDF9FA]">
+                  <div className="flex items-center gap-2 text-[11px] text-[#3E484B] dark:text-[#97A8AE] mt-0.5">
+                    <span className="font-semibold text-[#161A1B] dark:text-[#F2F6F7]">
                       {tag.distance}
                     </span>
                     <span>•</span>
@@ -545,9 +545,9 @@ export default function NeighborhoodScores({
       )}
 
       {/* Footer / Transparency Notice */}
-      <div className="pt-6 border-t border-[#EAE2DA] dark:border-[#3A2F35] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#83777C] dark:text-[#B8A7AE]">
+      <div className="pt-6 border-t border-[#E4DDD2] dark:border-[#2A393F] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5E6668] dark:text-[#97A8AE]">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#1A6B54] dark:text-[#34D399]" />
+          <ShieldCheck className="w-4 h-4 text-[#1F6B52] dark:text-[#3AC494]" />
           <span>Verified Walkability &amp; Precinct Intelligence Metrics</span>
         </div>
         <div className="flex items-center gap-4">

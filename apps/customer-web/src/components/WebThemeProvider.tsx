@@ -125,8 +125,8 @@ export function ThemeModeToggle({ className = "" }: { className?: string }) {
       type="button"
       onClick={toggleTheme}
       aria-label={mounted && isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-      title={mounted && isDark ? "Switch to Warm Vanilla (Light)" : "Switch to Velvet Obsidian (Dark)"}
-      className={`inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#EAE2DA] dark:border-[#3A2F35] bg-[#F5EFEA] dark:bg-[#261F23] text-[#1B1618] dark:text-[#FDF9FA] hover:border-[#D61F4C] dark:hover:border-[#F43F68] hover:text-[#D61F4C] dark:hover:text-[#F43F68] transition-colors cursor-pointer ${className}`}
+      title={mounted && isDark ? "Switch to Warm Travertine (Light)" : "Switch to Deep Basalt (Dark)"}
+      className={`inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#E4DDD2] dark:border-[#2A393F] bg-[#F1ECE4] dark:bg-[#1D292E] text-[#161A1B] dark:text-[#F2F6F7] hover:border-[#0D6E7A] dark:hover:border-[#38BAC8] hover:text-[#0D6E7A] dark:hover:text-[#38BAC8] transition-colors cursor-pointer ${className}`}
     >
       {mounted && isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
     </button>
@@ -146,7 +146,7 @@ export function ThemeModeSegmentedControl({ className = "" }: { className?: stri
     <div
       role="radiogroup"
       aria-label="Theme appearance"
-      className={`inline-flex items-center p-1 rounded-full bg-[#F5EFEA] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] ${className}`}
+      className={`inline-flex items-center p-1 rounded-full bg-[#F1ECE4] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] ${className}`}
     >
       {options.map((opt) => {
         const active = preference === opt.value;
@@ -159,8 +159,8 @@ export function ThemeModeSegmentedControl({ className = "" }: { className?: stri
             onClick={() => setPreference(opt.value)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
               active
-                ? "bg-[#D61F4C] text-white dark:bg-[#F43F68] dark:text-white shadow-xs"
-                : "text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA]"
+                ? "bg-[#0D6E7A] text-white dark:bg-[#38BAC8] dark:text-[#0B1618] shadow-xs"
+                : "text-[#3E484B] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7]"
             }`}
           >
             {opt.icon}

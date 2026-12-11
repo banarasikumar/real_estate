@@ -295,7 +295,7 @@ export const MarketPriceComparisonCard: React.FC<MarketPriceComparisonCardProps>
               <Stop offset="100%" stopColor={EMERALD_TONAL_RAMP.light.mid} stopOpacity="0.95" />
             </LinearGradient>
 
-            {/* Zone 2: Optimal Velvet Rose */}
+            {/* Zone 2: Optimal Lagoon Teal */}
             <LinearGradient id="zoneOptimal" x1="0" y1="0" x2="1" y2="0">
               <Stop offset="0%" stopColor={OWNER_COLORS.brandPrimary} stopOpacity="1" />
               <Stop offset="100%" stopColor={OWNER_COLORS.brandPressed} stopOpacity="1" />

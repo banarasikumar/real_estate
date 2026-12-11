@@ -42,7 +42,7 @@ export const MessageStatusTicks: React.FC<MessageStatusTicksProps> = ({
     );
   }
 
-  // If read: Champagne Gold luminous double checkmarks on Velvet Rose bubble
+  // If read: Champagne Gold luminous double checkmarks on Lagoon Teal bubble
   if (isRead) {
     return (
       <span

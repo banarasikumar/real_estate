@@ -12,19 +12,19 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         className={cn(
-          "inline-flex items-center justify-center whitespace-nowrap rounded-lg text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D61F4C]/30 dark:focus-visible:ring-[#F43F68]/30 disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+          "inline-flex items-center justify-center whitespace-nowrap rounded-lg text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D6E7A]/30 dark:focus-visible:ring-[#38BAC8]/30 disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
           {
-            "bg-[#D61F4C] text-white hover:bg-[#AC143B] dark:bg-[#F43F68] dark:text-white dark:hover:bg-[#D61F4C] shadow-sm":
+            "bg-[#0D6E7A] text-white hover:bg-[#09555F] dark:bg-[#38BAC8] dark:text-[#0B1618] dark:hover:bg-[#289CA9] shadow-sm":
               variant === "default",
-            "bg-[#F5EFEA] text-[#1B1618] hover:bg-[#EAE2DA] dark:bg-[#261F23] dark:text-[#FDF9FA] dark:hover:bg-[#3A2F35]":
+            "bg-[#F1ECE4] text-[#161A1B] hover:bg-[#E4DDD2] dark:bg-[#1D292E] dark:text-[#F2F6F7] dark:hover:bg-[#2A393F]":
               variant === "secondary",
-            "border border-[#EAE2DA] dark:border-[#3A2F35] bg-white dark:bg-[#1C171A] text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]":
+            "border border-[#E4DDD2] dark:border-[#2A393F] bg-white dark:bg-[#151E22] text-[#161A1B] dark:text-[#F2F6F7] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E]":
               variant === "outline",
-            "text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]":
+            "text-[#161A1B] dark:text-[#F2F6F7] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E]":
               variant === "ghost",
-            "text-[#D61F4C] dark:text-[#F43F68] underline-offset-4 hover:underline":
+            "text-[#0D6E7A] dark:text-[#38BAC8] underline-offset-4 hover:underline":
               variant === "link",
-            "bg-[#B91C1C] text-white hover:bg-[#991B1B] dark:bg-[#F87171] dark:text-[#120F11] dark:hover:bg-[#EF4444]":
+            "bg-[#B91C1C] text-white hover:bg-[#991B1B] dark:bg-[#F87171] dark:text-[#0E1417] dark:hover:bg-[#EF4444]":
               variant === "danger",
             "h-9 px-4 py-2": size === "default",
             "h-8 rounded-lg px-3 text-xs": size === "sm",

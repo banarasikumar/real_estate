@@ -191,7 +191,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #120F11;
+      backgroundColor: #0E1417;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
     }
     .mapboxgl-ctrl-logo, .mapboxgl-ctrl-attrib { display: none !important; }
@@ -218,9 +218,9 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
       width: 44px;
       height: 44px;
       border-radius: 50% 50% 50% 0;
-      background: linear-gradient(135deg, #F43F68 0%, #D61F4C 100%);
+      background: linear-gradient(135deg, #E86A54 0%, #CA452E 100%);
       border: 3px solid #ffffff;
-      box-shadow: 0 4px 16px rgba(214, 31, 76, 0.45);
+      box-shadow: 0 4px 16px rgba(202, 69, 46, 0.45);
       transform: rotate(-45deg);
       display: flex;
       align-items: center;
@@ -242,7 +242,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
       transform: translateX(-50%);
       width: 18px;
       height: 7px;
-      background: rgba(27, 22, 24, 0.35);
+      background: rgba(22, 26, 27, 0.35);
       border-radius: 50%;
       filter: blur(1.5px);
       transition: all 0.18s cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -257,7 +257,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
     .footprint-marker {
       width: 24px;
       height: 24px;
-      background: #D61F4C;
+      background: #CA452E;
       border: 2.5px solid #ffffff;
       color: #ffffff;
       font-size: 11px;
@@ -273,7 +273,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
     .ripple {
       position: absolute;
       border-radius: 50%;
-      background: rgba(244, 63, 104, 0.35);
+      background: rgba(56, 186, 200, 0.35);
       transform: scale(0);
       animation: rippleEffect 0.6s ease-out;
       pointer-events: none;
@@ -332,7 +332,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
         type: 'fill',
         source: 'footprint-source',
         paint: {
-          'fill-color': '#D61F4C',
+          'fill-color': '#0D6E7A',
           'fill-opacity': 0.24
         }
       });
@@ -342,7 +342,7 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
         type: 'line',
         source: 'footprint-source',
         paint: {
-          'line-color': '#F43F68',
+          'line-color': '#38BAC8',
           'line-width': 2.8,
           'line-dasharray': [2, 1]
         }
@@ -479,13 +479,13 @@ export const OwnerMapPinPickerModal: React.FC<OwnerMapPinPickerModalProps> = ({
             id: 'footprint-fill',
             type: 'fill',
             source: 'footprint-source',
-            paint: { 'fill-color': '#D61F4C', 'fill-opacity': 0.24 }
+            paint: { 'fill-color': '#0D6E7A', 'fill-opacity': 0.24 }
           });
           map.addLayer({
             id: 'footprint-stroke',
             type: 'line',
             source: 'footprint-source',
-            paint: { 'line-color': '#F43F68', 'line-width': 2.8, 'line-dasharray': [2, 1] }
+            paint: { 'line-color': '#38BAC8', 'line-width': 2.8, 'line-dasharray': [2, 1] }
           });
         }
       });
@@ -814,7 +814,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
     borderRadius: 24,
     padding: 3,
-    shadowColor: '#1B1618',
+    shadowColor: '#161A1B',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.12,
     shadowRadius: 8,
@@ -832,7 +832,7 @@ const styles = StyleSheet.create({
   },
   stylePillActive: {
     backgroundColor: OWNER_COLORS.surface,
-    shadowColor: '#1B1618',
+    shadowColor: '#161A1B',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 3,
@@ -860,7 +860,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     paddingHorizontal: 12,
     gap: 5,
-    shadowColor: '#1B1618',
+    shadowColor: '#161A1B',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.12,
     shadowRadius: 8,
@@ -908,7 +908,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    shadowColor: '#1B1618',
+    shadowColor: '#161A1B',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.15,
     shadowRadius: 8,

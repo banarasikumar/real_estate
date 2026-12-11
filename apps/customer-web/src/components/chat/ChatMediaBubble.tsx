@@ -81,7 +81,7 @@ const WebVoiceNotePlayer: React.FC<WebVoiceNotePlayerProps> = ({
   return (
     <div
       className={`flex items-center gap-2.5 min-w-[230px] max-w-[300px] py-1 ${
-        isOutgoing ? "text-white dark:text-white" : "text-[#1B1618] dark:text-[#FDF9FA]"
+        isOutgoing ? "text-white dark:text-white" : "text-[#161A1B] dark:text-[#F2F6F7]"
       }`}
     >
       {src && (
@@ -112,8 +112,8 @@ const WebVoiceNotePlayer: React.FC<WebVoiceNotePlayerProps> = ({
         disabled={!src}
         className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 transition-transform active:scale-95 ${
           isOutgoing
-            ? "bg-white dark:bg-white text-[#D61F4C] dark:text-[#F43F68] shadow-sm"
-            : "bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white shadow-sm"
+            ? "bg-white text-[#0D6E7A] shadow-sm"
+            : "bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] shadow-sm"
         } disabled:opacity-40`}
       >
         {playing ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
@@ -139,8 +139,8 @@ const WebVoiceNotePlayer: React.FC<WebVoiceNotePlayerProps> = ({
                         ? "bg-white dark:bg-white"
                         : "bg-white/40 dark:bg-white/40"
                       : active
-                      ? "bg-[#D61F4C] dark:bg-[#F43F68]"
-                      : "bg-[#EAE2DA] dark:bg-[#3A2F35]"
+                      ? "bg-[#0D6E7A] dark:bg-[#38BAC8]"
+                      : "bg-[#E4DDD2] dark:bg-[#2A393F]"
                   }`}
                   style={{ height: `${Math.max(18, Math.round(val * 100))}%` }}
                 />
@@ -152,7 +152,7 @@ const WebVoiceNotePlayer: React.FC<WebVoiceNotePlayerProps> = ({
         <div className="flex items-center justify-between mt-0.5">
           <span
             className={`text-[10px] tabular-nums ${
-              isOutgoing ? "text-white/80 dark:text-white/85" : "text-[#83777C] dark:text-[#B8A7AE]"
+              isOutgoing ? "text-white/80 dark:text-white/85" : "text-[#5E6668] dark:text-[#97A8AE]"
             }`}
           >
             {playing ? formatDurationMs(positionMs) : formatDurationMs(durationMs)}
@@ -163,7 +163,7 @@ const WebVoiceNotePlayer: React.FC<WebVoiceNotePlayerProps> = ({
             className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full transition-colors ${
               isOutgoing
                 ? "bg-white/20 dark:bg-black/15 text-white dark:text-white hover:bg-white/30"
-                : "bg-[#F5EFEA] dark:bg-[#261F23] text-[#6D6266] dark:text-[#B8A7AE] hover:bg-[#EAE2DA] dark:hover:bg-[#3A2F35]"
+                : "bg-[#F1ECE4] dark:bg-[#1D292E] text-[#3E484B] dark:text-[#97A8AE] hover:bg-[#E4DDD2] dark:hover:bg-[#2A393F]"
             }`}
           >
             {SPEEDS[speedIdx]}x
@@ -196,12 +196,12 @@ const getDocBadge = (fileName: string, mimeType: string) => {
   if (lower.includes("xls") || lower.includes("sheet") || lower.includes("excel")) {
     return {
       label: "XLS",
-      cls: "bg-[#FFF0F3] text-[#D61F4C] border-[#F7C6D2] dark:bg-[#351722] dark:text-[#F43F68] dark:border-[#5E2538]",
+      cls: "bg-[#E7F4F5] text-[#0D6E7A] border-[#B5DCE0] dark:bg-[#112D32] dark:text-[#38BAC8] dark:border-[#1F4E56]",
     };
   }
   return {
     label: "DOC",
-    cls: "bg-[#FBF4E8] text-[#B5813C] border-[#EDD9BC] dark:bg-[#2E2316] dark:text-[#E0B06A] dark:border-[#4D3A22]",
+    cls: "bg-[#FAF2E6] text-[#946526] border-[#E7D4B6] dark:bg-[#272015] dark:text-[#D9A760] dark:border-[#4A3B22]",
   };
 };
 
@@ -313,7 +313,7 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
             className={`flex items-center gap-2.5 p-2.5 rounded-xl border min-w-[220px] max-w-[290px] ${
               isOutgoing
                 ? "bg-white/15 dark:bg-black/15 border-white/25 dark:border-black/15 text-white dark:text-white"
-                : "bg-[#FDFBF7] dark:bg-[#261F23] border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA]"
+                : "bg-[#FAF7F2] dark:bg-[#1D292E] border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7]"
             }`}
           >
             <div
@@ -325,7 +325,7 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
               <p className="text-xs font-semibold truncate">{doc.file_name}</p>
               <p
                 className={`text-[10px] ${
-                  isOutgoing ? "text-white/80 dark:text-white/80" : "text-[#83777C] dark:text-[#B8A7AE]"
+                  isOutgoing ? "text-white/80 dark:text-white/80" : "text-[#5E6668] dark:text-[#97A8AE]"
                 }`}
               >
                 {formatFileSize(doc.size_bytes)}
@@ -340,7 +340,7 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
                   className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                     isOutgoing
                       ? "hover:bg-white/20 text-white dark:text-white"
-                      : "hover:bg-[#EAE2DA] dark:hover:bg-[#3A2F35] text-[#6D6266] dark:text-[#B8A7AE]"
+                      : "hover:bg-[#E4DDD2] dark:hover:bg-[#2A393F] text-[#3E484B] dark:text-[#97A8AE]"
                   }`}
                 >
                   <Eye className="w-4 h-4" />
@@ -356,7 +356,7 @@ export const ChatMediaBubble: React.FC<ChatMediaBubbleProps> = ({
                   className={`p-1.5 rounded-lg transition-colors ${
                     isOutgoing
                       ? "hover:bg-white/20 text-white dark:text-white"
-                      : "hover:bg-[#EAE2DA] dark:hover:bg-[#3A2F35] text-[#6D6266] dark:text-[#B8A7AE]"
+                      : "hover:bg-[#E4DDD2] dark:hover:bg-[#2A393F] text-[#3E484B] dark:text-[#97A8AE]"
                   }`}
                 >
                   <Download className="w-4 h-4" />

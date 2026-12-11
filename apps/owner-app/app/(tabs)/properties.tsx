@@ -747,7 +747,7 @@ const styles = StyleSheet.create({
   },
   trashCard: {
     borderColor: OWNER_COLORS.dangerBorder,
-    backgroundColor: '#FFFDFD',
+    backgroundColor: '#FFFFFF',
   },
   cardImage: {
     width: '100%',

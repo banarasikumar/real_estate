@@ -33,16 +33,16 @@ export const ChatPdfPreviewModal: React.FC<ChatPdfPreviewModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-[#1C171A] rounded-2xl shadow-2xl w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden border border-[#EAE2DA] dark:border-[#3A2F35]"
+        className="bg-white dark:bg-[#151E22] rounded-2xl shadow-2xl w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden border border-[#E4DDD2] dark:border-[#2A393F]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#EAE2DA] dark:border-[#3A2F35] flex items-center justify-between gap-3 bg-[#FDFBF7] dark:bg-[#261F23]">
+        <div className="px-4 py-3 border-b border-[#E4DDD2] dark:border-[#2A393F] flex items-center justify-between gap-3 bg-[#FAF7F2] dark:bg-[#1D292E]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] flex items-center justify-center flex-shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] flex items-center justify-center flex-shrink-0">
               <FileText className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA] truncate">
+            <h3 className="text-sm font-semibold text-[#161A1B] dark:text-[#F2F6F7] truncate">
               {fileName}
             </h3>
           </div>
@@ -52,7 +52,7 @@ export const ChatPdfPreviewModal: React.FC<ChatPdfPreviewModalProps> = ({
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#1C171A] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23] transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#151E22] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E] transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Open Tab</span>
@@ -60,7 +60,7 @@ export const ChatPdfPreviewModal: React.FC<ChatPdfPreviewModalProps> = ({
             <a
               href={url}
               download={fileName}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download</span>
@@ -68,7 +68,7 @@ export const ChatPdfPreviewModal: React.FC<ChatPdfPreviewModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23] transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-[#3E484B] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E] transition-colors cursor-pointer"
               title="Close"
             >
               <X className="w-5 h-5" />
@@ -77,7 +77,7 @@ export const ChatPdfPreviewModal: React.FC<ChatPdfPreviewModalProps> = ({
         </div>
 
         {/* Inline PDF Frame */}
-        <div className="flex-1 bg-[#F5EFEA] dark:bg-[#120F11]">
+        <div className="flex-1 bg-[#F1ECE4] dark:bg-[#0E1417]">
           <iframe
             src={url}
             title={fileName}

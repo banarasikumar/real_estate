@@ -240,14 +240,14 @@ export default function InteractiveMortgageCalculator({
     applicationFee,
   ]);
 
-  // Velvet Rose + Champagne Gold tonal slices
+  // Adriatic Atelier + Champagne Brass tonal slices
   const palette = useMemo(
     () => ({
-      s1: isDark ? '#F43F68' : '#9E1238',
-      s2: '#D61F4C',
-      s3: isDark ? '#A82247' : '#B84A67',
-      s4: isDark ? '#E0B06A' : '#B5813C',
-      track: isDark ? '#3A2F35' : '#EAE2DA',
+      s1: isDark ? '#38BAC8' : '#084D56',
+      s2: '#0D6E7A',
+      s3: isDark ? '#15525B' : '#2E7E87',
+      s4: isDark ? '#D9A760' : '#946526',
+      track: isDark ? '#2A393F' : '#E4DDD2',
     }),
     [isDark]
   );
@@ -292,20 +292,20 @@ export default function InteractiveMortgageCalculator({
   let accumulatedOffset = 0;
 
   return (
-    <div className="w-full relative overflow-hidden rounded-3xl bg-white dark:bg-[#1C171A] border border-[#EAE2DA] dark:border-[#3A2F35] shadow-card transition-all duration-300">
+    <div className="w-full relative overflow-hidden rounded-3xl bg-white dark:bg-[#151E22] border border-[#E4DDD2] dark:border-[#2A393F] shadow-card transition-all duration-300">
       <div className="relative p-6 sm:p-8 space-y-8">
         {/* Header & Mode Switcher */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-[#EAE2DA] dark:border-[#3A2F35]">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-[#E4DDD2] dark:border-[#2A393F]">
           <div>
             <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-xl bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] border border-[#F7C6D2] dark:border-[#5E2538]">
+              <span className="p-1.5 rounded-xl bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] border border-[#B5DCE0] dark:border-[#1F4E56]">
                 <Sparkles className="w-4 h-4" />
               </span>
-              <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1B1618] dark:text-[#FDF9FA]">
+              <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-[#161A1B] dark:text-[#F2F6F7]">
                 Payment, EMI &amp; Stamp Duty
               </h3>
             </div>
-            <p className="text-xs sm:text-sm text-[#6D6266] dark:text-[#B8A7AE] mt-1">
+            <p className="text-xs sm:text-sm text-[#3E484B] dark:text-[#97A8AE] mt-1">
               {activeMode === 'SALE'
                 ? 'Transparent EMI schedule, Indian state stamp duty, and zero-brokerage savings'
                 : 'Complete monthly living costs and refundable move-in deposit estimate'}
@@ -313,14 +313,14 @@ export default function InteractiveMortgageCalculator({
           </div>
 
           <div className="flex items-center gap-2 self-stretch sm:self-auto">
-            <div className="inline-flex p-1 rounded-2xl bg-[#F5EFEA] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] w-full sm:w-auto">
+            <div className="inline-flex p-1 rounded-2xl bg-[#F1ECE4] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setActiveMode('SALE')}
                 className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                   activeMode === 'SALE'
-                    ? 'bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white shadow-xs'
-                    : 'text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA]'
+                    ? 'bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] shadow-xs'
+                    : 'text-[#3E484B] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7]'
                 }`}
               >
                 Purchase EMI
@@ -330,8 +330,8 @@ export default function InteractiveMortgageCalculator({
                 onClick={() => setActiveMode('RENT')}
                 className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                   activeMode === 'RENT'
-                    ? 'bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white shadow-xs'
-                    : 'text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA]'
+                    ? 'bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] shadow-xs'
+                    : 'text-[#3E484B] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7]'
                 }`}
               >
                 Rental Cost
@@ -341,7 +341,7 @@ export default function InteractiveMortgageCalculator({
               type="button"
               onClick={handleReset}
               title="Reset calculator"
-              className="p-2.5 rounded-xl bg-[#F5EFEA] dark:bg-[#261F23] hover:bg-[#EAE2DA] dark:hover:bg-[#3A2F35] text-[#6D6266] dark:text-[#B8A7AE] transition-all border border-[#EAE2DA] dark:border-[#3A2F35] hidden sm:flex items-center justify-center cursor-pointer"
+              className="p-2.5 rounded-xl bg-[#F1ECE4] dark:bg-[#1D292E] hover:bg-[#E4DDD2] dark:hover:bg-[#2A393F] text-[#3E484B] dark:text-[#97A8AE] transition-all border border-[#E4DDD2] dark:border-[#2A393F] hidden sm:flex items-center justify-center cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
@@ -354,17 +354,17 @@ export default function InteractiveMortgageCalculator({
             {activeMode === 'SALE' ? (
               <div className="space-y-5">
                 {/* 1. Home Price */}
-                <div className="bg-[#FDFBF7] dark:bg-[#261F23] rounded-2xl p-4 sm:p-5 border border-[#EAE2DA] dark:border-[#3A2F35]">
+                <div className="bg-[#FAF7F2] dark:bg-[#1D292E] rounded-2xl p-4 sm:p-5 border border-[#E4DDD2] dark:border-[#2A393F]">
                   <div className="flex justify-between items-center mb-2">
-                    <label className="text-xs font-bold uppercase tracking-wider text-[#83777C] dark:text-[#B8A7AE]">
+                    <label className="text-xs font-bold uppercase tracking-wider text-[#5E6668] dark:text-[#97A8AE]">
                       Residence Price (INR)
                     </label>
-                    <span className="text-xs font-medium text-[#D61F4C] dark:text-[#F43F68] tabular-nums">
+                    <span className="text-xs font-medium text-[#0D6E7A] dark:text-[#38BAC8] tabular-nums">
                       {formatPriceInCurrency(homePrice, displayCurrency)}
                     </span>
                   </div>
                   <div className="relative flex items-center">
-                    <span className="absolute left-4 text-xl font-bold text-[#83777C] dark:text-[#B8A7AE]">
+                    <span className="absolute left-4 text-xl font-bold text-[#5E6668] dark:text-[#97A8AE]">
                       {currencySymbol}
                     </span>
                     <input
@@ -374,22 +374,22 @@ export default function InteractiveMortgageCalculator({
                         const val = parseFloat(e.target.value.replace(/[^0-9]/g, ''));
                         setHomePrice(isNaN(val) ? 0 : val);
                       }}
-                      className="w-full pl-9 pr-4 py-3 bg-white dark:bg-[#1C171A] rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35] text-2xl font-bold text-[#1B1618] dark:text-[#FDF9FA] focus:outline-none focus:ring-2 focus:ring-[#D61F4C]/20 dark:focus:ring-[#F43F68]/20 focus:border-[#D61F4C] dark:focus:border-[#F43F68] tabular-nums"
+                      className="w-full pl-9 pr-4 py-3 bg-white dark:bg-[#151E22] rounded-xl border border-[#E4DDD2] dark:border-[#2A393F] text-2xl font-bold text-[#161A1B] dark:text-[#F2F6F7] focus:outline-none focus:ring-2 focus:ring-[#0D6E7A]/20 dark:focus:ring-[#38BAC8]/20 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] tabular-nums"
                     />
                   </div>
                 </div>
 
                 {/* 2. Down Payment */}
-                <div className="bg-[#FDFBF7] dark:bg-[#261F23] rounded-2xl p-4 sm:p-5 border border-[#EAE2DA] dark:border-[#3A2F35] space-y-3">
+                <div className="bg-[#FAF7F2] dark:bg-[#1D292E] rounded-2xl p-4 sm:p-5 border border-[#E4DDD2] dark:border-[#2A393F] space-y-3">
                   <div className="flex justify-between items-baseline">
-                    <label className="text-xs font-bold uppercase tracking-wider text-[#83777C] dark:text-[#B8A7AE]">
+                    <label className="text-xs font-bold uppercase tracking-wider text-[#5E6668] dark:text-[#97A8AE]">
                       Down Payment
                     </label>
                     <div className="text-right">
-                      <span className="text-lg font-bold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
+                      <span className="text-lg font-bold text-[#161A1B] dark:text-[#F2F6F7] tabular-nums">
                         {formatAmount(saleCalculations.downPaymentAmount, displayCurrency)}
                       </span>
-                      <span className="ml-1.5 text-xs font-bold px-2 py-0.5 rounded-full bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68]">
+                      <span className="ml-1.5 text-xs font-bold px-2 py-0.5 rounded-full bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8]">
                         {downPaymentPercent}%
                       </span>
                     </div>
@@ -401,7 +401,7 @@ export default function InteractiveMortgageCalculator({
                     step={1}
                     value={downPaymentPercent}
                     onChange={(e) => setDownPaymentPercent(Number(e.target.value))}
-                    className="w-full h-2 bg-[#EAE2DA] dark:bg-[#3A2F35] rounded-lg appearance-none cursor-pointer accent-[#D61F4C] dark:accent-[#F43F68]"
+                    className="w-full h-2 bg-[#E4DDD2] dark:bg-[#2A393F] rounded-lg appearance-none cursor-pointer accent-[#0D6E7A] dark:accent-[#38BAC8]"
                   />
                   <div className="flex items-center gap-2 pt-1">
                     {[10, 15, 20, 25, 30].map((pct) => (
@@ -411,17 +411,17 @@ export default function InteractiveMortgageCalculator({
                         onClick={() => setDownPaymentPercent(pct)}
                         className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                           downPaymentPercent === pct
-                            ? 'bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white'
-                            : 'bg-white dark:bg-[#1C171A] text-[#6D6266] dark:text-[#B8A7AE] border border-[#EAE2DA] dark:border-[#3A2F35]'
+                            ? 'bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618]'
+                            : 'bg-white dark:bg-[#151E22] text-[#3E484B] dark:text-[#97A8AE] border border-[#E4DDD2] dark:border-[#2A393F]'
                         }`}
                       >
                         {pct}%
                       </button>
                     ))}
                   </div>
-                  <div className="flex justify-between text-[11px] text-[#83777C] dark:text-[#B8A7AE]">
+                  <div className="flex justify-between text-[11px] text-[#5E6668] dark:text-[#97A8AE]">
                     <span>Loan Principal:</span>
-                    <span className="font-semibold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
+                    <span className="font-semibold text-[#161A1B] dark:text-[#F2F6F7] tabular-nums">
                       {formatAmount(saleCalculations.principalLoan, displayCurrency)} ({100 - downPaymentPercent}% LTV)
                     </span>
                   </div>
@@ -429,28 +429,28 @@ export default function InteractiveMortgageCalculator({
 
                 {/* 3. Interest Rate & Loan Term */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="bg-[#FDFBF7] dark:bg-[#261F23] rounded-2xl p-4 border border-[#EAE2DA] dark:border-[#3A2F35] space-y-3">
+                  <div className="bg-[#FAF7F2] dark:bg-[#1D292E] rounded-2xl p-4 border border-[#E4DDD2] dark:border-[#2A393F] space-y-3">
                     <div className="flex justify-between items-center">
-                      <label className="text-xs font-bold uppercase tracking-wider text-[#83777C] dark:text-[#B8A7AE]">
+                      <label className="text-xs font-bold uppercase tracking-wider text-[#5E6668] dark:text-[#97A8AE]">
                         Interest Rate
                       </label>
-                      <div className="flex items-center gap-1 bg-white dark:bg-[#1C171A] p-1 rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35]">
+                      <div className="flex items-center gap-1 bg-white dark:bg-[#151E22] p-1 rounded-xl border border-[#E4DDD2] dark:border-[#2A393F]">
                         <button
                           type="button"
                           onClick={() => setInterestRate((p) => Math.max(6.0, +(p - 0.1).toFixed(2)))}
                           aria-label="Decrease rate"
-                          className="w-6 h-6 rounded-lg bg-[#F5EFEA] dark:bg-[#261F23] flex items-center justify-center text-[#1B1618] dark:text-[#FDF9FA] cursor-pointer"
+                          className="w-6 h-6 rounded-lg bg-[#F1ECE4] dark:bg-[#1D292E] flex items-center justify-center text-[#161A1B] dark:text-[#F2F6F7] cursor-pointer"
                         >
                           <Minus className="w-3 h-3" />
                         </button>
-                        <span className="w-14 text-center font-bold text-xs text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
+                        <span className="w-14 text-center font-bold text-xs text-[#161A1B] dark:text-[#F2F6F7] tabular-nums">
                           {interestRate.toFixed(2)}%
                         </span>
                         <button
                           type="button"
                           onClick={() => setInterestRate((p) => Math.min(14.0, +(p + 0.1).toFixed(2)))}
                           aria-label="Increase rate"
-                          className="w-6 h-6 rounded-lg bg-[#F5EFEA] dark:bg-[#261F23] flex items-center justify-center text-[#1B1618] dark:text-[#FDF9FA] cursor-pointer"
+                          className="w-6 h-6 rounded-lg bg-[#F1ECE4] dark:bg-[#1D292E] flex items-center justify-center text-[#161A1B] dark:text-[#F2F6F7] cursor-pointer"
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -463,12 +463,12 @@ export default function InteractiveMortgageCalculator({
                       step={0.1}
                       value={interestRate}
                       onChange={(e) => setInterestRate(parseFloat(e.target.value))}
-                      className="w-full h-1.5 bg-[#EAE2DA] dark:bg-[#3A2F35] rounded-lg appearance-none cursor-pointer accent-[#D61F4C] dark:accent-[#F43F68]"
+                      className="w-full h-1.5 bg-[#E4DDD2] dark:bg-[#2A393F] rounded-lg appearance-none cursor-pointer accent-[#0D6E7A] dark:accent-[#38BAC8]"
                     />
                   </div>
 
-                  <div className="bg-[#FDFBF7] dark:bg-[#261F23] rounded-2xl p-4 border border-[#EAE2DA] dark:border-[#3A2F35] space-y-2.5">
-                    <label className="text-xs font-bold uppercase tracking-wider text-[#83777C] dark:text-[#B8A7AE] block">
+                  <div className="bg-[#FAF7F2] dark:bg-[#1D292E] rounded-2xl p-4 border border-[#E4DDD2] dark:border-[#2A393F] space-y-2.5">
+                    <label className="text-xs font-bold uppercase tracking-wider text-[#5E6668] dark:text-[#97A8AE] block">
                       Loan Tenure
                     </label>
                     <div className="grid grid-cols-3 gap-1.5">
@@ -483,8 +483,8 @@ export default function InteractiveMortgageCalculator({
                           onClick={() => setLoanTerm(term.id as LoanTermType)}
                           className={`py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                             loanTerm === term.id
-                              ? 'bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white border-transparent'
-                              : 'bg-white dark:bg-[#1C171A] text-[#6D6266] dark:text-[#B8A7AE] border-[#EAE2DA] dark:border-[#3A2F35]'
+                              ? 'bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] border-transparent'
+                              : 'bg-white dark:bg-[#151E22] text-[#3E484B] dark:text-[#97A8AE] border-[#E4DDD2] dark:border-[#2A393F]'
                           }`}
                         >
                           {term.label}
@@ -495,18 +495,18 @@ export default function InteractiveMortgageCalculator({
                 </div>
 
                 {/* 4. Taxes, Insurance & Society Maint. */}
-                <div className="bg-[#FDFBF7] dark:bg-[#261F23] rounded-2xl p-4 sm:p-5 border border-[#EAE2DA] dark:border-[#3A2F35] space-y-3">
+                <div className="bg-[#FAF7F2] dark:bg-[#1D292E] rounded-2xl p-4 sm:p-5 border border-[#E4DDD2] dark:border-[#2A393F] space-y-3">
                   <div className="flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-[#83777C] dark:text-[#B8A7AE]" />
-                    <label className="text-xs font-bold uppercase tracking-wider text-[#83777C] dark:text-[#B8A7AE]">
+                    <Layers className="w-4 h-4 text-[#5E6668] dark:text-[#97A8AE]" />
+                    <label className="text-xs font-bold uppercase tracking-wider text-[#5E6668] dark:text-[#97A8AE]">
                       Property Tax, Insurance &amp; Society Maintenance
                     </label>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="bg-white dark:bg-[#1C171A] p-3 rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35]">
-                      <div className="flex justify-between text-xs text-[#6D6266] dark:text-[#B8A7AE] mb-1">
+                    <div className="bg-white dark:bg-[#151E22] p-3 rounded-xl border border-[#E4DDD2] dark:border-[#2A393F]">
+                      <div className="flex justify-between text-xs text-[#3E484B] dark:text-[#97A8AE] mb-1">
                         <span>Tax</span>
-                        <span className="font-bold text-[#D61F4C] dark:text-[#F43F68]">{taxRate}%/yr</span>
+                        <span className="font-bold text-[#0D6E7A] dark:text-[#38BAC8]">{taxRate}%/yr</span>
                       </div>
                       <input
                         type="range"
@@ -515,13 +515,13 @@ export default function InteractiveMortgageCalculator({
                         step={0.05}
                         value={taxRate}
                         onChange={(e) => setTaxRate(parseFloat(e.target.value))}
-                        className="w-full h-1.5 bg-[#EAE2DA] dark:bg-[#3A2F35] rounded-lg appearance-none cursor-pointer accent-[#D61F4C] dark:accent-[#F43F68]"
+                        className="w-full h-1.5 bg-[#E4DDD2] dark:bg-[#2A393F] rounded-lg appearance-none cursor-pointer accent-[#0D6E7A] dark:accent-[#38BAC8]"
                       />
                     </div>
-                    <div className="bg-white dark:bg-[#1C171A] p-3 rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35]">
-                      <div className="flex justify-between text-xs text-[#6D6266] dark:text-[#B8A7AE] mb-1">
+                    <div className="bg-white dark:bg-[#151E22] p-3 rounded-xl border border-[#E4DDD2] dark:border-[#2A393F]">
+                      <div className="flex justify-between text-xs text-[#3E484B] dark:text-[#97A8AE] mb-1">
                         <span>Insurance</span>
-                        <span className="font-bold text-[#1B1618] dark:text-[#FDF9FA]">
+                        <span className="font-bold text-[#161A1B] dark:text-[#F2F6F7]">
                           {formatAmount(homeInsuranceMonthly, displayCurrency)}
                         </span>
                       </div>
@@ -532,13 +532,13 @@ export default function InteractiveMortgageCalculator({
                         step={250}
                         value={homeInsuranceMonthly}
                         onChange={(e) => setHomeInsuranceMonthly(parseInt(e.target.value, 10))}
-                        className="w-full h-1.5 bg-[#EAE2DA] dark:bg-[#3A2F35] rounded-lg appearance-none cursor-pointer accent-[#D61F4C] dark:accent-[#F43F68]"
+                        className="w-full h-1.5 bg-[#E4DDD2] dark:bg-[#2A393F] rounded-lg appearance-none cursor-pointer accent-[#0D6E7A] dark:accent-[#38BAC8]"
                       />
                     </div>
-                    <div className="bg-white dark:bg-[#1C171A] p-3 rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35]">
-                      <div className="flex justify-between text-xs text-[#6D6266] dark:text-[#B8A7AE] mb-1">
+                    <div className="bg-white dark:bg-[#151E22] p-3 rounded-xl border border-[#E4DDD2] dark:border-[#2A393F]">
+                      <div className="flex justify-between text-xs text-[#3E484B] dark:text-[#97A8AE] mb-1">
                         <span>Society HOA</span>
-                        <span className="font-bold text-[#B5813C] dark:text-[#E0B06A]">
+                        <span className="font-bold text-[#946526] dark:text-[#D9A760]">
                           {formatAmount(hoaMonthly, displayCurrency)}
                         </span>
                       </div>
@@ -549,22 +549,22 @@ export default function InteractiveMortgageCalculator({
                         step={500}
                         value={hoaMonthly}
                         onChange={(e) => setHoaMonthly(parseInt(e.target.value, 10))}
-                        className="w-full h-1.5 bg-[#EAE2DA] dark:bg-[#3A2F35] rounded-lg appearance-none cursor-pointer accent-[#B5813C] dark:accent-[#E0B06A]"
+                        className="w-full h-1.5 bg-[#E4DDD2] dark:bg-[#2A393F] rounded-lg appearance-none cursor-pointer accent-[#946526] dark:accent-[#D9A760]"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* 5. INDIAN STATE STAMP DUTY & REGISTRATION ESTIMATOR */}
-                <div className="bg-[#FBF4E8] dark:bg-[#2E2316] rounded-2xl p-4 sm:p-5 border border-[#EDD9BC] dark:border-[#4D3A22] space-y-4">
+                <div className="bg-[#FAF2E6] dark:bg-[#272015] rounded-2xl p-4 sm:p-5 border border-[#E7D4B6] dark:border-[#4A3B22] space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Landmark className="w-4 h-4 text-[#B5813C] dark:text-[#E0B06A]" />
-                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#B5813C] dark:text-[#E0B06A]">
+                      <Landmark className="w-4 h-4 text-[#946526] dark:text-[#D9A760]" />
+                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#946526] dark:text-[#D9A760]">
                         Indian Stamp Duty &amp; Registration Estimator
                       </h4>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] border border-[#F7C6D2] dark:border-[#5E2538]">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] border border-[#B5DCE0] dark:border-[#1F4E56]">
                       <Check className="w-3 h-3" />
                       Zero Buyer Brokerage (Save {formatPriceInCurrency(closingCosts.brokerageSavings, displayCurrency)})
                     </span>
@@ -572,13 +572,13 @@ export default function InteractiveMortgageCalculator({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                     <div>
-                      <label className="block text-[11px] font-bold text-[#6D6266] dark:text-[#B8A7AE] mb-1">
+                      <label className="block text-[11px] font-bold text-[#3E484B] dark:text-[#97A8AE] mb-1">
                         Select State / Metro Circle
                       </label>
                       <select
                         value={selectedStateCode}
                         onChange={(e) => setSelectedStateCode(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1C171A] border border-[#EAE2DA] dark:border-[#3A2F35] text-xs font-semibold text-[#1B1618] dark:text-[#FDF9FA] outline-none cursor-pointer"
+                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#151E22] border border-[#E4DDD2] dark:border-[#2A393F] text-xs font-semibold text-[#161A1B] dark:text-[#F2F6F7] outline-none cursor-pointer"
                       >
                         {INDIAN_STAMP_DUTY_STATES.map((st) => (
                           <option key={st.code} value={st.code}>
@@ -593,8 +593,8 @@ export default function InteractiveMortgageCalculator({
                       onClick={() => setIsFemaleBuyer(!isFemaleBuyer)}
                       className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer mt-4 sm:mt-4 ${
                         isFemaleBuyer
-                          ? 'bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white border-transparent'
-                          : 'bg-white dark:bg-[#1C171A] text-[#1B1618] dark:text-[#FDF9FA] border-[#EAE2DA] dark:border-[#3A2F35]'
+                          ? 'bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] border-transparent'
+                          : 'bg-white dark:bg-[#151E22] text-[#161A1B] dark:text-[#F2F6F7] border-[#E4DDD2] dark:border-[#2A393F]'
                       }`}
                     >
                       <span>Female Co-Owner Rebate</span>
@@ -602,34 +602,34 @@ export default function InteractiveMortgageCalculator({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#EDD9BC] dark:border-[#4D3A22] text-xs">
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E7D4B6] dark:border-[#4A3B22] text-xs">
                     <div>
-                      <span className="text-[#6D6266] dark:text-[#B8A7AE] block text-[11px]">
+                      <span className="text-[#3E484B] dark:text-[#97A8AE] block text-[11px]">
                         Stamp Duty ({closingCosts.effectiveStampRate}%)
                       </span>
-                      <span className="font-bold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
+                      <span className="font-bold text-[#161A1B] dark:text-[#F2F6F7] tabular-nums">
                         {formatAmount(closingCosts.stampDuty, displayCurrency)}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[#6D6266] dark:text-[#B8A7AE] block text-[11px]">
+                      <span className="text-[#3E484B] dark:text-[#97A8AE] block text-[11px]">
                         Registration Fee
                       </span>
-                      <span className="font-bold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
+                      <span className="font-bold text-[#161A1B] dark:text-[#F2F6F7] tabular-nums">
                         {formatAmount(closingCosts.registrationFee, displayCurrency)}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[#6D6266] dark:text-[#B8A7AE] block text-[11px]">
+                      <span className="text-[#3E484B] dark:text-[#97A8AE] block text-[11px]">
                         Total Closing Cost
                       </span>
-                      <span className="font-extrabold text-[#D61F4C] dark:text-[#F43F68] tabular-nums">
+                      <span className="font-extrabold text-[#0D6E7A] dark:text-[#38BAC8] tabular-nums">
                         {formatAmount(closingCosts.totalClosingCosts, displayCurrency)}
                       </span>
                     </div>
                   </div>
                   {closingCosts.femaleRebateSavings > 0 && (
-                    <p className="text-[11px] font-semibold text-[#D61F4C] dark:text-[#F43F68]">
+                    <p className="text-[11px] font-semibold text-[#0D6E7A] dark:text-[#38BAC8]">
                       Woman-buyer concession saves {formatAmount(closingCosts.femaleRebateSavings, displayCurrency)} in {closingCosts.state.name}.
                     </p>
                   )}
@@ -638,17 +638,17 @@ export default function InteractiveMortgageCalculator({
             ) : (
               /* RENT CONTROLS */
               <div className="space-y-5">
-                <div className="bg-[#FDFBF7] dark:bg-[#261F23] rounded-2xl p-4 sm:p-5 border border-[#EAE2DA] dark:border-[#3A2F35]">
+                <div className="bg-[#FAF7F2] dark:bg-[#1D292E] rounded-2xl p-4 sm:p-5 border border-[#E4DDD2] dark:border-[#2A393F]">
                   <div className="flex justify-between items-center mb-2">
-                    <label className="text-xs font-bold uppercase tracking-wider text-[#83777C] dark:text-[#B8A7AE]">
+                    <label className="text-xs font-bold uppercase tracking-wider text-[#5E6668] dark:text-[#97A8AE]">
                       Monthly Base Rent
                     </label>
-                    <span className="text-xs font-medium text-[#83777C] dark:text-[#B8A7AE]">
+                    <span className="text-xs font-medium text-[#5E6668] dark:text-[#97A8AE]">
                       Per Month
                     </span>
                   </div>
                   <div className="relative flex items-center">
-                    <span className="absolute left-4 text-xl font-bold text-[#83777C] dark:text-[#B8A7AE]">
+                    <span className="absolute left-4 text-xl font-bold text-[#5E6668] dark:text-[#97A8AE]">
                       {currencySymbol}
                     </span>
                     <input
@@ -658,28 +658,28 @@ export default function InteractiveMortgageCalculator({
                         const val = parseFloat(e.target.value.replace(/[^0-9]/g, ''));
                         setBaseRent(isNaN(val) ? 0 : val);
                       }}
-                      className="w-full pl-9 pr-4 py-3 bg-white dark:bg-[#1C171A] rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35] text-2xl font-bold text-[#1B1618] dark:text-[#FDF9FA] outline-none tabular-nums"
+                      className="w-full pl-9 pr-4 py-3 bg-white dark:bg-[#151E22] rounded-xl border border-[#E4DDD2] dark:border-[#2A393F] text-2xl font-bold text-[#161A1B] dark:text-[#F2F6F7] outline-none tabular-nums"
                     />
                   </div>
                 </div>
 
-                <div className="bg-[#FDFBF7] dark:bg-[#261F23] rounded-2xl p-4 sm:p-5 border border-[#EAE2DA] dark:border-[#3A2F35] space-y-4">
+                <div className="bg-[#FAF7F2] dark:bg-[#1D292E] rounded-2xl p-4 sm:p-5 border border-[#E4DDD2] dark:border-[#2A393F] space-y-4">
                   <div className="flex justify-between items-center">
-                    <label className="text-xs font-bold uppercase tracking-wider text-[#83777C] dark:text-[#B8A7AE]">
+                    <label className="text-xs font-bold uppercase tracking-wider text-[#5E6668] dark:text-[#97A8AE]">
                       Estimated Monthly Utilities
                     </label>
-                    <span className="text-sm font-bold text-[#D61F4C] dark:text-[#F43F68] tabular-nums">
+                    <span className="text-sm font-bold text-[#0D6E7A] dark:text-[#38BAC8] tabular-nums">
                       +{formatAmount(rentCalculations.totalUtilities, displayCurrency)}/mo
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="bg-white dark:bg-[#1C171A] p-3 rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35] space-y-1.5">
-                      <div className="flex items-center gap-1.5 text-xs text-[#6D6266] dark:text-[#B8A7AE] font-semibold">
-                        <Zap className="w-3.5 h-3.5 text-[#B5813C] dark:text-[#E0B06A]" />
+                    <div className="bg-white dark:bg-[#151E22] p-3 rounded-xl border border-[#E4DDD2] dark:border-[#2A393F] space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-xs text-[#3E484B] dark:text-[#97A8AE] font-semibold">
+                        <Zap className="w-3.5 h-3.5 text-[#946526] dark:text-[#D9A760]" />
                         <span>Power</span>
                       </div>
-                      <div className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
+                      <div className="text-sm font-bold text-[#161A1B] dark:text-[#F2F6F7] tabular-nums">
                         {formatAmount(utilitiesElectric, displayCurrency)}
                       </div>
                       <input
@@ -689,15 +689,15 @@ export default function InteractiveMortgageCalculator({
                         step={250}
                         value={utilitiesElectric}
                         onChange={(e) => setUtilitiesElectric(parseInt(e.target.value, 10))}
-                        className="w-full h-1.5 bg-[#EAE2DA] dark:bg-[#3A2F35] rounded-lg appearance-none cursor-pointer accent-[#D61F4C] dark:accent-[#F43F68]"
+                        className="w-full h-1.5 bg-[#E4DDD2] dark:bg-[#2A393F] rounded-lg appearance-none cursor-pointer accent-[#0D6E7A] dark:accent-[#38BAC8]"
                       />
                     </div>
-                    <div className="bg-white dark:bg-[#1C171A] p-3 rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35] space-y-1.5">
-                      <div className="flex items-center gap-1.5 text-xs text-[#6D6266] dark:text-[#B8A7AE] font-semibold">
-                        <Droplets className="w-3.5 h-3.5 text-[#D61F4C] dark:text-[#F43F68]" />
+                    <div className="bg-white dark:bg-[#151E22] p-3 rounded-xl border border-[#E4DDD2] dark:border-[#2A393F] space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-xs text-[#3E484B] dark:text-[#97A8AE] font-semibold">
+                        <Droplets className="w-3.5 h-3.5 text-[#0D6E7A] dark:text-[#38BAC8]" />
                         <span>Water &amp; Maint.</span>
                       </div>
-                      <div className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
+                      <div className="text-sm font-bold text-[#161A1B] dark:text-[#F2F6F7] tabular-nums">
                         {formatAmount(utilitiesWater, displayCurrency)}
                       </div>
                       <input
@@ -707,15 +707,15 @@ export default function InteractiveMortgageCalculator({
                         step={100}
                         value={utilitiesWater}
                         onChange={(e) => setUtilitiesWater(parseInt(e.target.value, 10))}
-                        className="w-full h-1.5 bg-[#EAE2DA] dark:bg-[#3A2F35] rounded-lg appearance-none cursor-pointer accent-[#D61F4C] dark:accent-[#F43F68]"
+                        className="w-full h-1.5 bg-[#E4DDD2] dark:bg-[#2A393F] rounded-lg appearance-none cursor-pointer accent-[#0D6E7A] dark:accent-[#38BAC8]"
                       />
                     </div>
-                    <div className="bg-white dark:bg-[#1C171A] p-3 rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35] space-y-1.5">
-                      <div className="flex items-center gap-1.5 text-xs text-[#6D6266] dark:text-[#B8A7AE] font-semibold">
-                        <Wifi className="w-3.5 h-3.5 text-[#D61F4C] dark:text-[#F43F68]" />
+                    <div className="bg-white dark:bg-[#151E22] p-3 rounded-xl border border-[#E4DDD2] dark:border-[#2A393F] space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-xs text-[#3E484B] dark:text-[#97A8AE] font-semibold">
+                        <Wifi className="w-3.5 h-3.5 text-[#0D6E7A] dark:text-[#38BAC8]" />
                         <span>Fiber</span>
                       </div>
-                      <div className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA] tabular-nums">
+                      <div className="text-sm font-bold text-[#161A1B] dark:text-[#F2F6F7] tabular-nums">
                         {formatAmount(utilitiesFiber, displayCurrency)}
                       </div>
                       <input
@@ -725,41 +725,41 @@ export default function InteractiveMortgageCalculator({
                         step={100}
                         value={utilitiesFiber}
                         onChange={(e) => setUtilitiesFiber(parseInt(e.target.value, 10))}
-                        className="w-full h-1.5 bg-[#EAE2DA] dark:bg-[#3A2F35] rounded-lg appearance-none cursor-pointer accent-[#D61F4C] dark:accent-[#F43F68]"
+                        className="w-full h-1.5 bg-[#E4DDD2] dark:bg-[#2A393F] rounded-lg appearance-none cursor-pointer accent-[#0D6E7A] dark:accent-[#38BAC8]"
                       />
                     </div>
                   </div>
                 </div>
 
-                <div className="bg-[#1B1618] text-white rounded-2xl p-5 shadow-lg space-y-4">
+                <div className="bg-[#161A1B] text-white rounded-2xl p-5 shadow-lg space-y-4">
                   <div className="flex justify-between items-center border-b border-white/10 pb-3">
                     <div>
-                      <span className="text-xs font-medium uppercase tracking-wider text-[#B0A4A9]">
+                      <span className="text-xs font-medium uppercase tracking-wider text-[#8A9294]">
                         Upfront Move-In Outlay
                       </span>
                       <h4 className="text-2xl font-black text-white tabular-nums">
                         {formatAmount(rentCalculations.totalMoveInCost, displayCurrency)}
                       </h4>
                     </div>
-                    <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#351722] text-[#F43F68] border border-[#5E2538]">
+                    <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#112D32] text-[#38BAC8] border border-[#1F4E56]">
                       Refundable Deposit Included
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-3 text-xs">
                     <div className="bg-white/5 p-2.5 rounded-xl border border-white/10">
-                      <span className="text-[#B0A4A9] block">First Month</span>
+                      <span className="text-[#8A9294] block">First Month</span>
                       <span className="font-bold text-white tabular-nums">
                         {formatAmount(baseRent, displayCurrency)}
                       </span>
                     </div>
                     <div className="bg-white/5 p-2.5 rounded-xl border border-white/10">
-                      <span className="text-[#B0A4A9] block">Deposit ({securityDepositMonths}mo)</span>
+                      <span className="text-[#8A9294] block">Deposit ({securityDepositMonths}mo)</span>
                       <span className="font-bold text-white tabular-nums">
                         {formatAmount(rentCalculations.securityDeposit, displayCurrency)}
                       </span>
                     </div>
                     <div className="bg-white/5 p-2.5 rounded-xl border border-white/10">
-                      <span className="text-[#B0A4A9] block">Agreement Fee</span>
+                      <span className="text-[#8A9294] block">Agreement Fee</span>
                       <span className="font-bold text-white tabular-nums">
                         {formatAmount(applicationFee, displayCurrency)}
                       </span>
@@ -770,17 +770,17 @@ export default function InteractiveMortgageCalculator({
             )}
           </div>
 
-          {/* RIGHT COLUMN: MONOCHROME EMERALD TONAL DONUT */}
-          <div className="lg:col-span-5 flex flex-col items-center justify-center bg-[#FDFBF7] dark:bg-[#261F23] rounded-3xl p-6 border border-[#EAE2DA] dark:border-[#3A2F35] space-y-6">
+          {/* RIGHT COLUMN: ADRIATIC LAGOON TONAL DONUT */}
+          <div className="lg:col-span-5 flex flex-col items-center justify-center bg-[#FAF7F2] dark:bg-[#1D292E] rounded-3xl p-6 border border-[#E4DDD2] dark:border-[#2A393F] space-y-6">
             <div className="text-center w-full">
-              <span className="text-xs font-bold uppercase tracking-widest text-[#83777C] dark:text-[#B8A7AE]">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#5E6668] dark:text-[#97A8AE]">
                 {activeMode === 'SALE'
                   ? 'Estimated Total Monthly Payment'
                   : 'Estimated Total Monthly Outlay'}
               </span>
-              <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1B1618] dark:text-[#FDF9FA] mt-1 tabular-nums">
+              <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#161A1B] dark:text-[#F2F6F7] mt-1 tabular-nums">
                 {formatAmount(totalMonthlyCost, displayCurrency)}
-                <span className="text-sm font-semibold text-[#83777C] dark:text-[#B8A7AE] ml-1">
+                <span className="text-sm font-semibold text-[#5E6668] dark:text-[#97A8AE] ml-1">
                   /mo
                 </span>
               </div>
@@ -832,25 +832,25 @@ export default function InteractiveMortgageCalculator({
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-4 text-center">
                 {activeHoveredSliceData ? (
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#83777C] dark:text-[#B8A7AE] block truncate max-w-[120px]">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#5E6668] dark:text-[#97A8AE] block truncate max-w-[120px]">
                       {activeHoveredSliceData.label}
                     </span>
-                    <span className="text-lg font-extrabold text-[#1B1618] dark:text-[#FDF9FA] block tabular-nums">
+                    <span className="text-lg font-extrabold text-[#161A1B] dark:text-[#F2F6F7] block tabular-nums">
                       {formatAmount(activeHoveredSliceData.amount, displayCurrency)}
                     </span>
-                    <span className="text-[11px] font-semibold text-[#D61F4C] dark:text-[#F43F68] block">
+                    <span className="text-[11px] font-semibold text-[#0D6E7A] dark:text-[#38BAC8] block">
                       {activeHoveredSliceData.percentage.toFixed(1)}%
                     </span>
                   </div>
                 ) : (
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#83777C] dark:text-[#B8A7AE] block">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#5E6668] dark:text-[#97A8AE] block">
                       Monthly Total
                     </span>
-                    <span className="text-lg font-extrabold text-[#1B1618] dark:text-[#FDF9FA] block tabular-nums">
+                    <span className="text-lg font-extrabold text-[#161A1B] dark:text-[#F2F6F7] block tabular-nums">
                       {formatAmount(totalMonthlyCost, displayCurrency)}
                     </span>
-                    <span className="text-[11px] font-medium text-[#83777C] dark:text-[#B8A7AE] block">
+                    <span className="text-[11px] font-medium text-[#5E6668] dark:text-[#97A8AE] block">
                       per month
                     </span>
                   </div>
@@ -858,7 +858,7 @@ export default function InteractiveMortgageCalculator({
               </div>
             </div>
 
-            <div className="w-full divide-y divide-[#EAE2DA] dark:divide-[#3A2F35] border-t border-[#EAE2DA] dark:border-[#3A2F35] pt-2 text-xs">
+            <div className="w-full divide-y divide-[#E4DDD2] dark:divide-[#2A393F] border-t border-[#E4DDD2] dark:border-[#2A393F] pt-2 text-xs">
               {slices.map((slice) => {
                 const isHovered = hoveredSlice === slice.id;
                 return (
@@ -867,7 +867,7 @@ export default function InteractiveMortgageCalculator({
                     onMouseEnter={() => setHoveredSlice(slice.id)}
                     onMouseLeave={() => setHoveredSlice(null)}
                     className={`flex items-center justify-between py-2.5 px-2 rounded-xl transition-all cursor-pointer ${
-                      isHovered ? 'bg-white dark:bg-[#1C171A]' : ''
+                      isHovered ? 'bg-white dark:bg-[#151E22]' : ''
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -875,15 +875,15 @@ export default function InteractiveMortgageCalculator({
                         className="w-3 h-3 rounded-full flex-shrink-0"
                         style={{ backgroundColor: slice.color }}
                       />
-                      <span className="font-medium text-[#1B1618] dark:text-[#FDF9FA]">
+                      <span className="font-medium text-[#161A1B] dark:text-[#F2F6F7]">
                         {slice.label}
                       </span>
                     </div>
                     <div className="flex items-center gap-3 tabular-nums">
-                      <span className="font-semibold text-[#83777C] dark:text-[#B8A7AE] text-[11px]">
+                      <span className="font-semibold text-[#5E6668] dark:text-[#97A8AE] text-[11px]">
                         {slice.percentage.toFixed(0)}%
                       </span>
-                      <span className="font-bold text-[#1B1618] dark:text-[#FDF9FA] text-right min-w-[75px]">
+                      <span className="font-bold text-[#161A1B] dark:text-[#F2F6F7] text-right min-w-[75px]">
                         {formatAmount(slice.amount, displayCurrency)}
                       </span>
                     </div>
@@ -893,12 +893,12 @@ export default function InteractiveMortgageCalculator({
             </div>
 
             {activeMode === 'SALE' && (
-              <div className="w-full bg-[#FFF0F3] dark:bg-[#351722] border border-[#F7C6D2] dark:border-[#5E2538] rounded-2xl p-4 text-xs space-y-1">
-                <div className="flex justify-between text-[#D61F4C] dark:text-[#F43F68] font-bold tabular-nums">
+              <div className="w-full bg-[#E7F4F5] dark:bg-[#112D32] border border-[#B5DCE0] dark:border-[#1F4E56] rounded-2xl p-4 text-xs space-y-1">
+                <div className="flex justify-between text-[#0D6E7A] dark:text-[#38BAC8] font-bold tabular-nums">
                   <span>Total Tenure Interest:</span>
                   <span>{formatAmount(saleCalculations.totalInterestPaid, displayCurrency)}</span>
                 </div>
-                <div className="flex justify-between text-[#6D6266] dark:text-[#B8A7AE] text-[11px] tabular-nums">
+                <div className="flex justify-between text-[#3E484B] dark:text-[#97A8AE] text-[11px] tabular-nums">
                   <span>Total P&amp;I Outflow:</span>
                   <span>{formatAmount(saleCalculations.totalLoanCost, displayCurrency)}</span>
                 </div>

@@ -18,16 +18,16 @@ export function Navbar() {
   const navLinkCls = (active: boolean) =>
     `text-sm font-semibold transition-colors ${
       active
-        ? "text-[#D61F4C] dark:text-[#F43F68]"
-        : "text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#D61F4C] dark:hover:text-[#F43F68]"
+        ? "text-[#0D6E7A] dark:text-[#38BAC8]"
+        : "text-[#3E484B] dark:text-[#97A8AE] hover:text-[#0D6E7A] dark:hover:text-[#38BAC8]"
     }`;
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-[#EAE2DA] dark:border-[#3A2F35] bg-white/90 dark:bg-[#1C171A]/90 backdrop-blur-xl shadow-xs transition-colors duration-200">
+    <header className="sticky top-0 z-50 w-full border-b border-[#E4DDD2] dark:border-[#2A393F] bg-white/90 dark:bg-[#151E22]/90 backdrop-blur-xl shadow-xs transition-colors duration-200">
       <div className="container mx-auto px-4 h-16 flex items-center justify-between">
         {/* Logo */}
         <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="bg-[#D61F4C] dark:bg-[#F43F68] p-1.5 rounded-xl shadow-xs transition-transform group-hover:scale-105">
+          <div className="bg-[#0D6E7A] dark:bg-[#38BAC8] p-1.5 rounded-xl shadow-xs transition-transform group-hover:scale-105">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -38,13 +38,13 @@ export function Navbar() {
               strokeWidth="2.2"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="h-5 w-5 text-white dark:text-white"
+              className="h-5 w-5 text-white dark:text-[#0B1618]"
             >
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.3-4.3" />
             </svg>
           </div>
-          <span className="font-bold text-xl tracking-tight text-[#1B1618] dark:text-[#FDF9FA]">
+          <span className="font-bold text-xl tracking-tight text-[#161A1B] dark:text-[#F2F6F7]">
             RealEstate
           </span>
         </Link>
@@ -69,11 +69,11 @@ export function Navbar() {
         <div className="flex items-center gap-3">
           <Link
             href="/profile"
-            className="hidden md:inline-flex text-sm font-medium text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] transition-colors"
+            className="hidden md:inline-flex text-sm font-medium text-[#3E484B] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7] transition-colors"
           >
             List your property
           </Link>
-          <div className="h-6 w-px bg-[#EAE2DA] dark:bg-[#3A2F35] hidden md:block"></div>
+          <div className="h-6 w-px bg-[#E4DDD2] dark:bg-[#2A393F] hidden md:block"></div>
 
           <ThemeModeToggle />
 
@@ -83,7 +83,7 @@ export function Navbar() {
                 type="button"
                 onClick={() => setMenuOpen(!menuOpen)}
                 aria-label="Open account menu"
-                className="flex items-center justify-center w-9 h-9 rounded-full bg-[#F5EFEA] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] hover:border-[#D61F4C] dark:hover:border-[#F43F68] transition-colors cursor-pointer"
+                className="flex items-center justify-center w-9 h-9 rounded-full bg-[#F1ECE4] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] hover:border-[#0D6E7A] dark:hover:border-[#38BAC8] transition-colors cursor-pointer"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -95,7 +95,7 @@ export function Navbar() {
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className="h-4 w-4 text-[#1B1618] dark:text-[#FDF9FA]"
+                  className="h-4 w-4 text-[#161A1B] dark:text-[#F2F6F7]"
                 >
                   <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
                   <circle cx="12" cy="7" r="4" />
@@ -103,43 +103,43 @@ export function Navbar() {
               </button>
 
               {menuOpen && (
-                <div className="absolute right-0 mt-2 w-52 bg-white dark:bg-[#1C171A] border border-[#EAE2DA] dark:border-[#3A2F35] rounded-2xl shadow-xl py-1.5 z-50">
+                <div className="absolute right-0 mt-2 w-52 bg-white dark:bg-[#151E22] border border-[#E4DDD2] dark:border-[#2A393F] rounded-2xl shadow-xl py-1.5 z-50">
                   <Link
                     href="/profile"
-                    className="block px-4 py-2 text-sm font-medium text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]"
+                    className="block px-4 py-2 text-sm font-medium text-[#161A1B] dark:text-[#F2F6F7] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E]"
                     onClick={() => setMenuOpen(false)}
                   >
                     Profile &amp; Appearance
                   </Link>
                   <Link
                     href="/saved"
-                    className="block px-4 py-2 text-sm font-medium text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]"
+                    className="block px-4 py-2 text-sm font-medium text-[#161A1B] dark:text-[#F2F6F7] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E]"
                     onClick={() => setMenuOpen(false)}
                   >
                     Saved Properties
                   </Link>
                   <Link
                     href="/enquiries"
-                    className="block px-4 py-2 text-sm font-medium text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]"
+                    className="block px-4 py-2 text-sm font-medium text-[#161A1B] dark:text-[#F2F6F7] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E]"
                     onClick={() => setMenuOpen(false)}
                   >
                     My Enquiries
                   </Link>
                   <Link
                     href="/messages"
-                    className="block px-4 py-2 text-sm font-medium text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]"
+                    className="block px-4 py-2 text-sm font-medium text-[#161A1B] dark:text-[#F2F6F7] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E]"
                     onClick={() => setMenuOpen(false)}
                   >
                     Messages
                   </Link>
-                  <div className="my-1 border-t border-[#EAE2DA] dark:border-[#3A2F35]" />
+                  <div className="my-1 border-t border-[#E4DDD2] dark:border-[#2A393F]" />
                   <button
                     type="button"
                     onClick={() => {
                       handleLogout();
                       setMenuOpen(false);
                     }}
-                    className="block w-full text-left px-4 py-2 text-sm font-semibold text-[#B91C1C] dark:text-[#F87171] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23] cursor-pointer"
+                    className="block w-full text-left px-4 py-2 text-sm font-semibold text-[#B91C1C] dark:text-[#F87171] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E] cursor-pointer"
                   >
                     Logout
                   </button>
@@ -150,13 +150,13 @@ export function Navbar() {
             <div className="hidden md:flex items-center gap-3">
               <Link
                 href="/login"
-                className="text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA] hover:text-[#D61F4C] dark:hover:text-[#F43F68] px-3 py-2 transition-colors"
+                className="text-sm font-semibold text-[#161A1B] dark:text-[#F2F6F7] hover:text-[#0D6E7A] dark:hover:text-[#38BAC8] px-3 py-2 transition-colors"
               >
                 Login
               </Link>
               <Link
                 href="/signup"
-                className="text-sm font-semibold bg-[#D61F4C] hover:bg-[#AC143B] text-white dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] dark:text-white px-4 py-2 rounded-xl shadow-xs transition-colors"
+                className="text-sm font-semibold bg-[#0D6E7A] hover:bg-[#09555F] text-white dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] dark:text-[#0B1618] px-4 py-2 rounded-xl shadow-xs transition-colors"
               >
                 Sign Up
               </Link>

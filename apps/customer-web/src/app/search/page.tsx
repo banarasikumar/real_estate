@@ -577,9 +577,9 @@ function SearchContent() {
   }, []); // Initial load
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] w-full overflow-hidden bg-[#FDFBF7] dark:bg-[#120F11]">
+    <div className="flex flex-col h-[calc(100vh-4rem)] w-full overflow-hidden bg-[#FAF7F2] dark:bg-[#0E1417]">
       {/* Top Filter Bar Header */}
-      <div className="w-full border-b border-[#EAE2DA] dark:border-[#3A2F35] bg-white dark:bg-[#1C171A] z-20 px-4 pt-3 pb-2 shadow-xs">
+      <div className="w-full border-b border-[#E4DDD2] dark:border-[#2A393F] bg-white dark:bg-[#151E22] z-20 px-4 pt-3 pb-2 shadow-xs">
         <SearchFiltersBar
           filters={filters}
           onChange={handleFilterChange}
@@ -591,18 +591,18 @@ function SearchContent() {
       <div className="flex flex-1 overflow-hidden relative">
         {/* Left Side: Property Listings Column */}
         <div
-          className={`w-full md:w-1/2 lg:w-3/5 h-full overflow-y-auto bg-[#FDFBF7] dark:bg-[#120F11] p-4 lg:p-6 no-scrollbar transition-all ${
+          className={`w-full md:w-1/2 lg:w-3/5 h-full overflow-y-auto bg-[#FAF7F2] dark:bg-[#0E1417] p-4 lg:p-6 no-scrollbar transition-all ${
             mobileView === "map" ? "hidden md:block" : "block"
           }`}
         >
           {/* Results Header: Count & Sorting */}
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EAE2DA] dark:border-[#3A2F35]">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E4DDD2] dark:border-[#2A393F]">
             <div>
-              <h1 className="text-xl font-extrabold text-[#1B1618] dark:text-[#FDF9FA] tracking-tight">
+              <h1 className="text-xl font-extrabold text-[#161A1B] dark:text-[#F2F6F7] tracking-tight">
                 {filters.query ? `Properties in "${filters.query}"` : "Explore All Properties"}
               </h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                <p className="text-xs font-semibold text-[#6D6266] dark:text-[#B8A7AE]">
+                <p className="text-xs font-semibold text-[#3E484B] dark:text-[#97A8AE]">
                   {isLoading
                     ? "Searching..."
                     : drawnPolygon && drawnPolygon.length >= 3
@@ -615,7 +615,7 @@ function SearchContent() {
                   <button
                     type="button"
                     onClick={() => setDrawnPolygon(null)}
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] transition-colors border border-[#F7C6D2] dark:border-[#5E2538] cursor-pointer shadow-xs"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] transition-colors border border-[#B5DCE0] dark:border-[#1F4E56] cursor-pointer shadow-xs"
                     title="Clear drawn boundary"
                   >
                     <span>Clear Boundary</span>
@@ -627,14 +627,14 @@ function SearchContent() {
 
             {/* Sort Dropdown */}
             <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-[#6D6266] dark:text-[#B8A7AE] hidden sm:flex items-center gap-1">
+              <label className="text-xs font-medium text-[#3E484B] dark:text-[#97A8AE] hidden sm:flex items-center gap-1">
                 <ArrowUpDown className="w-3.5 h-3.5" />
                 Sort:
               </label>
               <select
                 value={sortBy}
                 onChange={handleSortChange}
-                className="text-xs font-semibold text-[#1B1618] dark:text-[#FDF9FA] bg-white dark:bg-[#1C171A] border border-[#EAE2DA] dark:border-[#3A2F35] rounded-xl px-3 py-1.5 shadow-xs focus:ring-1 focus:ring-[#D61F4C] dark:focus:ring-[#F43F68] outline-none cursor-pointer"
+                className="text-xs font-semibold text-[#161A1B] dark:text-[#F2F6F7] bg-white dark:bg-[#151E22] border border-[#E4DDD2] dark:border-[#2A393F] rounded-xl px-3 py-1.5 shadow-xs focus:ring-1 focus:ring-[#0D6E7A] dark:focus:ring-[#38BAC8] outline-none cursor-pointer"
               >
                 <option value="newest">Newest Listed</option>
                 <option value="price_asc">Price: Low to High</option>
@@ -650,13 +650,13 @@ function SearchContent() {
               {[1, 2, 3, 4].map((n) => (
                 <div
                   key={n}
-                  className="bg-white dark:bg-[#1C171A] rounded-2xl border border-[#EAE2DA] dark:border-[#3A2F35] overflow-hidden shadow-xs animate-pulse"
+                  className="bg-white dark:bg-[#151E22] rounded-2xl border border-[#E4DDD2] dark:border-[#2A393F] overflow-hidden shadow-xs animate-pulse"
                 >
-                  <div className="h-48 bg-[#F5EFEA] dark:bg-[#261F23]" />
+                  <div className="h-48 bg-[#F1ECE4] dark:bg-[#1D292E]" />
                   <div className="p-4 space-y-3">
-                    <div className="h-5 bg-[#F5EFEA] dark:bg-[#261F23] rounded w-1/3" />
-                    <div className="h-4 bg-[#F5EFEA] dark:bg-[#261F23] rounded w-3/4" />
-                    <div className="h-3 bg-[#F5EFEA] dark:bg-[#261F23] rounded w-1/2" />
+                    <div className="h-5 bg-[#F1ECE4] dark:bg-[#1D292E] rounded w-1/3" />
+                    <div className="h-4 bg-[#F1ECE4] dark:bg-[#1D292E] rounded w-3/4" />
+                    <div className="h-3 bg-[#F1ECE4] dark:bg-[#1D292E] rounded w-1/2" />
                   </div>
                 </div>
               ))}
@@ -690,13 +690,13 @@ function SearchContent() {
                       setSelectedPropertyId(property.id);
                       markPropertyAsViewed(property.id);
                     }}
-                    className={`group relative flex flex-col bg-white dark:bg-[#1C171A] rounded-2xl border transition-all duration-200 cursor-pointer overflow-hidden ${
+                    className={`group relative flex flex-col bg-white dark:bg-[#151E22] rounded-2xl border transition-all duration-200 cursor-pointer overflow-hidden ${
                       isHovered || isSelected
-                        ? "border-[#EAE2DA] dark:border-[#3A2F35] shadow-sm md:border-[#D61F4C] md:dark:border-[#F43F68] md:ring-2 md:ring-[#D61F4C]/20 md:dark:ring-[#F43F68]/20 md:shadow-xl md:-translate-y-0.5"
-                        : "border-[#EAE2DA] dark:border-[#3A2F35] shadow-card hover:shadow-floating"
+                        ? "border-[#E4DDD2] dark:border-[#2A393F] shadow-sm md:border-[#0D6E7A] md:dark:border-[#38BAC8] md:ring-2 md:ring-[#0D6E7A]/20 md:dark:ring-[#38BAC8]/20 md:shadow-xl md:-translate-y-0.5"
+                        : "border-[#E4DDD2] dark:border-[#2A393F] shadow-card hover:shadow-floating"
                     }`}
                   >
-                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F5EFEA] dark:bg-[#261F23]">
+                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F1ECE4] dark:bg-[#1D292E]">
                       <SafeImage
                         src={displayImg}
                         alt={property.title}
@@ -705,25 +705,25 @@ function SearchContent() {
 
                       <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
                         {property.isVerified && (
-                          <div className="bg-[#FBF4E8] text-[#B5813C] border border-[#EDD9BC] text-[11px] font-bold px-2.5 py-1 rounded-full shadow-xs flex items-center gap-1">
+                          <div className="bg-[#FAF2E6] text-[#946526] border border-[#E7D4B6] text-[11px] font-bold px-2.5 py-1 rounded-full shadow-xs flex items-center gap-1">
                             <ShieldCheck className="w-3.5 h-3.5" />
                             <span>Verified</span>
                           </div>
                         )}
                         {property.rera_id && (
-                          <div className="bg-[#EDF7F3] text-[#1A6B54] border border-[#C5E5D9] text-[11px] font-bold px-2.5 py-1 rounded-full shadow-xs">
+                          <div className="bg-[#EBF5F0] text-[#1F6B52] border border-[#BFE0D2] text-[11px] font-bold px-2.5 py-1 rounded-full shadow-xs">
                             RERA
                           </div>
                         )}
                         {hasVideo && (
-                          <div className="bg-[#1B1618]/85 text-white text-[11px] font-bold px-2.5 py-1 rounded-full shadow-xs flex items-center gap-1">
-                            <Video className="w-3 h-3 text-[#F43F68]" />
+                          <div className="bg-[#161A1B]/85 text-white text-[11px] font-bold px-2.5 py-1 rounded-full shadow-xs flex items-center gap-1">
+                            <Video className="w-3 h-3 text-[#38BAC8]" />
                             <span>Video</span>
                           </div>
                         )}
                       </div>
 
-                      <div className="absolute bottom-3 left-3 bg-white/95 dark:bg-[#1C171A]/95 backdrop-blur-md text-[#1B1618] dark:text-[#FDF9FA] font-extrabold text-sm px-3 py-1.5 rounded-xl shadow-md border border-[#EAE2DA] dark:border-[#3A2F35] tabular-nums">
+                      <div className="absolute bottom-3 left-3 bg-white/95 dark:bg-[#151E22]/95 backdrop-blur-md text-[#161A1B] dark:text-[#F2F6F7] font-extrabold text-sm px-3 py-1.5 rounded-xl shadow-md border border-[#E4DDD2] dark:border-[#2A393F] tabular-nums">
                         {displayPrice}
                       </div>
 
@@ -741,26 +741,26 @@ function SearchContent() {
                       className="p-4 flex-1 flex flex-col justify-between"
                     >
                       <div>
-                        <h3 className="font-bold text-sm text-[#1B1618] dark:text-[#FDF9FA] line-clamp-1 group-hover:text-[#D61F4C] dark:group-hover:text-[#F43F68] transition-colors">
+                        <h3 className="font-bold text-sm text-[#161A1B] dark:text-[#F2F6F7] line-clamp-1 group-hover:text-[#0D6E7A] dark:group-hover:text-[#38BAC8] transition-colors">
                           {property.title}
                         </h3>
-                        <p className="flex items-center text-xs text-[#6D6266] dark:text-[#B8A7AE] mt-1 line-clamp-1">
-                          <MapPin className="w-3.5 h-3.5 mr-1 flex-shrink-0 text-[#83777C]" />
+                        <p className="flex items-center text-xs text-[#3E484B] dark:text-[#97A8AE] mt-1 line-clamp-1">
+                          <MapPin className="w-3.5 h-3.5 mr-1 flex-shrink-0 text-[#5E6668]" />
                           {property.address || "Prime Location"}
                         </p>
                       </div>
 
-                      <div className="mt-4 grid grid-cols-3 gap-2 pt-3 border-t border-[#EAE2DA] dark:border-[#3A2F35] text-xs text-[#6D6266] dark:text-[#B8A7AE]">
+                      <div className="mt-4 grid grid-cols-3 gap-2 pt-3 border-t border-[#E4DDD2] dark:border-[#2A393F] text-xs text-[#3E484B] dark:text-[#97A8AE]">
                         <div className="flex items-center gap-1.5 font-medium">
-                          <Bed className="w-3.5 h-3.5 text-[#83777C]" />
+                          <Bed className="w-3.5 h-3.5 text-[#5E6668]" />
                           <span>{property.bedrooms || "-"} Beds</span>
                         </div>
                         <div className="flex items-center gap-1.5 font-medium">
-                          <Bath className="w-3.5 h-3.5 text-[#83777C]" />
+                          <Bath className="w-3.5 h-3.5 text-[#5E6668]" />
                           <span>{property.bathrooms || "-"} Baths</span>
                         </div>
                         <div className="flex items-center gap-1.5 font-medium">
-                          <Square className="w-3.5 h-3.5 text-[#83777C]" />
+                          <Square className="w-3.5 h-3.5 text-[#5E6668]" />
                           <span>{property.area_sqft ? `${property.area_sqft} sqft` : "-"}</span>
                         </div>
                       </div>
@@ -773,16 +773,16 @@ function SearchContent() {
 
           {/* Empty State */}
           {!isLoading && displayedResults.length === 0 && (
-            <div className="flex flex-col items-center justify-center text-center py-16 px-4 bg-white dark:bg-[#1C171A] rounded-3xl border border-dashed border-[#EAE2DA] dark:border-[#3A2F35] my-6">
-              <div className="w-16 h-16 rounded-full bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] flex items-center justify-center mb-4">
+            <div className="flex flex-col items-center justify-center text-center py-16 px-4 bg-white dark:bg-[#151E22] rounded-3xl border border-dashed border-[#E4DDD2] dark:border-[#2A393F] my-6">
+              <div className="w-16 h-16 rounded-full bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] flex items-center justify-center mb-4">
                 <Search className="w-8 h-8" />
               </div>
-              <h3 className="text-lg font-bold text-[#1B1618] dark:text-[#FDF9FA] mb-1">
+              <h3 className="text-lg font-bold text-[#161A1B] dark:text-[#F2F6F7] mb-1">
                 {drawnPolygon && drawnPolygon.length >= 3
                   ? "No homes found in drawn boundary"
                   : "No matching properties found"}
               </h3>
-              <p className="text-sm text-[#6D6266] dark:text-[#B8A7AE] max-w-sm mb-6">
+              <p className="text-sm text-[#3E484B] dark:text-[#97A8AE] max-w-sm mb-6">
                 {drawnPolygon && drawnPolygon.length >= 3
                   ? "Try clearing or drawing a wider boundary to include more areas."
                   : "Try widening your price range, searching a different location, or resetting the filters."}
@@ -791,7 +791,7 @@ function SearchContent() {
                 <button
                   type="button"
                   onClick={() => setDrawnPolygon(null)}
-                  className="flex items-center gap-2 px-5 py-2.5 bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer"
+                  className="flex items-center gap-2 px-5 py-2.5 bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>Clear Boundary</span>
@@ -812,7 +812,7 @@ function SearchContent() {
                       reraOnly: false,
                     })
                   }
-                  className="flex items-center gap-2 px-5 py-2.5 bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer"
+                  className="flex items-center gap-2 px-5 py-2.5 bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>Reset All Filters</span>
@@ -852,16 +852,16 @@ function SearchContent() {
         <button
           type="button"
           onClick={() => setMobileView(mobileView === "list" ? "map" : "list")}
-          className="flex items-center gap-2 px-5 py-3 rounded-full bg-[#1B1618] text-white font-bold text-xs shadow-2xl border border-white/15 cursor-pointer"
+          className="flex items-center gap-2 px-5 py-3 rounded-full bg-[#161A1B] text-white font-bold text-xs shadow-2xl border border-white/15 cursor-pointer"
         >
           {mobileView === "list" ? (
             <>
-              <MapIcon className="w-4 h-4 text-[#F43F68]" />
+              <MapIcon className="w-4 h-4 text-[#38BAC8]" />
               <span>Show Map ({displayedResults.length})</span>
             </>
           ) : (
             <>
-              <ListIcon className="w-4 h-4 text-[#F43F68]" />
+              <ListIcon className="w-4 h-4 text-[#38BAC8]" />
               <span>Show List ({displayedResults.length})</span>
             </>
           )}
@@ -875,10 +875,10 @@ export default function SearchPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center h-[calc(100vh-4rem)] w-full bg-[#FDFBF7] dark:bg-[#120F11]">
+        <div className="flex items-center justify-center h-[calc(100vh-4rem)] w-full bg-[#FAF7F2] dark:bg-[#0E1417]">
           <div className="flex flex-col items-center gap-3">
-            <div className="w-8 h-8 border-2 border-[#D61F4C] dark:border-[#F43F68] border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs font-semibold text-[#6D6266] dark:text-[#B8A7AE]">
+            <div className="w-8 h-8 border-2 border-[#0D6E7A] dark:border-[#38BAC8] border-t-transparent rounded-full animate-spin" />
+            <span className="text-xs font-semibold text-[#3E484B] dark:text-[#97A8AE]">
               Loading properties map...
             </span>
           </div>

@@ -35,14 +35,14 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4 bg-[#FDFBF7] dark:bg-[#120F11]">
-      <div className="w-full max-w-md bg-white dark:bg-[#1C171A] p-8 rounded-2xl shadow-card border border-[#EAE2DA] dark:border-[#3A2F35]">
+    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4 bg-[#FAF7F2] dark:bg-[#0E1417]">
+      <div className="w-full max-w-md bg-white dark:bg-[#151E22] p-8 rounded-2xl shadow-card border border-[#E4DDD2] dark:border-[#2A393F]">
         <div className="text-center mb-6">
-          <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#B5813C] dark:text-[#E0B06A] mb-1">
+          <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#946526] dark:text-[#D9A760] mb-1">
             Imperial Estates Access
           </span>
-          <h1 className="text-2xl font-bold text-[#1B1618] dark:text-[#FDF9FA]">Welcome Back</h1>
-          <p className="text-sm text-[#6D6266] dark:text-[#B8A7AE] mt-1">
+          <h1 className="text-2xl font-bold text-[#161A1B] dark:text-[#F2F6F7]">Welcome Back</h1>
+          <p className="text-sm text-[#3E484B] dark:text-[#97A8AE] mt-1">
             Sign in to view saved residences, tours, and advisor chats.
           </p>
         </div>
@@ -56,7 +56,7 @@ export default function LoginPage() {
 
           <div>
             <label
-              className="block text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA] mb-1.5"
+              className="block text-sm font-semibold text-[#161A1B] dark:text-[#F2F6F7] mb-1.5"
               htmlFor="email"
             >
               Email
@@ -65,7 +65,7 @@ export default function LoginPage() {
               id="email"
               type="email"
               required
-              className="w-full px-3.5 py-2.5 bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] placeholder:text-[#83777C] dark:placeholder:text-[#B8A7AE] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D61F4C]/25 dark:focus:ring-[#F43F68]/25 focus:border-[#D61F4C] dark:focus:border-[#F43F68] transition-all"
+              className="w-full px-3.5 py-2.5 bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] placeholder:text-[#5E6668] dark:placeholder:text-[#97A8AE] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0D6E7A]/25 dark:focus:ring-[#38BAC8]/25 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] transition-all"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
@@ -74,7 +74,7 @@ export default function LoginPage() {
 
           <div>
             <label
-              className="block text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA] mb-1.5"
+              className="block text-sm font-semibold text-[#161A1B] dark:text-[#F2F6F7] mb-1.5"
               htmlFor="password"
             >
               Password
@@ -83,7 +83,7 @@ export default function LoginPage() {
               id="password"
               type="password"
               required
-              className="w-full px-3.5 py-2.5 bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] placeholder:text-[#83777C] dark:placeholder:text-[#B8A7AE] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D61F4C]/25 dark:focus:ring-[#F43F68]/25 focus:border-[#D61F4C] dark:focus:border-[#F43F68] transition-all"
+              className="w-full px-3.5 py-2.5 bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] placeholder:text-[#5E6668] dark:placeholder:text-[#97A8AE] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0D6E7A]/25 dark:focus:ring-[#38BAC8]/25 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] transition-all"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
@@ -93,17 +93,17 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white font-bold py-2.5 px-4 rounded-xl transition-colors disabled:opacity-70 shadow-sm cursor-pointer"
+            className="w-full bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] font-bold py-2.5 px-4 rounded-xl transition-colors disabled:opacity-70 shadow-sm cursor-pointer"
           >
             {loading ? "Signing In..." : "Sign In"}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-[#6D6266] dark:text-[#B8A7AE]">
+        <p className="mt-6 text-center text-sm text-[#3E484B] dark:text-[#97A8AE]">
           Don&apos;t have an account?{" "}
           <Link
             href="/signup"
-            className="text-[#D61F4C] dark:text-[#F43F68] hover:underline font-semibold"
+            className="text-[#0D6E7A] dark:text-[#38BAC8] hover:underline font-semibold"
           >
             Sign up
           </Link>

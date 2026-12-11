@@ -280,7 +280,7 @@ export const OwnerAnalyticsChart: React.FC<OwnerAnalyticsChartProps> = ({
       <View style={styles.svgWrapper} {...panResponder.panHandlers}>
         <Svg width={containerWidth} height={chartHeight}>
           <Defs>
-            {/* Luscious Velvet Rose gradient under the curve */}
+            {/* Adriatic Atelier Lagoon Teal gradient under the curve */}
             <LinearGradient id="emeraldGradient" x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0%" stopColor={OWNER_COLORS.brandPrimary} stopOpacity="0.35" />
               <Stop offset="65%" stopColor={OWNER_COLORS.brandPrimary} stopOpacity="0.08" />

@@ -831,7 +831,7 @@ function MessagesContent() {
   if (loadingConvs) {
     return (
       <div className="flex-1 flex items-center justify-center p-12">
-        <div className="w-10 h-10 border-4 border-[#D61F4C] dark:border-[#F43F68] border-t-transparent rounded-full animate-spin"></div>
+        <div className="w-10 h-10 border-4 border-[#0D6E7A] dark:border-[#38BAC8] border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
@@ -839,20 +839,20 @@ function MessagesContent() {
   if (!session) {
     return (
       <div className="flex-1 container mx-auto px-4 py-16 flex flex-col items-center justify-center max-w-md text-center">
-        <div className="w-16 h-16 bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] rounded-2xl flex items-center justify-center mb-6 shadow-xs border border-[#F7C6D2] dark:border-[#5E2538]">
+        <div className="w-16 h-16 bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] rounded-2xl flex items-center justify-center mb-6 shadow-xs border border-[#B5DCE0] dark:border-[#1F4E56]">
           <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
           </svg>
         </div>
-        <h2 className="text-2xl font-bold text-[#1B1618] dark:text-[#FDF9FA] mb-2">
+        <h2 className="text-2xl font-bold text-[#161A1B] dark:text-[#F2F6F7] mb-2">
           Direct Messaging Inbox
         </h2>
-        <p className="text-[#6D6266] dark:text-[#B8A7AE] mb-6 text-sm">
+        <p className="text-[#3E484B] dark:text-[#97A8AE] mb-6 text-sm">
           Sign in to communicate directly with verified advisors, owners, and property managers in real time.
         </p>
         <Link
           href="/login"
-          className="w-full bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white font-bold py-3 px-6 rounded-xl shadow-md transition-all text-center"
+          className="w-full bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] font-bold py-3 px-6 rounded-xl shadow-md transition-all text-center"
         >
           Sign In to Your Account
         </Link>
@@ -863,20 +863,20 @@ function MessagesContent() {
   return (
     <div className="flex-1 container mx-auto px-4 py-4 md:py-8 max-w-6xl flex flex-col h-[calc(100vh-5rem)] md:h-[calc(100vh-6rem)]">
       <div className="mb-4">
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#1B1618] dark:text-[#FDF9FA]">
+        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#161A1B] dark:text-[#F2F6F7]">
           Messages
         </h1>
-        <p className="text-xs md:text-sm text-[#6D6266] dark:text-[#B8A7AE] mt-0.5">
+        <p className="text-xs md:text-sm text-[#3E484B] dark:text-[#97A8AE] mt-0.5">
           Realtime 2-way chat with verified property owners, managers, and advisors.
         </p>
       </div>
 
       {/* Main Chat Container */}
-      <div className="relative flex-1 bg-white dark:bg-[#1C171A] rounded-2xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-card overflow-hidden flex flex-col md:flex-row">
+      <div className="relative flex-1 bg-white dark:bg-[#151E22] rounded-2xl border border-[#E4DDD2] dark:border-[#2A393F] shadow-card overflow-hidden flex flex-col md:flex-row">
         
         {/* Left Side: Conversation List */}
         <div
-          className={`w-full md:w-80 lg:w-96 border-r border-[#EAE2DA] dark:border-[#3A2F35] flex flex-col bg-[#FDFBF7] dark:bg-[#120F11] absolute inset-0 md:static transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+          className={`w-full md:w-80 lg:w-96 border-r border-[#E4DDD2] dark:border-[#2A393F] flex flex-col bg-[#FAF7F2] dark:bg-[#0E1417] absolute inset-0 md:static transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
             mobileChatOpen
               ? "-translate-x-[24%] md:translate-x-0 pointer-events-none md:pointer-events-auto"
               : "translate-x-0"
@@ -888,17 +888,17 @@ function MessagesContent() {
               mobileChatOpen ? "opacity-100" : "opacity-0"
             }`}
           />
-          <div className="p-3.5 border-b border-[#EAE2DA] dark:border-[#3A2F35] bg-white dark:bg-[#1C171A]">
+          <div className="p-3.5 border-b border-[#E4DDD2] dark:border-[#2A393F] bg-white dark:bg-[#151E22]">
             <div className="relative">
               <input
                 type="text"
                 placeholder="Search conversations..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-xs md:text-sm bg-[#F5EFEA] dark:bg-[#261F23] text-[#1B1618] dark:text-[#FDF9FA] placeholder:text-[#83777C] dark:placeholder:text-[#B8A7AE] rounded-xl border border-transparent focus:bg-white dark:focus:bg-[#1C171A] focus:border-[#D61F4C] dark:focus:border-[#F43F68] outline-none transition-all"
+                className="w-full pl-9 pr-3 py-2 text-xs md:text-sm bg-[#F1ECE4] dark:bg-[#1D292E] text-[#161A1B] dark:text-[#F2F6F7] placeholder:text-[#5E6668] dark:placeholder:text-[#97A8AE] rounded-xl border border-transparent focus:bg-white dark:focus:bg-[#151E22] focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] outline-none transition-all"
               />
               <svg
-                className="w-4 h-4 text-[#83777C] dark:text-[#B8A7AE] absolute left-3 top-2.5"
+                className="w-4 h-4 text-[#5E6668] dark:text-[#97A8AE] absolute left-3 top-2.5"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -910,14 +910,14 @@ function MessagesContent() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-[#EAE2DA] dark:divide-[#3A2F35]">
+          <div className="flex-1 overflow-y-auto divide-y divide-[#E4DDD2] dark:divide-[#2A393F]">
             {filteredConversations.length === 0 ? (
-              <div className="p-8 text-center text-[#83777C] dark:text-[#B8A7AE] text-sm">
+              <div className="p-8 text-center text-[#5E6668] dark:text-[#97A8AE] text-sm">
                 {searchQuery ? "No conversations match your search." : "No conversation threads yet."}
                 <div className="mt-4">
                   <Link
                     href="/search"
-                    className="inline-block text-xs font-semibold text-[#D61F4C] dark:text-[#F43F68] bg-[#FFF0F3] dark:bg-[#351722] border border-[#F7C6D2] dark:border-[#5E2538] px-3 py-1.5 rounded-lg"
+                    className="inline-block text-xs font-semibold text-[#0D6E7A] dark:text-[#38BAC8] bg-[#E7F4F5] dark:bg-[#112D32] border border-[#B5DCE0] dark:border-[#1F4E56] px-3 py-1.5 rounded-lg"
                   >
                     Browse Listings &amp; Inquire
                   </Link>
@@ -944,37 +944,37 @@ function MessagesContent() {
                     }}
                     className={`w-full p-4 text-left flex items-start gap-3 transition-[background-color,transform] duration-75 ease-out origin-center cursor-pointer ${
                       isSelected
-                        ? "bg-[#FFF0F3] dark:bg-[#351722] border-l-4 border-[#D61F4C] dark:border-[#F43F68]"
-                        : "hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]"
+                        ? "bg-[#E7F4F5] dark:bg-[#112D32] border-l-4 border-[#0D6E7A] dark:border-[#38BAC8]"
+                        : "hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E]"
                     }`}
                   >
                     <div className="relative flex-shrink-0">
                       <img
                         src={propThumb || avatar}
                         alt={name}
-                        className="w-12 h-12 rounded-xl object-cover border border-[#EAE2DA] dark:border-[#3A2F35]"
+                        className="w-12 h-12 rounded-xl object-cover border border-[#E4DDD2] dark:border-[#2A393F]"
                       />
-                      <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-[#D61F4C] dark:bg-[#F43F68] border-2 border-white dark:border-[#1C171A] rounded-full"></span>
+                      <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-[#0D6E7A] dark:bg-[#38BAC8] border-2 border-white dark:border-[#151E22] rounded-full"></span>
                     </div>
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-1 mb-0.5">
-                        <h4 className="text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA] truncate">
+                        <h4 className="text-sm font-semibold text-[#161A1B] dark:text-[#F2F6F7] truncate">
                           {name}
                         </h4>
-                        <span className="text-[11px] text-[#83777C] dark:text-[#B8A7AE] whitespace-nowrap">
+                        <span className="text-[11px] text-[#5E6668] dark:text-[#97A8AE] whitespace-nowrap">
                           {formatInboxRelativeTime(conv.last_message_at)}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#D61F4C] dark:text-[#F43F68] font-semibold truncate mb-1">
+                      <p className="text-[11px] text-[#0D6E7A] dark:text-[#38BAC8] font-semibold truncate mb-1">
                         {conv.properties?.title || "Property Inquiry"}
                       </p>
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE] line-clamp-1 flex-1">
+                        <p className="text-xs text-[#3E484B] dark:text-[#97A8AE] line-clamp-1 flex-1">
                           {stripWhatsAppFormatting(conv.last_message) || "Conversation started"}
                         </p>
                         {(unreadCounts[conv.id] || 0) > 0 && (
-                          <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white text-[10px] font-bold">
+                          <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] text-[10px] font-bold">
                             {unreadCounts[conv.id] > 99 ? "99+" : unreadCounts[conv.id]}
                           </span>
                         )}
@@ -989,7 +989,7 @@ function MessagesContent() {
 
         {/* Right Side: Active Chat Window */}
         <div
-          className={`flex-1 flex flex-col bg-white dark:bg-[#1C171A] absolute inset-0 z-10 md:static md:z-auto shadow-[-8px_0_24px_rgba(28,25,23,0.12)] md:shadow-none transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+          className={`flex-1 flex flex-col bg-white dark:bg-[#151E22] absolute inset-0 z-10 md:static md:z-auto shadow-[-8px_0_24px_rgba(22,26,27,0.12)] md:shadow-none transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
             mobileChatOpen
               ? "translate-x-0"
               : "translate-x-full md:translate-x-0 pointer-events-none md:pointer-events-auto"
@@ -1027,14 +1027,14 @@ function MessagesContent() {
           }}
         >
           {isDraggingFiles && activeConv && (
-            <div className="absolute inset-0 z-30 bg-[#FFF0F3]/90 dark:bg-[#351722]/90 backdrop-blur-[2px] border-2 border-dashed border-[#D61F4C] dark:border-[#F43F68] rounded-r-2xl flex flex-col items-center justify-center pointer-events-none">
-              <div className="w-14 h-14 rounded-2xl bg-white dark:bg-[#1C171A] text-[#D61F4C] dark:text-[#F43F68] flex items-center justify-center mb-3 shadow-sm">
+            <div className="absolute inset-0 z-30 bg-[#E7F4F5]/90 dark:bg-[#112D32]/90 backdrop-blur-[2px] border-2 border-dashed border-[#0D6E7A] dark:border-[#38BAC8] rounded-r-2xl flex flex-col items-center justify-center pointer-events-none">
+              <div className="w-14 h-14 rounded-2xl bg-white dark:bg-[#151E22] text-[#0D6E7A] dark:text-[#38BAC8] flex items-center justify-center mb-3 shadow-sm">
                 <UploadCloud className="w-7 h-7" />
               </div>
-              <p className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA]">
+              <p className="text-sm font-bold text-[#161A1B] dark:text-[#F2F6F7]">
                 Drop photos or documents here
               </p>
-              <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE] mt-1">
+              <p className="text-xs text-[#3E484B] dark:text-[#97A8AE] mt-1">
                 Photos (max 10 MB) · PDF, Word, Excel (max 15 MB)
               </p>
             </div>
@@ -1042,11 +1042,11 @@ function MessagesContent() {
           {activeConv ? (
             <>
               {/* Chat Header */}
-              <div className="p-4 border-b border-[#EAE2DA] dark:border-[#3A2F35] flex items-center justify-between bg-white dark:bg-[#1C171A]">
+              <div className="p-4 border-b border-[#E4DDD2] dark:border-[#2A393F] flex items-center justify-between bg-white dark:bg-[#151E22]">
                 <div className="flex items-center gap-3">
                   <button
                     onClick={() => setMobileChatOpen(false)}
-                    className="md:hidden p-1.5 -ml-1 text-[#6D6266] dark:text-[#B8A7AE] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23] rounded-lg"
+                    className="md:hidden p-1.5 -ml-1 text-[#3E484B] dark:text-[#97A8AE] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E] rounded-lg"
                   >
                     <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="m15 18-6-6 6-6" />
@@ -1057,23 +1057,23 @@ function MessagesContent() {
                     <img
                       src={counterpartAvatar}
                       alt={counterpartName}
-                      className="w-10 h-10 rounded-full object-cover border border-[#EAE2DA] dark:border-[#3A2F35]"
+                      className="w-10 h-10 rounded-full object-cover border border-[#E4DDD2] dark:border-[#2A393F]"
                     />
-                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-[#D61F4C] dark:bg-[#F43F68] border-2 border-white dark:border-[#1C171A] rounded-full"></span>
+                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-[#0D6E7A] dark:bg-[#38BAC8] border-2 border-white dark:border-[#151E22] rounded-full"></span>
                   </div>
 
                   <div>
-                    <h3 className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA] flex items-center gap-1.5">
+                    <h3 className="text-sm font-bold text-[#161A1B] dark:text-[#F2F6F7] flex items-center gap-1.5">
                       {counterpartName}
-                      <span className="text-[10px] font-semibold text-[#D61F4C] dark:text-[#F43F68] bg-[#FFF0F3] dark:bg-[#351722] px-2 py-0.5 rounded-full border border-[#F7C6D2] dark:border-[#5E2538]">
+                      <span className="text-[10px] font-semibold text-[#0D6E7A] dark:text-[#38BAC8] bg-[#E7F4F5] dark:bg-[#112D32] px-2 py-0.5 rounded-full border border-[#B5DCE0] dark:border-[#1F4E56]">
                         Online
                       </span>
                     </h3>
-                    <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE] truncate max-w-xs">
+                    <p className="text-xs text-[#3E484B] dark:text-[#97A8AE] truncate max-w-xs">
                       {activeConv.properties ? (
                         <Link
                           href={`/property/${activeConv.property_id}`}
-                          className="text-[#D61F4C] dark:text-[#F43F68] hover:underline font-medium"
+                          className="text-[#0D6E7A] dark:text-[#38BAC8] hover:underline font-medium"
                         >
                           {activeConv.properties.title}
                         </Link>
@@ -1087,7 +1087,7 @@ function MessagesContent() {
                 {activeConv.property_id && (
                   <Link
                     href={`/property/${activeConv.property_id}`}
-                    className="text-xs font-semibold px-3 py-1.5 bg-[#F5EFEA] dark:bg-[#261F23] text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#EAE2DA] dark:hover:bg-[#3A2F35] border border-[#EAE2DA] dark:border-[#3A2F35] rounded-lg transition-colors flex items-center gap-1"
+                    className="text-xs font-semibold px-3 py-1.5 bg-[#F1ECE4] dark:bg-[#1D292E] text-[#161A1B] dark:text-[#F2F6F7] hover:bg-[#E4DDD2] dark:hover:bg-[#2A393F] border border-[#E4DDD2] dark:border-[#2A393F] rounded-lg transition-colors flex items-center gap-1"
                   >
                     View Listing
                   </Link>
@@ -1098,25 +1098,25 @@ function MessagesContent() {
               <div
                 ref={messagesFeedRef}
                 onScroll={handleFeedScroll}
-                className="flex-1 overflow-y-auto p-4 md:p-6 space-y-3.5 bg-[#FDFBF7] dark:bg-[#120F11]"
+                className="flex-1 overflow-y-auto p-4 md:p-6 space-y-3.5 bg-[#FAF7F2] dark:bg-[#0E1417]"
               >
                 {loadingEarlier && (
                   <div className="flex justify-center py-2">
-                    <div className="w-5 h-5 border-2 border-[#D61F4C] dark:border-[#F43F68] border-t-transparent rounded-full animate-spin"></div>
+                    <div className="w-5 h-5 border-2 border-[#0D6E7A] dark:border-[#38BAC8] border-t-transparent rounded-full animate-spin"></div>
                   </div>
                 )}
                 <div className="text-center my-2">
-                  <span className="text-[11px] bg-[#F5EFEA] dark:bg-[#261F23] text-[#6D6266] dark:text-[#B8A7AE] border border-[#EAE2DA] dark:border-[#3A2F35] px-3 py-1 rounded-full font-medium">
+                  <span className="text-[11px] bg-[#F1ECE4] dark:bg-[#1D292E] text-[#3E484B] dark:text-[#97A8AE] border border-[#E4DDD2] dark:border-[#2A393F] px-3 py-1 rounded-full font-medium">
                     Verified real estate thread for {activeConv.properties?.title || "Property"}
                   </span>
                 </div>
 
                 {loadingColdMessages && messages.length === 0 ? (
                   <div className="flex justify-center p-8">
-                    <div className="w-6 h-6 border-2 border-[#D61F4C] dark:border-[#F43F68] border-t-transparent rounded-full animate-spin"></div>
+                    <div className="w-6 h-6 border-2 border-[#0D6E7A] dark:border-[#38BAC8] border-t-transparent rounded-full animate-spin"></div>
                   </div>
                 ) : messages.length === 0 ? (
-                  <div className="text-center py-12 text-[#83777C] dark:text-[#B8A7AE] text-sm">
+                  <div className="text-center py-12 text-[#5E6668] dark:text-[#97A8AE] text-sm">
                     No messages in this conversation yet. Send a message below to start chatting!
                   </div>
                 ) : (
@@ -1152,8 +1152,8 @@ function MessagesContent() {
                         <div
                           className={`max-w-xs sm:max-w-md px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
                             isUser
-                              ? "bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white rounded-br-none shadow-sm"
-                              : "bg-white dark:bg-[#1C171A] text-[#1B1618] dark:text-[#FDF9FA] border border-[#EAE2DA] dark:border-[#3A2F35] rounded-bl-none shadow-xs"
+                              ? "bg-[#0D6E7A] text-white rounded-br-none shadow-sm"
+                              : "bg-white dark:bg-[#151E22] text-[#161A1B] dark:text-[#F2F6F7] border border-[#E4DDD2] dark:border-[#2A393F] rounded-bl-none shadow-xs"
                           }`}
                         >
                           {attachments.length > 0 && (
@@ -1186,7 +1186,7 @@ function MessagesContent() {
                               className={`text-[10px] ${
                                 isUser
                                   ? "text-white/80 dark:text-white/80"
-                                  : "text-[#83777C] dark:text-[#B8A7AE]"
+                                  : "text-[#5E6668] dark:text-[#97A8AE]"
                               }`}
                             >
                               {formatTime12h(msg.created_at)}
@@ -1209,8 +1209,8 @@ function MessagesContent() {
               </div>
 
               {/* Quick Suggestion Chips */}
-              <div className="px-4 py-2 bg-white dark:bg-[#1C171A] border-t border-[#EAE2DA] dark:border-[#3A2F35] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                <span className="text-[11px] text-[#83777C] dark:text-[#B8A7AE] whitespace-nowrap mr-1 font-medium">
+              <div className="px-4 py-2 bg-white dark:bg-[#151E22] border-t border-[#E4DDD2] dark:border-[#2A393F] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <span className="text-[11px] text-[#5E6668] dark:text-[#97A8AE] whitespace-nowrap mr-1 font-medium">
                   Suggestions:
                 </span>
                 {QUICK_REPLIES.map((reply, i) => (
@@ -1218,7 +1218,7 @@ function MessagesContent() {
                     key={i}
                     onClick={() => handleSendMessage(reply)}
                     disabled={sending}
-                    className="text-[11px] font-medium bg-[#F5EFEA] dark:bg-[#261F23] hover:bg-[#EAE2DA] dark:hover:bg-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] px-2.5 py-1 rounded-full whitespace-nowrap transition-colors cursor-pointer"
+                    className="text-[11px] font-medium bg-[#F1ECE4] dark:bg-[#1D292E] hover:bg-[#E4DDD2] dark:hover:bg-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] px-2.5 py-1 rounded-full whitespace-nowrap transition-colors cursor-pointer"
                   >
                     {reply}
                   </button>
@@ -1227,7 +1227,7 @@ function MessagesContent() {
 
               {/* Media Validation Notice */}
               {mediaNotice && (
-                <div className="px-4 py-2 bg-[#FBF4E8] dark:bg-[#2E2316] border-t border-[#EDD9BC] dark:border-[#4D3A22] text-xs text-[#B5813C] dark:text-[#E0B06A] flex items-center justify-between">
+                <div className="px-4 py-2 bg-[#FAF2E6] dark:bg-[#272015] border-t border-[#E7D4B6] dark:border-[#4A3B22] text-xs text-[#946526] dark:text-[#D9A760] flex items-center justify-between">
                   <span>{mediaNotice}</span>
                   <button
                     type="button"
@@ -1241,9 +1241,9 @@ function MessagesContent() {
 
               {/* Staged Attachments Preview Tray */}
               {stagedAttachments.length > 0 && (
-                <div className="px-4 py-2.5 bg-[#FDFBF7] dark:bg-[#261F23] border-t border-[#EAE2DA] dark:border-[#3A2F35]">
+                <div className="px-4 py-2.5 bg-[#FAF7F2] dark:bg-[#1D292E] border-t border-[#E4DDD2] dark:border-[#2A393F]">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[11px] font-semibold text-[#D61F4C] dark:text-[#F43F68]">
+                    <span className="text-[11px] font-semibold text-[#0D6E7A] dark:text-[#38BAC8]">
                       {stagedAttachments.length} / {CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE} attached
                     </span>
                   </div>
@@ -1254,7 +1254,7 @@ function MessagesContent() {
                           <img
                             src={item.thumbnailLocalUrl || item.localUrl}
                             alt={item.fileName}
-                            className="w-16 h-16 rounded-xl object-cover border border-[#EAE2DA] dark:border-[#3A2F35] bg-white"
+                            className="w-16 h-16 rounded-xl object-cover border border-[#E4DDD2] dark:border-[#2A393F] bg-white"
                           />
                           <button
                             type="button"
@@ -1264,7 +1264,7 @@ function MessagesContent() {
                                 prev.filter((x) => x.localId !== item.localId)
                               );
                             }}
-                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#1B1618] text-white flex items-center justify-center shadow cursor-pointer"
+                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#161A1B] text-white flex items-center justify-center shadow cursor-pointer"
                             title="Remove"
                           >
                             <X className="w-3 h-3" />
@@ -1273,14 +1273,14 @@ function MessagesContent() {
                       ) : (
                         <div
                           key={item.localId}
-                          className="flex items-center gap-2 bg-white dark:bg-[#1C171A] border border-[#EAE2DA] dark:border-[#3A2F35] rounded-xl px-2.5 py-2 max-w-[200px] flex-shrink-0"
+                          className="flex items-center gap-2 bg-white dark:bg-[#151E22] border border-[#E4DDD2] dark:border-[#2A393F] rounded-xl px-2.5 py-2 max-w-[200px] flex-shrink-0"
                         >
-                          <FileText className="w-4 h-4 text-[#D61F4C] dark:text-[#F43F68] flex-shrink-0" />
+                          <FileText className="w-4 h-4 text-[#0D6E7A] dark:text-[#38BAC8] flex-shrink-0" />
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[#1B1618] dark:text-[#FDF9FA] truncate">
+                            <p className="text-xs font-semibold text-[#161A1B] dark:text-[#F2F6F7] truncate">
                               {item.fileName}
                             </p>
-                            <p className="text-[10px] text-[#83777C] dark:text-[#B8A7AE]">
+                            <p className="text-[10px] text-[#5E6668] dark:text-[#97A8AE]">
                               {formatFileSize(item.sizeBytes)}
                             </p>
                           </div>
@@ -1292,7 +1292,7 @@ function MessagesContent() {
                                 prev.filter((x) => x.localId !== item.localId)
                               );
                             }}
-                            className="text-[#83777C] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] cursor-pointer"
+                            className="text-[#5E6668] hover:text-[#161A1B] dark:hover:text-[#F2F6F7] cursor-pointer"
                             title="Remove"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -1305,7 +1305,7 @@ function MessagesContent() {
               )}
 
               {/* Input Box or Voice Note Recorder */}
-              <div className="p-3 md:p-4 border-t border-[#EAE2DA] dark:border-[#3A2F35] bg-white dark:bg-[#1C171A] relative">
+              <div className="p-3 md:p-4 border-t border-[#E4DDD2] dark:border-[#2A393F] bg-white dark:bg-[#151E22] relative">
                 <input
                   ref={imageInputRef}
                   type="file"
@@ -1355,31 +1355,31 @@ function MessagesContent() {
                         onClick={() => setAttachMenuOpen((o) => !o)}
                         disabled={processingMedia || sending}
                         title="Attach photo or document"
-                        className="w-10 h-10 rounded-xl bg-[#F5EFEA] dark:bg-[#261F23] hover:bg-[#EAE2DA] dark:hover:bg-[#3A2F35] text-[#6D6266] dark:text-[#B8A7AE] flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer"
+                        className="w-10 h-10 rounded-xl bg-[#F1ECE4] dark:bg-[#1D292E] hover:bg-[#E4DDD2] dark:hover:bg-[#2A393F] text-[#3E484B] dark:text-[#97A8AE] flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer"
                       >
                         {processingMedia ? (
-                          <div className="w-4 h-4 border-2 border-[#D61F4C] dark:border-[#F43F68] border-t-transparent rounded-full animate-spin" />
+                          <div className="w-4 h-4 border-2 border-[#0D6E7A] dark:border-[#38BAC8] border-t-transparent rounded-full animate-spin" />
                         ) : (
                           <Plus className="w-5 h-5" />
                         )}
                       </button>
 
                       {attachMenuOpen && (
-                        <div className="absolute bottom-12 left-0 z-40 w-56 bg-white dark:bg-[#1C171A] rounded-2xl shadow-xl border border-[#EAE2DA] dark:border-[#3A2F35] p-1.5">
+                        <div className="absolute bottom-12 left-0 z-40 w-56 bg-white dark:bg-[#151E22] rounded-2xl shadow-xl border border-[#E4DDD2] dark:border-[#2A393F] p-1.5">
                           <button
                             type="button"
                             onClick={() => {
                               setAttachMenuOpen(false);
                               imageInputRef.current?.click();
                             }}
-                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left text-xs font-semibold text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23] rounded-xl transition-colors cursor-pointer"
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left text-xs font-semibold text-[#161A1B] dark:text-[#F2F6F7] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E] rounded-xl transition-colors cursor-pointer"
                           >
-                            <span className="w-7 h-7 rounded-lg bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] flex items-center justify-center">
+                            <span className="w-7 h-7 rounded-lg bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] flex items-center justify-center">
                               <ImageIcon className="w-4 h-4" />
                             </span>
                             <div>
                               <p>Photos &amp; Images</p>
-                              <p className="text-[10px] font-normal text-[#83777C] dark:text-[#B8A7AE]">
+                              <p className="text-[10px] font-normal text-[#5E6668] dark:text-[#97A8AE]">
                                 Up to 5 · max 10 MB
                               </p>
                             </div>
@@ -1390,14 +1390,14 @@ function MessagesContent() {
                               setAttachMenuOpen(false);
                               docInputRef.current?.click();
                             }}
-                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left text-xs font-semibold text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23] rounded-xl transition-colors cursor-pointer"
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left text-xs font-semibold text-[#161A1B] dark:text-[#F2F6F7] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E] rounded-xl transition-colors cursor-pointer"
                           >
-                            <span className="w-7 h-7 rounded-lg bg-[#FBF4E8] dark:bg-[#2E2316] text-[#B5813C] dark:text-[#E0B06A] flex items-center justify-center">
+                            <span className="w-7 h-7 rounded-lg bg-[#FAF2E6] dark:bg-[#272015] text-[#946526] dark:text-[#D9A760] flex items-center justify-center">
                               <FileText className="w-4 h-4" />
                             </span>
                             <div>
                               <p>PDF &amp; Office Docs</p>
-                              <p className="text-[10px] font-normal text-[#83777C] dark:text-[#B8A7AE]">
+                              <p className="text-[10px] font-normal text-[#5E6668] dark:text-[#97A8AE]">
                                 PDF, DOC, XLS · max 15 MB
                               </p>
                             </div>
@@ -1412,7 +1412,7 @@ function MessagesContent() {
                       onChange={(e) => setInputMessage(e.target.value)}
                       onPaste={handlePaste}
                       placeholder="Type a message or paste an image..."
-                      className="flex-1 px-4 py-2.5 bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] placeholder:text-[#83777C] dark:placeholder:text-[#B8A7AE] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#D61F4C]/20 dark:focus:ring-[#F43F68]/20 focus:border-[#D61F4C] dark:focus:border-[#F43F68] transition-all"
+                      className="flex-1 px-4 py-2.5 bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] placeholder:text-[#5E6668] dark:placeholder:text-[#97A8AE] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0D6E7A]/20 dark:focus:ring-[#38BAC8]/20 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] transition-all"
                     />
 
                     {!inputMessage.trim() && stagedAttachments.length === 0 ? (
@@ -1421,7 +1421,7 @@ function MessagesContent() {
                         onClick={handleStartVoiceRecording}
                         disabled={sending || processingMedia}
                         title="Record voice note"
-                        className="w-10 h-10 rounded-xl bg-[#FFF0F3] dark:bg-[#351722] hover:opacity-85 text-[#D61F4C] dark:text-[#F43F68] border border-[#F7C6D2] dark:border-[#5E2538] flex items-center justify-center transition-colors flex-shrink-0 disabled:opacity-40 cursor-pointer"
+                        className="w-10 h-10 rounded-xl bg-[#E7F4F5] dark:bg-[#112D32] hover:opacity-85 text-[#0D6E7A] dark:text-[#38BAC8] border border-[#B5DCE0] dark:border-[#1F4E56] flex items-center justify-center transition-colors flex-shrink-0 disabled:opacity-40 cursor-pointer"
                       >
                         <Mic className="w-5 h-5" />
                       </button>
@@ -1430,7 +1430,7 @@ function MessagesContent() {
                         type="submit"
                         disabled={sending && stagedAttachments.length > 0}
                         aria-label="Send message"
-                        className="w-10 h-10 rounded-full bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] active:scale-90 disabled:opacity-40 text-white dark:text-white transition-transform duration-150 shadow-sm flex items-center justify-center flex-shrink-0 overflow-hidden cursor-pointer"
+                        className="w-10 h-10 rounded-full bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] active:scale-90 disabled:opacity-40 text-white dark:text-[#0B1618] transition-transform duration-150 shadow-sm flex items-center justify-center flex-shrink-0 overflow-hidden cursor-pointer"
                       >
                         <span
                           key={sendLaunchPulse}
@@ -1461,14 +1461,14 @@ function MessagesContent() {
               />
             </>
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-[#83777C] dark:text-[#B8A7AE]">
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-[#5E6668] dark:text-[#97A8AE]">
               <svg className="w-12 h-12 opacity-50 mb-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               </svg>
-              <h3 className="text-base font-semibold text-[#1B1618] dark:text-[#FDF9FA] mb-1">
+              <h3 className="text-base font-semibold text-[#161A1B] dark:text-[#F2F6F7] mb-1">
                 Select a Conversation
               </h3>
-              <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE] max-w-sm">
+              <p className="text-xs text-[#3E484B] dark:text-[#97A8AE] max-w-sm">
                 Choose a conversation from the list to view real-time messages, or browse properties to start a new inquiry.
               </p>
             </div>
@@ -1485,7 +1485,7 @@ export default function MessagesPage() {
     <Suspense
       fallback={
         <div className="flex-1 flex items-center justify-center p-12">
-          <div className="w-10 h-10 border-4 border-[#D61F4C] dark:border-[#F43F68] border-t-transparent rounded-full animate-spin"></div>
+          <div className="w-10 h-10 border-4 border-[#0D6E7A] dark:border-[#38BAC8] border-t-transparent rounded-full animate-spin"></div>
         </div>
       }
     >

@@ -351,19 +351,19 @@ export default function TourBookingWidget({
 
   return (
     <div
-      className={`w-full bg-white dark:bg-[#1C171A] rounded-3xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-floating overflow-hidden transition-all duration-300 ${className}`}
+      className={`w-full bg-white dark:bg-[#151E22] rounded-3xl border border-[#E4DDD2] dark:border-[#2A393F] shadow-floating overflow-hidden transition-all duration-300 ${className}`}
     >
       {/* Executive Obsidian Header */}
-      <div className="bg-[#1B1618] p-6 text-[#FDF9FA] relative border-b border-[#3A2F35]">
+      <div className="bg-[#161A1B] p-6 text-[#F2F6F7] relative border-b border-[#2A393F]">
         <div className="flex items-start justify-between gap-4 mb-2">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#351722] text-[#F43F68] border border-[#5E2538]">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#F43F68] animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#112D32] text-[#38BAC8] border border-[#1F4E56]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#38BAC8] animate-pulse" />
                 {status}
               </span>
-              <span className="inline-flex items-center gap-1 text-xs text-[#E0B06A] font-semibold">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#E0B06A]" />
+              <span className="inline-flex items-center gap-1 text-xs text-[#D9A760] font-semibold">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#D9A760]" />
                 RERA Ready
               </span>
             </div>
@@ -378,43 +378,43 @@ export default function TourBookingWidget({
             className="group flex flex-col items-end text-right focus:outline-none cursor-pointer"
             title="View estimated monthly payment"
           >
-            <span className="text-[11px] font-semibold text-[#B0A4A9] uppercase tracking-wider flex items-center gap-1">
+            <span className="text-[11px] font-semibold text-[#8A9294] uppercase tracking-wider flex items-center gap-1">
               {isRent ? 'Monthly' : 'Est. EMI'}
-              <Calculator className="w-3 h-3 text-[#F43F68]" />
+              <Calculator className="w-3 h-3 text-[#38BAC8]" />
             </span>
-            <span className="text-sm font-bold text-[#F43F68] hover:underline underline-offset-2 tabular-nums">
+            <span className="text-sm font-bold text-[#38BAC8] hover:underline underline-offset-2 tabular-nums">
               {paymentBreakdown.monthlyTotal}
             </span>
           </button>
         </div>
 
         {showMortgageBreakdown && (
-          <div className="mt-4 pt-4 border-t border-white/10 text-xs text-[#EAE2DA] space-y-2.5">
-            <div className="flex justify-between items-center text-[#B0A4A9] font-medium">
+          <div className="mt-4 pt-4 border-t border-white/10 text-xs text-[#E4DDD2] space-y-2.5">
+            <div className="flex justify-between items-center text-[#8A9294] font-medium">
               <span>Estimated Monthly Outlay</span>
               <button
                 type="button"
                 onClick={() => setShowMortgageBreakdown(false)}
-                className="text-[#B0A4A9] hover:text-white p-1 rounded-md cursor-pointer"
+                className="text-[#8A9294] hover:text-white p-1 rounded-md cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2 text-[11px] bg-white/5 p-3 rounded-xl border border-white/10 tabular-nums">
               <div className="flex justify-between">
-                <span className="text-[#B0A4A9]">P&amp;I / Base</span>
+                <span className="text-[#8A9294]">P&amp;I / Base</span>
                 <span className="font-semibold text-white">{paymentBreakdown.principalAndInterest}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#B0A4A9]">Tax</span>
+                <span className="text-[#8A9294]">Tax</span>
                 <span className="font-semibold text-white">{paymentBreakdown.propertyTax}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#B0A4A9]">Insurance</span>
+                <span className="text-[#8A9294]">Insurance</span>
                 <span className="font-semibold text-white">{paymentBreakdown.homeInsurance}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#B0A4A9]">Society HOA</span>
+                <span className="text-[#8A9294]">Society HOA</span>
                 <span className="font-semibold text-white">{paymentBreakdown.hoaFees}</span>
               </div>
             </div>
@@ -426,69 +426,69 @@ export default function TourBookingWidget({
       <div className="p-6">
         {isConfirmed ? (
           <div className="space-y-6 text-center">
-            <div className="mx-auto w-16 h-16 rounded-full bg-[#EDF7F3] dark:bg-[#122B24] border-2 border-[#C5E5D9] dark:border-[#235244] flex items-center justify-center relative">
-              <CheckCircle2 className="w-9 h-9 text-[#1A6B54] dark:text-[#34D399]" />
-              <div className="absolute -top-1 -right-1 bg-[#E0B06A] text-[#1B1618] rounded-full p-1">
+            <div className="mx-auto w-16 h-16 rounded-full bg-[#EBF5F0] dark:bg-[#122B22] border-2 border-[#BFE0D2] dark:border-[#215240] flex items-center justify-center relative">
+              <CheckCircle2 className="w-9 h-9 text-[#1F6B52] dark:text-[#3AC494]" />
+              <div className="absolute -top-1 -right-1 bg-[#D9A760] text-[#161A1B] rounded-full p-1">
                 <Sparkles className="w-3.5 h-3.5" />
               </div>
             </div>
 
             <div>
-              <span className="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#EDF7F3] dark:bg-[#122B24] text-[#1A6B54] dark:text-[#34D399] mb-2">
+              <span className="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#EBF5F0] dark:bg-[#122B22] text-[#1F6B52] dark:text-[#3AC494] mb-2">
                 Appointment Confirmed
               </span>
-              <h3 className="text-2xl font-bold text-[#1B1618] dark:text-[#FDF9FA]">
+              <h3 className="text-2xl font-bold text-[#161A1B] dark:text-[#F2F6F7]">
                 Private Viewing Scheduled
               </h3>
-              <p className="text-sm text-[#6D6266] dark:text-[#B8A7AE] mt-1">
+              <p className="text-sm text-[#3E484B] dark:text-[#97A8AE] mt-1">
                 Your slot is reserved. Track status updates under Enquiries anytime.
               </p>
             </div>
 
-            <div className="bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] rounded-2xl p-5 text-left space-y-4">
-              <div className="flex justify-between items-center border-b border-[#EAE2DA] dark:border-[#3A2F35] pb-3">
-                <span className="text-xs text-[#83777C] dark:text-[#B8A7AE] uppercase font-bold tracking-wider">
+            <div className="bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] rounded-2xl p-5 text-left space-y-4">
+              <div className="flex justify-between items-center border-b border-[#E4DDD2] dark:border-[#2A393F] pb-3">
+                <span className="text-xs text-[#5E6668] dark:text-[#97A8AE] uppercase font-bold tracking-wider">
                   Confirmation Code
                 </span>
-                <span className="font-mono text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA] bg-white dark:bg-[#1C171A] px-2.5 py-1 rounded-lg border border-[#EAE2DA] dark:border-[#3A2F35]">
+                <span className="font-mono text-xs font-bold text-[#161A1B] dark:text-[#F2F6F7] bg-white dark:bg-[#151E22] px-2.5 py-1 rounded-lg border border-[#E4DDD2] dark:border-[#2A393F]">
                   {confirmationCode}
                 </span>
               </div>
 
               <div>
-                <h4 className="font-bold text-[#1B1618] dark:text-[#FDF9FA] text-base line-clamp-1">
+                <h4 className="font-bold text-[#161A1B] dark:text-[#F2F6F7] text-base line-clamp-1">
                   {propertyTitle}
                 </h4>
-                <p className="text-xs text-[#6D6266] dark:text-[#B8A7AE] line-clamp-1 mt-0.5">
+                <p className="text-xs text-[#3E484B] dark:text-[#97A8AE] line-clamp-1 mt-0.5">
                   {propertyAddress}
                 </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3 pt-1">
-                <div className="bg-white dark:bg-[#1C171A] p-3 rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35]">
-                  <span className="text-[10px] text-[#83777C] dark:text-[#B8A7AE] font-bold uppercase block mb-1">
+                <div className="bg-white dark:bg-[#151E22] p-3 rounded-xl border border-[#E4DDD2] dark:border-[#2A393F]">
+                  <span className="text-[10px] text-[#5E6668] dark:text-[#97A8AE] font-bold uppercase block mb-1">
                     Format
                   </span>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#161A1B] dark:text-[#F2F6F7]">
                     {tourType === 'IN_PERSON' ? (
                       <>
-                        <Footprints className="w-3.5 h-3.5 text-[#D61F4C] dark:text-[#F43F68]" />
+                        <Footprints className="w-3.5 h-3.5 text-[#0D6E7A] dark:text-[#38BAC8]" />
                         In-Person
                       </>
                     ) : (
                       <>
-                        <Video className="w-3.5 h-3.5 text-[#D61F4C] dark:text-[#F43F68]" />
+                        <Video className="w-3.5 h-3.5 text-[#0D6E7A] dark:text-[#38BAC8]" />
                         Live Video
                       </>
                     )}
                   </span>
                 </div>
-                <div className="bg-white dark:bg-[#1C171A] p-3 rounded-xl border border-[#EAE2DA] dark:border-[#3A2F35]">
-                  <span className="text-[10px] text-[#83777C] dark:text-[#B8A7AE] font-bold uppercase block mb-1">
+                <div className="bg-white dark:bg-[#151E22] p-3 rounded-xl border border-[#E4DDD2] dark:border-[#2A393F]">
+                  <span className="text-[10px] text-[#5E6668] dark:text-[#97A8AE] font-bold uppercase block mb-1">
                     Date &amp; Time
                   </span>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA]">
-                    <Calendar className="w-3.5 h-3.5 text-[#D61F4C] dark:text-[#F43F68]" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#161A1B] dark:text-[#F2F6F7]">
+                    <Calendar className="w-3.5 h-3.5 text-[#0D6E7A] dark:text-[#38BAC8]" />
                     {selectedDay?.dayOfWeek}, {selectedTimeSlot}
                   </span>
                 </div>
@@ -499,7 +499,7 @@ export default function TourBookingWidget({
               <button
                 type="button"
                 onClick={handleDownloadIcs}
-                className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-[#1B1618] hover:bg-black text-white text-xs font-bold transition-all cursor-pointer"
+                className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-[#161A1B] hover:bg-black text-white text-xs font-bold transition-all cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 {calendarDownloaded ? 'Saved (.ics)' : 'Apple / iCal'}
@@ -508,7 +508,7 @@ export default function TourBookingWidget({
                 href={googleCalendarUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] border border-[#F7C6D2] dark:border-[#5E2538] text-xs font-bold transition-all"
+                className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] border border-[#B5DCE0] dark:border-[#1F4E56] text-xs font-bold transition-all"
               >
                 <CalendarPlus className="w-3.5 h-3.5" />
                 Google Cal
@@ -519,7 +519,7 @@ export default function TourBookingWidget({
               {createdConvId ? (
                 <Link
                   href={`/messages?conversationId=${createdConvId}`}
-                  className="w-full flex items-center justify-center gap-2 bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white font-bold py-3.5 px-4 rounded-xl shadow-sm transition-all text-sm"
+                  className="w-full flex items-center justify-center gap-2 bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] font-bold py-3.5 px-4 rounded-xl shadow-sm transition-all text-sm"
                 >
                   <MessageSquare className="w-4 h-4" />
                   Open Live Chat with {agentName} &rarr;
@@ -527,7 +527,7 @@ export default function TourBookingWidget({
               ) : session ? (
                 <Link
                   href="/messages"
-                  className="w-full flex items-center justify-center gap-2 bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white font-bold py-3.5 px-4 rounded-xl shadow-sm transition-all text-sm"
+                  className="w-full flex items-center justify-center gap-2 bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] font-bold py-3.5 px-4 rounded-xl shadow-sm transition-all text-sm"
                 >
                   <MessageSquare className="w-4 h-4" />
                   Go to Messages Inbox &rarr;
@@ -536,7 +536,7 @@ export default function TourBookingWidget({
               <button
                 type="button"
                 onClick={handleReset}
-                className="w-full py-2 text-xs font-semibold text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] cursor-pointer"
+                className="w-full py-2 text-xs font-semibold text-[#3E484B] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7] cursor-pointer"
               >
                 Schedule Another Viewing
               </button>
@@ -553,24 +553,24 @@ export default function TourBookingWidget({
 
             {/* Tour Type */}
             <div>
-              <label className="block text-xs font-bold text-[#83777C] dark:text-[#B8A7AE] uppercase tracking-wider mb-2">
+              <label className="block text-xs font-bold text-[#5E6668] dark:text-[#97A8AE] uppercase tracking-wider mb-2">
                 Tour Type
               </label>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#F5EFEA] dark:bg-[#261F23] rounded-2xl border border-[#EAE2DA] dark:border-[#3A2F35]">
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#F1ECE4] dark:bg-[#1D292E] rounded-2xl border border-[#E4DDD2] dark:border-[#2A393F]">
                 <button
                   type="button"
                   onClick={() => setTourType('IN_PERSON')}
                   className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     tourType === 'IN_PERSON'
-                      ? 'bg-white dark:bg-[#1C171A] text-[#1B1618] dark:text-[#FDF9FA] shadow-xs border border-[#EAE2DA] dark:border-[#3A2F35]'
-                      : 'text-[#6D6266] dark:text-[#B8A7AE]'
+                      ? 'bg-white dark:bg-[#151E22] text-[#161A1B] dark:text-[#F2F6F7] shadow-xs border border-[#E4DDD2] dark:border-[#2A393F]'
+                      : 'text-[#3E484B] dark:text-[#97A8AE]'
                   }`}
                 >
                   <Footprints
                     className={`w-4 h-4 ${
                       tourType === 'IN_PERSON'
-                        ? 'text-[#D61F4C] dark:text-[#F43F68]'
-                        : 'text-[#83777C]'
+                        ? 'text-[#0D6E7A] dark:text-[#38BAC8]'
+                        : 'text-[#5E6668]'
                     }`}
                   />
                   <span>In-Person</span>
@@ -580,22 +580,22 @@ export default function TourBookingWidget({
                   onClick={() => setTourType('VIDEO')}
                   className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     tourType === 'VIDEO'
-                      ? 'bg-white dark:bg-[#1C171A] text-[#1B1618] dark:text-[#FDF9FA] shadow-xs border border-[#EAE2DA] dark:border-[#3A2F35]'
-                      : 'text-[#6D6266] dark:text-[#B8A7AE]'
+                      ? 'bg-white dark:bg-[#151E22] text-[#161A1B] dark:text-[#F2F6F7] shadow-xs border border-[#E4DDD2] dark:border-[#2A393F]'
+                      : 'text-[#3E484B] dark:text-[#97A8AE]'
                   }`}
                 >
                   <Video
                     className={`w-4 h-4 ${
                       tourType === 'VIDEO'
-                        ? 'text-[#D61F4C] dark:text-[#F43F68]'
-                        : 'text-[#83777C]'
+                        ? 'text-[#0D6E7A] dark:text-[#38BAC8]'
+                        : 'text-[#5E6668]'
                     }`}
                   />
                   <span>Live Video</span>
                 </button>
               </div>
-              <p className="text-[11px] text-[#6D6266] dark:text-[#B8A7AE] mt-2 flex items-center gap-1.5 px-1">
-                <Info className="w-3.5 h-3.5 text-[#83777C] flex-shrink-0" />
+              <p className="text-[11px] text-[#3E484B] dark:text-[#97A8AE] mt-2 flex items-center gap-1.5 px-1">
+                <Info className="w-3.5 h-3.5 text-[#5E6668] flex-shrink-0" />
                 <span>
                   {tourType === 'IN_PERSON'
                     ? 'Private on-site walkthrough with a verified advisor.'
@@ -607,10 +607,10 @@ export default function TourBookingWidget({
             {/* 7-Day Date Picker */}
             <div>
               <div className="flex justify-between items-center mb-2">
-                <label className="text-xs font-bold text-[#83777C] dark:text-[#B8A7AE] uppercase tracking-wider">
+                <label className="text-xs font-bold text-[#5E6668] dark:text-[#97A8AE] uppercase tracking-wider">
                   Select Date
                 </label>
-                <span className="text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA]">
+                <span className="text-xs font-bold text-[#161A1B] dark:text-[#F2F6F7]">
                   {selectedDay?.fullDateStr}
                 </span>
               </div>
@@ -624,13 +624,13 @@ export default function TourBookingWidget({
                       onClick={() => setSelectedDayId(day.id)}
                       className={`flex-shrink-0 w-16 py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white shadow-sm'
-                          : 'bg-[#FDFBF7] dark:bg-[#261F23] hover:bg-[#F5EFEA] dark:hover:bg-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] border border-[#EAE2DA] dark:border-[#3A2F35]'
+                          ? 'bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] shadow-sm'
+                          : 'bg-[#FAF7F2] dark:bg-[#1D292E] hover:bg-[#F1ECE4] dark:hover:bg-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] border border-[#E4DDD2] dark:border-[#2A393F]'
                       }`}
                     >
                       <span
                         className={`text-[10px] font-bold uppercase ${
-                          isSelected ? 'opacity-80' : 'text-[#83777C] dark:text-[#B8A7AE]'
+                          isSelected ? 'opacity-80' : 'text-[#5E6668] dark:text-[#97A8AE]'
                         }`}
                       >
                         {day.dayOfWeek}
@@ -638,7 +638,7 @@ export default function TourBookingWidget({
                       <span className="text-lg font-extrabold my-0.5 tabular-nums">{day.dayNum}</span>
                       <span
                         className={`text-[10px] font-bold ${
-                          isSelected ? 'opacity-90' : 'text-[#83777C] dark:text-[#B8A7AE]'
+                          isSelected ? 'opacity-90' : 'text-[#5E6668] dark:text-[#97A8AE]'
                         }`}
                       >
                         {day.month}
@@ -651,7 +651,7 @@ export default function TourBookingWidget({
 
             {/* Time Slots */}
             <div>
-              <label className="block text-xs font-bold text-[#83777C] dark:text-[#B8A7AE] uppercase tracking-wider mb-2">
+              <label className="block text-xs font-bold text-[#5E6668] dark:text-[#97A8AE] uppercase tracking-wider mb-2">
                 Select Time Slot
               </label>
               <div className="grid grid-cols-3 gap-2">
@@ -664,8 +664,8 @@ export default function TourBookingWidget({
                       onClick={() => setSelectedTimeSlot(slot)}
                       className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white shadow-xs'
-                          : 'bg-[#FDFBF7] dark:bg-[#261F23] hover:bg-[#F5EFEA] dark:hover:bg-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] border border-[#EAE2DA] dark:border-[#3A2F35]'
+                          ? 'bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] shadow-xs'
+                          : 'bg-[#FAF7F2] dark:bg-[#1D292E] hover:bg-[#F1ECE4] dark:hover:bg-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] border border-[#E4DDD2] dark:border-[#2A393F]'
                       }`}
                     >
                       <Clock className="w-3.5 h-3.5" />
@@ -679,90 +679,90 @@ export default function TourBookingWidget({
             {/* Contact Inputs */}
             <div className="space-y-3 pt-1">
               <div>
-                <label className="block text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA] mb-1">
+                <label className="block text-xs font-bold text-[#161A1B] dark:text-[#F2F6F7] mb-1">
                   Your Full Name
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-[#83777C] dark:text-[#B8A7AE] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <User className="w-4 h-4 text-[#5E6668] dark:text-[#97A8AE] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     required
                     placeholder="Aarav Mehta"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] text-sm focus:ring-2 focus:ring-[#D61F4C]/20 dark:focus:ring-[#F43F68]/20 focus:border-[#D61F4C] dark:focus:border-[#F43F68] outline-none placeholder:text-[#83777C]"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] text-sm focus:ring-2 focus:ring-[#0D6E7A]/20 dark:focus:ring-[#38BAC8]/20 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] outline-none placeholder:text-[#5E6668]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA] mb-1">
+                  <label className="block text-xs font-bold text-[#161A1B] dark:text-[#F2F6F7] mb-1">
                     Email
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#83777C] dark:text-[#B8A7AE] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-[#5E6668] dark:text-[#97A8AE] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="email"
                       required
                       placeholder="aarav@domain.in"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] text-sm focus:ring-2 focus:ring-[#D61F4C]/20 dark:focus:ring-[#F43F68]/20 focus:border-[#D61F4C] dark:focus:border-[#F43F68] outline-none placeholder:text-[#83777C]"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] text-sm focus:ring-2 focus:ring-[#0D6E7A]/20 dark:focus:ring-[#38BAC8]/20 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] outline-none placeholder:text-[#5E6668]"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA] mb-1">
+                  <label className="block text-xs font-bold text-[#161A1B] dark:text-[#F2F6F7] mb-1">
                     Phone
                   </label>
                   <div className="relative">
-                    <Phone className="w-4 h-4 text-[#83777C] dark:text-[#B8A7AE] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Phone className="w-4 h-4 text-[#5E6668] dark:text-[#97A8AE] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="tel"
                       required
                       placeholder="+91 98765 43210"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] text-sm focus:ring-2 focus:ring-[#D61F4C]/20 dark:focus:ring-[#F43F68]/20 focus:border-[#D61F4C] dark:focus:border-[#F43F68] outline-none placeholder:text-[#83777C]"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] text-sm focus:ring-2 focus:ring-[#0D6E7A]/20 dark:focus:ring-[#38BAC8]/20 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] outline-none placeholder:text-[#5E6668]"
                     />
                   </div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA] mb-1">
+                <label className="block text-xs font-bold text-[#161A1B] dark:text-[#F2F6F7] mb-1">
                   Optional Notes
                 </label>
                 <div className="relative">
-                  <MessageSquare className="w-4 h-4 text-[#83777C] dark:text-[#B8A7AE] absolute left-3.5 top-3 pointer-events-none" />
+                  <MessageSquare className="w-4 h-4 text-[#5E6668] dark:text-[#97A8AE] absolute left-3.5 top-3 pointer-events-none" />
                   <textarea
                     rows={2}
                     placeholder="Questions on RERA certificate, possession timeline, parking..."
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] text-sm focus:ring-2 focus:ring-[#D61F4C]/20 dark:focus:ring-[#F43F68]/20 focus:border-[#D61F4C] dark:focus:border-[#F43F68] outline-none placeholder:text-[#83777C] resize-none"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] text-sm focus:ring-2 focus:ring-[#0D6E7A]/20 dark:focus:ring-[#38BAC8]/20 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] outline-none placeholder:text-[#5E6668] resize-none"
                   />
                 </div>
               </div>
             </div>
 
             {/* Host Micro-Profile */}
-            <div className="flex items-center gap-3 p-3 bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] rounded-2xl">
+            <div className="flex items-center gap-3 p-3 bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] rounded-2xl">
               <img
                 src={agentAvatarUrl}
                 alt={agentName}
-                className="w-11 h-11 rounded-full object-cover ring-2 ring-white dark:ring-[#1C171A]"
+                className="w-11 h-11 rounded-full object-cover ring-2 ring-white dark:ring-[#151E22]"
               />
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-bold text-[#1B1618] dark:text-[#FDF9FA] truncate">
+                <p className="text-xs font-bold text-[#161A1B] dark:text-[#F2F6F7] truncate">
                   Hosted by {agentName}
                 </p>
-                <p className="text-[11px] text-[#6D6266] dark:text-[#B8A7AE] truncate">
+                <p className="text-[11px] text-[#3E484B] dark:text-[#97A8AE] truncate">
                   {agentAgency}
                 </p>
               </div>
-              <span className="text-[10px] font-bold text-[#B5813C] dark:text-[#E0B06A] bg-[#FBF4E8] dark:bg-[#2E2316] px-2.5 py-1 rounded-full border border-[#EDD9BC] dark:border-[#4D3A22]">
+              <span className="text-[10px] font-bold text-[#946526] dark:text-[#D9A760] bg-[#FAF2E6] dark:bg-[#272015] px-2.5 py-1 rounded-full border border-[#E7D4B6] dark:border-[#4A3B22]">
                 Verified Host
               </span>
             </div>
@@ -771,7 +771,7 @@ export default function TourBookingWidget({
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white font-bold py-4 px-6 rounded-2xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60 group cursor-pointer"
+              className="w-full bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] font-bold py-4 px-6 rounded-2xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60 group cursor-pointer"
             >
               {loading ? (
                 <>
@@ -792,13 +792,13 @@ export default function TourBookingWidget({
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full bg-white dark:bg-[#1C171A] hover:bg-[#FFF0F3] dark:hover:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] border border-[#F7C6D2] dark:border-[#5E2538] font-bold py-3 px-4 rounded-2xl transition-all flex items-center justify-center gap-2 text-xs cursor-pointer"
+              className="w-full bg-white dark:bg-[#151E22] hover:bg-[#E7F4F5] dark:hover:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] border border-[#B5DCE0] dark:border-[#1F4E56] font-bold py-3 px-4 rounded-2xl transition-all flex items-center justify-center gap-2 text-xs cursor-pointer"
             >
               <MessageCircle className="w-4 h-4" />
               <span>Chat on WhatsApp</span>
             </a>
 
-            <p className="text-center text-[11px] text-[#83777C] dark:text-[#B8A7AE]">
+            <p className="text-center text-[11px] text-[#5E6668] dark:text-[#97A8AE]">
               Zero buyer brokerage. Free cancellation or rescheduling anytime.
             </p>
           </form>

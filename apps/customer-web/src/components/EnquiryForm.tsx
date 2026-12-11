@@ -64,22 +64,22 @@ export default function EnquiryForm({ propertyId, ownerId }: EnquiryFormProps) {
   };
 
   return (
-    <div className="bg-white dark:bg-[#1C171A] p-6 rounded-2xl shadow-card border border-[#EAE2DA] dark:border-[#3A2F35] sticky top-8">
-      <h3 className="text-xl font-bold text-[#1B1618] dark:text-[#FDF9FA] mb-2">
+    <div className="bg-white dark:bg-[#151E22] p-6 rounded-2xl shadow-card border border-[#E4DDD2] dark:border-[#2A393F] sticky top-8">
+      <h3 className="text-xl font-bold text-[#161A1B] dark:text-[#F2F6F7] mb-2">
         Interested in this property?
       </h3>
-      <p className="text-[#6D6266] dark:text-[#B8A7AE] mb-6 text-sm">
+      <p className="text-[#3E484B] dark:text-[#97A8AE] mb-6 text-sm">
         Contact the advisor directly to request floor plans, RERA docs, or a private viewing.
       </p>
 
       {success && (
-        <div className="mb-6 p-4 bg-[#EDF7F3] dark:bg-[#122B24] border border-[#C5E5D9] dark:border-[#235244] text-[#1A6B54] dark:text-[#34D399] rounded-xl space-y-2">
+        <div className="mb-6 p-4 bg-[#EBF5F0] dark:bg-[#122B22] border border-[#BFE0D2] dark:border-[#215240] text-[#1F6B52] dark:text-[#3AC494] rounded-xl space-y-2">
           <p className="font-semibold text-sm">Your enquiry has been sent successfully!</p>
           {createdConvId ? (
             <div className="pt-1">
               <Link
                 href={`/messages?conversationId=${createdConvId}`}
-                className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white px-3 py-2 rounded-lg transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] px-3 py-2 rounded-lg transition-colors shadow-xs"
               >
                 Open Live Chat with Seller &rarr;
               </Link>
@@ -88,13 +88,13 @@ export default function EnquiryForm({ propertyId, ownerId }: EnquiryFormProps) {
             <div className="pt-1">
               <Link
                 href="/messages"
-                className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white px-3 py-2 rounded-lg transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] px-3 py-2 rounded-lg transition-colors shadow-xs"
               >
                 View Messages Inbox &rarr;
               </Link>
             </div>
           ) : (
-            <p className="text-xs text-[#1A6B54] dark:text-[#34D399]">
+            <p className="text-xs text-[#1F6B52] dark:text-[#3AC494]">
               <Link href="/login" className="underline font-semibold">
                 Sign in
               </Link>{" "}
@@ -112,7 +112,7 @@ export default function EnquiryForm({ propertyId, ownerId }: EnquiryFormProps) {
 
       <form className="space-y-4" onSubmit={handleSubmit}>
         <div>
-          <label className="block text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA] mb-1">
+          <label className="block text-sm font-semibold text-[#161A1B] dark:text-[#F2F6F7] mb-1">
             Your Name
           </label>
           <input
@@ -121,11 +121,11 @@ export default function EnquiryForm({ propertyId, ownerId }: EnquiryFormProps) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
-            className="w-full px-4 py-3 rounded-xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] placeholder:text-[#83777C] dark:placeholder:text-[#B8A7AE] focus:ring-2 focus:ring-[#D61F4C]/25 dark:focus:ring-[#F43F68]/25 focus:border-[#D61F4C] dark:focus:border-[#F43F68] outline-none transition-all"
+            className="w-full px-4 py-3 rounded-xl bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] placeholder:text-[#5E6668] dark:placeholder:text-[#97A8AE] focus:ring-2 focus:ring-[#0D6E7A]/25 dark:focus:ring-[#38BAC8]/25 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] outline-none transition-all"
           />
         </div>
         <div>
-          <label className="block text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA] mb-1">
+          <label className="block text-sm font-semibold text-[#161A1B] dark:text-[#F2F6F7] mb-1">
             Email Address
           </label>
           <input
@@ -134,11 +134,11 @@ export default function EnquiryForm({ propertyId, ownerId }: EnquiryFormProps) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full px-4 py-3 rounded-xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] placeholder:text-[#83777C] dark:placeholder:text-[#B8A7AE] focus:ring-2 focus:ring-[#D61F4C]/25 dark:focus:ring-[#F43F68]/25 focus:border-[#D61F4C] dark:focus:border-[#F43F68] outline-none transition-all"
+            className="w-full px-4 py-3 rounded-xl bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] placeholder:text-[#5E6668] dark:placeholder:text-[#97A8AE] focus:ring-2 focus:ring-[#0D6E7A]/25 dark:focus:ring-[#38BAC8]/25 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] outline-none transition-all"
           />
         </div>
         <div>
-          <label className="block text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA] mb-1">
+          <label className="block text-sm font-semibold text-[#161A1B] dark:text-[#F2F6F7] mb-1">
             Phone Number
           </label>
           <input
@@ -147,11 +147,11 @@ export default function EnquiryForm({ propertyId, ownerId }: EnquiryFormProps) {
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             required
-            className="w-full px-4 py-3 rounded-xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] placeholder:text-[#83777C] dark:placeholder:text-[#B8A7AE] focus:ring-2 focus:ring-[#D61F4C]/25 dark:focus:ring-[#F43F68]/25 focus:border-[#D61F4C] dark:focus:border-[#F43F68] outline-none transition-all"
+            className="w-full px-4 py-3 rounded-xl bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] placeholder:text-[#5E6668] dark:placeholder:text-[#97A8AE] focus:ring-2 focus:ring-[#0D6E7A]/25 dark:focus:ring-[#38BAC8]/25 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] outline-none transition-all"
           />
         </div>
         <div>
-          <label className="block text-sm font-semibold text-[#1B1618] dark:text-[#FDF9FA] mb-1">
+          <label className="block text-sm font-semibold text-[#161A1B] dark:text-[#F2F6F7] mb-1">
             Message
           </label>
           <textarea
@@ -160,13 +160,13 @@ export default function EnquiryForm({ propertyId, ownerId }: EnquiryFormProps) {
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             required
-            className="w-full px-4 py-3 rounded-xl bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] placeholder:text-[#83777C] dark:placeholder:text-[#B8A7AE] focus:ring-2 focus:ring-[#D61F4C]/25 dark:focus:ring-[#F43F68]/25 focus:border-[#D61F4C] dark:focus:border-[#F43F68] outline-none transition-all resize-none"
+            className="w-full px-4 py-3 rounded-xl bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] placeholder:text-[#5E6668] dark:placeholder:text-[#97A8AE] focus:ring-2 focus:ring-[#0D6E7A]/25 dark:focus:ring-[#38BAC8]/25 focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] outline-none transition-all resize-none"
           />
         </div>
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white font-bold py-4 rounded-xl shadow-md hover:shadow-lg transition-all disabled:opacity-50 cursor-pointer"
+          className="w-full bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] font-bold py-4 rounded-xl shadow-md hover:shadow-lg transition-all disabled:opacity-50 cursor-pointer"
         >
           {loading ? "Sending..." : "Send Enquiry & Start Chat"}
         </button>

@@ -243,32 +243,32 @@ export default function SearchFiltersBar({
   const maxPresets = filters.listType === "RENT" ? RENT_PRESETS_MAX : PRICE_PRESETS_MAX;
 
   const activePillCls =
-    "bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] border-[#F7C6D2] dark:border-[#5E2538] font-bold";
+    "bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] border-[#B5DCE0] dark:border-[#1F4E56] font-bold";
   const idlePillCls =
-    "bg-white dark:bg-[#1C171A] text-[#6D6266] dark:text-[#B8A7AE] border-[#EAE2DA] dark:border-[#3A2F35] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]";
+    "bg-white dark:bg-[#151E22] text-[#3E484B] dark:text-[#97A8AE] border-[#E4DDD2] dark:border-[#2A393F] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E]";
 
   return (
-    <div ref={popoverRef} className={`w-full bg-white dark:bg-[#1C171A] relative ${className}`}>
+    <div ref={popoverRef} className={`w-full bg-white dark:bg-[#151E22] relative ${className}`}>
       <div className="flex flex-wrap items-center gap-2.5 pb-2">
         {/* Search Input */}
         <form
           onSubmit={handleSearchSubmit}
           className="relative flex-1 min-w-[220px] max-w-full sm:max-w-xs md:max-w-sm"
         >
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#83777C] dark:text-[#B8A7AE] pointer-events-none" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5E6668] dark:text-[#97A8AE] pointer-events-none" />
           <input
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="City, locality, project or keyword..."
-            className="w-full pl-9 pr-8 py-2 bg-[#FDFBF7] dark:bg-[#261F23] focus:bg-white dark:focus:bg-[#1C171A] text-sm font-medium text-[#1B1618] dark:text-[#FDF9FA] placeholder:text-[#83777C] dark:placeholder:text-[#B8A7AE] rounded-full border border-[#EAE2DA] dark:border-[#3A2F35] focus:border-[#D61F4C] dark:focus:border-[#F43F68] focus:ring-2 focus:ring-[#D61F4C]/20 dark:focus:ring-[#F43F68]/20 outline-none transition-all"
+            className="w-full pl-9 pr-8 py-2 bg-[#FAF7F2] dark:bg-[#1D292E] focus:bg-white dark:focus:bg-[#151E22] text-sm font-medium text-[#161A1B] dark:text-[#F2F6F7] placeholder:text-[#5E6668] dark:placeholder:text-[#97A8AE] rounded-full border border-[#E4DDD2] dark:border-[#2A393F] focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] focus:ring-2 focus:ring-[#0D6E7A]/20 dark:focus:ring-[#38BAC8]/20 outline-none transition-all"
           />
           {searchInput && (
             <button
               type="button"
               onClick={handleClearSearch}
               aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#83777C] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] rounded-full hover:bg-[#F5EFEA] dark:hover:bg-[#261F23] transition-colors cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#5E6668] hover:text-[#161A1B] dark:hover:text-[#F2F6F7] rounded-full hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E] transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -276,7 +276,7 @@ export default function SearchFiltersBar({
         </form>
 
         {/* Buy / Rent Switch */}
-        <div className="inline-flex p-1 bg-[#F5EFEA] dark:bg-[#261F23] rounded-full border border-[#EAE2DA] dark:border-[#3A2F35] select-none">
+        <div className="inline-flex p-1 bg-[#F1ECE4] dark:bg-[#1D292E] rounded-full border border-[#E4DDD2] dark:border-[#2A393F] select-none">
           {(["ALL", "SALE", "RENT"] as const).map((type) => {
             const active = filters.listType === type;
             return (
@@ -287,9 +287,9 @@ export default function SearchFiltersBar({
                 className={`px-3 py-1 text-xs font-semibold rounded-full transition-all cursor-pointer ${
                   active
                     ? type === "ALL"
-                      ? "bg-white dark:bg-[#1C171A] text-[#1B1618] dark:text-[#FDF9FA] shadow-xs"
-                      : "bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white shadow-xs"
-                    : "text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA]"
+                      ? "bg-white dark:bg-[#151E22] text-[#161A1B] dark:text-[#F2F6F7] shadow-xs"
+                      : "bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] shadow-xs"
+                    : "text-[#3E484B] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7]"
                 }`}
               >
                 {type === "ALL" ? "All" : type === "SALE" ? "Buy" : "Rent"}
@@ -298,7 +298,7 @@ export default function SearchFiltersBar({
           })}
         </div>
 
-        <div className="h-6 w-px bg-[#EAE2DA] dark:bg-[#3A2F35] hidden sm:block" />
+        <div className="h-6 w-px bg-[#E4DDD2] dark:bg-[#2A393F] hidden sm:block" />
 
         {/* Filter Buttons */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
@@ -325,15 +325,15 @@ export default function SearchFiltersBar({
             </button>
 
             {openPopover === "price" && (
-              <div className="absolute left-0 top-full mt-2 w-80 bg-white dark:bg-[#1C171A] rounded-2xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-2xl p-4 z-50">
-                <div className="flex items-center justify-between pb-3 border-b border-[#EAE2DA] dark:border-[#3A2F35]">
-                  <h4 className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA]">
+              <div className="absolute left-0 top-full mt-2 w-80 bg-white dark:bg-[#151E22] rounded-2xl border border-[#E4DDD2] dark:border-[#2A393F] shadow-2xl p-4 z-50">
+                <div className="flex items-center justify-between pb-3 border-b border-[#E4DDD2] dark:border-[#2A393F]">
+                  <h4 className="text-sm font-bold text-[#161A1B] dark:text-[#F2F6F7]">
                     Price Range
                   </h4>
                   <button
                     type="button"
                     onClick={() => setOpenPopover(null)}
-                    className="p-1 text-[#83777C] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] rounded-full cursor-pointer"
+                    className="p-1 text-[#5E6668] hover:text-[#161A1B] dark:hover:text-[#F2F6F7] rounded-full cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -341,7 +341,7 @@ export default function SearchFiltersBar({
 
                 <div className="grid grid-cols-2 gap-3 my-4">
                   <div>
-                    <label className="block text-xs font-medium text-[#6D6266] dark:text-[#B8A7AE] mb-1">
+                    <label className="block text-xs font-medium text-[#3E484B] dark:text-[#97A8AE] mb-1">
                       Minimum Price
                     </label>
                     <input
@@ -351,7 +351,7 @@ export default function SearchFiltersBar({
                       onChange={(e) =>
                         setTempMinPrice(e.target.value ? Number(e.target.value) : undefined)
                       }
-                      className="w-full px-3 py-2 text-xs bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] rounded-xl focus:border-[#D61F4C] dark:focus:border-[#F43F68] outline-none"
+                      className="w-full px-3 py-2 text-xs bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] rounded-xl focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] outline-none"
                     />
                     <div className="mt-2 flex flex-wrap gap-1 max-h-24 overflow-y-auto no-scrollbar">
                       {minPresets.map((preset) => (
@@ -370,7 +370,7 @@ export default function SearchFiltersBar({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#6D6266] dark:text-[#B8A7AE] mb-1">
+                    <label className="block text-xs font-medium text-[#3E484B] dark:text-[#97A8AE] mb-1">
                       Maximum Price
                     </label>
                     <input
@@ -380,7 +380,7 @@ export default function SearchFiltersBar({
                       onChange={(e) =>
                         setTempMaxPrice(e.target.value ? Number(e.target.value) : undefined)
                       }
-                      className="w-full px-3 py-2 text-xs bg-[#FDFBF7] dark:bg-[#261F23] border border-[#EAE2DA] dark:border-[#3A2F35] text-[#1B1618] dark:text-[#FDF9FA] rounded-xl focus:border-[#D61F4C] dark:focus:border-[#F43F68] outline-none"
+                      className="w-full px-3 py-2 text-xs bg-[#FAF7F2] dark:bg-[#1D292E] border border-[#E4DDD2] dark:border-[#2A393F] text-[#161A1B] dark:text-[#F2F6F7] rounded-xl focus:border-[#0D6E7A] dark:focus:border-[#38BAC8] outline-none"
                     />
                     <div className="mt-2 flex flex-wrap gap-1 max-h-24 overflow-y-auto no-scrollbar">
                       {maxPresets.map((preset) => (
@@ -399,18 +399,18 @@ export default function SearchFiltersBar({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-3 border-t border-[#EAE2DA] dark:border-[#3A2F35]">
+                <div className="flex items-center justify-between pt-3 border-t border-[#E4DDD2] dark:border-[#2A393F]">
                   <button
                     type="button"
                     onClick={handleClearPrice}
-                    className="text-xs font-medium text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] px-2 py-1 cursor-pointer"
+                    className="text-xs font-medium text-[#3E484B] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7] px-2 py-1 cursor-pointer"
                   >
                     Clear
                   </button>
                   <button
                     type="button"
                     onClick={handleApplyPrice}
-                    className="px-4 py-1.5 bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
+                    className="px-4 py-1.5 bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
                   >
                     Apply Price
                   </button>
@@ -442,15 +442,15 @@ export default function SearchFiltersBar({
             </button>
 
             {openPopover === "beds" && (
-              <div className="absolute left-0 top-full mt-2 w-72 bg-white dark:bg-[#1C171A] rounded-2xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-2xl p-4 z-50">
-                <div className="flex items-center justify-between pb-3 border-b border-[#EAE2DA] dark:border-[#3A2F35]">
-                  <h4 className="text-sm font-bold text-[#1B1618] dark:text-[#FDF9FA]">
+              <div className="absolute left-0 top-full mt-2 w-72 bg-white dark:bg-[#151E22] rounded-2xl border border-[#E4DDD2] dark:border-[#2A393F] shadow-2xl p-4 z-50">
+                <div className="flex items-center justify-between pb-3 border-b border-[#E4DDD2] dark:border-[#2A393F]">
+                  <h4 className="text-sm font-bold text-[#161A1B] dark:text-[#F2F6F7]">
                     Beds &amp; Bathrooms
                   </h4>
                   <button
                     type="button"
                     onClick={() => setOpenPopover(null)}
-                    className="p-1 text-[#83777C] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] rounded-full cursor-pointer"
+                    className="p-1 text-[#5E6668] hover:text-[#161A1B] dark:hover:text-[#F2F6F7] rounded-full cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -458,7 +458,7 @@ export default function SearchFiltersBar({
 
                 <div className="my-4 space-y-4">
                   <div>
-                    <span className="block text-xs font-semibold text-[#6D6266] dark:text-[#B8A7AE] mb-2">
+                    <span className="block text-xs font-semibold text-[#3E484B] dark:text-[#97A8AE] mb-2">
                       Bedrooms
                     </span>
                     <div className="grid grid-cols-5 gap-1.5">
@@ -469,7 +469,7 @@ export default function SearchFiltersBar({
                           onClick={() => setTempBeds(opt.value)}
                           className={`py-1.5 text-xs font-semibold rounded-lg border transition-all text-center cursor-pointer ${
                             String(tempBeds) === String(opt.value)
-                              ? "bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white border-transparent"
+                              ? "bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] border-transparent"
                               : idlePillCls
                           }`}
                         >
@@ -480,7 +480,7 @@ export default function SearchFiltersBar({
                   </div>
 
                   <div>
-                    <span className="block text-xs font-semibold text-[#6D6266] dark:text-[#B8A7AE] mb-2">
+                    <span className="block text-xs font-semibold text-[#3E484B] dark:text-[#97A8AE] mb-2">
                       Bathrooms
                     </span>
                     <div className="grid grid-cols-5 gap-1.5">
@@ -491,7 +491,7 @@ export default function SearchFiltersBar({
                           onClick={() => setTempBaths(opt.value)}
                           className={`py-1.5 text-xs font-semibold rounded-lg border transition-all text-center cursor-pointer ${
                             String(tempBaths) === String(opt.value)
-                              ? "bg-[#D61F4C] dark:bg-[#F43F68] text-white dark:text-white border-transparent"
+                              ? "bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618] border-transparent"
                               : idlePillCls
                           }`}
                         >
@@ -502,18 +502,18 @@ export default function SearchFiltersBar({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-3 border-t border-[#EAE2DA] dark:border-[#3A2F35]">
+                <div className="flex items-center justify-between pt-3 border-t border-[#E4DDD2] dark:border-[#2A393F]">
                   <button
                     type="button"
                     onClick={handleClearBedsBaths}
-                    className="text-xs font-medium text-[#6D6266] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] px-2 py-1 cursor-pointer"
+                    className="text-xs font-medium text-[#3E484B] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7] px-2 py-1 cursor-pointer"
                   >
                     Clear
                   </button>
                   <button
                     type="button"
                     onClick={handleApplyBedsBaths}
-                    className="px-4 py-1.5 bg-[#D61F4C] hover:bg-[#AC143B] dark:bg-[#F43F68] dark:hover:bg-[#D61F4C] text-white dark:text-white text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
+                    className="px-4 py-1.5 bg-[#0D6E7A] hover:bg-[#09555F] dark:bg-[#38BAC8] dark:hover:bg-[#289CA9] text-white dark:text-[#0B1618] text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
                   >
                     Apply
                   </button>
@@ -543,8 +543,8 @@ export default function SearchFiltersBar({
             </button>
 
             {openPopover === "type" && (
-              <div className="absolute left-0 top-full mt-2 w-64 bg-white dark:bg-[#1C171A] rounded-2xl border border-[#EAE2DA] dark:border-[#3A2F35] shadow-2xl p-2 z-50">
-                <div className="px-3 py-2 text-xs font-bold text-[#83777C] dark:text-[#B8A7AE] uppercase tracking-wider">
+              <div className="absolute left-0 top-full mt-2 w-64 bg-white dark:bg-[#151E22] rounded-2xl border border-[#E4DDD2] dark:border-[#2A393F] shadow-2xl p-2 z-50">
+                <div className="px-3 py-2 text-xs font-bold text-[#5E6668] dark:text-[#97A8AE] uppercase tracking-wider">
                   Select Property Type
                 </div>
                 <div className="space-y-1">
@@ -558,20 +558,20 @@ export default function SearchFiltersBar({
                         onClick={() => handlePropTypeSelect(type.value)}
                         className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left cursor-pointer ${
                           isSelected
-                            ? "bg-[#FFF0F3] dark:bg-[#351722] text-[#D61F4C] dark:text-[#F43F68] font-semibold"
-                            : "text-[#1B1618] dark:text-[#FDF9FA] hover:bg-[#F5EFEA] dark:hover:bg-[#261F23]"
+                            ? "bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] font-semibold"
+                            : "text-[#161A1B] dark:text-[#F2F6F7] hover:bg-[#F1ECE4] dark:hover:bg-[#1D292E]"
                         }`}
                       >
                         <div className="flex items-center gap-2.5">
                           <IconComp
                             className={`w-4 h-4 ${
-                              isSelected ? "text-[#D61F4C] dark:text-[#F43F68]" : "text-[#83777C]"
+                              isSelected ? "text-[#0D6E7A] dark:text-[#38BAC8]" : "text-[#5E6668]"
                             }`}
                           />
                           <span>{type.label}</span>
                         </div>
                         {isSelected && (
-                          <Check className="w-4 h-4 text-[#D61F4C] dark:text-[#F43F68]" />
+                          <Check className="w-4 h-4 text-[#0D6E7A] dark:text-[#38BAC8]" />
                         )}
                       </button>
                     );
@@ -599,7 +599,7 @@ export default function SearchFiltersBar({
             onClick={() => onChange({ ...filters, reraOnly: !filters.reraOnly })}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all whitespace-nowrap cursor-pointer ${
               filters.reraOnly
-                ? "bg-[#FBF4E8] dark:bg-[#2E2316] text-[#B5813C] dark:text-[#E0B06A] border-[#EDD9BC] dark:border-[#4D3A22] font-bold"
+                ? "bg-[#FAF2E6] dark:bg-[#272015] text-[#946526] dark:text-[#D9A760] border-[#E7D4B6] dark:border-[#4A3B22] font-bold"
                 : idlePillCls
             }`}
           >
@@ -612,7 +612,7 @@ export default function SearchFiltersBar({
             <button
               type="button"
               onClick={handleResetAll}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-[#D61F4C] dark:text-[#F43F68] bg-[#FFF0F3] dark:bg-[#351722] hover:opacity-85 border border-[#F7C6D2] dark:border-[#5E2538] transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-[#0D6E7A] dark:text-[#38BAC8] bg-[#E7F4F5] dark:bg-[#112D32] hover:opacity-85 border border-[#B5DCE0] dark:border-[#1F4E56] transition-all cursor-pointer"
               title="Reset all active filters"
             >
               <RotateCcw className="w-3.5 h-3.5" />

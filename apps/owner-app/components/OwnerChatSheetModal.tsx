@@ -1715,7 +1715,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalBackdrop: {
-    backgroundColor: 'rgba(27, 22, 24, 0.36)',
+    backgroundColor: 'rgba(22, 26, 27, 0.36)',
   },
   modalRoot: {
     flex: 1,

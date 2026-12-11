@@ -19,14 +19,14 @@ export function BottomNav() {
   const tabCls = (active: boolean) =>
     `flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-90 select-none ${
       active
-        ? "text-[#D61F4C] dark:text-[#F43F68] font-semibold"
-        : "text-[#83777C] dark:text-[#B8A7AE] hover:text-[#1B1618] dark:hover:text-[#FDF9FA] font-medium"
+        ? "text-[#0D6E7A] dark:text-[#38BAC8] font-semibold"
+        : "text-[#5E6668] dark:text-[#97A8AE] hover:text-[#161A1B] dark:hover:text-[#F2F6F7] font-medium"
     }`;
 
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-[#1C171A]/95 backdrop-blur-xl border-t border-[#EAE2DA] dark:border-[#3A2F35] px-2 py-2 shadow-lg transition-colors duration-200"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-[#151E22]/95 backdrop-blur-xl border-t border-[#E4DDD2] dark:border-[#2A393F] px-2 py-2 shadow-lg transition-colors duration-200"
     >
       <div className={`grid items-center ${session ? "grid-cols-5" : "grid-cols-3"} max-w-md mx-auto`}>
         {/* Explore */}

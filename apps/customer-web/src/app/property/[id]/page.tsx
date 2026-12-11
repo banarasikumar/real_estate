@@ -230,7 +230,7 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#FDFBF7] dark:bg-[#120F11] transition-colors duration-200">
+    <div className="flex flex-col min-h-screen bg-[#FAF7F2] dark:bg-[#0E1417] transition-colors duration-200">
       <PropertyDetailClientShell property={normalized} similarProperties={similarProperties} />
     </div>
   );
