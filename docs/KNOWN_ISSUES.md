@@ -1,6 +1,6 @@
 # Known Issues & Technical Debt
 
-> **Last Verified**: December 11, 2026 (Post-Adriatic Atelier Monorepo Theme & `main` Promotion `294a28a`)  
+> **Last Verified**: December 12, 2026 (Post-5-Tab IA Redesign, Saved Collections & Messages Navigation `c97dbe2`)  
 > **Related Docs**: [PROJECT_STATUS.md](../PROJECT_STATUS.md) · [ROADMAP.md](../ROADMAP.md)
 
 This tracker records active operational action items, resolved stabilization issues, and known environment gotchas.
@@ -20,6 +20,16 @@ This tracker records active operational action items, resolved stabilization iss
 - **Context**: Prior to Phase 5.5, source files (`apps/user-app/app.json`, `apps/admin-panel/src/app/login/page.tsx`, and 5 `scripts/*.mjs` files) contained hardcoded Google Maps, Supabase (`service_role` / `anon`), and Super Admin credentials that remain in earlier git history.
 - **Status**: All hardcoded secrets have been removed from the working codebase (`SECRET_HITS: 0` across source & doc files).
 - **Action Required**: Rotate those keys and the Super Admin password in your Supabase / Google Cloud dashboards before production launch.
+
+---
+
+## Resolved in 5-Tab IA Redesign & Header Navigation Polish (Dec 12, 2026)
+
+| Issue | Resolution |
+|---|---|
+| **`PersistentChatOverlay` state update during `Messages` render (`6b4031d`)** | Deferred `openWarmChat` / overlay synchronization safely outside render phase so opening `Messages` throws zero React render-phase state warnings. |
+| **Header `rightAction` & Bell icon vertical misalignment across collapsed/expanded scroll (`c97dbe2`)** | Anchored `rightActionAnchor` to `top: titleTop` inside a `36px`-tall (`justifyContent: 'center'`) slot animated by `titleTargetDeltaY` in [`FloatingCollapsibleHeader.tsx`](../apps/user-app/components/ui/FloatingCollapsibleHeader.tsx), and unified all four tab headers (`Curated for You`, `Saved`, `Messages`, `Account`) on the uppercase `eyebrow` layout. |
+| **Saved `CollectionsStrip` TypeScript strictness (`c97dbe2`)** | Removed unsupported `accessibilityState` prop on [`TactilePressable.tsx`](../apps/user-app/components/ui/TactilePressable.tsx) callers in [`CollectionsStrip.tsx`](../apps/user-app/components/saved/CollectionsStrip.tsx) so `tsc --noEmit` passes across `6/6` workspace checks. |
 
 ---
 

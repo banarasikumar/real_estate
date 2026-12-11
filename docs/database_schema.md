@@ -1,6 +1,6 @@
 # Database Schema & Backend Reference (Supabase / PostgreSQL)
 
-> **Last Updated**: December 11, 2026  
+> **Last Updated**: December 12, 2026  
 > **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000017`  
 > **Related Docs**: [System Architecture](./system_architecture.md) · [PROJECT_STATUS](../PROJECT_STATUS.md)
 

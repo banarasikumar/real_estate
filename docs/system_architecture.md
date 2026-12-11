@@ -1,6 +1,6 @@
 # System Architecture
 
-> **Last Updated**: December 11, 2026  
+> **Last Updated**: December 12, 2026  
 > **Related Docs**: [README](../README.md) · [PROJECT_STATUS](../PROJECT_STATUS.md) · [Database Schema](./database_schema.md) · [Known Issues](./KNOWN_ISSUES.md)
 
 This document maps the real monorepo architecture, client applications, route structure, shared `@repo/api` and `@real-estate/theme` modules, utility scripts, and deployment pipelines.
@@ -91,7 +91,7 @@ real_estate/
 │   ├── config.toml                 # Supabase CLI config
 │   ├── functions/
 │   │   └── match-saved-searches/   # Deno Edge Function (saved search filter + polygon matching)
-│   └── migrations/                 # 17 SQL migrations (00000000000000 .. 00000000000016)
+│   └── migrations/                 # 18 SQL migrations (00000000000000 .. 00000000000017)
 ├── docs/                           # Architecture, DB schema, known issues, quotation PDF
 ├── .replit / replit.nix            # Replit multi-port dev runtime (Node.js 20)
 ├── turbo.json                      # Turborepo task graph (build, type-check, lint, dev)
@@ -165,7 +165,7 @@ real_estate/
 |---|---|
 | `client.ts` | Singleton `createClient` reading `NEXT_PUBLIC_SUPABASE_*` / `EXPO_PUBLIC_SUPABASE_*` (including `PUBLISHABLE_KEY` fallback) with pluggable persistent storage adapter (`registerAuthStorage` / `AuthStorageAdapter`) |
 | `auth.ts` / `AuthProvider.tsx` | Auth helpers, role resolution, `updateUserProfile`, `requestPasswordReset`, and React `AuthProvider` context |
-| `database.types.ts` | TypeScript interfaces matching Supabase tables, enums, `MediaKind`, `SearchRegion`, PDP v2 columns |
+| `database.types.ts` | TypeScript interfaces matching Supabase tables, enums, `MediaKind`, `SearchRegion`, `SavedCollection`, PDP v2 columns |
 | `properties.ts` | Listing queries (including spatial bounds, complex units), creation, edits, soft delete, admin moderation, deed verification, and PostgreSQL `42703` missing-column backward-compatibility fallback |
 | `storage.ts` | Image, attachment, profile avatar (`uploadProfileAvatar` / `deleteProfileAvatar`), & 4-tier walkthrough video upload/management against `property_images`, `property_videos`, and private `chat_attachments` (signed URL cache) + 3D tour HTTPS domain allowlist |
 | `enquiries.ts` | Tour bookings & lead enquiries queries/status updates |

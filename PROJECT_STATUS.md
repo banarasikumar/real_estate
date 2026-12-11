@@ -1,8 +1,8 @@
 # Real Estate Monorepo — Project Status & Brain Memory
 
-> **Last Updated**: December 11, 2026  
+> **Last Updated**: December 12, 2026  
 > **Repository**: `banarasikumar/real_estate`  
-> **Active Branch**: `main` (Waves `M0`–`M5` + **Adriatic Atelier** 4-Role Design System & **Solid Signature Map Pins** shipped at `294a28a`)  
+> **Active Branch**: `main` (Waves `M0`–`M5` + **Adriatic Atelier** `294a28a` + **5-Tab IA Redesign, Saved Collections & Messages Navigation** `c97dbe2`)  
 > **Stack**: Turborepo `2.11.13` (`npm@10.8.1`) | Expo SDK `~58.0.0` (React Native `0.88.1` / React `19.3.1`) | Next.js `16.4.6` | Supabase | Mapbox GL JS v3  
 > **Related Docs**: [README](./README.md) · [ROADMAP](./ROADMAP.md) · [Known Issues](./docs/KNOWN_ISSUES.md) · [Architecture](./docs/system_architecture.md) · [Database Schema](./docs/database_schema.md)
 
@@ -33,7 +33,7 @@ This monorepo implements a multi-role luxury real estate platform localized for 
 
 ---
 
-## 2. Live Workspace Health (`npm run type-check` & Production Builds Verified Dec 11, 2026)
+## 2. Live Workspace Health (`npm run type-check` Verified Dec 12, 2026; Web Builds Verified Dec 11, 2026)
 
 | Workspace / Check | Status | Verification Command & Notes | Details |
 |---|---|---|---|
@@ -53,7 +53,7 @@ This monorepo implements a multi-role luxury real estate platform localized for 
 Full historical feature checklists live in [ROADMAP.md](./ROADMAP.md); code/route maps live in [docs/system_architecture.md](./docs/system_architecture.md).
 
 ### `apps/user-app` (Seeker Mobile App — Expo 58)
-- **Instant Navigation, Motion Foundation & Persistent Auth**: `PremiumTabBar.tsx` with `colors.brandPrimary` Basalt Lagoon sliding accent, single-spring elevation, haptics & `99+` badges; zero-relayout `expo-router/ui` keep-alive `TabSlot` (`app/(tabs)/_layout.tsx`); `LazyTabScreen.tsx` + tailored `TabSkeletons.tsx` (`ForYouSkeleton`, `SavedSkeleton`, `MessagesSkeleton`); shared design/motion tokens (`theme/tokens.ts` re-exporting `@real-estate/theme`) + `ThemeProvider.tsx`; UI primitives (`FloatingCollapsibleHeader.tsx` 42px slim bar + 14px progressive mist feather, `AnimatedSegmentedControl.tsx`, `SwipeableCardPhotoCarousel.tsx`, `SpringHeartButton.tsx`, `ShimmerCanvas.tsx`, `TactilePressable.tsx`); synchronous root-stack navigation helpers (`utils/navigation.ts`); and persistent Expo Go auth + local chat preferences (`utils/bootstrapAuthStorage.ts`, `utils/localPersistence.ts`).
+- **Instant Navigation, Motion Foundation & Persistent Auth**: `PremiumTabBar.tsx` with `colors.brandPrimary` Basalt Lagoon sliding accent, single-spring elevation, haptics & `99+` badges; zero-relayout `expo-router/ui` keep-alive `TabSlot` (`app/(tabs)/_layout.tsx`); `LazyTabScreen.tsx` + tailored `TabSkeletons.tsx` (`ForYouSkeleton`, `SavedSkeleton`, `MessagesSkeleton`, `ProfileSkeleton`); shared design/motion tokens (`theme/tokens.ts` re-exporting `@real-estate/theme`) + `ThemeProvider.tsx`; UI primitives (`FloatingCollapsibleHeader.tsx` single-title eyebrow morphing bar + 42px slim sticky header + 14px progressive mist feather, `AnimatedSegmentedControl.tsx`, `SwipeableCardPhotoCarousel.tsx`, `SpringHeartButton.tsx`, `ShimmerCanvas.tsx`, `TactilePressable.tsx`); synchronous root-stack navigation helpers (`utils/navigation.ts`); and persistent Expo Go auth + local chat preferences (`utils/bootstrapAuthStorage.ts`, `utils/localPersistence.ts`).
 - **Map Discovery & Zillow Physics**: Mapbox GL JS v3 WebGL map (`MobileMapboxView.tsx`), live Light/Dark `lightPreset`, high-contrast Solid Signature Map Pins (`#CA452E` light / `#38BAC8` dark / `#0D6E7A` selected), inverted polygon boundary focus mask, zoom-dependent LOD clustering (`markerClustering.ts`), multi-unit building drawer (`MobileBuildingDrawer.tsx`), freehand lasso touch drawing (`MobileTouchDrawOverlay.tsx`), `hasVideoTour` / `reraOnly` quick filters, and Reanimated + `Gesture.Simultaneous` tri-state bottom sheet (`MobileTriStateBottomSheet.tsx`) with borderless search-bar fusion and zero-bleed PEEK mode.
 - **Flagship Property Details v2, 4-Tier Media & Natural 5G Loader**: Edge-to-edge `320px` hero carousel + sibling `PropertyStickyTabBar`, 4-tier media pipeline (`TabbedMediaViewer`, `FullScreenPhotoGalleryModal`, `FullScreenVideoTourModal`, `Panorama360ViewerModal`, `VirtualTourEmbedModal`, `AmenitiesSheetModal`, `ReraVerificationModal`), modular PDP sections (`PropertyUnitsConfigTable`, `PropertyValuationHistoryCard`, `PropertyRarityCalloutCard`, `PropertyFactsAccordion`, `PropertyEmbeddedLocationCard`, `PropertyAdvisorTrustCard`, `PropertySimilarHomesRail`, `PropertyRecentlyViewedCompare`), NRI multi-currency switcher & INR precision (`utils/currency.ts`), Android-safe native haptics (`utils/haptics.ts`), `Gesture.Pan` dual-mode SVG mortgage calculator, `ContactAgentModal.tsx`, 7-day tour booking synced to `enquiries`, `propertyPreviewCache.ts` Frame-1 preview priming, and `PropertyFluidLoader.tsx` (5G cross-fade + bento-anchored Basalt Lagoon arc).
 - **5-Tab IA Redesign — Discovery (`For You`), Watchlist (`Saved`), Unified `Messages` & Streamlined `Account` (`apps/user-app`)**:
@@ -86,6 +86,8 @@ Full historical feature checklists live in [ROADMAP.md](./ROADMAP.md); code/rout
 
 | Commit | Date | Summary | Scope |
 |---|---|---|---|
+| `c97dbe2` | Dec 12, 2026 | Redesign 5-Tab IA (`Curated for You` + inline Saved Searches, `Saved` Collections & Compare + `Recent` pill, Unified `Messages` + `/notifications` bell, Streamlined `Account` + Avatar Upload), uppercase `eyebrow` headers, Migration `000017` | `user-app`, `@repo/api`, `supabase`, Docs |
+| `6b4031d` | Dec 11, 2026 | Avoid updating `PersistentChatOverlay` during `Messages` render | `user-app` |
 | `294a28a` | Dec 11, 2026 | Implement **Adriatic Atelier** 4-role theme with **Solid Signature Pins** across all apps & packages; merge to `main`, push `origin/main`, archive experimental themes locally | Monorepo-wide |
 | `a791086` | Dec 09, 2026 | Implement Adriatic Atelier 4-role theme & Solid Signature Pins in `apps/user-app` | `user-app` |
 | `b9c210a` | Dec 08, 2026 | Explore Velvet Rose & Warm Vanilla theme with solid Mapbox pins across monorepo (superseded by Adriatic Atelier) | Monorepo-wide |
