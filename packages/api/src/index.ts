@@ -23,6 +23,7 @@ export * from './fastDateFormat';
 export * from './textFormatting';
 export * from './notifications';
 export * from './saved_searches';
+export * from './collections';
 export * from './regions';
 export * from './analytics';
 export * from './demoProperties';

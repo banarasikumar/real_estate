@@ -13,6 +13,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { RADII, SPRINGS, type ShadowTokens, type ThemePalette } from '../../theme/tokens';
@@ -30,6 +31,7 @@ export interface AnimatedSegmentedControlProps {
   options: readonly SegmentedOption[];
   selectedKey: string;
   onSelect: (key: string) => void;
+  scrollProgress?: SharedValue<number>;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -42,12 +44,14 @@ const AnimatedSegmentedControlComponent: React.FC<AnimatedSegmentedControlProps>
   options,
   selectedKey,
   onSelect,
+  scrollProgress,
   style,
 }) => {
   const { colors, shadows, isDark } = useAppTheme();
   const styles = useMemo(() => createStyles(colors, shadows, isDark), [colors, shadows, isDark]);
   const [trackWidth, setTrackWidth] = useState(0);
   const pillX = useSharedValue(0);
+  const segmentWidthSV = useSharedValue(0);
   const hasInitializedRef = useRef(false);
 
   const selectedIndex = Math.max(
@@ -58,13 +62,18 @@ const AnimatedSegmentedControlComponent: React.FC<AnimatedSegmentedControlProps>
   const segmentWidth = options.length > 0 ? innerWidth / options.length : 0;
 
   useEffect(() => {
-    return () => {
-      cancelAnimation(pillX);
-    };
-  }, [pillX]);
+    segmentWidthSV.value = segmentWidth;
+  }, [segmentWidth, segmentWidthSV]);
 
   useEffect(() => {
-    if (segmentWidth <= 0) return;
+    return () => {
+      cancelAnimation(pillX);
+      cancelAnimation(segmentWidthSV);
+    };
+  }, [pillX, segmentWidthSV]);
+
+  useEffect(() => {
+    if (scrollProgress || segmentWidth <= 0) return;
     const targetX = selectedIndex * segmentWidth;
     if (!hasInitializedRef.current) {
       hasInitializedRef.current = true;
@@ -72,7 +81,7 @@ const AnimatedSegmentedControlComponent: React.FC<AnimatedSegmentedControlProps>
     } else {
       pillX.value = withSpring(targetX, SPRINGS.snappy);
     }
-  }, [selectedIndex, segmentWidth, pillX]);
+  }, [selectedIndex, segmentWidth, pillX, scrollProgress]);
 
   const handleLayout = useCallback((e: LayoutChangeEvent) => {
     const nextWidth = e.nativeEvent.layout.width;
@@ -80,7 +89,13 @@ const AnimatedSegmentedControlComponent: React.FC<AnimatedSegmentedControlProps>
   }, []);
 
   const pillAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: pillX.value }],
+    transform: [
+      {
+        translateX: scrollProgress
+          ? scrollProgress.value * segmentWidthSV.value
+          : pillX.value,
+      },
+    ],
   }));
 
   const handlePress = useCallback(

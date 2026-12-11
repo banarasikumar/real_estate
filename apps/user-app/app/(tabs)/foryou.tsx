@@ -20,7 +20,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation, useRouter } from 'expo-router';
+import { useNavigation, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   useAuth,
@@ -29,9 +29,7 @@ import {
   getRecommendationRails,
   type RecommendationRails,
 } from '@repo/api';
-import {
-  RecommendationEditorialCard,
-} from '../../components/RecommendationEditorialCard';
+import { RecommendationEditorialCard } from '../../components/RecommendationEditorialCard';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 import { ForYouSkeleton } from '../../components/navigation/TabSkeletons';
 import {
@@ -39,10 +37,21 @@ import {
   HEADER_EXPANDED_HEIGHT,
 } from '../../components/ui/FloatingCollapsibleHeader';
 import { TactilePressable } from '../../components/ui/TactilePressable';
+import { SavedSearchesFeedSection } from '../../components/foryou/SavedSearchesFeedSection';
+import {
+  MarketPickerModal,
+  type ForYouMarketSelection,
+} from '../../components/foryou/MarketPickerModal';
 import { RADII, type ShadowTokens, type ThemePalette } from '../../theme/tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 import { jumpToTabSync, openPropertyInstant } from '../../utils/navigation';
+import {
+  getAppCityPreference,
+  getRecentlyViewedProperties,
+  setAppCityPreference,
+  type PreferredCityFilter,
+} from '../../utils/localPersistence';
 import { savedSearchesStore, type SavedSearchItem } from '../../services/savedSearchesStore';
 import {
   ALL_DEMO_PROPERTIES,
@@ -55,24 +64,17 @@ import {
   type DemoProperty,
 } from '../../data/mockProperties';
 
-type CityFilter = 'all' | 'mumbai' | 'bangalore' | 'delhi' | 'goa' | 'ranchi';
+type CityFilter = PreferredCityFilter;
 type LifestyleFilter = 'ALL' | 'VILLA' | 'PENTHOUSE' | 'APARTMENT' | 'RENT';
 
-interface CityTabItem {
-  id: CityFilter;
-  label: string;
-  cityName: string;
-  icon: keyof typeof Ionicons.glyphMap;
-}
-
-const CITY_TABS: readonly CityTabItem[] = [
-  { id: 'all', label: 'All India', cityName: 'Mumbai', icon: 'compass-outline' },
-  { id: 'mumbai', label: 'Mumbai', cityName: 'Mumbai', icon: 'water-outline' },
-  { id: 'bangalore', label: 'Bangalore', cityName: 'Bangalore', icon: 'leaf-outline' },
-  { id: 'delhi', label: 'New Delhi', cityName: 'New Delhi', icon: 'business-outline' },
-  { id: 'goa', label: 'Goa', cityName: 'Goa', icon: 'sunny-outline' },
-  { id: 'ranchi', label: 'Ranchi', cityName: 'Ranchi', icon: 'trail-sign-outline' },
-];
+const CITY_DISPLAY_NAME: Record<CityFilter, { label: string; cityName: string }> = {
+  all: { label: 'All India', cityName: 'Mumbai' },
+  mumbai: { label: 'Mumbai', cityName: 'Mumbai' },
+  bangalore: { label: 'Bangalore', cityName: 'Bangalore' },
+  delhi: { label: 'New Delhi', cityName: 'New Delhi' },
+  goa: { label: 'Goa', cityName: 'Goa' },
+  ranchi: { label: 'Ranchi', cityName: 'Ranchi' },
+};
 
 interface LifestyleTabItem {
   id: LifestyleFilter;
@@ -154,6 +156,67 @@ function matchesLifestyle(item: CuratedProperty, lifestyle: LifestyleFilter): bo
   return String(item.prop_type || '').toUpperCase() === lifestyle;
 }
 
+function normalizeCityKey(raw?: string | null): CityFilter | null {
+  if (!raw) return null;
+  const s = raw.toLowerCase();
+  if (s.includes('mumbai') || s.includes('bombay') || s.includes('worli') || s.includes('bandra')) {
+    return 'mumbai';
+  }
+  if (s.includes('bangalore') || s.includes('bengaluru') || s.includes('indiranagar')) {
+    return 'bangalore';
+  }
+  if (s.includes('delhi') || s.includes('gurugram') || s.includes('gurgaon') || s.includes('ncr')) {
+    return 'delhi';
+  }
+  if (s.includes('goa') || s.includes('assagao')) {
+    return 'goa';
+  }
+  if (s.includes('ranchi') || s.includes('kanke')) {
+    return 'ranchi';
+  }
+  return null;
+}
+
+function inferMarketFromActivity(
+  savedPropertyIds: Set<string>,
+  savedSearches: SavedSearchItem[]
+): CityFilter {
+  const scores: Record<Exclude<CityFilter, 'all'>, number> = {
+    mumbai: 0,
+    bangalore: 0,
+    delhi: 0,
+    goa: 0,
+    ranchi: 0,
+  };
+
+  for (const recent of getRecentlyViewedProperties()) {
+    const key = normalizeCityKey(recent.city || recent.address);
+    if (key && key !== 'all') scores[key] += 3;
+  }
+
+  for (const propId of savedPropertyIds) {
+    const match = ALL_DEMO_PROPERTIES.find((p) => p.id === propId);
+    const key = normalizeCityKey(match?.city || match?.address);
+    if (key && key !== 'all') scores[key] += 2;
+  }
+
+  for (const search of savedSearches) {
+    const key = normalizeCityKey(search.query || search.search_query || search.name);
+    if (key && key !== 'all') scores[key] += 1;
+  }
+
+  let bestCity: CityFilter = 'all';
+  let bestScore = 0;
+  (Object.keys(scores) as Array<Exclude<CityFilter, 'all'>>).forEach((k) => {
+    if (scores[k] > bestScore) {
+      bestScore = scores[k];
+      bestCity = k;
+    }
+  });
+
+  return bestScore > 0 ? bestCity : 'all';
+}
+
 const RAIL_SNAP_INTERVAL = 292 + 14;
 
 const ForYouScreenContent = React.memo(function ForYouScreenContent() {
@@ -164,11 +227,21 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
-  const [selectedCity, setSelectedCity] = useState<CityFilter>('all');
+  const [marketSelection, setMarketSelection] = useState<ForYouMarketSelection>(() => {
+    const pref = getAppCityPreference();
+    return pref === 'all' ? 'auto' : pref;
+  });
+  const lastPrefCityRef = useRef<PreferredCityFilter>(getAppCityPreference());
+  const [marketModalVisible, setMarketModalVisible] = useState(false);
+
   const [selectedLifestyle, setSelectedLifestyle] = useState<LifestyleFilter>('ALL');
   const [refreshing, setRefreshing] = useState(false);
   const [savedPropertyIds, setSavedPropertyIds] = useState<Set<string>>(new Set());
+  const [savedSearches, setSavedSearches] = useState<SavedSearchItem[]>(() =>
+    savedSearchesStore.getSearches()
+  );
   const [liveRails, setLiveRails] = useState<RecommendationRails | null>(null);
+  const [recentTick, setRecentTick] = useState(0);
 
   const navLockRef = useRef(false);
   const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -176,6 +249,25 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
 
   const scrollY = useSharedValue(0);
   const pulseOpacity = useSharedValue(1);
+
+  useEffect(() => {
+    const unsubSearches = savedSearchesStore.subscribe((list) => setSavedSearches(list));
+    savedSearchesStore.syncWithRemote(user?.id);
+    return () => {
+      unsubSearches();
+    };
+  }, [user?.id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const latestPref = getAppCityPreference();
+      if (latestPref !== lastPrefCityRef.current) {
+        lastPrefCityRef.current = latestPref;
+        setMarketSelection(latestPref === 'all' ? 'auto' : latestPref);
+      }
+      setRecentTick((t) => t + 1);
+    }, [])
+  );
 
   useEffect(() => {
     pulseOpacity.value = withRepeat(
@@ -235,15 +327,20 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
     };
   }, [user?.id]);
 
-  // Hydrate live recommendation rails asynchronously without blocking Frame 1
-  const currentCityTab = useMemo(
-    () => CITY_TABS.find((tab) => tab.id === selectedCity) || CITY_TABS[0],
-    [selectedCity]
+  const inferredCity = useMemo(
+    () => inferMarketFromActivity(savedPropertyIds, savedSearches),
+    [savedPropertyIds, savedSearches, recentTick]
   );
 
+  const effectiveCity: CityFilter =
+    marketSelection === 'auto' ? inferredCity : marketSelection;
+
+  const currentCityMeta = CITY_DISPLAY_NAME[effectiveCity] || CITY_DISPLAY_NAME.all;
+
+  // Hydrate live recommendation rails asynchronously without blocking Frame 1
   useEffect(() => {
     let cancelled = false;
-    const cityParam = selectedCity === 'all' ? undefined : currentCityTab.cityName;
+    const cityParam = effectiveCity === 'all' ? undefined : currentCityMeta.cityName;
 
     getRecommendationRails(user?.id, cityParam)
       .then((rails) => {
@@ -256,7 +353,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id, selectedCity, currentCityTab.cityName]);
+  }, [user?.id, effectiveCity, currentCityMeta.cityName]);
 
   const handleToggleSave = useCallback(
     async (propertyId: string) => {
@@ -281,11 +378,12 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    const cityParam = selectedCity === 'all' ? undefined : currentCityTab.cityName;
+    const cityParam = effectiveCity === 'all' ? undefined : currentCityMeta.cityName;
     try {
       const [rails, saved] = await Promise.all([
         getRecommendationRails(user?.id, cityParam).catch(() => null),
         user?.id ? getSavedProperties(user.id).catch(() => null) : Promise.resolve(null),
+        savedSearchesStore.syncWithRemote(user?.id),
       ]);
       if (rails) setLiveRails(rails);
       if (Array.isArray(saved)) {
@@ -293,13 +391,14 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
           new Set(saved.map((item: any) => String(item.property_id || item.id)))
         );
       }
+      setRecentTick((t) => t + 1);
     } finally {
       setRefreshing(false);
     }
-  }, [user?.id, selectedCity, currentCityTab.cityName]);
+  }, [user?.id, effectiveCity, currentCityMeta.cityName]);
 
   const handleOpenProperty = useCallback(
-    (item: CuratedProperty) => {
+    (item: CuratedProperty | any) => {
       if (!item?.id || navLockRef.current) return;
       navLockRef.current = true;
       if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
@@ -313,14 +412,12 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
     [navigation, router]
   );
 
-  const handleSelectCity = useCallback(
-    (cityId: CityFilter) => {
-      if (cityId === selectedCity) return;
-      triggerSelectionHaptic();
-      setSelectedCity(cityId);
-    },
-    [selectedCity]
-  );
+  const handleSelectMarket = useCallback((next: ForYouMarketSelection) => {
+    setMarketSelection(next);
+    const persisted = next === 'auto' ? 'all' : next;
+    lastPrefCityRef.current = persisted;
+    setAppCityPreference(persisted);
+  }, []);
 
   const handleSelectLifestyle = useCallback(
     (lifestyleId: LifestyleFilter) => {
@@ -333,7 +430,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
 
   const handleExploreOnMap = useCallback(() => {
     triggerSelectionHaptic();
-    const targetRegionCity = selectedCity === 'all' ? 'Mumbai' : currentCityTab.cityName;
+    const targetRegionCity = effectiveCity === 'all' ? 'Mumbai' : currentCityMeta.cityName;
     const filters: Record<string, any> = {};
     if (selectedLifestyle === 'RENT') {
       filters.list_type = 'RENT';
@@ -342,11 +439,11 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
     }
 
     const searchPayload: SavedSearchItem = {
-      id: `foryou-jump-${selectedCity}-${selectedLifestyle}`,
+      id: `foryou-jump-${effectiveCity}-${selectedLifestyle}`,
       name:
-        selectedCity === 'all'
+        effectiveCity === 'all'
           ? 'Curated India Residences'
-          : `${currentCityTab.cityName} Curated`,
+          : `${currentCityMeta.cityName} Curated`,
       query: targetRegionCity,
       filters,
       notification_frequency: 'INSTANT',
@@ -355,10 +452,19 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
 
     savedSearchesStore.triggerRunOnMap(searchPayload);
     jumpToTabSync(navigation, router, 'index');
-  }, [selectedCity, selectedLifestyle, currentCityTab.cityName, navigation, router]);
+  }, [effectiveCity, selectedLifestyle, currentCityMeta.cityName, navigation, router]);
+
+  const handleRunSearchOnMap = useCallback(
+    (search: SavedSearchItem) => {
+      triggerSelectionHaptic();
+      savedSearchesStore.triggerRunOnMap(search);
+      jumpToTabSync(navigation, router, 'index');
+    },
+    [navigation, router]
+  );
 
   // Local instant pool + live RPC enrichment
-  const cityPool = useMemo(() => getLocalPoolForCity(selectedCity), [selectedCity]);
+  const cityPool = useMemo(() => getLocalPoolForCity(effectiveCity), [effectiveCity]);
 
   const filteredPool = useMemo(
     () => cityPool.filter((prop) => matchesLifestyle(prop, selectedLifestyle)),
@@ -367,7 +473,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
 
   const topPick: CuratedProperty | null = useMemo(() => {
     if (selectedLifestyle === 'ALL') {
-      const heroId = HERO_ID_BY_CITY[selectedCity];
+      const heroId = HERO_ID_BY_CITY[effectiveCity];
       const matchedHero =
         FOR_YOU_HERO_PROPERTIES.find((p) => p.id === heroId) ||
         FOR_YOU_HERO_PROPERTIES[0];
@@ -375,7 +481,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
         return {
           ...matchedHero,
           matchScore: 99,
-          matchReason: HERO_REASONS_BY_CITY[selectedCity],
+          matchReason: HERO_REASONS_BY_CITY[effectiveCity],
         };
       }
       if (liveRails?.topPick?.property) {
@@ -392,13 +498,12 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
       return {
         ...candidate,
         matchScore: 98,
-        matchReason:
-          PERSONALIZED_REASONS[0],
+        matchReason: PERSONALIZED_REASONS[0],
       };
     }
 
     return null;
-  }, [selectedCity, selectedLifestyle, liveRails, filteredPool]);
+  }, [effectiveCity, selectedLifestyle, liveRails, filteredPool]);
 
   const personalizedProperties: CuratedProperty[] = useMemo(() => {
     const liveItems: CuratedProperty[] = (liveRails?.forYou ?? [])
@@ -410,16 +515,13 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
       }))
       .filter((p) => matchesLifestyle(p, selectedLifestyle));
 
-    const source =
-      liveItems.length >= 3
-        ? liveItems
-        : filteredPool.slice(0, 8).map((prop, idx) => ({
-            ...prop,
-            matchScore: Math.max(92, 98 - (idx % 5)),
-            matchReason: PERSONALIZED_REASONS[idx % PERSONALIZED_REASONS.length],
-          }));
-
-    return source;
+    return liveItems.length >= 3
+      ? liveItems
+      : filteredPool.slice(0, 8).map((prop, idx) => ({
+          ...prop,
+          matchScore: Math.max(92, 98 - (idx % 5)),
+          matchReason: PERSONALIZED_REASONS[idx % PERSONALIZED_REASONS.length],
+        }));
   }, [liveRails, selectedLifestyle, filteredPool]);
 
   const trendingProperties: CuratedProperty[] = useMemo(() => {
@@ -440,9 +542,9 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
       ...prop,
       matchScore: Math.max(90, 96 - (idx % 6)),
       velocityBadge: VELOCITY_LABELS[idx % VELOCITY_LABELS.length],
-      matchReason: `High buyer velocity in ${prop.city || currentCityTab.cityName}`,
+      matchReason: `High buyer velocity in ${prop.city || currentCityMeta.cityName}`,
     }));
-  }, [liveRails, selectedLifestyle, filteredPool, currentCityTab.cityName]);
+  }, [liveRails, selectedLifestyle, filteredPool, currentCityMeta.cityName]);
 
   const architecturalProperties: CuratedProperty[] = useMemo(() => {
     const offset = Math.min(6, Math.max(0, filteredPool.length - 7));
@@ -526,6 +628,13 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
   }, []);
 
   const hasEmptyFilter = filteredPool.length === 0;
+  const inferredDisplayLabel = CITY_DISPLAY_NAME[inferredCity]?.label || 'All India';
+  const marketPillLabel =
+    marketSelection === 'auto'
+      ? inferredCity === 'all'
+        ? 'India · Auto'
+        : `${currentCityMeta.label} · Auto`
+      : currentCityMeta.label;
 
   return (
     <View style={styles.root}>
@@ -544,7 +653,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
         style={styles.scrollView}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingTop: insets.top + HEADER_EXPANDED_HEIGHT },
+          { paddingTop: insets.top + HEADER_EXPANDED_HEIGHT + 4 },
         ]}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
@@ -555,351 +664,354 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
             onRefresh={onRefresh}
             tintColor={colors.brandPrimary}
             colors={[colors.brandPrimary]}
-            progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT}
+            progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT + 4}
           />
         }
       >
-        {/* Row 1: City Filter Strip */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.cityStripContent}
-          style={styles.cityStrip}
-        >
-          {CITY_TABS.map((tab) => {
-            const isActive = selectedCity === tab.id;
-            return (
-              <TactilePressable
-                key={tab.id}
-                haptic="none"
-                scaleTo={0.96}
-                onPress={() => handleSelectCity(tab.id)}
-                accessibilityLabel={`Filter by ${tab.label}`}
-                style={[
-                  styles.cityPill,
-                  isActive ? styles.cityPillActive : styles.cityPillInactive,
-                ]}
-              >
-                <Ionicons
-                  name={tab.icon}
-                  size={14}
-                  color={isActive ? colors.canvas : colors.inkMuted}
-                  style={{ marginRight: 6 }}
-                />
-                <Text
-                  style={[
-                    styles.cityPillText,
-                    isActive ? styles.cityPillTextActive : styles.cityPillTextInactive,
-                  ]}
-                >
-                  {tab.label}
-                </Text>
-              </TactilePressable>
-            );
-          })}
-        </ScrollView>
-
-        {/* Row 2: Lifestyle Filter Strip */}
+        {/* Compact Market Override + Lifestyle Strip */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.lifestyleStripContent}
           style={styles.lifestyleStrip}
         >
-          {LIFESTYLE_TABS.map((tab) => {
-            const isActive = selectedLifestyle === tab.id;
-            return (
               <TactilePressable
-                key={tab.id}
-                haptic="none"
                 scaleTo={0.96}
-                onPress={() => handleSelectLifestyle(tab.id)}
-                accessibilityLabel={`Filter by ${tab.label}`}
-                style={[
-                  styles.lifestylePill,
-                  isActive ? styles.lifestylePillActive : styles.lifestylePillInactive,
-                ]}
+                onPress={() => setMarketModalVisible(true)}
+                accessibilityLabel={`Market scope: ${marketPillLabel}. Tap to change.`}
+                style={styles.marketPill}
               >
                 <Ionicons
-                  name={tab.icon}
-                  size={12.5}
-                  color={isActive ? colors.brandPrimary : colors.inkMuted}
+                  name="location"
+                  size={13}
+                  color={colors.brandPrimary}
                   style={{ marginRight: 5 }}
                 />
-                <Text
-                  style={[
-                    styles.lifestylePillText,
-                    isActive
-                      ? styles.lifestylePillTextActive
-                      : styles.lifestylePillTextInactive,
-                  ]}
-                >
-                  {tab.label}
-                </Text>
+                <Text style={styles.marketPillText}>{marketPillLabel}</Text>
+                <Ionicons
+                  name="chevron-down"
+                  size={12}
+                  color={colors.inkMuted}
+                  style={{ marginLeft: 4 }}
+                />
               </TactilePressable>
-            );
-          })}
-        </ScrollView>
 
-        {/* Empty Filter Recovery Card */}
-        {hasEmptyFilter ? (
-          <View style={styles.emptyFilterCard}>
-            <View style={styles.emptyFilterIconWrap}>
-              <Ionicons name="options-outline" size={24} color={colors.brandPrimary} />
-            </View>
-            <Text style={styles.emptyFilterTitle}>
-              No residences match this filter
-            </Text>
-            <Text style={styles.emptyFilterSubtitle}>
-              Try switching lifestyle preferences or explore all curated homes in{' '}
-              {selectedCity === 'all' ? 'India' : currentCityTab.cityName}.
-            </Text>
-            <TactilePressable
-              onPress={() => setSelectedLifestyle('ALL')}
-              style={styles.emptyResetButton}
-            >
-              <Text style={styles.emptyResetText}>
-                Show all in {selectedCity === 'all' ? 'All India' : currentCityTab.cityName}
-              </Text>
-            </TactilePressable>
-          </View>
-        ) : (
-          <>
-            {/* SECTION 1: Today's Spotlight Hero */}
-            {topPick && (
-              <View style={styles.sectionContainer}>
-                <View style={styles.sectionHeaderRow}>
-                  <View style={styles.sectionTitleWrap}>
-                    <Text style={styles.spotlightOverline}>TODAY&apos;S SPOTLIGHT</Text>
-                    <Text style={styles.sectionTitle}>
-                      {selectedCity === 'all'
-                        ? 'Architectural Masterpiece'
-                        : `Premier ${currentCityTab.cityName} Residence`}
-                    </Text>
-                  </View>
+              <View style={styles.stripDivider} />
 
+              {LIFESTYLE_TABS.map((tab) => {
+                const isActive = selectedLifestyle === tab.id;
+                return (
                   <TactilePressable
-                    onPress={handleExploreOnMap}
-                    style={styles.mapLinkPill}
-                    accessibilityLabel="Explore spotlight on map"
+                    key={tab.id}
+                    haptic="none"
+                    scaleTo={0.96}
+                    onPress={() => handleSelectLifestyle(tab.id)}
+                    accessibilityLabel={`Filter by ${tab.label}`}
+                    style={[
+                      styles.lifestylePill,
+                      isActive ? styles.lifestylePillActive : styles.lifestylePillInactive,
+                    ]}
                   >
                     <Ionicons
-                      name="map-outline"
-                      size={13}
-                      color={colors.inkPrimary}
-                      style={{ marginRight: 4 }}
+                      name={tab.icon}
+                      size={12.5}
+                      color={isActive ? colors.brandPrimary : colors.inkMuted}
+                      style={{ marginRight: 5 }}
                     />
-                    <Text style={styles.mapLinkText}>Explore on Map</Text>
-                  </TactilePressable>
-                </View>
-
-                <View style={styles.heroWrap}>
-                  <RecommendationEditorialCard
-                    item={topPick}
-                    variant="hero"
-                    matchScore={topPick.matchScore || 99}
-                    matchReason={topPick.matchReason}
-                    isSaved={savedPropertyIds.has(topPick.id)}
-                    onSaveToggle={() => handleToggleSave(topPick.id)}
-                    onPress={() => handleOpenProperty(topPick)}
-                  />
-                </View>
-              </View>
-            )}
-
-            {/* SECTION 2: Matched to Your Taste */}
-            {personalizedProperties.length > 0 && (
-              <View style={styles.sectionContainer}>
-                <View style={styles.sectionHeaderRow}>
-                  <View style={styles.sectionTitleWrap}>
-                    <View style={styles.sectionTitleWithIcon}>
-                      <Ionicons
-                        name="sparkles"
-                        size={16}
-                        color={colors.brandPrimary}
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={styles.sectionTitle}>Matched to Your Taste</Text>
-                    </View>
-                    <Text style={styles.sectionSubtitle}>
-                      Curated from your price range, spatial taste, and saves
+                    <Text
+                      style={[
+                        styles.lifestylePillText,
+                        isActive
+                          ? styles.lifestylePillTextActive
+                          : styles.lifestylePillTextInactive,
+                      ]}
+                    >
+                      {tab.label}
                     </Text>
-                  </View>
+                  </TactilePressable>
+                );
+              })}
+            </ScrollView>
 
+            {/* Empty Filter Recovery Card */}
+            {hasEmptyFilter ? (
+              <View style={styles.emptyFilterCard}>
+                <View style={styles.emptyFilterIconWrap}>
+                  <Ionicons name="options-outline" size={24} color={colors.brandPrimary} />
+                </View>
+                <Text style={styles.emptyFilterTitle}>No residences match this filter</Text>
+                <Text style={styles.emptyFilterSubtitle}>
+                  Try switching lifestyle preferences or explore all curated homes in{' '}
+                  {effectiveCity === 'all' ? 'India' : currentCityMeta.cityName}.
+                </Text>
+                <TactilePressable
+                  onPress={() => setSelectedLifestyle('ALL')}
+                  style={styles.emptyResetButton}
+                >
+                  <Text style={styles.emptyResetText}>
+                    Show all in{' '}
+                    {effectiveCity === 'all' ? 'All India' : currentCityMeta.cityName}
+                  </Text>
+                </TactilePressable>
+              </View>
+            ) : (
+              <>
+                {/* SECTION 1: Today's Spotlight Hero */}
+                {topPick && (
+                  <View style={styles.sectionContainer}>
+                    <View style={styles.sectionHeaderRow}>
+                      <View style={styles.sectionTitleWrap}>
+                        <Text style={styles.spotlightOverline}>TODAY&apos;S SPOTLIGHT</Text>
+                        <Text style={styles.sectionTitle}>
+                          {effectiveCity === 'all'
+                            ? 'Architectural Masterpiece'
+                            : `Premier ${currentCityMeta.cityName} Residence`}
+                        </Text>
+                      </View>
+
+                      <TactilePressable
+                        onPress={handleExploreOnMap}
+                        style={styles.mapLinkPill}
+                        accessibilityLabel="Explore spotlight on map"
+                      >
+                        <Ionicons
+                          name="map-outline"
+                          size={13}
+                          color={colors.inkPrimary}
+                          style={{ marginRight: 4 }}
+                        />
+                        <Text style={styles.mapLinkText}>Explore on Map</Text>
+                      </TactilePressable>
+                    </View>
+
+                    <View style={styles.heroWrap}>
+                      <RecommendationEditorialCard
+                        item={topPick}
+                        variant="hero"
+                        matchScore={topPick.matchScore || 99}
+                        matchReason={topPick.matchReason}
+                        isSaved={savedPropertyIds.has(topPick.id)}
+                        onSaveToggle={() => handleToggleSave(topPick.id)}
+                        onPress={() => handleOpenProperty(topPick)}
+                      />
+                    </View>
+                  </View>
+                )}
+
+                {/* SECTION 2: Matched to Your Taste */}
+                {personalizedProperties.length > 0 && (
+                  <View style={styles.sectionContainer}>
+                    <View style={styles.sectionHeaderRow}>
+                      <View style={styles.sectionTitleWrap}>
+                        <View style={styles.sectionTitleWithIcon}>
+                          <Ionicons
+                            name="sparkles"
+                            size={16}
+                            color={colors.brandPrimary}
+                            style={{ marginRight: 6 }}
+                          />
+                          <Text style={styles.sectionTitle}>Matched to Your Taste</Text>
+                        </View>
+                        <Text style={styles.sectionSubtitle}>
+                          Curated from your price range, spatial taste, and saves
+                        </Text>
+                      </View>
+
+                      <TactilePressable
+                        onPress={handleExploreOnMap}
+                        style={styles.inlineMapAction}
+                      >
+                        <Text style={styles.inlineMapActionText}>Map</Text>
+                        <Ionicons name="chevron-forward" size={14} color={colors.brandPrimary} />
+                      </TactilePressable>
+                    </View>
+
+                    <FlatList
+                      horizontal
+                      data={personalizedProperties}
+                      keyExtractor={keyPersonalized}
+                      renderItem={renderRailItem}
+                      extraData={savedPropertyIds}
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.railContent}
+                      snapToInterval={RAIL_SNAP_INTERVAL}
+                      snapToAlignment="start"
+                      decelerationRate="fast"
+                      initialNumToRender={3}
+                      maxToRenderPerBatch={3}
+                      windowSize={4}
+                      removeClippedSubviews={false}
+                    />
+                  </View>
+                )}
+
+                {/* INLINE SAVED SEARCHES: Below Matched to Your Taste & Above High-Demand */}
+                {savedSearches.length > 0 && (
+                  <SavedSearchesFeedSection
+                    embeddedSection={true}
+                    searches={savedSearches}
+                    savedPropertyIds={savedPropertyIds}
+                    onToggleSaveProperty={handleToggleSave}
+                    onOpenProperty={handleOpenProperty}
+                    onRunSearchOnMap={handleRunSearchOnMap}
+                    onExploreOnMap={handleExploreOnMap}
+                  />
+                )}
+
+                {/* SECTION 3: High-Demand in [City] */}
+                {trendingProperties.length > 0 && (
+                  <View style={styles.sectionContainer}>
+                    <View style={styles.sectionHeaderRow}>
+                      <View style={styles.sectionTitleWrap}>
+                        <View style={styles.sectionTitleWithIcon}>
+                          <Ionicons
+                            name="flame"
+                            size={17}
+                            color={colors.luxuryAccent}
+                            style={{ marginRight: 6 }}
+                          />
+                          <Text style={styles.sectionTitle}>
+                            {effectiveCity === 'all'
+                              ? 'High-Demand Across India'
+                              : `High-Demand in ${currentCityMeta.cityName}`}
+                          </Text>
+                        </View>
+                        <Text style={styles.sectionSubtitle}>
+                          Fastest-moving homes by tour requests and recent saves
+                        </Text>
+                      </View>
+
+                      <TactilePressable
+                        onPress={handleExploreOnMap}
+                        style={styles.inlineMapAction}
+                      >
+                        <Text style={styles.inlineMapActionText}>Map</Text>
+                        <Ionicons name="chevron-forward" size={14} color={colors.brandPrimary} />
+                      </TactilePressable>
+                    </View>
+
+                    <FlatList
+                      horizontal
+                      data={trendingProperties}
+                      keyExtractor={keyTrending}
+                      renderItem={renderTrendingItem}
+                      extraData={savedPropertyIds}
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.railContent}
+                      snapToInterval={RAIL_SNAP_INTERVAL}
+                      snapToAlignment="start"
+                      decelerationRate="fast"
+                      initialNumToRender={3}
+                      maxToRenderPerBatch={3}
+                      windowSize={4}
+                      removeClippedSubviews={false}
+                    />
+                  </View>
+                )}
+
+                {/* SECTION 4: Architectural Highlights */}
+                {architecturalProperties.length > 0 && (
+                  <View style={styles.sectionContainer}>
+                    <View style={styles.sectionHeaderRow}>
+                      <View style={styles.sectionTitleWrap}>
+                        <View style={styles.sectionTitleWithIcon}>
+                          <Ionicons
+                            name="cube-outline"
+                            size={17}
+                            color={colors.inkPrimary}
+                            style={{ marginRight: 6 }}
+                          />
+                          <Text style={styles.sectionTitle}>Architectural Highlights</Text>
+                        </View>
+                        <Text style={styles.sectionSubtitle}>
+                          Signature glass pavilions, heritage estates, and sky villas
+                        </Text>
+                      </View>
+                    </View>
+
+                    <FlatList
+                      horizontal
+                      data={architecturalProperties}
+                      keyExtractor={keyArchitectural}
+                      renderItem={renderRailItem}
+                      extraData={savedPropertyIds}
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.railContent}
+                      snapToInterval={RAIL_SNAP_INTERVAL}
+                      snapToAlignment="start"
+                      decelerationRate="fast"
+                      initialNumToRender={3}
+                      maxToRenderPerBatch={3}
+                      windowSize={4}
+                      removeClippedSubviews={false}
+                    />
+                  </View>
+                )}
+
+                {/* SECTION 5: Explore Curated Residences */}
+                {verticalFeedProperties.length > 0 && (
+                  <View style={styles.sectionContainer}>
+                    <View style={styles.sectionHeaderRow}>
+                      <View style={styles.sectionTitleWrap}>
+                        <Text style={styles.sectionTitle}>Explore Curated Residences</Text>
+                        <Text style={styles.sectionSubtitle}>
+                          Swipe through galleries or tap any home for full specifications
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.feedStack}>
+                      {verticalFeedProperties.map((item) => (
+                        <RecommendationEditorialCard
+                          key={`feed-${item.id}`}
+                          item={item}
+                          variant="feed"
+                          matchScore={item.matchScore}
+                          matchReason={item.matchReason}
+                          isSaved={savedPropertyIds.has(item.id)}
+                          onSaveToggle={() => handleToggleSave(item.id)}
+                          onPress={() => handleOpenProperty(item)}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                {/* Bottom Map Discovery Banner */}
+                <View style={styles.mapBannerWrap}>
                   <TactilePressable
                     onPress={handleExploreOnMap}
-                    style={styles.inlineMapAction}
+                    scaleTo={0.985}
+                    style={styles.mapBannerCard}
                   >
-                    <Text style={styles.inlineMapActionText}>Map</Text>
-                    <Ionicons name="chevron-forward" size={14} color={colors.brandPrimary} />
-                  </TactilePressable>
-                </View>
-
-                <FlatList
-                  horizontal
-                  data={personalizedProperties}
-                  keyExtractor={keyPersonalized}
-                  renderItem={renderRailItem}
-                  extraData={savedPropertyIds}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.railContent}
-                  snapToInterval={RAIL_SNAP_INTERVAL}
-                  snapToAlignment="start"
-                  decelerationRate="fast"
-                  initialNumToRender={3}
-                  maxToRenderPerBatch={3}
-                  windowSize={4}
-                  removeClippedSubviews={false}
-                />
-              </View>
-            )}
-
-            {/* SECTION 3: High-Demand in [City] */}
-            {trendingProperties.length > 0 && (
-              <View style={styles.sectionContainer}>
-                <View style={styles.sectionHeaderRow}>
-                  <View style={styles.sectionTitleWrap}>
-                    <View style={styles.sectionTitleWithIcon}>
-                      <Ionicons
-                        name="flame"
-                        size={17}
-                        color={colors.luxuryAccent}
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={styles.sectionTitle}>
-                        {selectedCity === 'all'
-                          ? 'High-Demand Across India'
-                          : `High-Demand in ${currentCityTab.cityName}`}
+                    <View style={styles.mapBannerIcon}>
+                      <Ionicons name="compass" size={22} color="#0B1618" />
+                    </View>
+                    <View style={styles.mapBannerTextWrap}>
+                      <Text style={styles.mapBannerTitle}>
+                        Explore All on Interactive Map
+                      </Text>
+                      <Text style={styles.mapBannerSubtitle}>
+                        Draw custom boundaries and inspect live prices across{' '}
+                        {effectiveCity === 'all' ? '5 luxury cities' : currentCityMeta.cityName}
                       </Text>
                     </View>
-                    <Text style={styles.sectionSubtitle}>
-                      Fastest-moving homes by tour requests and recent saves
-                    </Text>
-                  </View>
-
-                  <TactilePressable
-                    onPress={handleExploreOnMap}
-                    style={styles.inlineMapAction}
-                  >
-                    <Text style={styles.inlineMapActionText}>Map</Text>
-                    <Ionicons name="chevron-forward" size={14} color={colors.brandPrimary} />
+                    <Ionicons name="arrow-forward-circle" size={26} color={colors.executiveAccent} />
                   </TactilePressable>
                 </View>
-
-                <FlatList
-                  horizontal
-                  data={trendingProperties}
-                  keyExtractor={keyTrending}
-                  renderItem={renderTrendingItem}
-                  extraData={savedPropertyIds}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.railContent}
-                  snapToInterval={RAIL_SNAP_INTERVAL}
-                  snapToAlignment="start"
-                  decelerationRate="fast"
-                  initialNumToRender={3}
-                  maxToRenderPerBatch={3}
-                  windowSize={4}
-                  removeClippedSubviews={false}
-                />
-              </View>
+              </>
             )}
-
-            {/* SECTION 4: Architectural Highlights */}
-            {architecturalProperties.length > 0 && (
-              <View style={styles.sectionContainer}>
-                <View style={styles.sectionHeaderRow}>
-                  <View style={styles.sectionTitleWrap}>
-                    <View style={styles.sectionTitleWithIcon}>
-                      <Ionicons
-                        name="cube-outline"
-                        size={17}
-                        color={colors.inkPrimary}
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={styles.sectionTitle}>Architectural Highlights</Text>
-                    </View>
-                    <Text style={styles.sectionSubtitle}>
-                      Signature glass pavilions, heritage estates, and sky villas
-                    </Text>
-                  </View>
-                </View>
-
-                <FlatList
-                  horizontal
-                  data={architecturalProperties}
-                  keyExtractor={keyArchitectural}
-                  renderItem={renderRailItem}
-                  extraData={savedPropertyIds}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.railContent}
-                  snapToInterval={RAIL_SNAP_INTERVAL}
-                  snapToAlignment="start"
-                  decelerationRate="fast"
-                  initialNumToRender={3}
-                  maxToRenderPerBatch={3}
-                  windowSize={4}
-                  removeClippedSubviews={false}
-                />
-              </View>
-            )}
-
-            {/* SECTION 5: Explore Curated Residences (Multi-Photo Vertical Feed) */}
-            {verticalFeedProperties.length > 0 && (
-              <View style={styles.sectionContainer}>
-                <View style={styles.sectionHeaderRow}>
-                  <View style={styles.sectionTitleWrap}>
-                    <Text style={styles.sectionTitle}>Explore Curated Residences</Text>
-                    <Text style={styles.sectionSubtitle}>
-                      Swipe through galleries or tap any home for full specifications
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.feedStack}>
-                  {verticalFeedProperties.map((item) => (
-                    <RecommendationEditorialCard
-                      key={`feed-${item.id}`}
-                      item={item}
-                      variant="feed"
-                      matchScore={item.matchScore}
-                      matchReason={item.matchReason}
-                      isSaved={savedPropertyIds.has(item.id)}
-                      onSaveToggle={() => handleToggleSave(item.id)}
-                      onPress={() => handleOpenProperty(item)}
-                    />
-                  ))}
-                </View>
-              </View>
-            )}
-
-            {/* Bottom Map Discovery Banner */}
-            <View style={styles.mapBannerWrap}>
-              <TactilePressable
-                onPress={handleExploreOnMap}
-                scaleTo={0.985}
-                style={styles.mapBannerCard}
-              >
-                <View style={styles.mapBannerIcon}>
-                  <Ionicons name="compass" size={22} color="#0B1618" />
-                </View>
-                <View style={styles.mapBannerTextWrap}>
-                  <Text style={styles.mapBannerTitle}>
-                    Explore All on Interactive Map
-                  </Text>
-                  <Text style={styles.mapBannerSubtitle}>
-                    Draw custom boundaries and inspect live prices across{' '}
-                    {selectedCity === 'all' ? '5 luxury cities' : currentCityTab.cityName}
-                  </Text>
-                </View>
-                <Ionicons name="arrow-forward-circle" size={26} color={colors.executiveAccent} />
-              </TactilePressable>
-            </View>
-          </>
-        )}
 
         <View style={styles.bottomSpacer} />
       </Animated.ScrollView>
+
+      <MarketPickerModal
+        visible={marketModalVisible}
+        selection={marketSelection}
+        inferredCityLabel={inferredDisplayLabel}
+        onSelect={handleSelectMarket}
+        onClose={() => setMarketModalVisible(false)}
+      />
     </View>
   );
 });
@@ -931,7 +1043,6 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     scrollContent: {
       paddingBottom: 36,
     },
-
     aiPill: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -959,51 +1070,38 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       letterSpacing: -0.1,
     },
 
-    // City Filter Strip
-    cityStrip: {
-      marginBottom: 10,
-    },
-    cityStripContent: {
-      paddingHorizontal: 16,
-      gap: 8,
-    },
-    cityPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: 8.5,
-      paddingHorizontal: 14,
-      borderRadius: RADII.pill,
-      borderWidth: 1,
-    },
-    cityPillActive: {
-      backgroundColor: colors.inkPrimary,
-      borderColor: colors.inkPrimary,
-      ...shadows.floating,
-      shadowOpacity: isDark ? 0.28 : 0.14,
-      elevation: 3,
-    },
-    cityPillInactive: {
-      backgroundColor: colors.surface,
-      borderColor: colors.borderHairline,
-    },
-    cityPillText: {
-      fontSize: 13,
-      fontWeight: '600',
-    },
-    cityPillTextActive: {
-      color: colors.canvas,
-    },
-    cityPillTextInactive: {
-      color: colors.inkSecondary,
-    },
-
-    // Lifestyle Filter Strip
+    // Market + Lifestyle Strip
     lifestyleStrip: {
-      marginBottom: 22,
+      marginBottom: 20,
     },
     lifestyleStripContent: {
       paddingHorizontal: 16,
+      alignItems: 'center',
       gap: 8,
+    },
+    marketPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 6.5,
+      paddingHorizontal: 12,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      ...shadows.floating,
+      shadowOpacity: isDark ? 0.22 : 0.05,
+      elevation: 2,
+    },
+    marketPillText: {
+      fontSize: 12.5,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+    },
+    stripDivider: {
+      width: 1,
+      height: 18,
+      backgroundColor: colors.borderHairline,
+      marginHorizontal: 2,
     },
     lifestylePill: {
       flexDirection: 'row',
@@ -1162,7 +1260,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       fontWeight: '700',
     },
 
-    // Bottom Map CTA (Executive Obsidian + Emerald accent)
+    // Bottom Map CTA
     mapBannerWrap: {
       paddingHorizontal: 16,
       marginTop: 4,
@@ -1200,7 +1298,6 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       fontSize: 12,
       lineHeight: 16,
     },
-
     bottomSpacer: {
       height: 24,
     },

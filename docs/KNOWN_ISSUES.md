@@ -9,11 +9,11 @@ This tracker records active operational action items, resolved stabilization iss
 
 ## Active Action Items
 
-### 1. Apply Wave M0 Rich Media Migration (`00000000000016`) on Target Supabase
+### 1. Apply Migrations `00000000000016` & `00000000000017` on Target Supabase
 - **Severity**: High (Production Database Deployment)
-- **Context**: `supabase/migrations/00000000000016_property_rich_media_and_pdp_v2.sql` adds `property_media` rich media columns (`media_kind`, `thumbnail_url`, `room_category`, `duration_sec`, `caption`), India PDP v2 columns on `properties` (`rera_id`, `carpet_area_sqft`, `facing`, `possession_status`, `total_floors`, `ownership_type`, `hoa_monthly`, `virtual_tour_url`, `floor_plan_url`), and the `property_videos` storage bucket.
-- **Workaround in Place**: [`packages/api/src/properties.ts`](../packages/api/src/properties.ts) catches PostgreSQL `42703` undefined-column errors so listings still read cleanly against older DB schemas.
-- **Action Required**: Run `npm run db:push` against your target Supabase project before enabling 4-tier video/360° uploads and PDP v2 fields in production.
+- **Context**: `supabase/migrations/00000000000016_property_rich_media_and_pdp_v2.sql` adds `property_media` rich media columns (`media_kind`, `thumbnail_url`, `room_category`, `duration_sec`, `caption`), India PDP v2 columns on `properties` (`rera_id`, `carpet_area_sqft`, `facing`, `possession_status`, `total_floors`, `ownership_type`, `hoa_monthly`, `virtual_tour_url`, `floor_plan_url`), and the `property_videos` storage bucket. `supabase/migrations/00000000000017_saved_collections.sql` adds `saved_collections` and `saved_collection_items` tables with RLS policies.
+- **Workarounds in Place**: [`packages/api/src/properties.ts`](../packages/api/src/properties.ts) catches PostgreSQL `42703` undefined-column errors, and [`packages/api/src/collections.ts`](../packages/api/src/collections.ts) / `savedCollectionsStore.ts` catch `42P01`/`PGRST205` missing-table errors with local device persistence fallback.
+- **Action Required**: Run `npm run db:push` against your target Supabase project before enabling 4-tier video/360° uploads, PDP v2 fields, and cloud-synced saved collections in production.
 
 ### 2. Credential Rotation Reminder (Post-Cleanup)
 - **Severity**: High (Operational Security)

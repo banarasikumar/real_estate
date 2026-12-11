@@ -257,3 +257,24 @@ export interface PropertyView {
   created_at: string;
 }
 
+export interface SavedCollection {
+  id: string;
+  user_id?: string | null;
+  name: string;
+  accent_color?: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface SavedCollectionItem {
+  id: string;
+  collection_id: string;
+  user_id?: string | null;
+  property_id: string;
+  created_at: string;
+}
+
+export interface SavedCollectionWithItems extends SavedCollection {
+  property_ids: string[];
+}
+

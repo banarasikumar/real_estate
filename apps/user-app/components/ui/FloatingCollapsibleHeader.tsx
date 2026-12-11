@@ -54,7 +54,7 @@ export interface FloatingCollapsibleHeaderProps {
   leftAction?: React.ReactNode;
   /** Single right action element that glides cleanly into the compact bar without duplication. */
   rightAction?: React.ReactNode;
-  /** Optional handler when tapping the collapsed bar title area (e.g. scroll to top). */
+  /** Optional handler when tapping the collapsed bar title area. */
   onPressCollapsed?: () => void;
   collapseDistance?: number;
 }
@@ -108,7 +108,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
   const titleTop = insets.top + (eyebrow ? 29 : 20);
   const titleTargetDeltaY = eyebrow ? -26 : -17;
   const leftInset = leftAction ? 58 : 16;
-  const titleMaxWidth = Math.max(160, windowWidth - leftInset - 124);
+  const titleMaxWidth = Math.max(160, windowWidth - leftInset - 116);
 
   const backdropContainerStyle = useAnimatedStyle(() => {
     const translateY = interpolate(
@@ -210,7 +210,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
     const translateY = interpolate(
       scrollY.value,
       [0, dist],
-      [0, -18],
+      [0, titleTargetDeltaY],
       Extrapolation.CLAMP
     );
     return {
@@ -337,7 +337,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
       {/* Single Morphing Title */}
       <Animated.View
         pointerEvents="none"
-        renderToHardwareTextureAndroid={true}
+        renderToHardwareTextureAndroid
         onLayout={handleTitleLayout}
         style={[
           styles.titleAnchor,
@@ -372,7 +372,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
           onLayout={handleRightLayout}
           style={[
             styles.rightActionAnchor,
-            { top: insets.top + 24 },
+            { top: titleTop },
             rightAnimatedStyle,
           ]}
         >
@@ -450,6 +450,8 @@ const styles = StyleSheet.create({
   rightActionAnchor: {
     position: 'absolute',
     right: 16,
+    height: 36,
+    justifyContent: 'center',
     zIndex: 10,
   },
 });

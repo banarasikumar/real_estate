@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   Platform,
   Keyboard,
@@ -23,7 +24,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '@repo/api';
 import { useNotification } from '../../context/NotificationContext';
+import { useUserProfile } from '../../services/userProfileStore';
 import { useAppTheme } from '../../theme/ThemeProvider';
 
 const INDICATOR_HEIGHT = 3;
@@ -38,7 +41,7 @@ interface VisibleTabConfig {
   iconActive: IoniconName;
   iconInactive: IoniconName;
   iconSizeDelta: number;
-  badgeSource?: 'messages' | 'notifications';
+  badgeSource?: 'inbox';
 }
 
 const VISIBLE_TABS: readonly VisibleTabConfig[] = [
@@ -66,18 +69,17 @@ const VISIBLE_TABS: readonly VisibleTabConfig[] = [
   {
     name: 'messages',
     label: 'Messages',
-    iconActive: 'chatbubble-ellipses',
-    iconInactive: 'chatbubble-ellipses-outline',
+    iconActive: 'chatbubbles',
+    iconInactive: 'chatbubbles-outline',
     iconSizeDelta: -1,
-    badgeSource: 'messages',
+    badgeSource: 'inbox',
   },
   {
     name: 'profile',
-    label: 'Profile',
+    label: 'Account',
     iconActive: 'person-circle',
     iconInactive: 'person-circle-outline',
     iconSizeDelta: 0,
-    badgeSource: 'notifications',
   },
 ];
 
@@ -121,6 +123,11 @@ interface AnimatedTabItemProps {
   pressWashColor: string;
   badgeTextColor: string;
   badgeBorderColor: string;
+  avatarMeta?: {
+    isAuthenticated: boolean;
+    avatarUrl: string | null;
+    initial: string;
+  };
   activeIndexShared: SharedValue<number>;
   slotWidthShared: SharedValue<number>;
   indicatorWidthShared: SharedValue<number>;
@@ -146,6 +153,7 @@ const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
     pressWashColor,
     badgeTextColor,
     badgeBorderColor,
+    avatarMeta,
     activeIndexShared,
     slotWidthShared,
     indicatorWidthShared,
@@ -158,6 +166,11 @@ const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
     const pressHighlight = useSharedValue(0);
     const iconScale = useSharedValue(focused ? 1.06 : 1);
     const iconTranslateY = useSharedValue(focused ? -1 : 0);
+    const [avatarLoadError, setAvatarLoadError] = useState(false);
+
+    useEffect(() => {
+      setAvatarLoadError(false);
+    }, [avatarMeta?.avatarUrl]);
 
     useAnimatedReaction(
       () => activeIndexShared.value === slotIndex,
@@ -248,6 +261,8 @@ const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
     const currentTintColor = focused ? activeColor : inactiveColor;
     const badgeText = formatBadgeText(badge);
     const computedA11yLabel = badgeText ? `${label}, ${badgeText} unread` : label;
+    const showAccountAvatar = routeName === 'profile' && Boolean(avatarMeta?.isAuthenticated);
+    const avatarDimension = isCompactWidth ? 22 : 24;
 
     return (
       <GestureDetector gesture={tapGesture}>
@@ -269,11 +284,63 @@ const AnimatedTabItem = React.memo<AnimatedTabItemProps>(
           />
           <Animated.View style={[styles.tabContentWrap, itemPressStyle]}>
             <Animated.View style={[styles.iconContainer, iconAnimatedStyle]}>
-              <Ionicons
-                name={focused ? iconActive : iconInactive}
-                size={iconSize}
-                color={currentTintColor}
-              />
+              {showAccountAvatar ? (
+                avatarMeta?.avatarUrl && !avatarLoadError ? (
+                  <View
+                    style={[
+                      styles.avatarRing,
+                      {
+                        width: avatarDimension + 3,
+                        height: avatarDimension + 3,
+                        borderRadius: (avatarDimension + 3) / 2,
+                        borderColor: focused ? activeColor : 'rgba(128,128,128,0.28)',
+                        borderWidth: focused ? 1.75 : 1,
+                      },
+                    ]}
+                  >
+                    <Image
+                      source={{ uri: avatarMeta.avatarUrl }}
+                      style={{
+                        width: avatarDimension - 1,
+                        height: avatarDimension - 1,
+                        borderRadius: (avatarDimension - 1) / 2,
+                      }}
+                      fadeDuration={0}
+                      onError={() => setAvatarLoadError(true)}
+                    />
+                  </View>
+                ) : (
+                  <View
+                    style={[
+                      styles.avatarMonogram,
+                      {
+                        width: avatarDimension,
+                        height: avatarDimension,
+                        borderRadius: avatarDimension / 2,
+                        backgroundColor: focused ? activeColor : pressWashColor,
+                        borderColor: focused ? activeColor : inactiveColor,
+                        borderWidth: focused ? 0 : 1.25,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.avatarMonogramText,
+                        { color: focused ? badgeTextColor : currentTintColor },
+                      ]}
+                      maxFontSizeMultiplier={1}
+                    >
+                      {avatarMeta?.initial || 'U'}
+                    </Text>
+                  </View>
+                )
+              ) : (
+                <Ionicons
+                  name={focused ? iconActive : iconInactive}
+                  size={iconSize}
+                  color={currentTintColor}
+                />
+              )}
               {badgeText !== null && (
                 <View
                   style={[
@@ -320,7 +387,25 @@ AnimatedTabItem.displayName = 'AnimatedTabItem';
 export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarProps) {
   const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const { unreadMessagesCount, unreadNotificationsCount } = useNotification();
+  const { user } = useAuth();
+  const { profile } = useUserProfile(user?.id);
+  const { totalUnreadCount } = useNotification();
+
+  const accountAvatarMeta = useMemo(() => {
+    const isAuthenticated = Boolean(user?.id);
+    const displayName =
+      profile?.full_name ||
+      user?.user_metadata?.full_name ||
+      user?.email ||
+      'U';
+    const initial = displayName.trim().charAt(0).toUpperCase() || 'U';
+    const avatarUrl =
+      profile?.avatar_url ||
+      (typeof user?.user_metadata?.avatar_url === 'string'
+        ? user.user_metadata.avatar_url
+        : null);
+    return { isAuthenticated, avatarUrl, initial };
+  }, [user?.id, user?.email, user?.user_metadata, profile?.full_name, profile?.avatar_url]);
 
   const activeColor = colors.brandPrimary;
   const inactiveColor = colors.inkSecondary;
@@ -508,15 +593,9 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
           {VISIBLE_TABS.map((tab, slotIndex) => {
             const focused = activeRouteName === tab.name;
             const badge =
-              tab.badgeSource === 'messages'
-                ? unreadMessagesCount > 0
-                  ? unreadMessagesCount
-                  : undefined
-                : tab.badgeSource === 'notifications'
-                  ? unreadNotificationsCount > 0
-                    ? unreadNotificationsCount
-                    : undefined
-                  : undefined;
+              tab.badgeSource === 'inbox' && totalUnreadCount > 0
+                ? totalUnreadCount
+                : undefined;
 
             return (
               <AnimatedTabItem
@@ -535,6 +614,7 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
                 pressWashColor={pressWashColor}
                 badgeTextColor={badgeTextColor}
                 badgeBorderColor={badgeBorderColor}
+                avatarMeta={tab.name === 'profile' ? accountAvatarMeta : undefined}
                 activeIndexShared={activeIndexShared}
                 slotWidthShared={slotWidthShared}
                 indicatorWidthShared={indicatorWidthShared}
@@ -605,6 +685,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+  },
+  avatarRing: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarMonogram: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarMonogramText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    includeFontPadding: false,
   },
   badge: {
     position: 'absolute',

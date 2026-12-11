@@ -17,6 +17,7 @@ import {
   AppNotification,
 } from '@repo/api';
 import { getDemoLuxuryNotifications } from '../data/mockNotifications';
+import { getNotificationPrefs } from '../utils/localPersistence';
 
 export interface BannerParams {
   title: string;
@@ -49,6 +50,7 @@ export interface NotificationContextType {
   deleteNotification: (id: string) => Promise<{ success: boolean; error?: any }>;
   clearAllNotifications: () => Promise<{ success: boolean; error?: any }>;
   restoreDemoNotifications: () => void;
+  setPushRegistrationEnabled: (enabled: boolean) => Promise<void>;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
@@ -265,6 +267,25 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setUnreadNotificationsCount(demo.filter((n) => !n.is_read).length);
   }, []);
 
+  const setPushRegistrationEnabled = useCallback(
+    async (enabled: boolean): Promise<void> => {
+      if (!user?.id) return;
+      try {
+        if (enabled) {
+          await registerForPushNotifications(user.id);
+        } else {
+          await supabase
+            .from('profiles')
+            .update({ push_token: null, updated_at: new Date().toISOString() })
+            .eq('id', user.id);
+        }
+      } catch (err) {
+        console.warn('Failed updating push token registration:', err);
+      }
+    },
+    [user?.id]
+  );
+
   const dismissBanner = useCallback(() => {
     if (dismissTimerRef.current) {
       clearTimeout(dismissTimerRef.current);
@@ -294,7 +315,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return;
     }
 
-    registerForPushNotifications(user.id);
+    if (getNotificationPrefs().pushEnabled) {
+      registerForPushNotifications(user.id);
+    }
 
     const unsubConversations = subscribeToUserConversations(user.id, () => {
       refreshCounts();
@@ -409,12 +432,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       const handlePress = () => {
         if (notification.property_id) {
           router.push(`/property/${notification.property_id}` as any);
-        } else if (notification.type === 'MESSAGE') {
+        } else if (notification.type === 'MESSAGE' || notification.type === 'TOUR_REQUEST') {
           router.push('/(tabs)/messages' as any);
-        } else if (notification.type === 'TOUR_REQUEST') {
-          router.push('/(tabs)/enquiries' as any);
         } else if (notification.saved_search_id) {
-          router.push('/(tabs)/saved' as any);
+          router.push('/(tabs)/foryou' as any);
         } else {
           router.push('/(tabs)' as any);
         }
@@ -463,6 +484,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         deleteNotification,
         clearAllNotifications,
         restoreDemoNotifications,
+        setPushRegistrationEnabled,
       }}
     >
       {children}

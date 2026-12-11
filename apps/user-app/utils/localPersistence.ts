@@ -1,11 +1,14 @@
 import { File, Paths } from 'expo-file-system';
-import type { ChatMessage, Conversation } from '@repo/api';
+import type { ChatMessage, Conversation, Profile, SavedCollectionWithItems } from '@repo/api';
 import type { ThemePreference } from '@real-estate/theme';
 import type { ChatThemeId } from '../components/chat/chatThemes';
+import type { DisplayCurrency } from './currency';
 
 const AUTH_SESSION_FILE = 'supabase-auth-session.json';
 const CHAT_PREFS_FILE = 'concierge-chat-prefs.json';
 const APP_PREFS_FILE = 'app-ui-prefs.json';
+const USER_PROFILE_CACHE_FILE = 'user-profile-cache.json';
+const SAVED_COLLECTIONS_FILE = 'saved-collections.json';
 const RECENTLY_VIEWED_FILE = 'recently-viewed-properties.json';
 const MAX_RECENTLY_VIEWED = 12;
 const CHAT_CACHE_DIR = 'chat-cache';
@@ -394,4 +397,176 @@ export function recordRecentlyViewedProperty(
   memoryCache.set(RECENTLY_VIEWED_FILE, payload as unknown as Record<string, unknown>);
   scheduleAsyncJsonWrite(RECENTLY_VIEWED_FILE, payload, 200);
   return next;
+}
+
+export function clearRecentlyViewedProperties(): void {
+  const payload = { items: [] };
+  writeJsonStore(RECENTLY_VIEWED_FILE, payload as unknown as Record<string, unknown>);
+}
+
+const VALID_CURRENCIES: readonly DisplayCurrency[] = ['INR', 'USD', 'AED'];
+
+export function getAppCurrencyPreference(): DisplayCurrency {
+  const store = readJsonStore(APP_PREFS_FILE);
+  const saved = store.currencyPreference;
+  if (typeof saved === 'string' && VALID_CURRENCIES.includes(saved as DisplayCurrency)) {
+    return saved as DisplayCurrency;
+  }
+  return 'INR';
+}
+
+export function setAppCurrencyPreference(currencyPreference: DisplayCurrency): void {
+  const store = readJsonStore(APP_PREFS_FILE);
+  writeJsonStore(APP_PREFS_FILE, { ...store, currencyPreference });
+}
+
+export type PreferredCityFilter =
+  | 'all'
+  | 'mumbai'
+  | 'bangalore'
+  | 'delhi'
+  | 'goa'
+  | 'ranchi';
+
+const VALID_CITIES: readonly PreferredCityFilter[] = [
+  'all',
+  'mumbai',
+  'bangalore',
+  'delhi',
+  'goa',
+  'ranchi',
+];
+
+export function getAppCityPreference(): PreferredCityFilter {
+  const store = readJsonStore(APP_PREFS_FILE);
+  const saved = store.preferredCity;
+  if (typeof saved === 'string' && VALID_CITIES.includes(saved as PreferredCityFilter)) {
+    return saved as PreferredCityFilter;
+  }
+  return 'all';
+}
+
+export function setAppCityPreference(preferredCity: PreferredCityFilter): void {
+  const store = readJsonStore(APP_PREFS_FILE);
+  writeJsonStore(APP_PREFS_FILE, { ...store, preferredCity });
+}
+
+export interface AppNotificationPrefs {
+  pushEnabled: boolean;
+  priceAlertsEnabled: boolean;
+}
+
+export function getNotificationPrefs(): AppNotificationPrefs {
+  const store = readJsonStore(APP_PREFS_FILE);
+  return {
+    pushEnabled: typeof store.pushEnabled === 'boolean' ? store.pushEnabled : true,
+    priceAlertsEnabled:
+      typeof store.priceAlertsEnabled === 'boolean' ? store.priceAlertsEnabled : true,
+  };
+}
+
+export function setNotificationPrefs(
+  next: Partial<AppNotificationPrefs>
+): AppNotificationPrefs {
+  const store = readJsonStore(APP_PREFS_FILE);
+  const current = getNotificationPrefs();
+  const merged: AppNotificationPrefs = {
+    pushEnabled: next.pushEnabled ?? current.pushEnabled,
+    priceAlertsEnabled: next.priceAlertsEnabled ?? current.priceAlertsEnabled,
+  };
+  writeJsonStore(APP_PREFS_FILE, {
+    ...store,
+    pushEnabled: merged.pushEnabled,
+    priceAlertsEnabled: merged.priceAlertsEnabled,
+  });
+  return merged;
+}
+
+export function getCachedUserProfile(userId?: string | null): Profile | null {
+  if (!userId) return null;
+  const store = readJsonStore(USER_PROFILE_CACHE_FILE);
+  const entry = store[safeKey(userId)];
+  if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+    return entry as Profile;
+  }
+  return null;
+}
+
+export function saveCachedUserProfile(profile: Profile | null): void {
+  if (!profile?.id) return;
+  const store = readJsonStore(USER_PROFILE_CACHE_FILE);
+  writeJsonStore(USER_PROFILE_CACHE_FILE, {
+    ...store,
+    [safeKey(profile.id)]: profile,
+  });
+}
+
+export function clearCachedUserProfile(userId?: string | null): void {
+  if (!userId) return;
+  const next = { ...readJsonStore(USER_PROFILE_CACHE_FILE) };
+  delete next[safeKey(userId)];
+  writeJsonStore(USER_PROFILE_CACHE_FILE, next);
+}
+
+export function clearUserLocalCaches(userId?: string | null): void {
+  clearRecentlyViewedProperties();
+
+  const lruStore = readJsonStore(CHAT_LRU_FILE);
+  const order = Array.isArray(lruStore.order) ? (lruStore.order as string[]) : [];
+  for (const threadId of order) {
+    threadMessagesMemCache.delete(threadId);
+    try {
+      const f = getDocFile(threadFileName(threadId));
+      if (f.exists) f.delete();
+    } catch {
+      // ignore cleanup failure
+    }
+  }
+  writeJsonStore(CHAT_LRU_FILE, { order: [] });
+
+  if (userId) {
+    try {
+      const inboxKey = inboxFileName(userId);
+      memoryCache.delete(inboxKey);
+      const inboxFile = getDocFile(inboxKey);
+      if (inboxFile.exists) inboxFile.delete();
+    } catch {
+      // ignore cleanup failure
+    }
+  }
+}
+
+export function getSavedSearchesViewedAt(): number {
+  const store = readJsonStore(APP_PREFS_FILE);
+  return typeof store.savedSearchesViewedAt === 'number'
+    ? store.savedSearchesViewedAt
+    : 0;
+}
+
+export function setSavedSearchesViewedAt(timestampMs: number = Date.now()): void {
+  const store = readJsonStore(APP_PREFS_FILE);
+  writeJsonStore(APP_PREFS_FILE, { ...store, savedSearchesViewedAt: timestampMs });
+}
+
+function collectionsScopeKey(userId?: string | null): string {
+  return userId ? `user_${safeKey(userId)}` : 'guest';
+}
+
+export function getLocalCollectionsSnapshot(
+  userId?: string | null
+): SavedCollectionWithItems[] {
+  const store = readJsonStore(SAVED_COLLECTIONS_FILE);
+  const raw = store[collectionsScopeKey(userId)];
+  return Array.isArray(raw) ? (raw as SavedCollectionWithItems[]) : [];
+}
+
+export function saveLocalCollectionsSnapshot(
+  collections: SavedCollectionWithItems[],
+  userId?: string | null
+): void {
+  const store = readJsonStore(SAVED_COLLECTIONS_FILE);
+  writeJsonStore(SAVED_COLLECTIONS_FILE, {
+    ...store,
+    [collectionsScopeKey(userId)]: collections,
+  });
 }

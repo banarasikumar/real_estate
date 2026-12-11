@@ -1,14 +1,14 @@
 # Database Schema & Backend Reference (Supabase / PostgreSQL)
 
 > **Last Updated**: December 11, 2026  
-> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000016`  
+> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000017`  
 > **Related Docs**: [System Architecture](./system_architecture.md) · [PROJECT_STATUS](../PROJECT_STATUS.md)
 
 The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Functions) with Row Level Security (RLS) enforced at the database layer across all roles (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`).
 
 ---
 
-## 1. Migration Index (17 Migrations)
+## 1. Migration Index (18 Migrations)
 
 | Migration File | Summary of Changes |
 |---|---|
@@ -29,6 +29,7 @@ The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Fu
 | `00000000000014_rich_media_chat.sql` | Rich media `messages` columns (`message_type`, `attachments` JSONB, `client_temp_id`), constraints, `is_conversation_participant_text()`, private `chat_attachments` bucket & Storage RLS |
 | `00000000000015_fast_inbox_bootstrap_rpc.sql` | Adds composite `idx_messages_conv_created_desc` + partial `idx_messages_conv_unread_fast` indexes and single-round-trip `get_inbox_bootstrap(INT)` RPC |
 | `00000000000016_property_rich_media_and_pdp_v2.sql` | Wave M0: adds 4-tier `property_media` columns (`media_kind`, `thumbnail_url`, `room_category`, `duration_sec`, `caption`), India PDP v2 `properties` columns (`virtual_tour_url`, `floor_plan_url`, `rera_id`, `carpet_area_sqft`, `facing`, `possession_status`, `total_floors`, `ownership_type`, `hoa_monthly`), public `50 MB` `property_videos` bucket & Storage RLS |
+| `00000000000017_saved_collections.sql` | Creates `saved_collections` & `saved_collection_items` (`property_id TEXT` supporting live UUID and curated listings), user-scoped indexes, and owner RLS policies |
 
 ---
 
@@ -67,6 +68,10 @@ Core listings table (supports standalone listings, multi-unit towers, child unit
 
 ### `saved_properties`
 - **Columns**: `id` (UUID PK), `user_id` (FK -> `profiles.id`), `property_id` (FK -> `properties.id`), `created_at`. Unique `(user_id, property_id)`.
+
+### `saved_collections` & `saved_collection_items` (`000017`)
+- **`saved_collections`**: `id` (UUID PK), `user_id` (FK -> `profiles.id`), `name` (`TEXT`), `accent_color` (`TEXT`, nullable), `created_at`, `updated_at`.
+- **`saved_collection_items`**: `id` (UUID PK), `collection_id` (FK -> `saved_collections.id`), `user_id` (FK -> `profiles.id`), `property_id` (`TEXT` supporting both UUID database listings and curated listings), `created_at`. Unique `(collection_id, property_id)`. *(Client wrapper [`collections.ts`](../packages/api/src/collections.ts) surfaces `tableUnavailable` on `42P01`/`PGRST205` so `user-app` transparently falls back to device persistence until migration `000017` is applied.)*
 
 ### `conversations` & `messages` (Realtime Chat)
 - **`conversations`**: `id` (UUID PK), `property_id` (FK -> `properties.id`), `buyer_id` (FK -> `profiles.id`), `owner_id` (FK -> `profiles.id`), `last_message`, `last_message_at`, `created_at`, `updated_at`. Unique `(property_id, buyer_id)`.
@@ -117,4 +122,4 @@ Core listings table (supports standalone listings, multi-unit towers, child unit
   - Public read on `PUBLISHED` properties (and child units of published complexes), `profiles`, and `search_regions`.
   - Owners manage only their own properties, complex child units, and received enquiries/views.
   - Admins (`ADMIN`, `SUPER_ADMIN`) can view/moderate all properties, media, and `search_regions`; `SUPER_ADMIN` can update user roles on `profiles`.
-  - Authenticated/guest inserts allowed on `enquiries` and `property_views`; participants only on `conversations` and `messages`; owner-scoped on `saved_searches` and `notifications`.
+  - Authenticated/guest inserts allowed on `enquiries` and `property_views`; participants only on `conversations` and `messages`; owner-scoped on `saved_searches`, `notifications`, `saved_collections`, and `saved_collection_items`.

@@ -689,3 +689,130 @@ export const isValidVirtualTourUrl = (rawUrl?: string | null): boolean => {
   }
 };
 
+// ---------------------------------------------------------------------------
+// Profile Avatar Upload & Cleanup (Zero-Migration property_images/avatars/*)
+// ---------------------------------------------------------------------------
+
+const AVATAR_BUCKET = 'property_images';
+const AVATAR_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+
+/**
+ * Uploads a user profile avatar under `property_images/avatars/<userId>/...`
+ * so authenticated users can manage avatars immediately with existing bucket RLS.
+ */
+export const uploadProfileAvatar = async (
+  input: string | UploadImageInput,
+  userId: string
+): Promise<{ success: boolean; url?: string; error?: any }> => {
+  if (!userId) {
+    return { success: false, error: 'User ID is required' };
+  }
+
+  try {
+    let contentType = 'image/jpeg';
+    let fileExt = 'jpg';
+    let uploadBody: ArrayBuffer | Uint8Array | Blob;
+
+    if (typeof input === 'string') {
+      if (input.startsWith('data:')) {
+        const match = input.match(/^data:([A-Za-z0-9.+\-\/]+);base64,/);
+        if (match?.[1]) {
+          contentType = normalizeMimeType(match[1]);
+        }
+      }
+      uploadBody = await resolveUploadBody(input);
+    } else {
+      contentType = normalizeMimeType(input.contentType || 'image/jpeg');
+      if (input.fileExt) {
+        fileExt = input.fileExt;
+      } else if (contentType.includes('webp')) {
+        fileExt = 'webp';
+      } else if (contentType.includes('png')) {
+        fileExt = 'png';
+      }
+
+      if (input.arrayBuffer) {
+        uploadBody = input.arrayBuffer;
+      } else if (input.base64) {
+        uploadBody = decode(input.base64);
+      } else if (input.uri) {
+        uploadBody = await resolveUploadBody(input.uri);
+      } else {
+        return { success: false, error: 'No valid image data provided for avatar upload' };
+      }
+    }
+
+    if (
+      uploadBody instanceof ArrayBuffer &&
+      uploadBody.byteLength > AVATAR_MAX_BYTES
+    ) {
+      return { success: false, error: 'Avatar image must be 5 MB or smaller.' };
+    }
+    if (
+      typeof Blob !== 'undefined' &&
+      uploadBody instanceof Blob &&
+      uploadBody.size > AVATAR_MAX_BYTES
+    ) {
+      return { success: false, error: 'Avatar image must be 5 MB or smaller.' };
+    }
+
+    const uniqueId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const storagePath = `avatars/${userId}/avatar_${uniqueId}.${fileExt}`;
+
+    const { error } = await supabase.storage
+      .from(AVATAR_BUCKET)
+      .upload(storagePath, uploadBody, {
+        contentType,
+        upsert: true,
+      });
+
+    if (error) {
+      console.error('Error uploading profile avatar:', error);
+      return { success: false, error };
+    }
+
+    const { data: publicUrlData } = supabase.storage
+      .from(AVATAR_BUCKET)
+      .getPublicUrl(storagePath);
+
+    return { success: true, url: publicUrlData.publicUrl };
+  } catch (err) {
+    console.error('Unexpected error uploading profile avatar:', err);
+    return { success: false, error: err };
+  }
+};
+
+/**
+ * Safely deletes a previously uploaded user avatar from `property_images/avatars/<userId>/...`.
+ * Ignores external URLs (e.g. OAuth avatars).
+ */
+export const deleteProfileAvatar = async (
+  url?: string | null,
+  userId?: string
+): Promise<{ success: boolean; error?: any }> => {
+  try {
+    if (!url || !url.includes(`/${AVATAR_BUCKET}/`)) {
+      return { success: true };
+    }
+
+    const rawPath = url.split(`/${AVATAR_BUCKET}/`)[1]?.split('?')[0]?.split('#')[0];
+    if (!rawPath) return { success: true };
+
+    const decodedPath = decodeURIComponent(rawPath);
+    const expectedPrefix = userId ? `avatars/${userId}/` : 'avatars/';
+    if (!decodedPath.startsWith(expectedPrefix)) {
+      return { success: true };
+    }
+
+    const { error } = await supabase.storage.from(AVATAR_BUCKET).remove([decodedPath]);
+    if (error) {
+      console.error('Error deleting profile avatar:', error);
+      return { success: false, error };
+    }
+    return { success: true };
+  } catch (err) {
+    console.error('Unexpected error deleting profile avatar:', err);
+    return { success: false, error: err };
+  }
+};
+

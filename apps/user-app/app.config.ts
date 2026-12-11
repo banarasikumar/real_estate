@@ -23,9 +23,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'expo-image-picker',
         {
           photosPermission:
-            'Allow $(PRODUCT_NAME) to share photos in property chats.',
+            'Allow $(PRODUCT_NAME) to update your profile photo and share photos in property chats.',
           cameraPermission:
-            'Allow $(PRODUCT_NAME) to take photos to share in property chats.',
+            'Allow $(PRODUCT_NAME) to take a profile photo or share photos in property chats.',
         },
       ],
       'expo-document-picker',

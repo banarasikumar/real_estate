@@ -80,6 +80,7 @@ import {
   formatPriceInCurrency,
 } from '../../utils/currency';
 import {
+  getAppCurrencyPreference,
   getRecentlyViewedProperties,
   recordRecentlyViewedProperty,
   type RecentlyViewedProperty,
@@ -142,7 +143,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
 
   // PDP v2 Interactive State
   const [activeTab, setActiveTab] = useState<PropertyDetailTabKey>('overview');
-  const [currency, setCurrency] = useState<DisplayCurrency>('INR');
+  const [currency, setCurrency] = useState<DisplayCurrency>(() => getAppCurrencyPreference());
   const [recentViewed, setRecentViewed] = useState<RecentlyViewedProperty[]>(() =>
     getRecentlyViewedProperties()
   );

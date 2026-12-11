@@ -46,6 +46,8 @@ import {
   getInboxBootstrap,
   applyInboxBootstrap,
   acquireUserChatRealtime,
+  getOrCreateConversation,
+  getUserEnquiries,
   markConversationMessagesAsRead,
   markAllThreadsReadInStore,
   formatTime12h,
@@ -63,12 +65,21 @@ import { TactilePressable } from '../../components/ui/TactilePressable';
 import { AuthSheetModal } from '../../components/auth/AuthSheetModal';
 import {
   hydrateUserChatFromDisk,
+  notifyChatPrefsChange,
   subscribeChatPrefsChange,
 } from '../../services/chatThreadCache';
 import {
   openWarmChat,
   warmChatCanvas,
 } from '../../services/chatOverlayController';
+import {
+  deriveEnquiryStatusBadge,
+  mergePendingEnquiriesWithThreads,
+  parseTourRequestPreview,
+  type EnquiryStatusBadgeTone,
+  type InboxEnquiryRecord,
+  type InboxThreadItem,
+} from '../../utils/inboxEnquiryUtils';
 import {
   getBlockedUserIds,
   getHiddenThreadIds,
@@ -81,7 +92,7 @@ import { formatINRCompact } from '../../utils/currency';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
 import { jumpToTabSync } from '../../utils/navigation';
 
-type FilterType = 'ALL' | 'UNREAD';
+type FilterType = 'ALL' | 'UNREAD' | 'TOURS';
 
 const DEFAULT_AVATAR =
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=180&q=80';
@@ -131,20 +142,30 @@ function formatInboxTime12h(dateStr?: string | null): string {
 function getMediaPreviewMeta(lastMessage?: string | null): {
   icon: keyof typeof Ionicons.glyphMap | null;
   text: string;
+  isTourMessage: boolean;
 } {
+  const tourParsed = parseTourRequestPreview(lastMessage);
+  if (tourParsed) {
+    return {
+      icon: 'calendar-outline',
+      text: tourParsed.summary,
+      isTourMessage: true,
+    };
+  }
+
   const raw = stripWhatsAppFormatting(lastMessage || '').trim();
   if (!raw) {
-    return { icon: null, text: 'Conversation started' };
+    return { icon: null, text: 'Conversation started', isTourMessage: false };
   }
 
   const lower = raw.toLowerCase();
   const cleaned = stripEmojiGlyphs(raw);
 
   if (raw.includes('📷') || lower.startsWith('photo') || /\b\d+\s+photos?\b/.test(lower)) {
-    return { icon: 'camera-outline', text: cleaned || 'Photo' };
+    return { icon: 'camera-outline', text: cleaned || 'Photo', isTourMessage: false };
   }
   if (raw.includes('🎤') || lower.includes('voice note') || lower.includes('audio')) {
-    return { icon: 'mic-outline', text: cleaned || 'Voice note' };
+    return { icon: 'mic-outline', text: cleaned || 'Voice note', isTourMessage: false };
   }
   if (
     raw.includes('📄') ||
@@ -152,10 +173,40 @@ function getMediaPreviewMeta(lastMessage?: string | null): {
     lower.includes('document') ||
     lower.endsWith('.pdf')
   ) {
-    return { icon: 'document-text-outline', text: cleaned || 'Document' };
+    return { icon: 'document-text-outline', text: cleaned || 'Document', isTourMessage: false };
   }
 
-  return { icon: null, text: cleaned || raw };
+  return { icon: null, text: cleaned || raw, isTourMessage: false };
+}
+
+function getStatusPillToneColors(tone: EnquiryStatusBadgeTone, colors: ThemePalette) {
+  switch (tone) {
+    case 'success':
+      return {
+        bg: colors.successSoft,
+        border: colors.successBorder,
+        text: colors.success,
+      };
+    case 'luxury':
+      return {
+        bg: colors.luxurySoft,
+        border: colors.luxuryBorder,
+        text: colors.luxuryAccent,
+      };
+    case 'brand':
+      return {
+        bg: colors.brandSoft,
+        border: colors.brandBorder,
+        text: colors.brandPrimary,
+      };
+    case 'neutral':
+    default:
+      return {
+        bg: colors.surfaceSubtle,
+        border: colors.borderHairline,
+        text: colors.inkMuted,
+      };
+  }
 }
 
 function arraysEqual(a: string[], b: string[]): boolean {
@@ -180,10 +231,11 @@ function unreadMapsEqual(
 }
 
 interface ResidenceCardProps {
-  item: Conversation;
+  item: InboxThreadItem;
   currentUserId: string;
   unreadCount: number;
-  onOpenThread: (item: Conversation) => void;
+  enquiryMeta?: InboxEnquiryRecord | null;
+  onOpenThread: (item: InboxThreadItem) => void;
   colors: ThemePalette;
   isDark: boolean;
   styles: ReturnType<typeof createStyles>;
@@ -193,6 +245,7 @@ const ResidenceCard = React.memo(function ResidenceCard({
   item,
   currentUserId,
   unreadCount,
+  enquiryMeta,
   onOpenThread,
   colors,
   isDark,
@@ -214,6 +267,15 @@ const ResidenceCard = React.memo(function ResidenceCard({
   const isUnread = unreadCount > 0;
   const formattedTime = formatInboxTime12h(item.last_message_at);
   const mediaMeta = getMediaPreviewMeta(item.last_message);
+  const resolvedEnquiry = enquiryMeta || item.__syntheticEnquiry || null;
+  const hasTourContext =
+    mediaMeta.isTourMessage || Boolean(parseTourRequestPreview(resolvedEnquiry?.message));
+  const statusBadge = deriveEnquiryStatusBadge({
+    enquiry: resolvedEnquiry,
+    hasTourContext,
+    hasUnreadReply: isUnread,
+  });
+  const statusTone = statusBadge ? getStatusPillToneColors(statusBadge.tone, colors) : null;
   const pressHighlight = useSharedValue(0);
   const pressScale = useSharedValue(1);
 
@@ -232,7 +294,7 @@ const ResidenceCard = React.memo(function ResidenceCard({
     () =>
       Gesture.Tap()
         .maxDuration(60000)
-        .maxDeltaX(1000)
+        .maxDeltaX(12)
         .maxDeltaY(12)
         .shouldCancelWhenOutside(true)
         .onBegin(() => {
@@ -371,33 +433,52 @@ const ResidenceCard = React.memo(function ResidenceCard({
           ) : null}
         </View>
 
-        {/* Line 3: Message Preview + Unread Pill */}
-        <View style={styles.previewRow}>
-          <View style={styles.previewTextCluster}>
-            {mediaMeta.icon ? (
-              <Ionicons
-                name={mediaMeta.icon}
-                size={13.5}
-                color={isUnread ? colors.inkPrimary : colors.inkMuted}
-                style={{ marginRight: 5 }}
-              />
-            ) : null}
-            <Text
-              style={[styles.previewText, isUnread && styles.previewTextUnread]}
-              numberOfLines={1}
-            >
-              {mediaMeta.text}
-            </Text>
-          </View>
-
-          {isUnread && (
-            <View style={styles.unreadPill}>
-              <Text style={styles.unreadPillText}>
-                {unreadCount > 99 ? '99+' : unreadCount}
+          {/* Line 3: Message Preview + Enquiry / Tour Status + Unread Pill */}
+          <View style={styles.previewRow}>
+            <View style={styles.previewTextCluster}>
+              {mediaMeta.icon ? (
+                <Ionicons
+                  name={mediaMeta.icon}
+                  size={13.5}
+                  color={
+                    mediaMeta.isTourMessage
+                      ? colors.luxuryAccent
+                      : isUnread
+                        ? colors.inkPrimary
+                        : colors.inkMuted
+                  }
+                  style={{ marginRight: 5 }}
+                />
+              ) : null}
+              <Text
+                style={[styles.previewText, isUnread && styles.previewTextUnread]}
+                numberOfLines={1}
+              >
+                {mediaMeta.text}
               </Text>
             </View>
-          )}
-        </View>
+
+            {statusBadge && statusTone ? (
+              <View
+                style={[
+                  styles.enquiryStatusPill,
+                  { backgroundColor: statusTone.bg, borderColor: statusTone.border },
+                ]}
+              >
+                <Text style={[styles.enquiryStatusText, { color: statusTone.text }]}>
+                  {statusBadge.label}
+                </Text>
+              </View>
+            ) : null}
+
+            {isUnread && (
+              <View style={styles.unreadPill}>
+                <Text style={styles.unreadPillText}>
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </Text>
+              </View>
+            )}
+          </View>
       </View>
         </Animated.View>
       </GestureDetector>
@@ -412,8 +493,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { refreshCounts } = useNotification();
+  const { refreshCounts, unreadNotificationsCount } = useNotification();
 
+  const [enquiries, setEnquiries] = useState<InboxEnquiryRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [activeFilter, setActiveFilter] = useState<FilterType>('ALL');
@@ -436,7 +518,8 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   const inboxScrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const inboxListRef = useRef<FlatList>(null);
-  const scrollY = useSharedValue(0);
+
+  const chatsScrollY = useSharedValue(0);
 
   const syncLocalPrefs = useCallback(() => {
     const nextHidden = getHiddenThreadIds();
@@ -447,31 +530,39 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
   useEffect(() => {
     return () => {
-      cancelAnimation(scrollY);
+      cancelAnimation(chatsScrollY);
     };
-  }, [scrollY]);
+  }, [chatsScrollY]);
 
-  const scrollHandler = useAnimatedScrollHandler({
+  const chatsScrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
-      scrollY.value = event.contentOffset.y;
+      chatsScrollY.value = event.contentOffset.y;
     },
   });
 
   const loadConversations = useCallback(async () => {
     if (!user?.id) {
+      setEnquiries([]);
       setRefreshing(false);
       return;
     }
 
     try {
-      const bootstrap = await getInboxBootstrap(user.id, 30);
+      const [bootstrap, enquiriesRes] = await Promise.all([
+        getInboxBootstrap(user.id, 30),
+        getUserEnquiries(user.email || user.id).catch(() => ({ success: false, data: [] })),
+      ]);
       applyInboxBootstrap(user.id, bootstrap);
+      const rawEnquiries = Array.isArray(enquiriesRes) ? enquiriesRes : enquiriesRes?.data;
+      if (Array.isArray(rawEnquiries)) {
+        setEnquiries(rawEnquiries as InboxEnquiryRecord[]);
+      }
     } catch (err) {
       console.error('[Messages] Error bootstrapping inbox:', err);
     } finally {
       setRefreshing(false);
     }
-  }, [user?.id]);
+  }, [user?.id, user?.email]);
 
   useEffect(() => {
     warmChatCanvas();
@@ -512,20 +603,45 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     (inboxScrollRef.current as any)?.scrollTo?.({ y: 0, animated: true });
   }, []);
 
-  const visibleThreads = useMemo(() => {
+  const latestEnquiryByProperty = useMemo(() => {
+    const map = new Map<string, InboxEnquiryRecord>();
+    for (const enq of enquiries) {
+      if (enq?.property_id && !map.has(enq.property_id)) {
+        map.set(enq.property_id, enq);
+      }
+    }
+    return map;
+  }, [enquiries]);
+
+  const visibleThreads = useMemo<InboxThreadItem[]>(() => {
     if (!user?.id) return [];
-    return threads.filter((thread) => {
+    const merged = mergePendingEnquiriesWithThreads(threads, enquiries, user.id);
+    return merged.filter((thread) => {
       if (hiddenIds.includes(thread.id)) return false;
       const isBuyer = thread.buyer_id === user.id;
       const otherId = isBuyer ? thread.owner?.id || thread.owner_id : thread.buyer?.id || thread.buyer_id;
       if (otherId && blockedIds.includes(otherId)) return false;
       return true;
     });
-  }, [threads, hiddenIds, blockedIds, user?.id]);
+  }, [threads, enquiries, hiddenIds, blockedIds, user?.id]);
+
+  const isTourThread = useCallback(
+    (thread: InboxThreadItem) => {
+      if (parseTourRequestPreview(thread.last_message)?.isTour) return true;
+      const matched = latestEnquiryByProperty.get(thread.property_id);
+      return Boolean(parseTourRequestPreview(matched?.message)?.isTour);
+    },
+    [latestEnquiryByProperty]
+  );
 
   const unreadThreadsTotal = useMemo(
     () => visibleThreads.filter((t) => (unreadCounts[t.id] || 0) > 0).length,
     [visibleThreads, unreadCounts]
+  );
+
+  const toursThreadsTotal = useMemo(
+    () => visibleThreads.filter((t) => isTourThread(t)).length,
+    [visibleThreads, isTourThread]
   );
 
   const filteredThreads = useMemo(() => {
@@ -533,6 +649,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     return visibleThreads.filter((thread) => {
       const unreadCount = unreadCounts[thread.id] || 0;
       if (activeFilter === 'UNREAD' && unreadCount === 0) {
+        return false;
+      }
+      if (activeFilter === 'TOURS' && !isTourThread(thread)) {
         return false;
       }
 
@@ -551,7 +670,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
         lastMsg.toLowerCase().includes(q)
       );
     });
-  }, [visibleThreads, unreadCounts, activeFilter, searchQuery, user?.id]);
+  }, [visibleThreads, unreadCounts, activeFilter, isTourThread, searchQuery, user?.id]);
 
   const handleMarkAllRead = useCallback(async () => {
     if (!user?.id) return;
@@ -576,30 +695,60 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   }, []);
 
   const handleOpenThread = useCallback(
-    (item: Conversation) => {
+    async (item: InboxThreadItem) => {
+      if (item.__syntheticEnquiry) {
+        triggerSelectionHaptic();
+        if (user?.id && item.owner_id) {
+          try {
+            const res = await getOrCreateConversation(
+              item.property_id,
+              user.id,
+              item.owner_id,
+              item.last_message || undefined
+            );
+            if (res.success && res.data) {
+              openWarmChat(res.data, user.id);
+              void loadConversations();
+              return;
+            }
+          } catch {
+            // Fall through to property listing
+          }
+        }
+        router.push(`/property/${item.property_id}` as any);
+        return;
+      }
+
       if (openWarmChat(item, user?.id)) {
         triggerSelectionHaptic();
       }
     },
-    [user?.id]
+    [user?.id, router, loadConversations]
   );
 
-  const threadKeyExtractor = useCallback((item: Conversation) => item.id, []);
+  const threadKeyExtractor = useCallback((item: InboxThreadItem) => item.id, []);
 
   const renderThreadCard = useCallback(
-    ({ item }: ListRenderItemInfo<Conversation>) => (
+    ({ item }: ListRenderItemInfo<InboxThreadItem>) => (
       <ResidenceCard
         item={item}
         currentUserId={user?.id || ''}
         unreadCount={unreadCounts[item.id] || 0}
+        enquiryMeta={latestEnquiryByProperty.get(item.property_id) || item.__syntheticEnquiry}
         onOpenThread={handleOpenThread}
         colors={colors}
         isDark={isDark}
         styles={styles}
       />
     ),
-    [user?.id, unreadCounts, handleOpenThread, colors, isDark, styles]
+    [user?.id, unreadCounts, latestEnquiryByProperty, handleOpenThread, colors, isDark, styles]
   );
+
+  const inboxEyebrow = !user
+    ? 'DIRECT ADVISOR CONCIERGE'
+    : unreadThreadsTotal > 0
+      ? `${unreadThreadsTotal} UNREAD ${unreadThreadsTotal === 1 ? 'CONVERSATION' : 'CONVERSATIONS'}`
+      : `${visibleThreads.length} ACTIVE ${visibleThreads.length === 1 ? 'CONVERSATION' : 'CONVERSATIONS'}`;
 
   const inboxContentContainerStyle = useMemo(
     () => [
@@ -613,36 +762,64 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     [insets.top, insets.bottom, styles.scrollContent]
   );
 
-  // ---------------------------------------------------------------------------
-  // Concierge Guest Showcase (Signed-Out Experience)
-  // ---------------------------------------------------------------------------
-  if (!user) {
-    return (
-      <View style={styles.root}>
-        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+  if (user && loadingThreads) {
+    return <MessagesSkeleton />;
+  }
 
-        <FloatingCollapsibleHeader
-          scrollY={scrollY}
-          title="Messages"
-          subtitle="Direct advisor concierge"
-          onPressCollapsed={handleScrollToTop}
-        />
+  const manageCount = hiddenIds.length + blockedIds.length;
 
+  return (
+    <View style={styles.root}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+
+      <FloatingCollapsibleHeader
+        scrollY={chatsScrollY}
+        eyebrow={inboxEyebrow}
+        title="Messages"
+        onPressCollapsed={handleScrollToTop}
+        rightAction={
+          <TouchableOpacity
+            style={styles.headerBellBtn}
+            activeOpacity={0.78}
+            onPress={() => {
+              triggerSelectionHaptic();
+              router.push('/notifications' as any);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={
+              unreadNotificationsCount > 0
+                ? `Notifications, ${unreadNotificationsCount} unread`
+                : 'Notifications'
+            }
+          >
+            <Ionicons name="notifications-outline" size={19} color={colors.inkPrimary} />
+            {unreadNotificationsCount > 0 && (
+              <View style={styles.headerBellBadge}>
+                <Text style={styles.headerBellBadgeText}>
+                  {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        }
+      />
+
+      {!user ? (
         <Animated.ScrollView
-          ref={inboxScrollRef}
-          style={styles.scrollView}
-          contentContainerStyle={[
-            styles.scrollContent,
-            {
-              paddingTop: insets.top + HEADER_EXPANDED_HEIGHT + 8,
-              paddingBottom: Math.max(insets.bottom, 16) + 84,
-              paddingHorizontal: 16,
-            },
-          ]}
-          showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={scrollHandler}
-        >
+              ref={inboxScrollRef}
+              style={styles.scrollView}
+              contentContainerStyle={[
+                styles.scrollContent,
+                {
+                  paddingTop: insets.top + HEADER_EXPANDED_HEIGHT + 8,
+                  paddingBottom: Math.max(insets.bottom, 16) + 84,
+                  paddingHorizontal: 16,
+                },
+              ]}
+              showsVerticalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={chatsScrollHandler}
+            >
           <View style={styles.contentColumn}>
             <View style={styles.guestShowcaseCard}>
               <View style={styles.previewStage}>
@@ -750,113 +927,83 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
             </View>
           </View>
         </Animated.ScrollView>
+      ) : (
+        <Animated.FlatList
+          ref={inboxListRef}
+          data={filteredThreads}
+          keyExtractor={threadKeyExtractor}
+          renderItem={renderThreadCard}
+          style={styles.scrollView}
+          contentContainerStyle={inboxContentContainerStyle}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          removeClippedSubviews={false}
+          windowSize={9}
+          initialNumToRender={10}
+          maxToRenderPerBatch={8}
+          updateCellsBatchingPeriod={16}
+          scrollEventThrottle={16}
+          onScroll={chatsScrollHandler}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.brandPrimary}
+              colors={[colors.brandPrimary]}
+              progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT + 4}
+            />
+          }
+          ListHeaderComponent={
+            <View style={styles.contentColumn}>
+              {/* Search Pill + Overflow Options Button */}
+              <View style={styles.searchActionRow}>
+                <View style={[styles.searchBox, searchFocused && styles.searchBoxFocused]}>
+                  <Ionicons
+                    name="search-outline"
+                    size={17}
+                    color={searchFocused ? colors.inkPrimary : colors.inkMuted}
+                    style={{ marginRight: 8 }}
+                  />
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder="Search residences, owners, or messages..."
+                    placeholderTextColor={colors.inkSubtle}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    onFocus={() => setSearchFocused(true)}
+                    onBlur={() => setSearchFocused(false)}
+                  />
+                  {searchQuery.length > 0 && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        setSearchQuery('');
+                      }}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear search"
+                    >
+                      <Ionicons name="close-circle" size={17} color={colors.inkSubtle} />
+                    </TouchableOpacity>
+                  )}
+                </View>
 
-        <AuthSheetModal
-          visible={authModalVisible}
-          initialMode={authModalMode}
-          onClose={() => setAuthModalVisible(false)}
-        />
-      </View>
-    );
-  }
-
-  if (loadingThreads) {
-    return <MessagesSkeleton />;
-  }
-
-  const inboxSubtitle =
-    unreadThreadsTotal > 0
-      ? `${unreadThreadsTotal} unread ${unreadThreadsTotal === 1 ? 'conversation' : 'conversations'}`
-      : `${visibleThreads.length} active ${visibleThreads.length === 1 ? 'conversation' : 'conversations'}`;
-
-  const manageCount = hiddenIds.length + blockedIds.length;
-
-  return (
-    <View style={styles.root}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-
-      <FloatingCollapsibleHeader
-        scrollY={scrollY}
-        title="Messages"
-        subtitle={inboxSubtitle}
-        onPressCollapsed={handleScrollToTop}
-        rightAction={
-          <TouchableOpacity
-            style={styles.headerMenuBtn}
-            activeOpacity={0.78}
-            onPress={() => {
-              triggerSelectionHaptic();
-              setInboxMenuView('menu');
-              setInboxMenuVisible(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Messages options"
-          >
-            <Ionicons name="ellipsis-vertical" size={18} color={colors.inkPrimary} />
-            {manageCount > 0 && <View style={styles.headerMenuDot} />}
-          </TouchableOpacity>
-        }
-      />
-
-      <Animated.FlatList
-        ref={inboxListRef}
-        data={filteredThreads}
-        keyExtractor={threadKeyExtractor}
-        renderItem={renderThreadCard}
-        style={styles.scrollView}
-        contentContainerStyle={inboxContentContainerStyle}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        removeClippedSubviews={false}
-        windowSize={9}
-        initialNumToRender={10}
-        maxToRenderPerBatch={8}
-        updateCellsBatchingPeriod={16}
-        scrollEventThrottle={16}
-        onScroll={scrollHandler}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.brandPrimary}
-            colors={[colors.brandPrimary]}
-            progressViewOffset={insets.top + HEADER_EXPANDED_HEIGHT + 4}
-          />
-        }
-        ListHeaderComponent={
-          <View style={styles.contentColumn}>
-            {/* Slim Search Pill */}
-            <View style={[styles.searchBox, searchFocused && styles.searchBoxFocused]}>
-              <Ionicons
-                name="search-outline"
-                size={17}
-                color={searchFocused ? colors.inkPrimary : colors.inkMuted}
-                style={{ marginRight: 8 }}
-              />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search residences, owners, or messages..."
-                placeholderTextColor={colors.inkSubtle}
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => setSearchFocused(false)}
-              />
-              {searchQuery.length > 0 && (
                 <TouchableOpacity
+                  style={styles.searchMenuBtn}
+                  activeOpacity={0.78}
                   onPress={() => {
                     triggerSelectionHaptic();
-                    setSearchQuery('');
+                    setInboxMenuView('menu');
+                    setInboxMenuVisible(true);
                   }}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   accessibilityRole="button"
-                  accessibilityLabel="Clear search"
+                  accessibilityLabel="Message options"
                 >
-                  <Ionicons name="close-circle" size={17} color={colors.inkSubtle} />
+                  <Ionicons name="ellipsis-vertical" size={18} color={colors.inkPrimary} />
+                  {manageCount > 0 && <View style={styles.searchMenuDot} />}
                 </TouchableOpacity>
-              )}
-            </View>
+              </View>
 
             {/* Compact Filter Pills */}
             <View style={styles.filterPillsRow}>
@@ -903,6 +1050,28 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                   {unreadThreadsTotal > 0 ? `Unread · ${unreadThreadsTotal}` : 'Unread'}
                 </Text>
               </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.78}
+                onPress={() => {
+                  if (activeFilter !== 'TOURS') {
+                    triggerSelectionHaptic();
+                    setActiveFilter('TOURS');
+                  }
+                }}
+                style={[styles.filterPill, activeFilter === 'TOURS' && styles.filterPillActive]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: activeFilter === 'TOURS' }}
+              >
+                <Text
+                  style={[
+                    styles.filterPillText,
+                    activeFilter === 'TOURS' && styles.filterPillTextActive,
+                  ]}
+                >
+                  {toursThreadsTotal > 0 ? `Tours · ${toursThreadsTotal}` : 'Tours'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         }
@@ -914,7 +1083,9 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                   name={
                     activeFilter === 'UNREAD'
                       ? 'checkmark-done-outline'
-                      : 'chatbubbles-outline'
+                      : activeFilter === 'TOURS'
+                        ? 'calendar-outline'
+                        : 'chatbubbles-outline'
                   }
                   size={30}
                   color={colors.brandPrimary}
@@ -923,16 +1094,20 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
               <Text style={styles.emptyTitle}>
                 {activeFilter === 'UNREAD'
                   ? 'All Caught Up'
-                  : searchQuery.trim()
-                    ? 'No Matches Found'
-                    : 'No Conversations Yet'}
+                  : activeFilter === 'TOURS'
+                    ? 'No Tour Requests Yet'
+                    : searchQuery.trim()
+                      ? 'No Matches Found'
+                      : 'No Conversations Yet'}
               </Text>
               <Text style={styles.emptySubtitle}>
                 {activeFilter === 'UNREAD'
                   ? 'Every advisor message has been read. New replies will appear right here.'
-                  : searchQuery.trim()
-                    ? `No conversations matched "${searchQuery.trim()}".`
-                    : 'Tap Contact Agent or Schedule Tour on any listing to start a real-time chat.'}
+                  : activeFilter === 'TOURS'
+                    ? 'Tap Schedule Tour on any listing to coordinate in-person or video viewings directly in chat.'
+                    : searchQuery.trim()
+                      ? `No conversations matched "${searchQuery.trim()}".`
+                      : 'Tap Contact Agent or Schedule Tour on any listing to start a real-time chat.'}
               </Text>
               {activeFilter === 'ALL' && !searchQuery.trim() ? (
                 <TactilePressable
@@ -954,6 +1129,13 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
             </View>
           </View>
         }
+      />
+      )}
+
+      <AuthSheetModal
+        visible={authModalVisible}
+        initialMode={authModalMode}
+        onClose={() => setAuthModalVisible(false)}
       />
 
       {/* Inbox Options & Hidden/Blocked Modal */}
@@ -1081,6 +1263,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                             onPress={() => {
                               triggerSuccessHaptic();
                               unhideThreadId(hid);
+                              notifyChatPrefsChange();
                               syncLocalPrefs();
                             }}
                           >
@@ -1101,6 +1284,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                           onPress={() => {
                             triggerSuccessHaptic();
                             unblockUserId(bid);
+                            notifyChatPrefsChange();
                             syncLocalPrefs();
                           }}
                         >
@@ -1184,29 +1368,72 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       maxWidth: 640,
       alignSelf: 'center',
     },
-
-    // Header ⋮ Menu Button
-    headerMenuBtn: {
+    headerBellBtn: {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: colors.surfaceSubtle,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
       alignItems: 'center',
       justifyContent: 'center',
       position: 'relative',
+      ...shadows.floating,
+      shadowOpacity: isDark ? 0.25 : 0.05,
+      elevation: 2,
     },
-    headerMenuDot: {
+    headerBellBadge: {
       position: 'absolute',
-      top: 7,
-      right: 7,
+      top: -3,
+      right: -3,
+      minWidth: 17,
+      height: 17,
+      borderRadius: 8.5,
+      backgroundColor: colors.brandPrimary,
+      paddingHorizontal: 4,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1.5,
+      borderColor: colors.canvas,
+    },
+    headerBellBadgeText: {
+      fontSize: 9.5,
+      fontWeight: '800',
+      color: colors.brandForeground,
+    },
+
+    // Search Pill + Options Row
+    searchActionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    searchMenuBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      alignItems: 'center',
+      justifyContent: 'center',
+      position: 'relative',
+      ...shadows.floating,
+      shadowOpacity: isDark ? 0.22 : 0.03,
+      shadowRadius: 6,
+      elevation: 1,
+    },
+    searchMenuDot: {
+      position: 'absolute',
+      top: 8,
+      right: 8,
       width: 7,
       height: 7,
       borderRadius: 3.5,
       backgroundColor: colors.brandPrimary,
     },
-
-    // Slim Search Pill & Filter Pills
     searchBox: {
+      flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: colors.surface,
@@ -1762,6 +1989,16 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     safetyCloseText: {
       color: colors.brandForeground,
       fontSize: 14,
+      fontWeight: '700',
+    },
+    enquiryStatusPill: {
+      borderRadius: 9,
+      paddingHorizontal: 7,
+      paddingVertical: 2.5,
+      borderWidth: 1,
+    },
+    enquiryStatusText: {
+      fontSize: 10.5,
       fontWeight: '700',
     },
   });

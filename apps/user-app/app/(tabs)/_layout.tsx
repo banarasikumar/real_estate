@@ -5,12 +5,11 @@ import {
   type TabsDescriptor,
   type TabsSlotRenderOptions,
 } from 'expo-router/ui';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import {
   Dimensions,
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
@@ -21,8 +20,6 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { useNotification } from '../../context/NotificationContext';
 import { PremiumTabBar } from '../../components/navigation/PremiumTabBar';
 import { PersistentChatOverlay } from '../../components/chat/PersistentChatOverlay';
 import { useIsTabBarHidden } from '../../services/tabBarVisibilityStore';
@@ -42,51 +39,15 @@ const TAB_TRIGGERS: TabTriggers = [
 ];
 
 const HEADER_TITLES: Record<string, string> = {
-  profile: 'Profile',
   enquiries: 'My Enquiries',
 };
 
-const ProfileHeaderRight = React.memo(function ProfileHeaderRight() {
-  const router = useRouter();
-  const { unreadNotificationsCount } = useNotification();
-  const { colors } = useAppTheme();
-
-  return (
-    <TouchableOpacity
-      onPress={() => router.push('/notifications')}
-      activeOpacity={0.75}
-      accessibilityRole="button"
-      accessibilityLabel="Notifications"
-      style={[
-        styles.bellButton,
-        { backgroundColor: colors.surfaceSubtle, borderColor: colors.borderHairline },
-      ]}
-    >
-      <Ionicons name="notifications-outline" size={20} color={colors.inkPrimary} />
-      {unreadNotificationsCount > 0 && (
-        <View
-          style={[
-            styles.bellBadge,
-            { backgroundColor: colors.brandPrimary, borderColor: colors.surface },
-          ]}
-        >
-          <Text style={[styles.bellBadgeText, { color: colors.brandForeground }]}>
-            {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
-          </Text>
-        </View>
-      )}
-    </TouchableOpacity>
-  );
-});
-
 interface TabScreenHeaderProps {
   title: string;
-  showNotificationBell?: boolean;
 }
 
 const TabScreenHeader = React.memo<TabScreenHeaderProps>(function TabScreenHeader({
   title,
-  showNotificationBell = false,
 }) {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
@@ -106,7 +67,6 @@ const TabScreenHeader = React.memo<TabScreenHeaderProps>(function TabScreenHeade
         <Text style={[styles.headerTitle, { color: colors.inkPrimary }]} numberOfLines={1}>
           {title}
         </Text>
-        {showNotificationBell ? <ProfileHeaderRight /> : null}
       </View>
     </View>
   );
@@ -208,12 +168,7 @@ export default function TabsLayout() {
             isFocused ? styles.sceneActive : styles.sceneInactive,
           ]}
         >
-          {headerTitle ? (
-            <TabScreenHeader
-              title={headerTitle}
-              showNotificationBell={routeName === 'profile'}
-            />
-          ) : null}
+          {headerTitle ? <TabScreenHeader title={headerTitle} /> : null}
           <View style={styles.sceneContent}>{descriptor.render()}</View>
         </View>
       );
@@ -285,28 +240,5 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontWeight: '700',
     fontSize: 18,
-  },
-  bellButton: {
-    marginRight: 0,
-    padding: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    position: 'relative',
-  },
-  bellBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    borderRadius: 9,
-    minWidth: 17,
-    height: 17,
-    paddingHorizontal: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-  },
-  bellBadgeText: {
-    fontSize: 9,
-    fontWeight: '700',
   },
 });
