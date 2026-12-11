@@ -670,7 +670,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
 
                 <View style={styles.previewOutgoingRow}>
                   <LinearGradient
-                    colors={['#E62E5C', '#D61F4C', '#AC143B']}
+                    colors={['#138998', '#0D6E7A', '#09555F']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={styles.previewOutgoingBubble}
@@ -683,7 +683,7 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
                       <Ionicons
                         name="checkmark-done"
                         size={14}
-                        color="#FBD3DF"
+                        color="#D4F3F6"
                         style={{ marginLeft: 4 }}
                       />
                     </View>
@@ -1606,7 +1606,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     // Inbox Options Modal
     menuBackdrop: {
       flex: 1,
-      backgroundColor: isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(27, 22, 24, 0.34)',
+      backgroundColor: isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(22, 26, 27, 0.34)',
       justifyContent: 'flex-end',
       paddingHorizontal: 14,
       paddingBottom: Platform.OS === 'ios' ? 28 : 18,

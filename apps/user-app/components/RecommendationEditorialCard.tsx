@@ -148,7 +148,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
               <Ionicons
                 name="sparkles"
                 size={12}
-                color="#F43F68"
+                color="#D9A760"
                 style={styles.pillIcon}
               />
               <Text style={styles.heroMatchText}>{score}% Match</Text>
@@ -169,7 +169,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
               </View>
               {isVerified && (
                 <View style={styles.heroVerifiedPill}>
-                  <Ionicons name="shield-checkmark" size={12} color="#34D399" />
+                  <Ionicons name="shield-checkmark" size={12} color="#3AC494" />
                 </View>
               )}
               {onSaveToggle && (
@@ -229,7 +229,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
                   <Ionicons
                     name="sparkles-outline"
                     size={13}
-                    color="#E0B06A"
+                    color="#D9A760"
                     style={styles.insightIcon}
                   />
                   <Text style={styles.heroInsightText} numberOfLines={1}>
@@ -263,7 +263,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
               <Ionicons
                 name={cleanVelocity ? 'flame' : 'sparkles'}
                 size={11}
-                color={cleanVelocity ? '#E0B06A' : '#F43F68'}
+                color={cleanVelocity ? '#E86A54' : '#D9A760'}
                 style={styles.pillIcon}
               />
               <Text style={styles.glassMatchText} numberOfLines={1}>
@@ -392,7 +392,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
                   : 'sparkles'
               }
               size={11}
-              color={isVelocityTrending ? '#ffffff' : '#F43F68'}
+              color={isVelocityTrending ? '#ffffff' : '#E86A54'}
               style={styles.pillIcon}
             />
             <Text style={styles.glassMatchText} numberOfLines={1}>
@@ -498,15 +498,15 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     heroMatchPill: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: 'rgba(27, 22, 24, 0.76)',
+      backgroundColor: 'rgba(22, 26, 27, 0.78)',
       paddingVertical: 6,
       paddingHorizontal: 11,
       borderRadius: RADII.pill,
       borderWidth: 1,
-      borderColor: 'rgba(244, 63, 104, 0.44)',
+      borderColor: 'rgba(217, 167, 96, 0.44)',
     },
     heroMatchText: {
-      color: '#FFF0F3',
+      color: '#FAF7F2',
       fontSize: 12,
       fontWeight: '700',
       letterSpacing: 0.2,
@@ -528,7 +528,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       maxWidth: 110,
     },
     heroCityText: {
-      color: '#FDFBF7',
+      color: '#FAF7F2',
       fontSize: 11.5,
       fontWeight: '600',
     },
@@ -538,7 +538,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       borderRadius: 15,
       backgroundColor: colors.glassDark,
       borderWidth: 1,
-      borderColor: 'rgba(52, 211, 153, 0.42)',
+      borderColor: 'rgba(58, 196, 148, 0.42)',
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -567,7 +567,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       borderColor: 'rgba(255, 255, 255, 0.26)',
     },
     heroSqftRateText: {
-      color: '#FDF9FA',
+      color: '#F2F6F7',
       fontSize: 11,
       fontWeight: '600',
     },
@@ -591,7 +591,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       flex: 1,
     },
     heroSpecsText: {
-      color: '#EAE2DA',
+      color: '#E4DDD2',
       fontSize: 12,
       fontWeight: '600',
       marginBottom: 10,
@@ -607,7 +607,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       borderColor: 'rgba(255, 255, 255, 0.2)',
     },
     heroInsightText: {
-      color: '#FDFBF7',
+      color: '#FAF7F2',
       fontSize: 12,
       fontWeight: '500',
       flex: 1,
@@ -655,8 +655,8 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       maxWidth: 196,
     },
     velocityRosePill: {
-      backgroundColor: isDark ? 'rgba(214, 31, 76, 0.92)' : 'rgba(181, 129, 60, 0.92)',
-      borderColor: 'rgba(224, 176, 106, 0.5)',
+      backgroundColor: isDark ? 'rgba(202, 69, 46, 0.92)' : 'rgba(148, 101, 38, 0.92)',
+      borderColor: 'rgba(217, 167, 96, 0.50)',
     },
     glassMatchText: {
       color: '#ffffff',

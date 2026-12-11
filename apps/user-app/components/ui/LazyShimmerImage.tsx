@@ -80,7 +80,7 @@ const ShimmerBandOverlay = React.memo<ShimmerBandOverlayProps>(({ width, shimmer
       pointerEvents="none"
       style={[
         styles.shimmerBackdrop,
-        { backgroundColor: isDark ? '#261F23' : '#EAE2DA' },
+        { backgroundColor: isDark ? '#1D292E' : '#E4DDD2' },
       ]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -246,7 +246,7 @@ const UncachedLazyShimmerImage = React.memo<LazyShimmerImageProps>(
       <View
         style={[
           styles.container,
-          { width, height, backgroundColor: isDark ? '#261F23' : '#EAE2DA' },
+          { width, height, backgroundColor: isDark ? '#1D292E' : '#E4DDD2' },
         ]}
       >
         {showShimmerOverlay ? (

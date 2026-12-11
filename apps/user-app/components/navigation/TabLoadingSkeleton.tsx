@@ -67,7 +67,7 @@ export const TabLoadingSkeleton = React.memo<TabLoadingSkeletonProps>(
       ],
     }));
 
-    const boneColor = isDark ? '#261F23' : '#EAE2DA';
+    const boneColor = isDark ? '#1D292E' : '#E4DDD2';
 
     return (
       <View

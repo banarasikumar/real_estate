@@ -616,7 +616,7 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
               </Text>
             </Pressable>
 
-            {/* Action Row: Call + Velvet Rose CTA */}
+            {/* Action Row: Call + Adriatic Atelier CTA */}
             <View style={styles.actionRow}>
               <TouchableOpacity
                 style={[

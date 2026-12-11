@@ -154,7 +154,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                               backgroundColor: item.headerSolid,
                               borderBottomColor: item.isDark
                                 ? 'rgba(255,255,255,0.10)'
-                                : 'rgba(27, 22, 24, 0.08)',
+                                : 'rgba(22, 26, 27, 0.08)',
                             },
                           ]}
                         >
@@ -164,7 +164,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                               {
                                 backgroundColor: item.isDark
                                   ? 'rgba(255,255,255,0.34)'
-                                  : 'rgba(27, 22, 24, 0.22)',
+                                  : 'rgba(22, 26, 27, 0.22)',
                               },
                             ]}
                           />
@@ -174,7 +174,7 @@ export const ChatOptionsModal: React.FC<ChatOptionsModalProps> = ({
                               {
                                 backgroundColor: item.isDark
                                   ? 'rgba(255,255,255,0.24)'
-                                  : 'rgba(27, 22, 24, 0.14)',
+                                  : 'rgba(22, 26, 27, 0.14)',
                               },
                             ]}
                           />
@@ -400,7 +400,7 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
   StyleSheet.create({
     backdrop: {
       flex: 1,
-      backgroundColor: isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(27, 22, 24, 0.34)',
+      backgroundColor: isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(22, 26, 27, 0.34)',
       justifyContent: 'flex-end',
       paddingHorizontal: 14,
       paddingBottom: Platform.OS === 'ios' ? 28 : 18,

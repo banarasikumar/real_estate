@@ -435,7 +435,7 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
                         <Svg width={18} height={18} viewBox="0 0 24 24">
                           <Polygon
                             points="4,6 18,3 21,17 12,21 3,15"
-                            fill={isDark ? 'rgba(244, 63, 104, 0.22)' : 'rgba(214, 31, 76, 0.16)'}
+                            fill={isDark ? 'rgba(56, 186, 200, 0.22)' : 'rgba(13, 110, 122, 0.16)'}
                             stroke={colors.brandPrimary}
                             strokeWidth="2"
                             strokeLinejoin="round"

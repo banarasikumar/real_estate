@@ -454,7 +454,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         mapType: initMapType,
         isDark: initIsDark,
       } = initialConfigRef.current!;
-      const initCanvasBg = initIsDark ? '#120F11' : '#FDFBF7';
+      const initCanvasBg = initIsDark ? '#0E1417' : '#FAF7F2';
       return `<!DOCTYPE html>
 <html>
 <head>
@@ -494,42 +494,42 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
       var PALETTES = {
         light: {
-          pillBg: '#D61F4C',
+          pillBg: '#CA452E',
           pillText: '#FFFFFF',
           pillSubText: 'rgba(255, 255, 255, 0.92)',
           pillBorder: '#FFFFFF',
-          dotPrimary: '#D61F4C',
+          dotPrimary: '#CA452E',
           dotText: '#FFFFFF',
           dotBorder: '#FFFFFF',
-          selectedBg: '#1B1618',
+          selectedBg: '#0D6E7A',
           selectedText: '#FFFFFF',
-          selectedSubText: 'rgba(255, 255, 255, 0.90)',
+          selectedSubText: 'rgba(255, 255, 255, 0.92)',
           selectedBorder: '#FFFFFF',
-          viewedBg: '#7A4352',
+          viewedBg: '#855A50',
           viewedText: '#FFFFFF',
           viewedSubText: 'rgba(255, 255, 255, 0.86)',
           viewedBorder: '#FFFFFF',
-          polyFill: '#D61F4C',
-          polyStroke: '#AC143B'
+          polyFill: '#CA452E',
+          polyStroke: '#9E3320'
         },
         dark: {
-          pillBg: '#F43F68',
-          pillText: '#FFFFFF',
-          pillSubText: 'rgba(255, 255, 255, 0.92)',
+          pillBg: '#38BAC8',
+          pillText: '#0B1618',
+          pillSubText: '#14292D',
           pillBorder: '#FFFFFF',
-          dotPrimary: '#F43F68',
-          dotText: '#FFFFFF',
+          dotPrimary: '#38BAC8',
+          dotText: '#0B1618',
           dotBorder: '#FFFFFF',
-          selectedBg: '#FDFBF7',
-          selectedText: '#1B1618',
-          selectedSubText: '#6D6266',
-          selectedBorder: '#F43F68',
-          viewedBg: '#4A2532',
-          viewedText: '#F2DCE3',
-          viewedSubText: '#C9AEBA',
-          viewedBorder: 'rgba(255, 255, 255, 0.40)',
-          polyFill: '#F43F68',
-          polyStroke: '#FF6B8E'
+          selectedBg: '#0D6E7A',
+          selectedText: '#FFFFFF',
+          selectedSubText: 'rgba(255, 255, 255, 0.92)',
+          selectedBorder: '#FFFFFF',
+          viewedBg: '#184950',
+          viewedText: '#CFE8EB',
+          viewedSubText: '#98C4C9',
+          viewedBorder: 'rgba(255, 255, 255, 0.38)',
+          polyFill: '#38BAC8',
+          polyStroke: '#73D6E0'
         }
       };
 
@@ -736,7 +736,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           var cy = size / 2;
           var r = diameter / 2;
           ctx.save();
-          ctx.shadowColor = c.isSelected ? 'rgba(27, 22, 24, 0.44)' : 'rgba(27, 22, 24, 0.34)';
+          ctx.shadowColor = c.isSelected ? 'rgba(22, 26, 27, 0.44)' : 'rgba(22, 26, 27, 0.34)';
           ctx.shadowBlur = c.isSelected ? 6 : 4;
           ctx.shadowOffsetY = 1.5;
           ctx.beginPath();
@@ -767,7 +767,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           var r = diameter / 2;
 
           ctx.save();
-          ctx.shadowColor = c.isSelected ? 'rgba(27, 22, 24, 0.44)' : 'rgba(27, 22, 24, 0.34)';
+          ctx.shadowColor = c.isSelected ? 'rgba(22, 26, 27, 0.44)' : 'rgba(22, 26, 27, 0.34)';
           ctx.shadowBlur = c.isSelected ? 6 : 4.5;
           ctx.shadowOffsetY = 1.5;
           ctx.beginPath();
@@ -821,7 +821,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           var y = margin;
 
           ctx.save();
-          ctx.shadowColor = c.isSelected ? 'rgba(27, 22, 24, 0.44)' : 'rgba(27, 22, 24, 0.34)';
+          ctx.shadowColor = c.isSelected ? 'rgba(22, 26, 27, 0.44)' : 'rgba(22, 26, 27, 0.34)';
           ctx.shadowBlur = c.isSelected ? 8 : 6;
           ctx.shadowOffsetY = 2;
           drawPillWithCaret(ctx, x, y, pillW, pillH, pillH / 2, caretW, caretH);
@@ -878,7 +878,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           var y = margin;
 
           ctx.save();
-          ctx.shadowColor = c.isSelected ? 'rgba(27, 22, 24, 0.44)' : 'rgba(27, 22, 24, 0.34)';
+          ctx.shadowColor = c.isSelected ? 'rgba(22, 26, 27, 0.44)' : 'rgba(22, 26, 27, 0.34)';
           ctx.shadowBlur = c.isSelected ? 8 : 6;
           ctx.shadowOffsetY = 2;
           drawPillWithCaret(ctx, x, y, pillW, pillH, 11, caretW, caretH);
@@ -1169,9 +1169,9 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         var next = Boolean(isDark);
         window.__isDark = next;
         try {
-          document.body.style.background = next ? '#120F11' : '#FDFBF7';
+          document.body.style.background = next ? '#0E1417' : '#FAF7F2';
           var mapEl = document.getElementById('map');
-          if (mapEl) mapEl.style.background = next ? '#120F11' : '#FDFBF7';
+          if (mapEl) mapEl.style.background = next ? '#0E1417' : '#FAF7F2';
         } catch (e) {}
         if (!window.__styleReady) return;
         if (map.setConfigProperty) {
@@ -1437,7 +1437,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
             source: 'region-boundary-mask',
             slot: 'middle',
             paint: {
-              'fill-color': '#1B1618',
+              'fill-color': '#161A1B',
               'fill-opacity': 0.18
             }
           });

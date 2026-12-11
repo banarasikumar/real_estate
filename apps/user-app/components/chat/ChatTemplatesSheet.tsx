@@ -171,7 +171,7 @@ export const ChatTemplatesSheet: React.FC<ChatTemplatesSheetProps> = ({
                 <Text
                   style={[
                     styles.categoryEyebrow,
-                    { color: isDark ? '#F43F68' : COLORS.brandPrimary },
+                    { color: isDark ? '#38BAC8' : COLORS.brandPrimary },
                   ]}
                 >
                   {item.category}

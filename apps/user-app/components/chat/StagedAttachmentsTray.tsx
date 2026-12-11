@@ -22,7 +22,7 @@ interface StagedAttachmentsTrayProps {
 export const StagedAttachmentsTray: React.FC<StagedAttachmentsTrayProps> = ({
   items,
   onRemove,
-  accentColor = '#D61F4C',
+  accentColor = '#0D6E7A',
 }) => {
   if (!items || items.length === 0) return null;
 

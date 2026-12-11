@@ -93,7 +93,7 @@ export const PropertyEmbeddedLocationCard = React.memo<PropertyEmbeddedLocationC
     };
 
     const getTonalRatingColor = (rating: number) => {
-      if (rating >= 9) return { bg: tonalRamp.top, text: '#FFFFFF' };
+      if (rating >= 9) return { bg: tonalRamp.top, text: isDark ? '#0B1618' : '#FFFFFF' };
       if (rating >= 7) return { bg: tonalRamp.high, text: '#FFFFFF' };
       return { bg: tonalRamp.mid, text: '#FFFFFF' };
     };

@@ -450,8 +450,8 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
       badge?.type === 'price_drop'
         ? 'rgba(185, 28, 28, 0.92)'
         : badge?.type === 'new'
-          ? 'rgba(214, 31, 76, 0.92)'
-          : 'rgba(181, 129, 60, 0.92)';
+          ? 'rgba(13, 110, 122, 0.92)'
+          : 'rgba(148, 101, 38, 0.92)';
 
     const scanParts: string[] = [];
     if (item.bedrooms) scanParts.push(`${item.bedrooms} bd`);
@@ -619,7 +619,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
               <Svg width={13} height={13} viewBox="0 0 24 24" style={{ marginRight: 4 }}>
                 <Polygon
                   points="4,6 18,3 21,17 12,21 3,15"
-                  fill={isDark ? 'rgba(244, 63, 104, 0.18)' : 'rgba(214, 31, 76, 0.14)'}
+                  fill={isDark ? 'rgba(56, 186, 200, 0.20)' : 'rgba(13, 110, 122, 0.15)'}
                   stroke={colors.brandPrimary}
                   strokeWidth="2"
                 />
@@ -1374,7 +1374,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       justifyContent: 'space-between',
       backgroundColor: colors.executiveBg,
       borderWidth: 1,
-      borderColor: isDark ? colors.borderHairline : '#3A2F35',
+      borderColor: isDark ? colors.borderHairline : '#2A393F',
       borderRadius: 16,
       paddingHorizontal: 16,
       paddingVertical: 12,
@@ -1397,7 +1397,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       borderRadius: RADII.pill,
     },
     undoButtonText: {
-      color: '#FFFFFF',
+      color: '#0B1618',
       fontSize: 13,
       fontWeight: '700',
     },

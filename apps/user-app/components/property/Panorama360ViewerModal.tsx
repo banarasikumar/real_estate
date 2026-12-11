@@ -224,8 +224,14 @@ export const Panorama360ViewerModal = React.memo<Panorama360ViewerModalProps>(
               ]}
               activeOpacity={0.8}
             >
-              <MaterialCommunityIcons name="rotate-3d-variant" size={16} color="#FFFFFF" />
-              <Text style={styles.gyroText}>{gyroEnabled ? 'Gyro On' : 'Gyro'}</Text>
+              <MaterialCommunityIcons
+                name="rotate-3d-variant"
+                size={16}
+                color={gyroEnabled ? colors.brandForeground : '#FFFFFF'}
+              />
+              <Text style={[styles.gyroText, gyroEnabled && { color: colors.brandForeground }]}>
+                {gyroEnabled ? 'Gyro On' : 'Gyro'}
+              </Text>
             </TouchableOpacity>
           </View>
 

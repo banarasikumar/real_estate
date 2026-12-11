@@ -228,7 +228,7 @@ const SwipeableCardPhotoCarouselComponent: React.FC<SwipeableCardPhotoCarouselPr
           width,
           height,
           borderRadius,
-          backgroundColor: showScrim ? '#120F11' : colors.surfaceSubtle,
+          backgroundColor: showScrim ? '#0E1417' : colors.surfaceSubtle,
         },
       ]}
     >
