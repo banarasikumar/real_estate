@@ -212,12 +212,13 @@ export const ProfileSkeleton = React.memo(function ProfileSkeleton() {
 
   return (
     <ShimmerCanvas respectTopInset={true}>
-      {/* Floating Header Placeholder */}
+      {/* Floating Header Placeholder (matches expanded List Property pill) */}
       <View style={styles.headerRow}>
         <View>
           <SkeletonBlock width={140} height={10} borderRadius={5} style={{ marginBottom: 7 }} />
-          <SkeletonBlock width={150} height={32} borderRadius={9} />
+          <SkeletonBlock width={132} height={32} borderRadius={9} />
         </View>
+        <SkeletonBlock width={108} height={30} borderRadius={15} style={{ marginTop: 18 }} />
       </View>
 
       {/* Identity Card */}
@@ -237,29 +238,37 @@ export const ProfileSkeleton = React.memo(function ProfileSkeleton() {
         </View>
       </View>
 
-      {/* Preferences Group */}
-      <SkeletonBlock width={150} height={12} borderRadius={5} style={{ marginBottom: 8 }} />
+      {/* Preferences & Alerts Group */}
+      <SkeletonBlock width={138} height={11} borderRadius={5} style={{ marginBottom: 8 }} />
       <View
         style={[
           styles.menuGroupSkeleton,
           { backgroundColor: colors.surface, borderColor: colors.borderHairline, marginBottom: 20 },
         ]}
       >
-        {[0, 1, 2, 3].map((row) => (
+        {[0, 1, 2, 3, 4].map((row) => (
           <View key={row} style={styles.menuRowSkeleton}>
-            <SkeletonBlock width={36} height={36} borderRadius={10} style={{ marginRight: 12 }} />
-            <SkeletonBlock width={row === 1 ? '62%' : '48%'} height={14} borderRadius={6} />
+            <SkeletonBlock width={36} height={36} borderRadius={11} style={{ marginRight: 12 }} />
+            <SkeletonBlock width={row === 0 ? '60%' : '48%'} height={14} borderRadius={6} />
           </View>
         ))}
       </View>
 
-      {/* Owner Portal Banner */}
-      <SkeletonBlock
-        width="100%"
-        height={116}
-        borderRadius={18}
-        style={{ marginBottom: 20 }}
-      />
+      {/* Support & Privacy Group */}
+      <SkeletonBlock width={126} height={11} borderRadius={5} style={{ marginBottom: 8 }} />
+      <View
+        style={[
+          styles.menuGroupSkeleton,
+          { backgroundColor: colors.surface, borderColor: colors.borderHairline },
+        ]}
+      >
+        {[0, 1, 2].map((row) => (
+          <View key={row} style={styles.menuRowSkeleton}>
+            <SkeletonBlock width={36} height={36} borderRadius={11} style={{ marginRight: 12 }} />
+            <SkeletonBlock width="54%" height={14} borderRadius={6} />
+          </View>
+        ))}
+      </View>
     </ShimmerCanvas>
   );
 });

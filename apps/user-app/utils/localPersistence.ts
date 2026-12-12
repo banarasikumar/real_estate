@@ -456,6 +456,16 @@ export interface AppNotificationPrefs {
   priceAlertsEnabled: boolean;
 }
 
+export function getAppHapticsEnabled(): boolean {
+  const store = readJsonStore(APP_PREFS_FILE);
+  return typeof store.hapticsEnabled === 'boolean' ? store.hapticsEnabled : true;
+}
+
+export function setAppHapticsEnabled(hapticsEnabled: boolean): void {
+  const store = readJsonStore(APP_PREFS_FILE);
+  writeJsonStore(APP_PREFS_FILE, { ...store, hapticsEnabled });
+}
+
 export function getNotificationPrefs(): AppNotificationPrefs {
   const store = readJsonStore(APP_PREFS_FILE);
   return {

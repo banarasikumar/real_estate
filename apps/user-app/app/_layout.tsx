@@ -35,6 +35,15 @@ function RootStackNavigator() {
           }}
         />
         <Stack.Screen name="notifications" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="partner-portal"
+          options={{
+            headerShown: false,
+            animation: 'fade',
+            animationDuration: 220,
+            contentStyle: { backgroundColor: colors.canvas },
+          }}
+        />
       </Stack>
       <InAppNotificationBanner />
     </>

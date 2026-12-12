@@ -25,7 +25,6 @@ import {
   getHiddenThreadIds,
   unblockUserId,
   unhideThreadId,
-  type PreferredCityFilter,
 } from '../../utils/localPersistence';
 import { notifyChatPrefsChange } from '../../services/chatThreadCache';
 import { RADII, type ThemePalette } from '../../theme/tokens';
@@ -156,78 +155,7 @@ export const CurrencyPickerModal: React.FC<CurrencyPickerModalProps> = ({
 };
 
 // ---------------------------------------------------------------------------
-// 2. Preferred Home City Sheet
-// ---------------------------------------------------------------------------
-
-export const PREFERRED_CITY_OPTIONS: readonly {
-  id: PreferredCityFilter;
-  label: string;
-  regionHint: string;
-}[] = [
-  { id: 'all', label: 'All India', regionHint: 'Curated luxury across 5 premier markets' },
-  { id: 'mumbai', label: 'Mumbai', regionHint: 'Worli, Bandra West, Altamount & Malabar Hill' },
-  { id: 'bangalore', label: 'Bangalore', regionHint: 'Indiranagar, Koramangala & Devanahalli' },
-  { id: 'delhi', label: 'New Delhi', regionHint: 'Lutyens, Vasant Vihar & Golf Course Road' },
-  { id: 'goa', label: 'Goa', regionHint: 'Assagao, Anjuna & coastal heritage villas' },
-  { id: 'ranchi', label: 'Ranchi', regionHint: 'Kanke Lake, Morabadi & premier enclaves' },
-];
-
-export interface CityPickerModalProps {
-  visible: boolean;
-  selectedCity: PreferredCityFilter;
-  onSelect: (city: PreferredCityFilter) => void;
-  onClose: () => void;
-}
-
-export const CityPickerModal: React.FC<CityPickerModalProps> = ({
-  visible,
-  selectedCity,
-  onSelect,
-  onClose,
-}) => {
-  const { colors } = useAppTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-
-  return (
-    <AccountSheetScaffold
-      visible={visible}
-      title="Preferred Market"
-      subtitle="Initializes your Curated For You discovery feed"
-      onClose={onClose}
-    >
-      <View style={styles.optionsList}>
-        {PREFERRED_CITY_OPTIONS.map((city) => {
-          const active = city.id === selectedCity;
-          return (
-            <TouchableOpacity
-              key={city.id}
-              style={[styles.optionCard, active && styles.optionCardActive]}
-              onPress={() => {
-                triggerSelectionHaptic();
-                onSelect(city.id);
-                onClose();
-              }}
-              activeOpacity={0.8}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.optionTitle}>{city.label}</Text>
-                <Text style={styles.optionDesc}>{city.regionHint}</Text>
-              </View>
-              <Ionicons
-                name={active ? 'checkmark-circle' : 'ellipse-outline'}
-                size={22}
-                color={active ? colors.brandPrimary : colors.inkSubtle}
-              />
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-    </AccountSheetScaffold>
-  );
-};
-
-// ---------------------------------------------------------------------------
-// 3. Hidden & Blocked Chats Manager
+// 2. Hidden & Blocked Chats Manager
 // ---------------------------------------------------------------------------
 
 export interface HiddenBlockedChatsModalProps {
@@ -378,7 +306,7 @@ export const HiddenBlockedChatsModal: React.FC<HiddenBlockedChatsModalProps> = (
 };
 
 // ---------------------------------------------------------------------------
-// 4. Support, Legal & Account Security Sheet
+// 3. Support, Legal & Account Security Sheet
 // ---------------------------------------------------------------------------
 
 export interface SupportLegalModalProps {

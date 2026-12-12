@@ -1,14 +1,23 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
+import { withAndroidManifest } from 'expo/config-plugins';
+
+const DEFAULT_OWNER_DOWNLOAD_URL = 'https://abodeme.in/download/android';
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const googleMapsApiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
+  const ownerDownloadUrl =
+    process.env.EXPO_PUBLIC_OWNER_DOWNLOAD_URL?.trim() || DEFAULT_OWNER_DOWNLOAD_URL;
 
-  return {
+  const baseConfig: ExpoConfig = {
     ...config,
     name: 'Real Estate - Seeker',
     slug: 'real-estate-user',
     scheme: 'userapp',
     version: '1.0.0',
+    extra: {
+      ...config.extra,
+      ownerDownloadUrl,
+    },
     plugins: [
       'expo-router',
       'expo-status-bar',
@@ -35,6 +44,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       supportsTablet: true,
       infoPlist: {
         CADisableMinimumFrameDurationOnPhone: true,
+        LSApplicationQueriesSchemes: ['ownerapp'],
       },
     },
     android: {
@@ -51,4 +61,34 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         : {}),
     },
   };
+
+  return withAndroidManifest(baseConfig, (modConfig) => {
+    const manifest = modConfig.modResults.manifest;
+    if (!Array.isArray(manifest.queries)) {
+      manifest.queries = [];
+    }
+
+    const hasOwnerSchemeQuery = manifest.queries.some((query) =>
+      query.intent?.some(
+        (intent) =>
+          intent.action?.some(
+            (action) => action.$?.['android:name'] === 'android.intent.action.VIEW'
+          ) &&
+          intent.data?.some((data) => data.$?.['android:scheme'] === 'ownerapp')
+      )
+    );
+
+    if (!hasOwnerSchemeQuery) {
+      manifest.queries.push({
+        intent: [
+          {
+            action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+            data: [{ $: { 'android:scheme': 'ownerapp' } }],
+          },
+        ],
+      });
+    }
+
+    return modConfig;
+  });
 };

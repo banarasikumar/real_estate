@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,8 @@ import Animated, {
   Extrapolation,
   cancelAnimation,
   interpolate,
+  runOnJS,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   type SharedValue,
@@ -54,6 +56,8 @@ export interface FloatingCollapsibleHeaderProps {
   leftAction?: React.ReactNode;
   /** Single right action element that glides cleanly into the compact bar without duplication. */
   rightAction?: React.ReactNode;
+  /** When true, rightAction fades out on scroll and disables touches once collapsed. */
+  hideRightActionOnCollapse?: boolean;
   /** Optional handler when tapping the collapsed bar title area. */
   onPressCollapsed?: () => void;
   collapseDistance?: number;
@@ -73,6 +77,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
   subtitle,
   leftAction,
   rightAction,
+  hideRightActionOnCollapse = false,
   onPressCollapsed,
   collapseDistance = HEADER_COLLAPSE_DISTANCE,
 }) => {
@@ -82,6 +87,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
 
   const titleWidth = useSharedValue(0);
   const rightWidth = useSharedValue(0);
+  const [rightActionInteractive, setRightActionInteractive] = useState(true);
 
   useEffect(() => {
     return () => {
@@ -109,6 +115,22 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
   const titleTargetDeltaY = eyebrow ? -26 : -17;
   const leftInset = leftAction ? 58 : 16;
   const titleMaxWidth = Math.max(160, windowWidth - leftInset - 116);
+
+  useEffect(() => {
+    if (!hideRightActionOnCollapse) {
+      setRightActionInteractive(true);
+    }
+  }, [hideRightActionOnCollapse]);
+
+  useAnimatedReaction(
+    () => hideRightActionOnCollapse && scrollY.value > dist * 0.45,
+    (collapsed, prevCollapsed) => {
+      if (collapsed !== prevCollapsed) {
+        runOnJS(setRightActionInteractive)(!collapsed);
+      }
+    },
+    [hideRightActionOnCollapse, dist]
+  );
 
   const backdropContainerStyle = useAnimatedStyle(() => {
     const translateY = interpolate(
@@ -200,6 +222,32 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
   });
 
   const rightAnimatedStyle = useAnimatedStyle(() => {
+    if (hideRightActionOnCollapse) {
+      const opacity = interpolate(
+        scrollY.value,
+        [0, dist * 0.55],
+        [1, 0],
+        Extrapolation.CLAMP
+      );
+      const scale = interpolate(
+        scrollY.value,
+        [0, dist * 0.6],
+        [1, 0.94],
+        Extrapolation.CLAMP
+      );
+      const translateX = (rightWidth.value * (1 - scale)) / 2;
+      const translateY = interpolate(
+        scrollY.value,
+        [0, dist * 0.7],
+        [0, -10],
+        Extrapolation.CLAMP
+      );
+      return {
+        opacity,
+        transform: [{ translateX }, { translateY }, { scale }],
+      };
+    }
+
     const scale = interpolate(
       scrollY.value,
       [0, dist],
@@ -214,6 +262,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
       Extrapolation.CLAMP
     );
     return {
+      opacity: 1,
       transform: [{ translateX }, { translateY }, { scale }],
     };
   });
@@ -303,6 +352,7 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
             {
               top: insets.top,
               left: leftAction ? 56 : 0,
+              right: rightAction && !hideRightActionOnCollapse ? 112 : 16,
               height: HEADER_COLLAPSED_HEIGHT,
             },
           ]}
@@ -368,7 +418,11 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
       {/* Single Right Action */}
       {rightAction ? (
         <Animated.View
-          pointerEvents="box-none"
+          pointerEvents={hideRightActionOnCollapse && !rightActionInteractive ? 'none' : 'box-none'}
+          accessibilityElementsHidden={hideRightActionOnCollapse && !rightActionInteractive}
+          importantForAccessibility={
+            hideRightActionOnCollapse && !rightActionInteractive ? 'no-hide-descendants' : 'auto'
+          }
           onLayout={handleRightLayout}
           style={[
             styles.rightActionAnchor,

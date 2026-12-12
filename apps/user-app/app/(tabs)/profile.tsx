@@ -5,7 +5,6 @@ import {
   StyleSheet,
   Switch,
   Alert,
-  Linking,
   RefreshControl,
   StatusBar,
 } from 'react-native';
@@ -15,7 +14,8 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth, useInboxStore, supabase } from '@repo/api';
 import { useNotification } from '../../context/NotificationContext';
@@ -31,26 +31,30 @@ import { AuthSheetModal } from '../../components/auth/AuthSheetModal';
 import { AccountIdentityCard } from '../../components/account/AccountIdentityCard';
 import { EditProfileModal } from '../../components/account/EditProfileModal';
 import {
-  CityPickerModal,
   CurrencyPickerModal,
   HiddenBlockedChatsModal,
-  PREFERRED_CITY_OPTIONS,
   SupportLegalModal,
 } from '../../components/account/AccountPickerModals';
 import {
   clearCachedUserProfile,
-  getAppCityPreference,
   getAppCurrencyPreference,
+  getAppHapticsEnabled,
   getBlockedUserIds,
   getHiddenThreadIds,
   getNotificationPrefs,
-  setAppCityPreference,
   setAppCurrencyPreference,
+  setAppHapticsEnabled,
   setNotificationPrefs,
-  type PreferredCityFilter,
 } from '../../utils/localPersistence';
 import { refreshUserProfile, useUserProfile } from '../../services/userProfileStore';
-import { subscribeChatPrefsChange } from '../../services/chatThreadCache';
+import {
+  notifyChatPrefsChange,
+  subscribeChatPrefsChange,
+} from '../../services/chatThreadCache';
+import {
+  canOpenOwnerAppInstalled,
+  openOwnerAppNative,
+} from '../../utils/ownerPortalLinks';
 import { DISPLAY_CURRENCY_OPTIONS, type DisplayCurrency } from '../../utils/currency';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
 import {
@@ -69,14 +73,16 @@ const APPEARANCE_OPTIONS = [
 
 const AccountScreenContent = React.memo(function AccountScreenContent() {
   const { colors, shadows, isDark, preference, setPreference } = useAppTheme();
-  const styles = useMemo(() => createStyles(colors, shadows, isDark), [colors, shadows, isDark]);
+  const styles = useMemo(() => createStyles(colors, shadows), [colors, shadows]);
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { user } = useAuth();
   const { profile } = useUserProfile(user?.id);
   const { setPushRegistrationEnabled } = useNotification();
   const { conversations } = useInboxStore(user?.id);
 
   const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const partnerOpenLockRef = useRef(false);
   const scrollY = useSharedValue(0);
 
   useEffect(() => {
@@ -91,33 +97,30 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
     },
   });
 
-  // Live Hub Data
+  // Live Hub Data & Persisted Preferences
   const [refreshing, setRefreshing] = useState(false);
   const [hiddenBlockedCount, setHiddenBlockedCount] = useState(
     () => getHiddenThreadIds().length + getBlockedUserIds().length
   );
-
-  // Persisted App Preferences
   const [currencyPref, setCurrencyPref] = useState<DisplayCurrency>(() =>
     getAppCurrencyPreference()
   );
-  const [cityPref, setCityPref] = useState<PreferredCityFilter>(() => getAppCityPreference());
   const [notifPrefs, setNotifPrefsState] = useState(() => getNotificationPrefs());
+  const [hapticsEnabled, setHapticsEnabledState] = useState(() => getAppHapticsEnabled());
 
   // Modals State
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [editProfileVisible, setEditProfileVisible] = useState(false);
   const [currencyModalVisible, setCurrencyModalVisible] = useState(false);
-  const [cityModalVisible, setCityModalVisible] = useState(false);
   const [hiddenChatsVisible, setHiddenChatsVisible] = useState(false);
   const [supportModalMode, setSupportModalMode] = useState<'support' | 'privacy' | null>(null);
 
   const syncLocalSnapshots = useCallback(() => {
     setHiddenBlockedCount(getHiddenThreadIds().length + getBlockedUserIds().length);
     setCurrencyPref(getAppCurrencyPreference());
-    setCityPref(getAppCityPreference());
     setNotifPrefsState(getNotificationPrefs());
+    setHapticsEnabledState(getAppHapticsEnabled());
   }, []);
 
   const syncRemoteActivity = useCallback(async () => {
@@ -175,48 +178,44 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
     setNotifPrefsState(updated);
   }, []);
 
+  const handleToggleHaptics = useCallback((enabled: boolean) => {
+    setAppHapticsEnabled(enabled);
+    setHapticsEnabledState(enabled);
+    if (enabled) {
+      triggerSelectionHaptic();
+    }
+  }, []);
+
   const handleSelectCurrency = useCallback((next: DisplayCurrency) => {
     setAppCurrencyPreference(next);
     setCurrencyPref(next);
     triggerSuccessHaptic();
   }, []);
 
-  const handleSelectCity = useCallback((next: PreferredCityFilter) => {
-    setAppCityPreference(next);
-    setCityPref(next);
-    triggerSuccessHaptic();
-  }, []);
+  const handleCacheCleared = useCallback(() => {
+    syncLocalSnapshots();
+    notifyChatPrefsChange();
+  }, [syncLocalSnapshots]);
 
-  const handleSwitchToOwnerApp = useCallback(() => {
+  const handleOpenOwnerPortal = useCallback(async () => {
+    if (partnerOpenLockRef.current) return;
+    partnerOpenLockRef.current = true;
     triggerSelectionHaptic();
-    Alert.alert(
-      'Switch to Owner Portal',
-      'Property owner or advisor? Open the Owner App to publish listings, manage leads, and inspect analytics.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Open Owner App',
-          onPress: async () => {
-            try {
-              const canOpenNative = await Linking.canOpenURL('ownerapp://');
-              if (canOpenNative) {
-                await Linking.openURL('ownerapp://');
-                return;
-              }
-            } catch {
-              // Fall through to Expo LAN deep link
-            }
-            Linking.openURL('exp://127.0.0.1:8082').catch(() => {
-              Alert.alert(
-                'Owner App',
-                'Launch the Owner App in your environment (apps/owner-app on port 8082) or install the Owner build.'
-              );
-            });
-          },
-        },
-      ]
-    );
-  }, []);
+    try {
+      const installed = await canOpenOwnerAppInstalled();
+      if (installed) {
+        const opened = await openOwnerAppNative();
+        if (opened) {
+          return;
+        }
+      }
+      router.push('/partner-portal' as any);
+    } finally {
+      setTimeout(() => {
+        partnerOpenLockRef.current = false;
+      }, 450);
+    }
+  }, [router]);
 
   const handleLogout = useCallback(() => {
     triggerSelectionHaptic();
@@ -249,17 +248,37 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
 
   const currencyLabel =
     DISPLAY_CURRENCY_OPTIONS.find((opt) => opt.code === currencyPref)?.label || '₹ INR';
-  const cityLabel =
-    PREFERRED_CITY_OPTIONS.find((opt) => opt.id === cityPref)?.label || 'All India';
+  const appVersion = Constants.expoConfig?.version || '1.0.0';
 
   const firstName = useMemo(() => {
     if (!user) return null;
     const raw =
       profile?.full_name?.trim() ||
-      (typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name.trim() : '');
+      (typeof user.user_metadata?.full_name === 'string'
+        ? user.user_metadata.full_name.trim()
+        : '');
     if (!raw) return null;
     return raw.split(/\s+/)[0] || null;
   }, [user, profile?.full_name]);
+
+  const listPropertyHeaderPill = useMemo(
+    () => (
+      <TactilePressable
+        onPress={handleOpenOwnerPortal}
+        style={styles.headerPartnerPill}
+        accessibilityLabel="List a property or open Owner App"
+      >
+        <Ionicons
+          name="business-outline"
+          size={13}
+          color={colors.brandPrimary}
+          style={{ marginRight: 5 }}
+        />
+        <Text style={styles.headerPartnerPillText}>List Property</Text>
+      </TactilePressable>
+    ),
+    [handleOpenOwnerPortal, styles, colors.brandPrimary]
+  );
 
   const scrollPaddingTop = insets.top + HEADER_EXPANDED_HEIGHT + 8;
 
@@ -273,7 +292,12 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
           firstName ? `WELCOME BACK, ${firstName.toUpperCase()}` : 'REAL ESTATE CONCIERGE'
         }
         title="Account"
-        onPressCollapsed={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+        rightAction={listPropertyHeaderPill}
+        hideRightActionOnCollapse={true}
+        onPressCollapsed={() => {
+          triggerSelectionHaptic();
+          scrollRef.current?.scrollTo({ y: 0, animated: true });
+        }}
       />
 
       <Animated.ScrollView
@@ -283,7 +307,10 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingTop: scrollPaddingTop },
+          {
+            paddingTop: scrollPaddingTop,
+            paddingBottom: Math.max(insets.bottom, 20) + 28,
+          },
         ]}
         refreshControl={
           <RefreshControl
@@ -310,14 +337,14 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
           }}
         />
 
-        {/* 2. Preferences & Discovery */}
+        {/* 2. Preferences & Alerts */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Preferences &amp; Discovery</Text>
+          <Text style={styles.sectionHeader}>Preferences &amp; Alerts</Text>
           <View style={styles.menuGroup}>
             <View style={styles.appearanceBlock}>
               <View style={styles.appearanceHeaderRow}>
                 <View style={styles.menuIconBox}>
-                  <Ionicons name="contrast-outline" size={18} color={colors.inkPrimary} />
+                  <Ionicons name="contrast-outline" size={18} color={colors.brandPrimary} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.menuItemLabel}>Appearance</Text>
@@ -335,36 +362,23 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
 
             <TactilePressable
               style={styles.menuItem}
-              onPress={() => setCurrencyModalVisible(true)}
+              onPress={() => {
+                triggerSelectionHaptic();
+                setCurrencyModalVisible(true);
+              }}
               accessibilityLabel="Select valuation currency"
             >
               <View style={styles.menuIconBox}>
                 <Ionicons name="cash-outline" size={18} color={colors.inkPrimary} />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={styles.menuCopyCol}>
                 <Text style={styles.menuItemLabel}>Valuation Currency</Text>
-                <Text style={styles.menuItemSub}>Initial display on residence pages</Text>
+                <Text style={styles.menuItemSub}>Default display on residences</Text>
               </View>
-              <Text style={styles.menuValueLabel}>{currencyLabel}</Text>
-              <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
-            </TactilePressable>
-
-            <View style={styles.menuDivider} />
-
-            <TactilePressable
-              style={styles.menuItem}
-              onPress={() => setCityModalVisible(true)}
-              accessibilityLabel="Select preferred home city"
-            >
-              <View style={styles.menuIconBox}>
-                <Ionicons name="location-outline" size={18} color={colors.inkPrimary} />
+              <View style={styles.valuePill}>
+                <Text style={styles.valuePillText}>{currencyLabel}</Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.menuItemLabel}>Preferred Market</Text>
-                <Text style={styles.menuItemSub}>Default city in Curated For You</Text>
-              </View>
-              <Text style={styles.menuValueLabel}>{cityLabel}</Text>
-              <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
+              <Ionicons name="chevron-forward" size={17} color={colors.inkMuted} />
             </TactilePressable>
 
             <View style={styles.menuDivider} />
@@ -373,13 +387,18 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
               <View style={styles.menuIconBox}>
                 <Ionicons name="notifications-outline" size={18} color={colors.inkPrimary} />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={styles.menuCopyCol}>
                 <Text style={styles.menuItemLabel}>Push Notifications</Text>
-                <Text style={styles.menuItemSub}>Tour confirmations &amp; concierge replies</Text>
+                <Text style={styles.menuItemSub}>
+                  {user
+                    ? 'Tour confirmations & concierge replies'
+                    : 'Sign in to register push alerts on this device'}
+                </Text>
               </View>
               <Switch
                 value={notifPrefs.pushEnabled}
                 onValueChange={handleTogglePush}
+                ios_backgroundColor={colors.borderHairline}
                 trackColor={{ false: colors.borderHairline, true: colors.brandBorder }}
                 thumbColor={notifPrefs.pushEnabled ? colors.brandPrimary : colors.surface}
               />
@@ -391,111 +410,111 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
               <View style={styles.menuIconBox}>
                 <Ionicons name="pricetag-outline" size={18} color={colors.inkPrimary} />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={styles.menuCopyCol}>
                 <Text style={styles.menuItemLabel}>Price Drop &amp; Match Alerts</Text>
-                <Text style={styles.menuItemSub}>Saved boundary &amp; watchlist updates</Text>
+                <Text style={styles.menuItemSub}>Saved boundary &amp; watchlist banners</Text>
               </View>
               <Switch
                 value={notifPrefs.priceAlertsEnabled}
                 onValueChange={handleTogglePriceAlerts}
+                ios_backgroundColor={colors.borderHairline}
                 trackColor={{ false: colors.borderHairline, true: colors.brandBorder }}
                 thumbColor={notifPrefs.priceAlertsEnabled ? colors.brandPrimary : colors.surface}
               />
             </View>
-          </View>
-        </View>
 
-        {/* 3. Concierge & Chat Privacy */}
-        <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Concierge &amp; Privacy</Text>
-          <View style={styles.menuGroup}>
-            <TactilePressable
-              style={styles.menuItem}
-              onPress={() => setHiddenChatsVisible(true)}
-              accessibilityLabel="Manage hidden and blocked chats"
-            >
+            <View style={styles.menuDivider} />
+
+            <View style={styles.menuItem}>
               <View style={styles.menuIconBox}>
-                <Ionicons name="eye-off-outline" size={18} color={colors.inkPrimary} />
+                <Ionicons name="phone-portrait-outline" size={18} color={colors.inkPrimary} />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.menuItemLabel}>Hidden &amp; Blocked Chats</Text>
-                <Text style={styles.menuItemSub}>Restore archived threads or unblock contacts</Text>
+              <View style={styles.menuCopyCol}>
+                <Text style={styles.menuItemLabel}>Tactile Haptics</Text>
+                <Text style={styles.menuItemSub}>Subtle feedback on taps &amp; sliders</Text>
               </View>
-              {hiddenBlockedCount > 0 ? (
-                <View style={styles.neutralCountPill}>
-                  <Text style={styles.neutralCountText}>{hiddenBlockedCount}</Text>
-                </View>
-              ) : null}
-              <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
-            </TactilePressable>
-          </View>
-        </View>
-
-        {/* 6. Compact Executive Obsidian Partner / Owner Portal Card */}
-        <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Partner &amp; Listing Portal</Text>
-          <View style={styles.ownerBannerCard}>
-            <View style={styles.ownerBannerRow}>
-              <View style={styles.ownerIconCircle}>
-                <Ionicons name="business" size={20} color={colors.executiveAccent} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.ownerBannerTitle}>Listing a Property?</Text>
-                <Text style={styles.ownerBannerSubtitle}>
-                  Switch to Owner Portal to publish residences, manage leads &amp; view analytics.
-                </Text>
-              </View>
-            </View>
-            <TactilePressable
-              style={styles.switchOwnerButton}
-              onPress={handleSwitchToOwnerApp}
-              accessibilityLabel="Switch to Owner Portal"
-            >
-              <Text style={styles.switchOwnerButtonText}>Open Owner Portal</Text>
-              <Ionicons
-                name="swap-horizontal"
-                size={16}
-                color="#0B1618"
-                style={{ marginLeft: 6 }}
+              <Switch
+                value={hapticsEnabled}
+                onValueChange={handleToggleHaptics}
+                ios_backgroundColor={colors.borderHairline}
+                trackColor={{ false: colors.borderHairline, true: colors.brandBorder }}
+                thumbColor={hapticsEnabled ? colors.brandPrimary : colors.surface}
               />
-            </TactilePressable>
+            </View>
           </View>
         </View>
 
-        {/* 7. Support, Legal & Security */}
+        {/* 3. Support & Privacy */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Support &amp; Security</Text>
+          <Text style={styles.sectionHeader}>Support &amp; Privacy</Text>
           <View style={styles.menuGroup}>
+            {user ? (
+              <>
+                <TactilePressable
+                  style={styles.menuItem}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setHiddenChatsVisible(true);
+                  }}
+                  accessibilityLabel="Manage hidden and blocked chats"
+                >
+                  <View style={styles.menuIconBox}>
+                    <Ionicons name="eye-off-outline" size={18} color={colors.inkPrimary} />
+                  </View>
+                  <View style={styles.menuCopyCol}>
+                    <Text style={styles.menuItemLabel}>Hidden &amp; Blocked Chats</Text>
+                    <Text style={styles.menuItemSub}>
+                      Restore archived threads or unblock contacts
+                    </Text>
+                  </View>
+                  {hiddenBlockedCount > 0 ? (
+                    <View style={styles.neutralCountPill}>
+                      <Text style={styles.neutralCountText}>{hiddenBlockedCount}</Text>
+                    </View>
+                  ) : null}
+                  <Ionicons name="chevron-forward" size={17} color={colors.inkMuted} />
+                </TactilePressable>
+
+                <View style={styles.menuDivider} />
+              </>
+            ) : null}
+
             <TactilePressable
               style={styles.menuItem}
-              onPress={() => setSupportModalMode('support')}
+              onPress={() => {
+                triggerSelectionHaptic();
+                setSupportModalMode('support');
+              }}
               accessibilityLabel="Open Help Center and FAQ"
             >
               <View style={styles.menuIconBox}>
                 <Ionicons name="help-circle-outline" size={18} color={colors.inkPrimary} />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={styles.menuCopyCol}>
                 <Text style={styles.menuItemLabel}>Help Center &amp; RERA FAQ</Text>
                 <Text style={styles.menuItemSub}>Verification guides &amp; concierge support</Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
+              <Ionicons name="chevron-forward" size={17} color={colors.inkMuted} />
             </TactilePressable>
 
             <View style={styles.menuDivider} />
 
             <TactilePressable
               style={styles.menuItem}
-              onPress={() => setSupportModalMode('privacy')}
+              onPress={() => {
+                triggerSelectionHaptic();
+                setSupportModalMode('privacy');
+              }}
               accessibilityLabel="Open Privacy, Terms and Account Security"
             >
               <View style={styles.menuIconBox}>
                 <Ionicons name="shield-checkmark-outline" size={18} color={colors.inkPrimary} />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={styles.menuCopyCol}>
                 <Text style={styles.menuItemLabel}>Privacy, Terms &amp; Security</Text>
                 <Text style={styles.menuItemSub}>Password reset, cache clear &amp; RERA notice</Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
+              <Ionicons name="chevron-forward" size={17} color={colors.inkMuted} />
             </TactilePressable>
           </View>
         </View>
@@ -518,7 +537,9 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
           </View>
         ) : null}
 
-        <Text style={styles.versionText}>Real Estate Concierge · Adriatic Atelier Edition</Text>
+        <Text style={styles.versionText}>
+          Real Estate Concierge · v{appVersion} · Adriatic Atelier
+        </Text>
       </Animated.ScrollView>
 
       {/* Modals */}
@@ -542,13 +563,6 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
         onClose={() => setCurrencyModalVisible(false)}
       />
 
-      <CityPickerModal
-        visible={cityModalVisible}
-        selectedCity={cityPref}
-        onSelect={handleSelectCity}
-        onClose={() => setCityModalVisible(false)}
-      />
-
       <HiddenBlockedChatsModal
         visible={hiddenChatsVisible}
         conversations={conversations}
@@ -563,6 +577,7 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
         mode={supportModalMode ?? 'support'}
         userEmail={user?.email}
         userId={user?.id}
+        onCacheCleared={handleCacheCleared}
         onClose={() => setSupportModalMode(null)}
       />
     </View>
@@ -581,7 +596,7 @@ const ProfileScreen = React.memo(function ProfileScreen() {
 
 export default ProfileScreen;
 
-const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boolean) =>
+const createStyles = (colors: ThemePalette, shadows: ShadowTokens) =>
   StyleSheet.create({
     container: {
       flex: 1,
@@ -589,17 +604,31 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     },
     scrollContent: {
       paddingHorizontal: 16,
-      paddingBottom: 40,
+    },
+    headerPartnerPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 12,
+      paddingVertical: 6.5,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.brandSoft,
+      borderWidth: 1,
+      borderColor: colors.brandBorder,
+    },
+    headerPartnerPillText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: colors.brandPrimary,
     },
     section: {
       marginBottom: 20,
     },
     sectionHeader: {
-      fontSize: 12.5,
+      fontSize: 12,
       fontWeight: '700',
       color: colors.inkMuted,
       textTransform: 'uppercase',
-      letterSpacing: 0.6,
+      letterSpacing: 0.7,
       marginBottom: 8,
       marginLeft: 4,
     },
@@ -614,11 +643,15 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     menuItem: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: 16,
-      paddingVertical: 13.5,
+      paddingHorizontal: 15,
+      paddingVertical: 13,
+    },
+    menuCopyCol: {
+      flex: 1,
+      paddingRight: 8,
     },
     appearanceBlock: {
-      paddingHorizontal: 16,
+      paddingHorizontal: 15,
       paddingVertical: 14,
       gap: 12,
     },
@@ -629,7 +662,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     menuIconBox: {
       width: 36,
       height: 36,
-      borderRadius: 10,
+      borderRadius: 11,
       backgroundColor: colors.surfaceSubtle,
       borderWidth: 1,
       borderColor: colors.borderHairline,
@@ -647,11 +680,20 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       color: colors.inkMuted,
       marginTop: 2,
     },
-    menuValueLabel: {
-      fontSize: 13,
+    valuePill: {
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.brandSoft,
+      borderWidth: 1,
+      borderColor: colors.brandBorder,
+      marginRight: 6,
+      maxWidth: 112,
+    },
+    valuePillText: {
+      fontSize: 12,
       fontWeight: '700',
       color: colors.brandPrimary,
-      marginRight: 6,
     },
     neutralCountPill: {
       backgroundColor: colors.surfaceSubtle,
@@ -670,55 +712,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     menuDivider: {
       height: StyleSheet.hairlineWidth,
       backgroundColor: colors.borderHairline,
-      marginLeft: 64,
-    },
-    ownerBannerCard: {
-      backgroundColor: colors.executiveBg,
-      borderRadius: RADII.group,
-      padding: 15,
-      borderWidth: 1,
-      borderColor: isDark ? colors.borderHairline : '#2A393F',
-      ...shadows.card,
-    },
-    ownerBannerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: 12,
-    },
-    ownerIconCircle: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: 'rgba(56, 186, 200, 0.16)',
-      borderWidth: 1,
-      borderColor: 'rgba(56, 186, 200, 0.34)',
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginRight: 12,
-    },
-    ownerBannerTitle: {
-      fontSize: 15,
-      fontWeight: '700',
-      color: colors.executiveText,
-      marginBottom: 2,
-    },
-    ownerBannerSubtitle: {
-      fontSize: 12,
-      color: 'rgba(245, 244, 240, 0.74)',
-      lineHeight: 16.5,
-    },
-    switchOwnerButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.executiveAccent,
-      paddingVertical: 11,
-      borderRadius: 11,
-    },
-    switchOwnerButtonText: {
-      fontSize: 13.5,
-      fontWeight: '800',
-      color: '#0B1618',
+      marginLeft: 63,
     },
     authSection: {
       marginBottom: 18,
@@ -740,8 +734,8 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     },
     versionText: {
       textAlign: 'center',
-      fontSize: 12,
+      fontSize: 11.5,
       color: colors.inkMuted,
-      marginTop: 4,
+      marginTop: 2,
     },
   });

@@ -327,6 +327,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       await refreshCounts();
 
       if (payload?.eventType === 'INSERT' && payload.new && payload.new.sender_id !== user.id) {
+        if (!getNotificationPrefs().pushEnabled) {
+          return;
+        }
         const newMsg = payload.new;
         let senderName = 'Property Owner';
         let propertyTitle: string | undefined;
@@ -369,6 +372,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const unsubNotifications = subscribeToUserNotifications(user.id, async (notification: AppNotification) => {
       setNotifications((prev) => [notification, ...prev]);
       setUnreadNotificationsCount((prev) => prev + 1);
+
+      const prefs = getNotificationPrefs();
+      const isPriceOrMatchAlert =
+        notification.type === 'PRICE_DROP' || notification.type === 'NEW_MATCH';
+      if (!prefs.pushEnabled || (isPriceOrMatchAlert && !prefs.priceAlertsEnabled)) {
+        return;
+      }
 
       let propertyTitle: string | undefined =
         notification.property?.title ||
