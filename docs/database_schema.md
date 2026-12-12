@@ -1,7 +1,7 @@
 # Database Schema & Backend Reference (Supabase / PostgreSQL)
 
 > **Last Updated**: December 12, 2026  
-> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000017`  
+> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000018`  
 > **Related Docs**: [System Architecture](./system_architecture.md) · [PROJECT_STATUS](../PROJECT_STATUS.md)
 
 The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Functions) with Row Level Security (RLS) enforced at the database layer across all roles (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`).

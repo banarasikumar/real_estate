@@ -14,7 +14,7 @@ Read these files in order — they are structured so you do not need to scan the
 | [**ROADMAP.md**](./ROADMAP.md) | Completed phases (Phases 1–5.5, Rich Media Chat, User App UI/UX Waves 0–4, Master Overhaul Waves M0–M5, Adriatic Atelier theme, 5-Tab IA & Saved Collections), remaining items, and launch prep | Planning next work |
 | [**docs/KNOWN_ISSUES.md**](./docs/KNOWN_ISSUES.md) | Operational credential/migration reminders, resolved stabilization log, and Expo 58 / RN 0.88 environment gotchas | Before fixing builds or deploying |
 | [**docs/system_architecture.md**](./docs/system_architecture.md) | Monorepo layout, architecture diagram, all app routes, `@repo/api` / `@real-estate/theme` modules, and scripts | Navigating or adding features |
-| [**docs/database_schema.md**](./docs/database_schema.md) | All 18 SQL migrations, tables, RLS roles, Postgres RPCs, Storage buckets, Realtime tables, and Edge Function | Touching backend, SQL, or types |
+| [**docs/database_schema.md**](./docs/database_schema.md) | All 19 SQL migrations, tables, RLS roles, Postgres RPCs, Storage buckets, Realtime tables, and Edge Functions | Touching backend, SQL, or types |
 | [**MVP Quotation PDF**](./docs/Real%20Estate%20App%20MVP%20Quotatation%2016%20Aug%202026.pdf) | Original commercial scope, roles, timelines, and handover terms (Aug 16, 2026) | Checking contractual scope |
 
 ---
@@ -23,7 +23,7 @@ Read these files in order — they are structured so you do not need to scan the
 
 | Workspace | Package Name | Purpose | Key Stack & Versions | Default Port |
 |---|---|---|---|---|
-| `apps/user-app` | `user-app` | Property Seeker mobile app (`Explore`, `For You` + inline Saved Searches, `Saved` Collections & Compare + `Recent`, Unified `Messages` + `/notifications`, `Account` Hub, PDP v2 + 4-tier media, fluid chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router, Reanimated `4.7.1`, RNGH `~3.3.0`, `app.config.ts` | `8081` |
+| `apps/user-app` | `user-app` | Property Seeker mobile app (4-step Liquid Glass Phone/WhatsApp auth, `Explore`, `For You` + inline Saved Searches, `Saved` Collections & Compare + `Recent`, Unified `Messages` + `/notifications`, `Account` Hub, PDP v2 + 4-tier media, fluid chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router, Reanimated `4.7.1`, RNGH `~3.3.0`, `app.config.ts` | `8081` |
 | `apps/owner-app` | `owner-app` | Property Owner mobile app (listing wizard, 4-tier `<PropertyMediaUploader>`, Mapbox pin/footprint, multi-unit towers, analytics, fluid chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router | `8082` |
 | `apps/customer-web` | `customer-web` | Public SEO-friendly discovery & editorial web portal (Mapbox 3D map, PDP v2, SVG mortgage calc, WebThemeProvider Dark Mode, realtime chat) | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3000` |
 | `apps/admin-panel` | `admin-panel` | Admin & Super Admin moderation (4-tier media/RERA inspection, deed verification, boundary polygon manager, user roles) | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3001` |

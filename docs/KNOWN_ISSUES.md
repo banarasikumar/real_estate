@@ -1,6 +1,6 @@
 # Known Issues & Technical Debt
 
-> **Last Verified**: December 12, 2026 (Post-5-Tab IA Redesign, Saved Collections & Messages Navigation `c97dbe2`)  
+> **Last Verified**: December 12, 2026 (Post-4-Step iOS Liquid Glass Auth & Login UX Polish)  
 > **Related Docs**: [PROJECT_STATUS.md](../PROJECT_STATUS.md) · [ROADMAP.md](../ROADMAP.md)
 
 This tracker records active operational action items, resolved stabilization issues, and known environment gotchas.
@@ -20,6 +20,16 @@ This tracker records active operational action items, resolved stabilization iss
 - **Context**: Prior to Phase 5.5, source files (`apps/user-app/app.json`, `apps/admin-panel/src/app/login/page.tsx`, and 5 `scripts/*.mjs` files) contained hardcoded Google Maps, Supabase (`service_role` / `anon`), and Super Admin credentials that remain in earlier git history.
 - **Status**: All hardcoded secrets have been removed from the working codebase (`SECRET_HITS: 0` across source & doc files).
 - **Action Required**: Rotate those keys and the Super Admin password in your Supabase / Google Cloud dashboards before production launch.
+
+---
+
+## Resolved in 4-Step iOS Liquid Glass Auth & Login UX Polish (Dec 12, 2026)
+
+| Issue | Resolution |
+|---|---|
+| **Android `BlurView` (`dimezisBlurViewSdk31Plus`) flash & ghost overlap during login step transitions** | Pre-mounted all 4 fixed `StepTransitionLayer` slots (`welcome`, `phone`, `otp`, `name`) inside `stageViewport` in [`login.tsx`](../apps/user-app/app/login.tsx), switched `animateStepChange` to `1:1` non-overlapping `±windowWidth` horizontal slides (`320ms`, `Easing.bezier(0.22, 1, 0.36, 1)`) triggered via `requestAnimationFrame` without `opacity < 1`, `scale`, or `needsOffscreenAlphaCompositing` on `BlurView`, and used static frosted pills (`headerFrostedStatic`) for header cross-fades. |
+| **Name screen keyboard close/reopen bounce & blocked smartphone back gesture** | Removed `autoFocus`, pre-slide `.blur()` calls across input steps, and the `440ms` `Keyboard.isVisible()` blur-and-refocus bounce in favor of single-shot `focusFieldAfterSlide` (`360ms` post-slide `.focus()`), and wired `handleNavigateBackFromStep` to `BackHandler` so system back on `name` returns directly to `phone` while keeping the header back arrow hidden on `welcome` and `name`. |
+| **Screen 1 language cards overly tall / cluttered subtext** | Streamlined Screen 1 language options inside `welcomeGlassCard` (`"Choose your language"` header, `54px` single-line `"English"` / `"हिन्दी"` rows with `34×34` frosted `Aa` / `अ` badges, no `"Continue in..."` subtext, and arrow-free `48px` Continue CTA). |
 
 ---
 
@@ -82,3 +92,4 @@ This tracker records active operational action items, resolved stabilization iss
 - **Reanimated 4 `withSpring` Thresholds**: Reanimated 4 ignores Reanimated 3's `restDisplacementThreshold` and `restSpeedThreshold` (falling back to `energyThreshold: 6e-9`, which extends spring settle times by seconds on wide transforms); always set `energyThreshold` (e.g. `2e-5`) explicitly.
 - **RN `0.88.1` `<TextInput>` Formatted Children & Readonly `TextStyle`**: `<TextInput>` throws a Fabric invariant if both `value` and formatted `<Text>` children are passed — omit `value` when rendering styled children and clear via `inputRef.current?.clear()`. Also, RN `0.88.1` `TextStyle` properties are `readonly` in TypeScript, so compose conditional styles via object-literal spreads rather than mutation.
 - **Avoid `maintainVisibleContentPosition` on `inverted={true}` `FlatList`s**: Upward history pagination appends to the end of inverted `data` without shifting `contentOffset.y`, whereas `maintainVisibleContentPosition` locks older messages in place when new index-`0` messages insert and hides tall sent bubbles beneath the input dock.
+- **Android `ExpoBlurView` (`dimezisBlurViewSdk31Plus`) Animated Compositing**: Animating `opacity < 1`, `scale`, `needsOffscreenAlphaCompositing`, or mounting/unmounting `BlurView` mid-transition over an active `BlurTargetView` causes flicker/tearing on Android; keep step `BlurView`s pre-mounted with `translateX`-only slides and use static translucent frosted views (`headerFrostedStatic`) for cross-fading header pills.

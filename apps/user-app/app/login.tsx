@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   AppState,
   BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -22,6 +23,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -29,12 +31,14 @@ import Animated, {
   Easing,
   cancelAnimation,
   interpolate,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withSequence,
   withSpring,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -99,8 +103,30 @@ type LoginErrorState =
 
 const RESEND_COOLDOWN_SEC = 30;
 const OTP_LENGTH = 6;
+const STEP_TRANSITION_DURATION_MS = 320;
 const WHATSAPP_GREEN_LIGHT = '#128C4A';
 const WHATSAPP_GREEN_DARK = '#25D366';
+
+const STEP_INDEX: Record<LoginStep, number> = {
+  welcome: 0,
+  phone: 1,
+  otp: 2,
+  name: 3,
+};
+
+function focusFieldAfterSlide(
+  inputRef: RefObject<ComponentRef<typeof TextInput> | null>,
+  isCancelled: () => boolean
+): () => void {
+  const timer = setTimeout(() => {
+    if (isCancelled()) return;
+    inputRef.current?.focus();
+  }, STEP_TRANSITION_DURATION_MS + 40);
+
+  return () => {
+    clearTimeout(timer);
+  };
+}
 
 function formatCountdownClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -108,6 +134,88 @@ function formatCountdownClock(totalSeconds: number): string {
   const secs = safe % 60;
   return `${mins}:${secs < 10 ? `0${secs}` : String(secs)}`;
 }
+
+interface StepTransitionLayerProps {
+  stepIndex: number;
+  windowWidth: number;
+  isActive: boolean;
+  bottomPadding: number;
+  transitionProgress: SharedValue<number>;
+  isForwardTransition: SharedValue<number>;
+  activeStepIndexSV: SharedValue<number>;
+  outgoingStepIndexSV: SharedValue<number>;
+  shakeX: SharedValue<number>;
+  layerStyle: StyleProp<ViewStyle>;
+  scrollContentStyle: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}
+
+const StepTransitionLayer = React.memo(function StepTransitionLayer({
+  stepIndex,
+  windowWidth,
+  isActive,
+  bottomPadding,
+  transitionProgress,
+  isForwardTransition,
+  activeStepIndexSV,
+  outgoingStepIndexSV,
+  shakeX,
+  layerStyle,
+  scrollContentStyle,
+  children,
+}: StepTransitionLayerProps) {
+  const animatedLayerStyle = useAnimatedStyle(() => {
+    const p = transitionProgress.value;
+    const forward = isForwardTransition.value === 1;
+    const isActiveLayer = activeStepIndexSV.value === stepIndex;
+    const isOutgoingLayer = outgoingStepIndexSV.value === stepIndex;
+
+    if (isActiveLayer && outgoingStepIndexSV.value === -1) {
+      return {
+        transform: [{ translateX: shakeX.value }],
+      };
+    }
+
+    if (isActiveLayer) {
+      const startX = forward ? windowWidth : -windowWidth;
+      return {
+        transform: [
+          { translateX: interpolate(p, [0, 1], [startX, 0]) + shakeX.value },
+        ],
+      };
+    }
+
+    if (isOutgoingLayer) {
+      const endX = forward ? -windowWidth : windowWidth;
+      return {
+        transform: [
+          { translateX: interpolate(p, [0, 1], [0, endX]) },
+        ],
+      };
+    }
+
+    return {
+      transform: [{ translateX: windowWidth }],
+    };
+  }, [windowWidth, stepIndex]);
+
+  return (
+    <Animated.View
+      pointerEvents={isActive ? 'auto' : 'none'}
+      accessibilityElementsHidden={!isActive}
+      importantForAccessibility={isActive ? 'yes' : 'no-hide-descendants'}
+      style={[layerStyle, animatedLayerStyle]}
+    >
+      <ScrollView
+        contentContainerStyle={[scrollContentStyle, { paddingBottom: bottomPadding }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {children}
+      </ScrollView>
+    </Animated.View>
+  );
+});
 
 interface LiquidGlassSurfaceProps {
   blurTarget: RefObject<ComponentRef<typeof View> | null>;
@@ -258,9 +366,11 @@ const OtpGlassCell = React.memo(function OtpGlassCell({
 const AnimatedRadioDot = React.memo(function AnimatedRadioDot({
   selected,
   color,
+  size = 22,
 }: {
   selected: boolean;
   color: string;
+  size?: number;
 }) {
   const dotProgress = useSharedValue(selected ? 1 : 0);
 
@@ -280,12 +390,14 @@ const AnimatedRadioDot = React.memo(function AnimatedRadioDot({
     opacity: dotProgress.value,
   }));
 
+  const innerSize = Math.round(size * 0.5);
+
   return (
     <View
       style={{
-        width: 22,
-        height: 22,
-        borderRadius: 11,
+        width: size,
+        height: size,
+        borderRadius: size / 2,
         borderWidth: 1.8,
         borderColor: selected ? color : 'rgba(130, 138, 145, 0.45)',
         alignItems: 'center',
@@ -295,9 +407,9 @@ const AnimatedRadioDot = React.memo(function AnimatedRadioDot({
       <Animated.View
         style={[
           {
-            width: 11,
-            height: 11,
-            borderRadius: 5.5,
+            width: innerSize,
+            height: innerSize,
+            borderRadius: innerSize / 2,
             backgroundColor: color,
           },
           innerStyle,
@@ -511,6 +623,7 @@ const VerifyMethodSheetModal = React.memo(function VerifyMethodSheetModal({
 });
 
 export default function UserLoginScreen() {
+  const { width: windowWidth } = useWindowDimensions();
   const { colors, isDark } = useAppTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const insets = useSafeAreaInsets();
@@ -580,12 +693,17 @@ export default function UserLoginScreen() {
   countryRef.current = selectedCountry;
   phoneDigitsRef.current = phoneDigits;
 
-  // Ambient Liquid Glass motion values
+  // Ambient Liquid Glass & iOS Push/Pop motion values
   const orb1Float = useSharedValue(0);
   const orb2Float = useSharedValue(0);
   const crestPulse = useSharedValue(0);
-  const stepTranslateX = useSharedValue(0);
+  const transitionProgress = useSharedValue(1);
+  const isForwardTransition = useSharedValue(1);
+  const activeStepIndexSV = useSharedValue(STEP_INDEX.welcome);
+  const outgoingStepIndexSV = useSharedValue(-1);
+  const headerBackProgress = useSharedValue(0);
   const shakeX = useSharedValue(0);
+  const transitionSessionRef = useRef(0);
 
   const clearVoiceTimer = useCallback(() => {
     if (voiceTimerRef.current) {
@@ -709,7 +827,12 @@ export default function UserLoginScreen() {
       cancelAnimation(orb1Float);
       cancelAnimation(orb2Float);
       cancelAnimation(crestPulse);
-      cancelAnimation(stepTranslateX);
+      if (transitionRafRef.current !== null) {
+        cancelAnimationFrame(transitionRafRef.current);
+        transitionRafRef.current = null;
+      }
+      cancelAnimation(transitionProgress);
+      cancelAnimation(headerBackProgress);
       cancelAnimation(shakeX);
       void stopLoginVoice();
       setAuthOnboardingPending(false);
@@ -717,11 +840,12 @@ export default function UserLoginScreen() {
   }, [
     clearVoiceTimer,
     crestPulse,
+    headerBackProgress,
     orb1Float,
     orb2Float,
     shakeX,
     startWelcomeBilingualVoice,
-    stepTranslateX,
+    transitionProgress,
   ]);
 
   useEffect(() => {
@@ -741,21 +865,12 @@ export default function UserLoginScreen() {
     return () => clearInterval(timer);
   }, [resendSeconds]);
 
-  // Step 2 (`phone`): Focus input + auto-play selected-language Phone instruction if armed
+  // Step 2 (`phone`): Focus input cleanly after slide settles + auto-play Phone voice if armed
   useEffect(() => {
     if (step !== 'phone') return;
     let cancelled = false;
 
-    const focusPhoneIfNeeded = () => {
-      if (cancelled) return;
-      const input = phoneInputRef.current;
-      if (input && !input.isFocused()) {
-        input.focus();
-      }
-    };
-
-    const rafId = requestAnimationFrame(focusPhoneIfNeeded);
-    const retry140 = setTimeout(focusPhoneIfNeeded, 140);
+    const cancelFocus = focusFieldAfterSlide(phoneInputRef, () => cancelled);
 
     let voiceDelay: ReturnType<typeof setTimeout> | null = null;
     if (voiceAutoplayEnabledRef.current && AppState.currentState === 'active') {
@@ -776,28 +891,17 @@ export default function UserLoginScreen() {
 
     return () => {
       cancelled = true;
-      cancelAnimationFrame(rafId);
-      clearTimeout(retry140);
+      cancelFocus();
       if (voiceDelay) clearTimeout(voiceDelay);
     };
   }, [step, startSingleVoice]);
 
-  // Step 3 (`otp`): Auto-open numeric keyboard + play OTP voice if armed
+  // Step 3 (`otp`): Auto-open numeric keyboard after slide settles + play OTP voice if armed
   useEffect(() => {
     if (step !== 'otp') return;
     let cancelled = false;
 
-    const focusOtpIfNeeded = () => {
-      if (cancelled) return;
-      const input = otpInputRef.current;
-      if (input && !input.isFocused()) {
-        input.focus();
-      }
-    };
-
-    const rafId = requestAnimationFrame(focusOtpIfNeeded);
-    const retry80 = setTimeout(focusOtpIfNeeded, 80);
-    const retry220 = setTimeout(focusOtpIfNeeded, 220);
+    const cancelFocus = focusFieldAfterSlide(otpInputRef, () => cancelled);
 
     let voiceDelay: ReturnType<typeof setTimeout> | null = null;
     if (voiceAutoplayEnabledRef.current && AppState.currentState === 'active') {
@@ -818,28 +922,17 @@ export default function UserLoginScreen() {
 
     return () => {
       cancelled = true;
-      cancelAnimationFrame(rafId);
-      clearTimeout(retry80);
-      clearTimeout(retry220);
+      cancelFocus();
       if (voiceDelay) clearTimeout(voiceDelay);
     };
   }, [step, startSingleVoice]);
 
-  // Step 4 (`name`): Focus full name input + play Name voice if armed
+  // Step 4 (`name`): Focus full name input reliably after slide settles + play Name voice if armed
   useEffect(() => {
     if (step !== 'name') return;
     let cancelled = false;
 
-    const focusNameIfNeeded = () => {
-      if (cancelled) return;
-      const input = nameInputRef.current;
-      if (input && !input.isFocused()) {
-        input.focus();
-      }
-    };
-
-    const rafId = requestAnimationFrame(focusNameIfNeeded);
-    const retry140 = setTimeout(focusNameIfNeeded, 140);
+    const cancelFocus = focusFieldAfterSlide(nameInputRef, () => cancelled);
 
     let voiceDelay: ReturnType<typeof setTimeout> | null = null;
     if (voiceAutoplayEnabledRef.current && AppState.currentState === 'active') {
@@ -860,26 +953,69 @@ export default function UserLoginScreen() {
 
     return () => {
       cancelled = true;
-      cancelAnimationFrame(rafId);
-      clearTimeout(retry140);
+      cancelFocus();
       if (voiceDelay) clearTimeout(voiceDelay);
     };
   }, [step, startSingleVoice]);
 
+  const transitionRafRef = useRef<number | null>(null);
+
+  const finishStepTransition = useCallback(
+    (sessionId: number) => {
+      if (!mountedRef.current || transitionSessionRef.current !== sessionId) {
+        return;
+      }
+      outgoingStepIndexSV.value = -1;
+    },
+    [outgoingStepIndexSV]
+  );
+
   const animateStepChange = useCallback(
     (nextStep: LoginStep, direction: 'forward' | 'back' = 'forward') => {
+      const currentStep = stepRef.current;
+      if (nextStep === currentStep) return;
+
       haltVoice();
-      const startX = direction === 'forward' ? 20 : -20;
-      cancelAnimation(stepTranslateX);
-      stepTranslateX.value = startX;
+
+      const sessionId = ++transitionSessionRef.current;
+      if (transitionRafRef.current !== null) {
+        cancelAnimationFrame(transitionRafRef.current);
+        transitionRafRef.current = null;
+      }
+      cancelAnimation(transitionProgress);
+
+      isForwardTransition.value = direction === 'forward' ? 1 : 0;
+      outgoingStepIndexSV.value = STEP_INDEX[currentStep];
+      activeStepIndexSV.value = STEP_INDEX[nextStep];
+      transitionProgress.value = 0;
+
       setStep(nextStep);
-      stepTranslateX.value = withSpring(0, {
-        damping: 24,
-        stiffness: 300,
-        mass: 0.65,
+
+      transitionRafRef.current = requestAnimationFrame(() => {
+        transitionRafRef.current = null;
+        if (!mountedRef.current || transitionSessionRef.current !== sessionId) return;
+        transitionProgress.value = withTiming(
+          1,
+          {
+            duration: STEP_TRANSITION_DURATION_MS,
+            easing: Easing.bezier(0.22, 1, 0.36, 1),
+          },
+          (finished) => {
+            if (finished) {
+              runOnJS(finishStepTransition)(sessionId);
+            }
+          }
+        );
       });
     },
-    [haltVoice, stepTranslateX]
+    [
+      activeStepIndexSV,
+      finishStepTransition,
+      haltVoice,
+      isForwardTransition,
+      outgoingStepIndexSV,
+      transitionProgress,
+    ]
   );
 
   const triggerErrorShake = useCallback(() => {
@@ -892,27 +1028,52 @@ export default function UserLoginScreen() {
     );
   }, [shakeX]);
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (step === 'otp') {
-        triggerSelectionHaptic();
-        setOtpCode('');
-        setErrorState(null);
-        setOtpFallbackModalVisible(false);
-        lastAutoSubmittedOtpRef.current = '';
-        animateStepChange('phone', 'back');
-        return true;
-      }
-      if (step === 'phone') {
-        triggerSelectionHaptic();
-        setErrorState(null);
-        animateStepChange('welcome', 'back');
-        return true;
-      }
+  const handleNavigateBackFromStep = useCallback(() => {
+    const current = stepRef.current;
+    if (current === 'otp') {
+      triggerSelectionHaptic();
+      setOtpCode('');
+      setErrorState(null);
+      setOtpFallbackModalVisible(false);
+      lastAutoSubmittedOtpRef.current = '';
+      animateStepChange('phone', 'back');
       return true;
-    });
+    }
+    if (current === 'name') {
+      triggerSelectionHaptic();
+      setOtpCode('');
+      lastAutoSubmittedOtpRef.current = '';
+      setErrorState(null);
+      setVerifiedUserId(null);
+      setVerifiedE164('');
+      setDevBypassActive(false);
+      setAuthOnboardingPending(true);
+      animateStepChange('phone', 'back');
+      return true;
+    }
+    if (current === 'phone') {
+      triggerSelectionHaptic();
+      Keyboard.dismiss();
+      setErrorState(null);
+      animateStepChange('welcome', 'back');
+      return true;
+    }
+    return true;
+  }, [animateStepChange]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', handleNavigateBackFromStep);
     return () => sub.remove();
-  }, [step, animateStepChange]);
+  }, [handleNavigateBackFromStep]);
+
+  const showHeaderBack = step === 'phone' || step === 'otp';
+
+  useEffect(() => {
+    headerBackProgress.value = withTiming(showHeaderBack ? 1 : 0, {
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [showHeaderBack, headerBackProgress]);
 
   const orb1AnimatedStyle = useAnimatedStyle(() => ({
     transform: [
@@ -935,8 +1096,14 @@ export default function UserLoginScreen() {
     opacity: interpolate(crestPulse.value, [0, 1], [0.55, 0.95]),
   }));
 
-  const stepAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: stepTranslateX.value + shakeX.value }],
+  const headerBrandAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(headerBackProgress.value, [0, 1], [1, 0]),
+    transform: [{ scale: interpolate(headerBackProgress.value, [0, 1], [1, 0.92]) }],
+  }));
+
+  const headerBackAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: headerBackProgress.value,
+    transform: [{ scale: interpolate(headerBackProgress.value, [0, 1], [0.92, 1]) }],
   }));
 
   /**
@@ -1402,7 +1569,507 @@ export default function UserLoginScreen() {
       ? 'volume-high-outline'
       : 'volume-mute-outline';
 
-  const canGoBackFromHeader = step === 'phone' || step === 'otp';
+  const stageBottomPadding = Math.max(insets.bottom, 20) + 12;
+
+  const renderStepContent = (targetStep: LoginStep) => {
+    if (targetStep === 'welcome') {
+      return (
+        <>
+          {/* Clean Blank Reserved Space for Future Hero Animations */}
+          <View style={styles.welcomeAnimationBlankStage} />
+
+          <Text style={styles.welcomeTitle}>{copy.welcomeStep.title}</Text>
+
+          <Text style={styles.welcomeLegalCaption}>
+            {copy.liquidStart.legalLead}
+            <Text
+              onPress={() => {
+                triggerSelectionHaptic();
+                setLegalModalType('privacy');
+              }}
+              style={styles.inlineActionLink}
+            >
+              {copy.liquidStart.privacyPolicy}
+            </Text>
+            {copy.liquidStart.legalAnd}
+            <Text
+              onPress={() => {
+                triggerSelectionHaptic();
+                setLegalModalType('terms');
+              }}
+              style={styles.inlineActionLink}
+            >
+              {copy.liquidStart.termsOfService}
+            </Text>
+            {copy.liquidStart.legalEnd}
+          </Text>
+
+          {/* Main Frosted Glass Panel with Stacked English & हिन्दी Language Rows */}
+          <LiquidGlassSurface
+            blurTarget={backdropBlurTargetRef}
+            isDark={isDark}
+            intensity={isDark ? 60 : 75}
+            style={[styles.mainGlassCard, styles.welcomeGlassCard]}
+          >
+            <Text style={[styles.fieldLabel, styles.welcomePickerLabel]}>
+              {copy.languagePickerTitle}
+            </Text>
+
+            <View style={styles.langCardsStack}>
+              {AUTH_LANGUAGE_OPTIONS.map((opt) => {
+                const selected = opt.code === language;
+                const scriptGlyph = opt.code === 'hi' ? 'अ' : 'Aa';
+
+                return (
+                  <TactilePressable
+                    key={opt.code}
+                    onPress={() => handleSelectLanguage(opt.code)}
+                    style={[
+                      styles.langGlassCard,
+                      selected && styles.langGlassCardSelected,
+                    ]}
+                    accessibilityRole="radio"
+                    accessibilityLabel={opt.label}
+                  >
+                    <View
+                      style={[
+                        styles.langGlyphBadge,
+                        selected && styles.langGlyphBadgeSelected,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.langGlyphText,
+                          selected && styles.langGlyphTextSelected,
+                        ]}
+                      >
+                        {scriptGlyph}
+                      </Text>
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.langCardTitle,
+                        selected && styles.langCardTitleSelected,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+
+                    <AnimatedRadioDot
+                      selected={selected}
+                      color={colors.brandPrimary}
+                    />
+                  </TactilePressable>
+                );
+              })}
+            </View>
+
+            <TactilePressable
+              style={[styles.slimPrimaryCta, styles.welcomeContinueBtn]}
+              onPress={() => {
+                setErrorState(null);
+                animateStepChange('phone', 'forward');
+              }}
+              accessibilityLabel={copy.welcomeStep.continueLabel}
+            >
+              <Text style={styles.primaryCtaText}>
+                {copy.welcomeStep.continueLabel}
+              </Text>
+            </TactilePressable>
+          </LiquidGlassSurface>
+        </>
+      );
+    }
+
+    return (
+      <>
+        {/* Breathing Glass Crest Header for Steps 2-4 */}
+        <View style={styles.heroHeaderBlock}>
+          <View style={styles.crestStageContainer}>
+            <Animated.View style={[styles.crestPulseHalo, crestRingAnimatedStyle]} />
+            <LiquidGlassSurface
+              blurTarget={backdropBlurTargetRef}
+              isDark={isDark}
+              style={styles.crestCoreGlass}
+            >
+              <Ionicons
+                name={
+                  targetStep === 'phone'
+                    ? 'compass-outline'
+                    : targetStep === 'otp'
+                      ? 'shield-checkmark-outline'
+                      : 'person-outline'
+                }
+                size={26}
+                color={colors.brandPrimary}
+              />
+            </LiquidGlassSurface>
+          </View>
+
+          <Text style={styles.heroHeadline}>
+            {targetStep === 'phone'
+              ? copy.phoneEntry.title
+              : targetStep === 'otp'
+                ? copy.otpFallback.verifyingTitle
+                : copy.nameStep.headline}
+          </Text>
+
+          <Text style={styles.heroSubheadline}>
+            {targetStep === 'phone' ? (
+              copy.phoneEntry.subtitle
+            ) : targetStep === 'otp' ? (
+              <>
+                {otpSubtitlePrefix} {fullPhoneDisplay}.{' '}
+                <Text
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setOtpCode('');
+                    setErrorState(null);
+                    setOtpFallbackModalVisible(false);
+                    lastAutoSubmittedOtpRef.current = '';
+                    animateStepChange('phone', 'back');
+                  }}
+                  style={styles.inlineActionLink}
+                >
+                  {copy.otpFallback.wrongNumber}
+                </Text>
+              </>
+            ) : (
+              copy.nameStep.subheadline
+            )}
+          </Text>
+        </View>
+
+        <LiquidGlassSurface
+          blurTarget={backdropBlurTargetRef}
+          isDark={isDark}
+          intensity={isDark ? 60 : 75}
+          style={styles.mainGlassCard}
+        >
+          {targetStep === step && errorMessage ? (
+            <View style={styles.errorBanner}>
+              <Ionicons
+                name="alert-circle-outline"
+                size={17}
+                color={colors.danger}
+                style={styles.errorIcon}
+              />
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            </View>
+          ) : null}
+
+          {targetStep === 'phone' ? (
+            <>
+              {/* Country Chip + What's My Number Action */}
+              <View style={styles.inputMetaHeaderRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.countryPillChip,
+                    isDialCodeInvalid && styles.countryPillChipError,
+                  ]}
+                  activeOpacity={0.78}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setCountryModalVisible(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${copy.phoneStep.selectCountryTitle}: ${countryDisplayLabel}`}
+                >
+                  {selectedCountry ? (
+                    <Text style={styles.countryChipIso}>{selectedCountry.iso}</Text>
+                  ) : null}
+                  <Text
+                    style={[
+                      styles.countryChipLabel,
+                      isDialCodeInvalid && styles.countryChipLabelError,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {countryDisplayLabel}
+                  </Text>
+                  <Ionicons
+                    name="chevron-down"
+                    size={13}
+                    color={isDialCodeInvalid ? colors.danger : colors.inkMuted}
+                  />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => void handleWhatsMyNumberPress()}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <Text style={styles.whatsMyNumberLink}>
+                    {copy.phoneEntry.whatsMyNumber}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Frosted Rounded Glass Phone Input Well */}
+              <View
+                style={[
+                  styles.glassInputWell,
+                  (phoneFocused || dialFocused) && styles.glassInputWellFocused,
+                  isDialCodeInvalid && styles.glassInputWellError,
+                ]}
+              >
+                <View style={styles.dialWellBox}>
+                  <Text style={styles.dialPlusSign}>+</Text>
+                  <TextInput
+                    ref={dialInputRef}
+                    style={styles.dialCodeInput}
+                    value={dialDigits}
+                    onChangeText={handleDialCodeChange}
+                    onFocus={() => setDialFocused(true)}
+                    onBlur={() => setDialFocused(false)}
+                    keyboardType="number-pad"
+                    autoComplete="tel-country-code"
+                    maxLength={4}
+                    editable={!isSending}
+                    returnKeyType="next"
+                    onSubmitEditing={() => phoneInputRef.current?.focus()}
+                    accessibilityLabel="Country dial code"
+                  />
+                </View>
+
+                <View style={styles.glassInputDivider} />
+
+                <TextInput
+                  ref={phoneInputRef}
+                  style={styles.glassPhoneInput}
+                  value={formattedPhone}
+                  onChangeText={handlePhoneChange}
+                  onKeyPress={({ nativeEvent }) => {
+                    if (nativeEvent.key === 'Backspace' && phoneDigits.length === 0) {
+                      dialInputRef.current?.focus();
+                    }
+                  }}
+                  onPressIn={handlePhoneInputInteract}
+                  onFocus={() => {
+                    setPhoneFocused(true);
+                    handlePhoneInputInteract();
+                  }}
+                  onBlur={() => setPhoneFocused(false)}
+                  placeholder={copy.phoneEntry.phonePlaceholder}
+                  placeholderTextColor={colors.inkSubtle}
+                  keyboardType="phone-pad"
+                  textContentType="telephoneNumber"
+                  autoComplete="tel"
+                  importantForAutofill="yes"
+                  showSoftInputOnFocus={true}
+                  maxLength={24}
+                  editable={!isSending}
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    if (isPhoneValid) {
+                      void handleSendOtp('sms');
+                    }
+                  }}
+                />
+
+                {phoneDigits.length > 0 ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setPhoneDigits('');
+                      setDialDigits('');
+                      setSelectedCountry(null);
+                      setErrorState(null);
+                      dialInputRef.current?.focus();
+                    }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel={copy.phoneStep.clearNumberLabel}
+                    style={styles.clearBtn}
+                  >
+                    <Ionicons name="close-circle" size={18} color={colors.inkSubtle} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              <TactilePressable
+                style={[
+                  styles.slimPrimaryCta,
+                  styles.phoneContinueBtn,
+                  !isPhoneValid && styles.slimPrimaryCtaInactive,
+                  isPhoneValid && isSending && styles.ctaDisabled,
+                ]}
+                onPress={() => void handleSendOtp('sms')}
+                disabled={!isPhoneValid || isSending}
+                accessibilityLabel={copy.welcomeStep.continueLabel}
+              >
+                {sendingChannel === 'sms' ? (
+                  <ActivityIndicator color={colors.brandForeground} />
+                ) : (
+                  <Text
+                    style={[
+                      styles.primaryCtaText,
+                      !isPhoneValid && styles.primaryCtaTextInactive,
+                    ]}
+                  >
+                    {copy.welcomeStep.continueLabel}
+                  </Text>
+                )}
+              </TactilePressable>
+            </>
+          ) : null}
+
+          {targetStep === 'otp' ? (
+            <>
+              <View style={styles.otpHeaderChipRow}>
+                <View style={styles.channelBadge}>
+                  <Ionicons
+                    name={activeChannelBadgeIcon}
+                    size={14}
+                    color={
+                      activeChannel === 'whatsapp' ? whatsappAccent : colors.brandPrimary
+                    }
+                  />
+                  <Text style={styles.channelBadgeText}>{activeChannelBadgeLabel}</Text>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setOtpFallbackModalVisible(true);
+                  }}
+                  disabled={isSending || verifying}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.didntReceiveText}>
+                    {resendSeconds > 0
+                      ? `${copy.otpFallback.didntReceiveCode} (${formatCountdownClock(
+                          resendSeconds
+                        )})`
+                      : copy.otpFallback.didntReceiveCode}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* 6 Frosted Glass OTP Digit Tiles Underneath Invisible Numeric Input */}
+              <Pressable
+                onPress={() => otpInputRef.current?.focus()}
+                style={styles.otpBoxesWrapper}
+              >
+                <View pointerEvents="none" style={styles.otpBoxesRow}>
+                  {Array.from({ length: OTP_LENGTH }).map((_, idx) => {
+                    const char = otpCode[idx] || '';
+                    const activeIndex = Math.min(otpCode.length, OTP_LENGTH - 1);
+                    const isActiveCell = idx === activeIndex;
+                    const showCursor = !char && idx === otpCode.length;
+
+                    return (
+                      <OtpGlassCell
+                        key={idx}
+                        char={char}
+                        isActive={isActiveCell}
+                        otpFocused={otpFocused}
+                        showCursor={showCursor}
+                        brandColor={colors.brandPrimary}
+                        styles={styles}
+                      />
+                    );
+                  })}
+                </View>
+
+                <TextInput
+                  ref={otpInputRef}
+                  value={otpCode}
+                  onChangeText={handleOtpChange}
+                  onFocus={() => setOtpFocused(true)}
+                  onBlur={() => setOtpFocused(false)}
+                  showSoftInputOnFocus={true}
+                  keyboardType="number-pad"
+                  textContentType="oneTimeCode"
+                  autoComplete="sms-otp"
+                  importantForAutofill="yes"
+                  maxLength={OTP_LENGTH}
+                  caretHidden
+                  selectionColor="transparent"
+                  underlineColorAndroid="transparent"
+                  editable={!verifying}
+                  accessibilityLabel={copy.otpStep.codeInputLabel}
+                  style={styles.otpOverlayInput}
+                />
+              </Pressable>
+
+              <TactilePressable
+                style={[
+                  styles.slimPrimaryCta,
+                  (!canSubmitOtp || verifying) && styles.ctaDisabled,
+                ]}
+                onPress={() => void handleVerifyOtp()}
+                disabled={!canSubmitOtp || verifying}
+                accessibilityLabel={copy.otpStep.verifyAndContinue}
+              >
+                {verifying ? (
+                  <ActivityIndicator color={colors.brandForeground} />
+                ) : (
+                  <Text style={styles.primaryCtaText}>
+                    {copy.otpStep.verifyAndContinue}
+                  </Text>
+                )}
+              </TactilePressable>
+            </>
+          ) : null}
+
+          {targetStep === 'name' ? (
+            <>
+              <Text style={styles.fieldLabel}>{copy.nameStep.fullNameLabel}</Text>
+
+              <View
+                style={[
+                  styles.glassInputWell,
+                  styles.nameWellSpacing,
+                  nameFocused && styles.glassInputWellFocused,
+                ]}
+              >
+                <Ionicons
+                  name="person-outline"
+                  size={18}
+                  color={nameFocused ? colors.brandPrimary : colors.inkMuted}
+                  style={styles.nameLeadingIcon}
+                />
+                <TextInput
+                  ref={nameInputRef}
+                  style={styles.glassNameInput}
+                  value={fullName}
+                  onChangeText={(text) => {
+                    setFullName(text);
+                    if (errorState) setErrorState(null);
+                  }}
+                  onFocus={() => setNameFocused(true)}
+                  onBlur={() => setNameFocused(false)}
+                  placeholder={copy.nameStep.fullNamePlaceholder}
+                  placeholderTextColor={colors.inkSubtle}
+                  autoCapitalize="words"
+                  textContentType="name"
+                  autoComplete="name"
+                  showSoftInputOnFocus={true}
+                  returnKeyType="done"
+                  onSubmitEditing={() => void handleCompleteName()}
+                />
+              </View>
+
+              {/* Clean Typography-Only Name CTA (No Trailing Arrow) */}
+              <TactilePressable
+                style={[styles.slimPrimaryCta, savingName && styles.ctaDisabled]}
+                onPress={() => void handleCompleteName()}
+                disabled={savingName}
+                accessibilityLabel={copy.nameStep.completeCta}
+              >
+                {savingName ? (
+                  <ActivityIndicator color={colors.brandForeground} />
+                ) : (
+                  <Text style={styles.primaryCtaText}>{copy.nameStep.completeCta}</Text>
+                )}
+              </TactilePressable>
+            </>
+          ) : null}
+        </LiquidGlassSurface>
+      </>
+    );
+  };
 
   return (
     <View style={styles.root}>
@@ -1438,46 +2105,40 @@ export default function UserLoginScreen() {
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         {/* Frosted Top Navigation & Audio Bar */}
         <View style={styles.topHeader}>
-          {canGoBackFromHeader ? (
-            <TouchableOpacity
-              onPress={() => {
-                triggerSelectionHaptic();
-                setErrorState(null);
-                if (step === 'otp') {
-                  setOtpCode('');
-                  lastAutoSubmittedOtpRef.current = '';
-                  animateStepChange('phone', 'back');
-                } else {
-                  animateStepChange('welcome', 'back');
-                }
-              }}
-              activeOpacity={0.78}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel={
-                step === 'phone' ? copy.phoneEntry.backToWelcomeLabel : copy.otpStep.changeNumber
-              }
+          <View style={styles.headerLeftSlot}>
+            <Animated.View
+              pointerEvents={showHeaderBack ? 'none' : 'auto'}
+              style={headerBrandAnimatedStyle}
             >
-              <LiquidGlassSurface
-                blurTarget={backdropBlurTargetRef}
-                isDark={isDark}
-                style={styles.headerCircleBtn}
-              >
-                <Ionicons name="arrow-back" size={19} color={colors.inkPrimary} />
-              </LiquidGlassSurface>
-            </TouchableOpacity>
-          ) : (
-            <LiquidGlassSurface
-              blurTarget={backdropBlurTargetRef}
-              isDark={isDark}
-              style={styles.brandChipPill}
-            >
-              <View style={styles.brandChipIconDot}>
-                <Ionicons name="home" size={13} color={colors.brandForeground} />
+              <View style={[styles.brandChipPill, styles.headerFrostedStatic]}>
+                <View style={styles.brandChipIconDot}>
+                  <Ionicons name="home" size={13} color={colors.brandForeground} />
+                </View>
+                <Text style={styles.brandChipLabel}>{copy.brandName}</Text>
               </View>
-              <Text style={styles.brandChipLabel}>{copy.brandName}</Text>
-            </LiquidGlassSurface>
-          )}
+            </Animated.View>
+
+            <Animated.View
+              pointerEvents={showHeaderBack ? 'auto' : 'none'}
+              style={[styles.headerBackOverlay, headerBackAnimatedStyle]}
+            >
+              <TouchableOpacity
+                onPress={() => {
+                  handleNavigateBackFromStep();
+                }}
+                activeOpacity={0.78}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  step === 'phone' ? copy.phoneEntry.backToWelcomeLabel : copy.otpStep.changeNumber
+                }
+              >
+                <View style={[styles.headerCircleBtn, styles.headerFrostedStatic]}>
+                  <Ionicons name="arrow-back" size={19} color={colors.inkPrimary} />
+                </View>
+              </TouchableOpacity>
+            </Animated.View>
+          </View>
 
           {/* Top-right Circular Audio Stop / Play Control */}
           <TouchableOpacity
@@ -1514,509 +2175,71 @@ export default function UserLoginScreen() {
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <ScrollView
-            contentContainerStyle={[
-              styles.scrollContent,
-              { paddingBottom: Math.max(insets.bottom, 20) + 12 },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            <Animated.View style={[styles.stageWrapper, stepAnimatedStyle]}>
-              {step === 'welcome' ? (
-                <>
-                  {/* Clean Blank Reserved Space for Future Hero Animations */}
-                  <View style={styles.welcomeAnimationBlankStage} />
+          <View style={styles.stageViewport}>
+            <StepTransitionLayer
+              stepIndex={STEP_INDEX.welcome}
+              windowWidth={windowWidth}
+              isActive={step === 'welcome'}
+              bottomPadding={stageBottomPadding}
+              transitionProgress={transitionProgress}
+              isForwardTransition={isForwardTransition}
+              activeStepIndexSV={activeStepIndexSV}
+              outgoingStepIndexSV={outgoingStepIndexSV}
+              shakeX={shakeX}
+              layerStyle={styles.stageLayer}
+              scrollContentStyle={styles.scrollContent}
+            >
+              {renderStepContent('welcome')}
+            </StepTransitionLayer>
 
-                  <Text style={styles.welcomeTitle}>{copy.welcomeStep.title}</Text>
+            <StepTransitionLayer
+              stepIndex={STEP_INDEX.phone}
+              windowWidth={windowWidth}
+              isActive={step === 'phone'}
+              bottomPadding={stageBottomPadding}
+              transitionProgress={transitionProgress}
+              isForwardTransition={isForwardTransition}
+              activeStepIndexSV={activeStepIndexSV}
+              outgoingStepIndexSV={outgoingStepIndexSV}
+              shakeX={shakeX}
+              layerStyle={styles.stageLayer}
+              scrollContentStyle={styles.scrollContent}
+            >
+              {renderStepContent('phone')}
+            </StepTransitionLayer>
 
-                  <Text style={styles.welcomeLegalCaption}>
-                    {copy.liquidStart.legalLead}
-                    <Text
-                      onPress={() => {
-                        triggerSelectionHaptic();
-                        setLegalModalType('privacy');
-                      }}
-                      style={styles.inlineActionLink}
-                    >
-                      {copy.liquidStart.privacyPolicy}
-                    </Text>
-                    {copy.liquidStart.legalAnd}
-                    <Text
-                      onPress={() => {
-                        triggerSelectionHaptic();
-                        setLegalModalType('terms');
-                      }}
-                      style={styles.inlineActionLink}
-                    >
-                      {copy.liquidStart.termsOfService}
-                    </Text>
-                    {copy.liquidStart.legalEnd}
-                  </Text>
+            <StepTransitionLayer
+              stepIndex={STEP_INDEX.otp}
+              windowWidth={windowWidth}
+              isActive={step === 'otp'}
+              bottomPadding={stageBottomPadding}
+              transitionProgress={transitionProgress}
+              isForwardTransition={isForwardTransition}
+              activeStepIndexSV={activeStepIndexSV}
+              outgoingStepIndexSV={outgoingStepIndexSV}
+              shakeX={shakeX}
+              layerStyle={styles.stageLayer}
+              scrollContentStyle={styles.scrollContent}
+            >
+              {renderStepContent('otp')}
+            </StepTransitionLayer>
 
-                  {/* Main Frosted Glass Panel with Stacked Top/Bottom English & हिन्दी Cards */}
-                  <LiquidGlassSurface
-                    blurTarget={backdropBlurTargetRef}
-                    isDark={isDark}
-                    intensity={isDark ? 60 : 75}
-                    style={styles.mainGlassCard}
-                  >
-                    <View style={styles.langCardsStack}>
-                      {AUTH_LANGUAGE_OPTIONS.map((opt) => {
-                        const selected = opt.code === language;
-                        const optionMeta = copy.languageOptions[opt.code];
-                        const scriptGlyph = opt.code === 'hi' ? 'अ' : 'Aa';
-
-                        return (
-                          <TactilePressable
-                            key={opt.code}
-                            onPress={() => handleSelectLanguage(opt.code)}
-                            style={[
-                              styles.langGlassCard,
-                              selected && styles.langGlassCardSelected,
-                            ]}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${opt.label} (${optionMeta.sublabel})`}
-                          >
-                            <View
-                              style={[
-                                styles.langGlyphBadge,
-                                selected && styles.langGlyphBadgeSelected,
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.langGlyphText,
-                                  selected && styles.langGlyphTextSelected,
-                                ]}
-                              >
-                                {scriptGlyph}
-                              </Text>
-                            </View>
-
-                            <View style={styles.optionTextWrap}>
-                              <Text style={styles.langCardTitle}>{opt.label}</Text>
-                              <Text style={styles.langCardSubtitle}>
-                                {optionMeta.sublabel}
-                              </Text>
-                            </View>
-
-                            <AnimatedRadioDot
-                              selected={selected}
-                              color={colors.brandPrimary}
-                            />
-                          </TactilePressable>
-                        );
-                      })}
-                    </View>
-
-                    <TactilePressable
-                      style={[styles.slimPrimaryCta, styles.welcomeContinueBtn]}
-                      onPress={() => {
-                        triggerSelectionHaptic();
-                        setErrorState(null);
-                        animateStepChange('phone', 'forward');
-                      }}
-                      accessibilityLabel={copy.welcomeStep.continueLabel}
-                    >
-                      <Text style={styles.primaryCtaText}>
-                        {copy.welcomeStep.continueLabel}
-                      </Text>
-                    </TactilePressable>
-                  </LiquidGlassSurface>
-                </>
-              ) : null}
-
-              {step === 'phone' || step === 'otp' || step === 'name' ? (
-                <>
-                  {/* Breathing Glass Crest Header for Steps 2-4 */}
-                  <View style={styles.heroHeaderBlock}>
-                    <View style={styles.crestStageContainer}>
-                      <Animated.View style={[styles.crestPulseHalo, crestRingAnimatedStyle]} />
-                      <LiquidGlassSurface
-                        blurTarget={backdropBlurTargetRef}
-                        isDark={isDark}
-                        style={styles.crestCoreGlass}
-                      >
-                        <Ionicons
-                          name={
-                            step === 'phone'
-                              ? 'compass-outline'
-                              : step === 'otp'
-                                ? 'shield-checkmark-outline'
-                                : 'person-outline'
-                          }
-                          size={26}
-                          color={colors.brandPrimary}
-                        />
-                      </LiquidGlassSurface>
-                    </View>
-
-                    <Text style={styles.heroHeadline}>
-                      {step === 'phone'
-                        ? copy.phoneEntry.title
-                        : step === 'otp'
-                          ? copy.otpFallback.verifyingTitle
-                          : copy.nameStep.headline}
-                    </Text>
-
-                    <Text style={styles.heroSubheadline}>
-                      {step === 'phone' ? (
-                        copy.phoneEntry.subtitle
-                      ) : step === 'otp' ? (
-                        <>
-                          {otpSubtitlePrefix} {fullPhoneDisplay}.{' '}
-                          <Text
-                            onPress={() => {
-                              triggerSelectionHaptic();
-                              setOtpCode('');
-                              setErrorState(null);
-                              setOtpFallbackModalVisible(false);
-                              lastAutoSubmittedOtpRef.current = '';
-                              animateStepChange('phone', 'back');
-                            }}
-                            style={styles.inlineActionLink}
-                          >
-                            {copy.otpFallback.wrongNumber}
-                          </Text>
-                        </>
-                      ) : (
-                        copy.nameStep.subheadline
-                      )}
-                    </Text>
-                  </View>
-
-                  <LiquidGlassSurface
-                    blurTarget={backdropBlurTargetRef}
-                    isDark={isDark}
-                    intensity={isDark ? 60 : 75}
-                    style={styles.mainGlassCard}
-                  >
-                    {errorMessage ? (
-                      <View style={styles.errorBanner}>
-                        <Ionicons
-                          name="alert-circle-outline"
-                          size={17}
-                          color={colors.danger}
-                          style={styles.errorIcon}
-                        />
-                        <Text style={styles.errorText}>{errorMessage}</Text>
-                      </View>
-                    ) : null}
-
-                    {step === 'phone' ? (
-                      <>
-                        {/* Country Chip + What's My Number Action */}
-                        <View style={styles.inputMetaHeaderRow}>
-                          <TouchableOpacity
-                            style={[
-                              styles.countryPillChip,
-                              isDialCodeInvalid && styles.countryPillChipError,
-                            ]}
-                            activeOpacity={0.78}
-                            onPress={() => {
-                              triggerSelectionHaptic();
-                              setCountryModalVisible(true);
-                            }}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${copy.phoneStep.selectCountryTitle}: ${countryDisplayLabel}`}
-                          >
-                            {selectedCountry ? (
-                              <Text style={styles.countryChipIso}>{selectedCountry.iso}</Text>
-                            ) : null}
-                            <Text
-                              style={[
-                                styles.countryChipLabel,
-                                isDialCodeInvalid && styles.countryChipLabelError,
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {countryDisplayLabel}
-                            </Text>
-                            <Ionicons
-                              name="chevron-down"
-                              size={13}
-                              color={isDialCodeInvalid ? colors.danger : colors.inkMuted}
-                            />
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            activeOpacity={0.75}
-                            onPress={() => void handleWhatsMyNumberPress()}
-                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                          >
-                            <Text style={styles.whatsMyNumberLink}>
-                              {copy.phoneEntry.whatsMyNumber}
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-
-                        {/* Frosted Rounded Glass Phone Input Well */}
-                        <View
-                          style={[
-                            styles.glassInputWell,
-                            (phoneFocused || dialFocused) && styles.glassInputWellFocused,
-                            isDialCodeInvalid && styles.glassInputWellError,
-                          ]}
-                        >
-                          <View style={styles.dialWellBox}>
-                            <Text style={styles.dialPlusSign}>+</Text>
-                            <TextInput
-                              ref={dialInputRef}
-                              style={styles.dialCodeInput}
-                              value={dialDigits}
-                              onChangeText={handleDialCodeChange}
-                              onFocus={() => setDialFocused(true)}
-                              onBlur={() => setDialFocused(false)}
-                              keyboardType="number-pad"
-                              autoComplete="tel-country-code"
-                              maxLength={4}
-                              editable={!isSending}
-                              returnKeyType="next"
-                              onSubmitEditing={() => phoneInputRef.current?.focus()}
-                              accessibilityLabel="Country dial code"
-                            />
-                          </View>
-
-                          <View style={styles.glassInputDivider} />
-
-                          <TextInput
-                            ref={phoneInputRef}
-                            style={styles.glassPhoneInput}
-                            value={formattedPhone}
-                            onChangeText={handlePhoneChange}
-                            onKeyPress={({ nativeEvent }) => {
-                              if (nativeEvent.key === 'Backspace' && phoneDigits.length === 0) {
-                                dialInputRef.current?.focus();
-                              }
-                            }}
-                            onPressIn={handlePhoneInputInteract}
-                            onFocus={() => {
-                              setPhoneFocused(true);
-                              handlePhoneInputInteract();
-                            }}
-                            onBlur={() => setPhoneFocused(false)}
-                            placeholder={copy.phoneEntry.phonePlaceholder}
-                            placeholderTextColor={colors.inkSubtle}
-                            keyboardType="phone-pad"
-                            textContentType="telephoneNumber"
-                            autoComplete="tel"
-                            importantForAutofill="yes"
-                            autoFocus
-                            maxLength={24}
-                            editable={!isSending}
-                            returnKeyType="done"
-                            onSubmitEditing={() => {
-                              if (isPhoneValid) {
-                                void handleSendOtp('sms');
-                              }
-                            }}
-                          />
-
-                          {phoneDigits.length > 0 ? (
-                            <TouchableOpacity
-                              onPress={() => {
-                                triggerSelectionHaptic();
-                                setPhoneDigits('');
-                                setDialDigits('');
-                                setSelectedCountry(null);
-                                setErrorState(null);
-                                dialInputRef.current?.focus();
-                              }}
-                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                              accessibilityLabel={copy.phoneStep.clearNumberLabel}
-                              style={styles.clearBtn}
-                            >
-                              <Ionicons name="close-circle" size={18} color={colors.inkSubtle} />
-                            </TouchableOpacity>
-                          ) : null}
-                        </View>
-
-                        <TactilePressable
-                          style={[
-                            styles.slimPrimaryCta,
-                            styles.phoneContinueBtn,
-                            !isPhoneValid && styles.slimPrimaryCtaInactive,
-                            isPhoneValid && isSending && styles.ctaDisabled,
-                          ]}
-                          onPress={() => void handleSendOtp('sms')}
-                          disabled={!isPhoneValid || isSending}
-                          accessibilityLabel={copy.welcomeStep.continueLabel}
-                        >
-                          {sendingChannel === 'sms' ? (
-                            <ActivityIndicator color={colors.brandForeground} />
-                          ) : (
-                            <Text
-                              style={[
-                                styles.primaryCtaText,
-                                !isPhoneValid && styles.primaryCtaTextInactive,
-                              ]}
-                            >
-                              {copy.welcomeStep.continueLabel}
-                            </Text>
-                          )}
-                        </TactilePressable>
-                      </>
-                    ) : null}
-
-                    {step === 'otp' ? (
-                      <>
-                        <View style={styles.otpHeaderChipRow}>
-                          <View style={styles.channelBadge}>
-                            <Ionicons
-                              name={activeChannelBadgeIcon}
-                              size={14}
-                              color={
-                                activeChannel === 'whatsapp' ? whatsappAccent : colors.brandPrimary
-                              }
-                            />
-                            <Text style={styles.channelBadgeText}>{activeChannelBadgeLabel}</Text>
-                          </View>
-
-                          <TouchableOpacity
-                            onPress={() => {
-                              triggerSelectionHaptic();
-                              setOtpFallbackModalVisible(true);
-                            }}
-                            disabled={isSending || verifying}
-                            activeOpacity={0.75}
-                          >
-                            <Text style={styles.didntReceiveText}>
-                              {resendSeconds > 0
-                                ? `${copy.otpFallback.didntReceiveCode} (${formatCountdownClock(
-                                    resendSeconds
-                                  )})`
-                                : copy.otpFallback.didntReceiveCode}
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-
-                        {/* 6 Frosted Glass OTP Digit Tiles Underneath Invisible Numeric Input */}
-                        <Pressable
-                          onPress={() => otpInputRef.current?.focus()}
-                          style={styles.otpBoxesWrapper}
-                        >
-                          <View pointerEvents="none" style={styles.otpBoxesRow}>
-                            {Array.from({ length: OTP_LENGTH }).map((_, idx) => {
-                              const char = otpCode[idx] || '';
-                              const activeIndex = Math.min(otpCode.length, OTP_LENGTH - 1);
-                              const isActiveCell = idx === activeIndex;
-                              const showCursor = !char && idx === otpCode.length;
-
-                              return (
-                                <OtpGlassCell
-                                  key={idx}
-                                  char={char}
-                                  isActive={isActiveCell}
-                                  otpFocused={otpFocused}
-                                  showCursor={showCursor}
-                                  brandColor={colors.brandPrimary}
-                                  styles={styles}
-                                />
-                              );
-                            })}
-                          </View>
-
-                          <TextInput
-                            ref={otpInputRef}
-                            value={otpCode}
-                            onChangeText={handleOtpChange}
-                            onFocus={() => setOtpFocused(true)}
-                            onBlur={() => setOtpFocused(false)}
-                            autoFocus
-                            showSoftInputOnFocus={true}
-                            keyboardType="number-pad"
-                            textContentType="oneTimeCode"
-                            autoComplete="sms-otp"
-                            importantForAutofill="yes"
-                            maxLength={OTP_LENGTH}
-                            caretHidden
-                            selectionColor="transparent"
-                            underlineColorAndroid="transparent"
-                            editable={!verifying}
-                            accessibilityLabel={copy.otpStep.codeInputLabel}
-                            style={styles.otpOverlayInput}
-                          />
-                        </Pressable>
-
-                        <TactilePressable
-                          style={[
-                            styles.slimPrimaryCta,
-                            (!canSubmitOtp || verifying) && styles.ctaDisabled,
-                          ]}
-                          onPress={() => void handleVerifyOtp()}
-                          disabled={!canSubmitOtp || verifying}
-                          accessibilityLabel={copy.otpStep.verifyAndContinue}
-                        >
-                          {verifying ? (
-                            <ActivityIndicator color={colors.brandForeground} />
-                          ) : (
-                            <Text style={styles.primaryCtaText}>
-                              {copy.otpStep.verifyAndContinue}
-                            </Text>
-                          )}
-                        </TactilePressable>
-                      </>
-                    ) : null}
-
-                    {step === 'name' ? (
-                      <>
-                        <Text style={styles.fieldLabel}>{copy.nameStep.fullNameLabel}</Text>
-
-                        <View
-                          style={[
-                            styles.glassInputWell,
-                            styles.nameWellSpacing,
-                            nameFocused && styles.glassInputWellFocused,
-                          ]}
-                        >
-                          <Ionicons
-                            name="person-outline"
-                            size={18}
-                            color={nameFocused ? colors.brandPrimary : colors.inkMuted}
-                            style={styles.nameLeadingIcon}
-                          />
-                          <TextInput
-                            ref={nameInputRef}
-                            style={styles.glassNameInput}
-                            value={fullName}
-                            onChangeText={(text) => {
-                              setFullName(text);
-                              if (errorState) setErrorState(null);
-                            }}
-                            onFocus={() => setNameFocused(true)}
-                            onBlur={() => setNameFocused(false)}
-                            placeholder={copy.nameStep.fullNamePlaceholder}
-                            placeholderTextColor={colors.inkSubtle}
-                            autoCapitalize="words"
-                            textContentType="name"
-                            autoComplete="name"
-                            autoFocus
-                            returnKeyType="done"
-                            onSubmitEditing={() => void handleCompleteName()}
-                          />
-                        </View>
-
-                        {/* Clean Typography-Only Name CTA (No Trailing Arrow) */}
-                        <TactilePressable
-                          style={[styles.slimPrimaryCta, savingName && styles.ctaDisabled]}
-                          onPress={() => void handleCompleteName()}
-                          disabled={savingName}
-                          accessibilityLabel={copy.nameStep.completeCta}
-                        >
-                          {savingName ? (
-                            <ActivityIndicator color={colors.brandForeground} />
-                          ) : (
-                            <Text style={styles.primaryCtaText}>{copy.nameStep.completeCta}</Text>
-                          )}
-                        </TactilePressable>
-                      </>
-                    ) : null}
-                  </LiquidGlassSurface>
-                </>
-              ) : null}
-            </Animated.View>
-          </ScrollView>
+            <StepTransitionLayer
+              stepIndex={STEP_INDEX.name}
+              windowWidth={windowWidth}
+              isActive={step === 'name'}
+              bottomPadding={stageBottomPadding}
+              transitionProgress={transitionProgress}
+              isForwardTransition={isForwardTransition}
+              activeStepIndexSV={activeStepIndexSV}
+              outgoingStepIndexSV={outgoingStepIndexSV}
+              shakeX={shakeX}
+              layerStyle={styles.stageLayer}
+              scrollContentStyle={styles.scrollContent}
+            >
+              {renderStepContent('name')}
+            </StepTransitionLayer>
+          </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
 
@@ -2250,6 +2473,17 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       paddingTop: 10,
       paddingBottom: 6,
     },
+    headerLeftSlot: {
+      height: 40,
+      justifyContent: 'center',
+    },
+    headerBackOverlay: {
+      position: 'absolute',
+      left: 0,
+    },
+    headerFrostedStatic: {
+      backgroundColor: isDark ? 'rgba(21, 30, 34, 0.72)' : 'rgba(255, 255, 255, 0.78)',
+    },
     brandChipPill: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -2295,8 +2529,14 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       paddingHorizontal: 20,
       paddingTop: 8,
     },
-    stageWrapper: {
-      width: '100%',
+    stageViewport: {
+      flex: 1,
+      position: 'relative',
+      overflow: 'hidden',
+    },
+    stageLayer: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: 'transparent',
     },
     // Blank reserved 190px container ready for future Screen 1 custom animation
     welcomeAnimationBlankStage: {
@@ -2320,7 +2560,13 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       textAlign: 'center',
       maxWidth: 320,
       alignSelf: 'center',
-      marginBottom: 22,
+      marginBottom: 16,
+    },
+    welcomeGlassCard: {
+      padding: 18,
+    },
+    welcomePickerLabel: {
+      marginBottom: 10,
     },
     langCardsStack: {
       gap: 10,
@@ -2328,33 +2574,45 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
     langGlassCard: {
       flexDirection: 'row',
       alignItems: 'center',
+      minHeight: 54,
       paddingHorizontal: 14,
-      paddingVertical: 13,
-      borderRadius: 18,
+      paddingVertical: 10,
+      borderRadius: 16,
+      gap: 12,
       backgroundColor: isDark ? 'rgba(14, 20, 23, 0.56)' : 'rgba(255, 255, 255, 0.72)',
       borderWidth: 1.4,
-      borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(13, 110, 122, 0.12)',
-      gap: 12,
+      borderColor: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(13, 110, 122, 0.14)',
     },
     langGlassCardSelected: {
+      borderWidth: 1.6,
       borderColor: colors.brandPrimary,
-      backgroundColor: isDark ? 'rgba(56, 186, 200, 0.14)' : 'rgba(255, 255, 255, 0.94)',
+      backgroundColor: isDark ? 'rgba(56, 186, 200, 0.16)' : 'rgba(231, 244, 245, 0.92)',
+      ...Platform.select({
+        ios: {
+          shadowColor: colors.brandPrimary,
+          shadowOpacity: isDark ? 0.28 : 0.14,
+          shadowRadius: 10,
+          shadowOffset: { width: 0, height: 4 },
+        },
+        default: {},
+      }),
     },
     langGlyphBadge: {
-      width: 40,
-      height: 40,
-      borderRadius: 13,
-      backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(13, 110, 122, 0.08)',
+      width: 34,
+      height: 34,
+      borderRadius: 11,
+      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(13, 110, 122, 0.08)',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(13, 110, 122, 0.08)',
       alignItems: 'center',
       justifyContent: 'center',
     },
     langGlyphBadgeSelected: {
-      backgroundColor: colors.brandSoft,
-      borderWidth: 1,
+      backgroundColor: isDark ? 'rgba(56, 186, 200, 0.20)' : '#FFFFFF',
       borderColor: colors.brandBorder,
     },
     langGlyphText: {
-      fontSize: 15,
+      fontSize: 14,
       fontWeight: '800',
       color: colors.inkMuted,
     },
@@ -2362,17 +2620,18 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       color: colors.brandPrimary,
     },
     langCardTitle: {
-      fontSize: 15.5,
+      flex: 1,
+      fontSize: 16,
       fontWeight: '700',
+      letterSpacing: -0.2,
+      color: colors.inkSecondary,
+    },
+    langCardTitleSelected: {
       color: colors.inkPrimary,
     },
-    langCardSubtitle: {
-      fontSize: 12.5,
-      color: colors.inkMuted,
-      marginTop: 2,
-    },
     welcomeContinueBtn: {
-      marginTop: 18,
+      marginTop: 16,
+      height: 48,
     },
     heroHeaderBlock: {
       alignItems: 'center',
