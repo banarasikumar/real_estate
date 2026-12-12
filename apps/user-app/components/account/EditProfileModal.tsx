@@ -355,16 +355,33 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 style={styles.input}
               />
 
-              <Text style={styles.fieldLabel}>Account Email</Text>
-              <View style={styles.readOnlyField}>
-                <Text style={styles.readOnlyText} numberOfLines={1}>
-                  {user?.email || 'No email'}
-                </Text>
-                <Ionicons name="lock-closed-outline" size={15} color={colors.inkMuted} />
-              </View>
-              <Text style={styles.helperNote}>
-                Managed by authentication credentials. Displayed on advisor enquiries.
-              </Text>
+              {user?.email ? (
+                <>
+                  <Text style={styles.fieldLabel}>Account Email</Text>
+                  <View style={styles.readOnlyField}>
+                    <Text style={styles.readOnlyText} numberOfLines={1}>
+                      {user.email}
+                    </Text>
+                    <Ionicons name="lock-closed-outline" size={15} color={colors.inkMuted} />
+                  </View>
+                  <Text style={styles.helperNote}>
+                    Managed by authentication credentials. Displayed on advisor enquiries.
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.fieldLabel}>Verified Mobile</Text>
+                  <View style={styles.readOnlyField}>
+                    <Text style={styles.readOnlyText} numberOfLines={1}>
+                      {user?.phone || profile?.phone_number || 'Verified session'}
+                    </Text>
+                    <Ionicons name="shield-checkmark-outline" size={15} color={colors.success} />
+                  </View>
+                  <Text style={styles.helperNote}>
+                    Verified via mobile / WhatsApp OTP for instant advisor calls and tours.
+                  </Text>
+                </>
+              )}
 
               <TouchableOpacity
                 style={[styles.saveBtn, (saving || uploadingAvatar) && { opacity: 0.65 }]}

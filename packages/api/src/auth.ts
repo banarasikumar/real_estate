@@ -7,6 +7,576 @@ export interface UpdateUserProfileInput {
   avatar_url?: string | null;
 }
 
+export type PhoneOtpChannel = 'sms' | 'whatsapp' | 'call';
+
+export interface PhoneCountryCode {
+  iso: string;
+  dialCode: string;
+  label: string;
+  minDigits: number;
+  maxDigits: number;
+  placeholder: string;
+}
+
+export const PHONE_COUNTRY_CODES: readonly PhoneCountryCode[] = [
+  { iso: 'IN', dialCode: '+91', label: 'India', minDigits: 10, maxDigits: 10, placeholder: '98765 43210' },
+  { iso: 'AE', dialCode: '+971', label: 'UAE', minDigits: 9, maxDigits: 9, placeholder: '50 123 4567' },
+  { iso: 'US', dialCode: '+1', label: 'United States', minDigits: 10, maxDigits: 10, placeholder: '415 555 0199' },
+  { iso: 'GB', dialCode: '+44', label: 'United Kingdom', minDigits: 10, maxDigits: 10, placeholder: '7700 900077' },
+  { iso: 'SG', dialCode: '+65', label: 'Singapore', minDigits: 8, maxDigits: 8, placeholder: '9123 4567' },
+  { iso: 'AU', dialCode: '+61', label: 'Australia', minDigits: 9, maxDigits: 9, placeholder: '412 345 678' },
+  { iso: 'DE', dialCode: '+49', label: 'Germany', minDigits: 10, maxDigits: 11, placeholder: '1512 3456789' },
+  { iso: 'FR', dialCode: '+33', label: 'France', minDigits: 9, maxDigits: 9, placeholder: '6 12 34 56 78' },
+  { iso: 'JP', dialCode: '+81', label: 'Japan', minDigits: 10, maxDigits: 10, placeholder: '90 1234 5678' },
+  { iso: 'KR', dialCode: '+82', label: 'South Korea', minDigits: 9, maxDigits: 10, placeholder: '10 1234 5678' },
+  { iso: 'CN', dialCode: '+86', label: 'China', minDigits: 11, maxDigits: 11, placeholder: '138 0013 8000' },
+  { iso: 'SA', dialCode: '+966', label: 'Saudi Arabia', minDigits: 9, maxDigits: 9, placeholder: '50 123 4567' },
+  { iso: 'QA', dialCode: '+974', label: 'Qatar', minDigits: 8, maxDigits: 8, placeholder: '3312 3456' },
+  { iso: 'OM', dialCode: '+968', label: 'Oman', minDigits: 8, maxDigits: 8, placeholder: '9212 3456' },
+  { iso: 'KW', dialCode: '+965', label: 'Kuwait', minDigits: 8, maxDigits: 8, placeholder: '5001 2345' },
+  { iso: 'BH', dialCode: '+973', label: 'Bahrain', minDigits: 8, maxDigits: 8, placeholder: '3600 1234' },
+  { iso: 'MY', dialCode: '+60', label: 'Malaysia', minDigits: 9, maxDigits: 10, placeholder: '12 345 6789' },
+  { iso: 'NP', dialCode: '+977', label: 'Nepal', minDigits: 10, maxDigits: 10, placeholder: '984 1234567' },
+  { iso: 'BD', dialCode: '+880', label: 'Bangladesh', minDigits: 10, maxDigits: 10, placeholder: '1712 345678' },
+  { iso: 'LK', dialCode: '+94', label: 'Sri Lanka', minDigits: 9, maxDigits: 9, placeholder: '71 234 5678' },
+  { iso: 'IT', dialCode: '+39', label: 'Italy', minDigits: 9, maxDigits: 10, placeholder: '312 345 6789' },
+  { iso: 'ES', dialCode: '+34', label: 'Spain', minDigits: 9, maxDigits: 9, placeholder: '612 34 56 78' },
+  { iso: 'NL', dialCode: '+31', label: 'Netherlands', minDigits: 9, maxDigits: 9, placeholder: '6 12345678' },
+  { iso: 'CH', dialCode: '+41', label: 'Switzerland', minDigits: 9, maxDigits: 9, placeholder: '78 123 45 67' },
+  { iso: 'SE', dialCode: '+46', label: 'Sweden', minDigits: 9, maxDigits: 9, placeholder: '70 123 45 67' },
+  { iso: 'NZ', dialCode: '+64', label: 'New Zealand', minDigits: 8, maxDigits: 9, placeholder: '21 123 4567' },
+  { iso: 'ID', dialCode: '+62', label: 'Indonesia', minDigits: 9, maxDigits: 12, placeholder: '812 3456 7890' },
+  { iso: 'PH', dialCode: '+63', label: 'Philippines', minDigits: 10, maxDigits: 10, placeholder: '917 123 4567' },
+  { iso: 'TH', dialCode: '+66', label: 'Thailand', minDigits: 9, maxDigits: 9, placeholder: '81 234 5678' },
+  { iso: 'VN', dialCode: '+84', label: 'Vietnam', minDigits: 9, maxDigits: 10, placeholder: '91 234 56 78' },
+  { iso: 'ZA', dialCode: '+27', label: 'South Africa', minDigits: 9, maxDigits: 9, placeholder: '82 123 4567' },
+  { iso: 'NG', dialCode: '+234', label: 'Nigeria', minDigits: 10, maxDigits: 10, placeholder: '802 123 4567' },
+  { iso: 'BR', dialCode: '+55', label: 'Brazil', minDigits: 10, maxDigits: 11, placeholder: '11 91234 5678' },
+  { iso: 'MX', dialCode: '+52', label: 'Mexico', minDigits: 10, maxDigits: 10, placeholder: '55 1234 5678' },
+  { iso: 'RU', dialCode: '+7', label: 'Russia', minDigits: 10, maxDigits: 10, placeholder: '912 345 6789' },
+] as const;
+
+export const normalizePhoneDigits = (raw: string): string =>
+  String(raw || '').replace(/\D/g, '');
+
+export const buildE164Phone = (dialCode: string, localDigits: string): string => {
+  const cleanDial = dialCode.startsWith('+') ? dialCode : `+${dialCode.replace(/\D/g, '')}`;
+  const cleanDigits = normalizePhoneDigits(localDigits).replace(/^0+/, '');
+  return `${cleanDial}${cleanDigits}`;
+};
+
+export const formatPhoneInputDisplay = (dialCode: string, rawDigits: string): string => {
+  const digits = normalizePhoneDigits(rawDigits);
+  if (dialCode === '+91') {
+    if (digits.length <= 5) return digits;
+    return `${digits.slice(0, 5)} ${digits.slice(5, 10)}`;
+  }
+  if (dialCode === '+1' || dialCode === '+44') {
+    if (digits.length <= 3) return digits;
+    if (digits.length <= 6) return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+    return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 10)}`;
+  }
+  if (digits.length <= 4) return digits;
+  return `${digits.slice(0, 4)} ${digits.slice(4)}`;
+};
+
+export const maskPhoneForDisplay = (dialCode: string, rawDigits: string): string => {
+  const digits = normalizePhoneDigits(rawDigits);
+  if (digits.length <= 4) return `${dialCode} ${digits}`;
+  const tail = digits.slice(-4);
+  return `${dialCode} ••••• ${tail}`;
+};
+
+export interface ParsedPhoneInput {
+  country: PhoneCountryCode;
+  localDigits: string;
+  didSwitchCountry: boolean;
+  hasDetectedDialCode: boolean;
+}
+
+const DIAL_CODE_CANDIDATES = [...PHONE_COUNTRY_CODES]
+  .map((country) => ({
+    country,
+    dialDigits: normalizePhoneDigits(country.dialCode),
+  }))
+  .sort((a, b) => b.dialDigits.length - a.dialDigits.length);
+
+/**
+ * Looks up an exact matching country by typed dial digits (e.g. `'91'` -> India).
+ */
+export const findCountryByDialDigits = (dialDigits: string): PhoneCountryCode | null => {
+  const clean = normalizePhoneDigits(dialDigits);
+  if (!clean) return null;
+  const hit = DIAL_CODE_CANDIDATES.find((c) => c.dialDigits === clean);
+  return hit ? hit.country : null;
+};
+
+/**
+ * True if any supported country dial code begins with the currently typed digits
+ * (prevents premature "Invalid country code" errors while typing `"9"` -> `"91"`).
+ */
+export const hasDialCodePrefixMatch = (dialDigits: string): boolean => {
+  const clean = normalizePhoneDigits(dialDigits);
+  if (!clean) return false;
+  return DIAL_CODE_CANDIDATES.some((c) => c.dialDigits.startsWith(clean));
+};
+
+/**
+ * True when an exact country matches AND no longer supported dial code starts with `dialDigits`.
+ */
+export const isUnambiguousDialCode = (dialDigits: string): boolean => {
+  const clean = normalizePhoneDigits(dialDigits);
+  if (!clean) return false;
+  const exact = findCountryByDialDigits(clean);
+  if (!exact) return false;
+  return !DIAL_CODE_CANDIDATES.some(
+    (c) => c.dialDigits.length > clean.length && c.dialDigits.startsWith(clean)
+  );
+};
+
+function parseDetectedPhoneInputInternal(
+  rawInput: string,
+  currentCountry: PhoneCountryCode | null,
+  depth: number
+): ParsedPhoneInput {
+  const activeCountry = currentCountry ?? PHONE_COUNTRY_CODES[0];
+  const trimmed = String(rawInput || '').trim();
+  if (!trimmed) {
+    return {
+      country: activeCountry,
+      localDigits: '',
+      didSwitchCountry: false,
+      hasDetectedDialCode: false,
+    };
+  }
+
+  const hasPlusPrefix = trimmed.startsWith('+');
+  const digits = normalizePhoneDigits(trimmed);
+  if (!digits) {
+    return {
+      country: activeCountry,
+      localDigits: '',
+      didSwitchCountry: false,
+      hasDetectedDialCode: false,
+    };
+  }
+
+  // 1. Explicit international `+` or `00` prefix: match against supported dial codes
+  if (hasPlusPrefix || digits.startsWith('00')) {
+    const intlDigits = hasPlusPrefix ? digits : digits.slice(2);
+    for (const candidate of DIAL_CODE_CANDIDATES) {
+      if (!intlDigits.startsWith(candidate.dialDigits)) continue;
+      const remainder = intlDigits.slice(candidate.dialDigits.length).replace(/^0+/, '');
+
+      // Handle double-prefixed autofill artifacts like `+44 917004574629` where remainder
+      // still exceeds target country's maxDigits and contains a valid prefixed national number
+      if (remainder.length > candidate.country.maxDigits && depth < 2) {
+        const nested = parseDetectedPhoneInputInternal(remainder, candidate.country, depth + 1);
+        if (nested.hasDetectedDialCode) {
+          return {
+            country: nested.country,
+            localDigits: nested.localDigits,
+            didSwitchCountry: currentCountry
+              ? nested.country.iso !== currentCountry.iso
+              : true,
+            hasDetectedDialCode: true,
+          };
+        }
+        return {
+          country: candidate.country,
+          localDigits: remainder.slice(-candidate.country.maxDigits),
+          didSwitchCountry: currentCountry
+            ? candidate.country.iso !== currentCountry.iso
+            : true,
+          hasDetectedDialCode: true,
+        };
+      }
+
+      if (
+        hasPlusPrefix ||
+        (remainder.length >= candidate.country.minDigits &&
+          remainder.length <= candidate.country.maxDigits)
+      ) {
+        return {
+          country: candidate.country,
+          localDigits: remainder.slice(0, candidate.country.maxDigits),
+          didSwitchCountry: currentCountry
+            ? candidate.country.iso !== currentCountry.iso
+            : true,
+          hasDetectedDialCode: true,
+        };
+      }
+    }
+
+    const fallbackSlice = intlDigits.replace(/^0+/, '');
+    return {
+      country: activeCountry,
+      localDigits:
+        fallbackSlice.length > activeCountry.maxDigits
+          ? fallbackSlice.slice(-activeCountry.maxDigits)
+          : fallbackSlice,
+      didSwitchCountry: false,
+      hasDetectedDialCode: false,
+    };
+  }
+
+  // Normalize optional leading trunk `0` before unprefixed length matching (e.g. `0917004574629`)
+  const digitsNoLeadingZero = digits.replace(/^0+/, '');
+
+  // 2. Unprefixed number starting with the active country's dial digits
+  //    (only strip when total length exceeds local maxDigits, e.g. `917004574629` for +91).
+  const activeDialDigits = normalizePhoneDigits(activeCountry.dialCode);
+  if (
+    digitsNoLeadingZero.startsWith(activeDialDigits) &&
+    digitsNoLeadingZero.length > activeCountry.maxDigits
+  ) {
+    const remainder = digitsNoLeadingZero.slice(activeDialDigits.length).replace(/^0+/, '');
+    if (remainder.length > 0 && remainder.length <= activeCountry.maxDigits) {
+      return {
+        country: activeCountry,
+        localDigits: remainder,
+        didSwitchCountry: currentCountry ? false : true,
+        hasDetectedDialCode: true,
+      };
+    }
+    if (remainder.length > activeCountry.maxDigits && depth < 2) {
+      const nested = parseDetectedPhoneInputInternal(remainder, activeCountry, depth + 1);
+      if (nested.hasDetectedDialCode) {
+        return {
+          country: nested.country,
+          localDigits: nested.localDigits,
+          didSwitchCountry: currentCountry
+            ? nested.country.iso !== currentCountry.iso
+            : true,
+          hasDetectedDialCode: true,
+        };
+      }
+    }
+  }
+
+  // 3. Unprefixed full international number for any supported country
+  if (digitsNoLeadingZero.length > activeCountry.maxDigits) {
+    for (const candidate of DIAL_CODE_CANDIDATES) {
+      if (!digitsNoLeadingZero.startsWith(candidate.dialDigits)) continue;
+      const remainder = digitsNoLeadingZero.slice(candidate.dialDigits.length).replace(/^0+/, '');
+      if (
+        remainder.length >= candidate.country.minDigits &&
+        remainder.length <= candidate.country.maxDigits
+      ) {
+        return {
+          country: candidate.country,
+          localDigits: remainder,
+          didSwitchCountry: currentCountry
+            ? candidate.country.iso !== currentCountry.iso
+            : true,
+          hasDetectedDialCode: true,
+        };
+      }
+      if (remainder.length > candidate.country.maxDigits && depth < 2) {
+        const nested = parseDetectedPhoneInputInternal(remainder, candidate.country, depth + 1);
+        if (nested.hasDetectedDialCode) {
+          return {
+            country: nested.country,
+            localDigits: nested.localDigits,
+            didSwitchCountry: currentCountry
+              ? nested.country.iso !== currentCountry.iso
+              : true,
+            hasDetectedDialCode: true,
+          };
+        }
+      }
+    }
+  }
+
+  // 4. Local national number or fallback tail-slice for unparsed overlong pastes
+  const localDigits =
+    digitsNoLeadingZero.length > activeCountry.maxDigits
+      ? digitsNoLeadingZero.slice(-activeCountry.maxDigits)
+      : digitsNoLeadingZero;
+
+  return {
+    country: activeCountry,
+    localDigits,
+    didSwitchCountry: false,
+    hasDetectedDialCode: false,
+  };
+}
+
+/**
+ * Parses a typed, pasted, or autofill-suggested phone number into a matching country + clean local digits.
+ * Handles E.164 (`+91 70045 74629`), 12-digit (`917004574629`), and nested artifacts (`+44 917004574629`).
+ */
+export const parseDetectedPhoneInput = (
+  rawInput: string,
+  currentCountry: PhoneCountryCode | null = PHONE_COUNTRY_CODES[0]
+): ParsedPhoneInput => parseDetectedPhoneInputInternal(rawInput, currentCountry, 0);
+
+export type PhoneAuthErrorCode =
+  | 'invalid_phone'
+  | 'invalid_otp'
+  | 'otp_expired'
+  | 'rate_limited'
+  | 'provider_not_configured'
+  | 'whatsapp_provider_unsupported'
+  | 'voice_provider_unsupported'
+  | 'sms_send_failed'
+  | 'signup_disabled'
+  | 'network_error'
+  | 'unknown_error';
+
+function extractAuthErrorDetails(error: unknown): {
+  code: string;
+  message: string;
+  status: number | undefined;
+  name: string;
+} {
+  if (!error) {
+    return { code: '', message: '', status: undefined, name: '' };
+  }
+  if (typeof error === 'string') {
+    return { code: '', message: error, status: undefined, name: '' };
+  }
+  if (typeof error === 'object') {
+    const errObj = error as Record<string, unknown>;
+    const nestedError =
+      errObj.error && typeof errObj.error === 'object'
+        ? (errObj.error as Record<string, unknown>)
+        : undefined;
+    const code = String(errObj.code ?? nestedError?.code ?? '').trim();
+    const message = String(
+      errObj.message ??
+        errObj.msg ??
+        errObj.error_description ??
+        nestedError?.message ??
+        ''
+    ).trim();
+    const rawStatus = errObj.status ?? errObj.statusCode ?? nestedError?.http_code;
+    const status = typeof rawStatus === 'number' ? rawStatus : undefined;
+    const name = String(errObj.name ?? '').trim();
+    return { code, message, status, name };
+  }
+  return { code: '', message: String(error), status: undefined, name: '' };
+}
+
+/**
+ * Maps Supabase GoTrue / Send SMS Hook / network errors onto stable `PhoneAuthErrorCode`
+ * values so UI layers can display localized guidance and fallback hints.
+ */
+export const classifyPhoneAuthError = (
+  error: unknown,
+  channel: PhoneOtpChannel = 'sms'
+): PhoneAuthErrorCode => {
+  const { code, message, status, name } = extractAuthErrorDetails(error);
+  const normalizedCode = code.toLowerCase();
+  const normalizedMsg = message.toLowerCase();
+
+  // Unsupported or unconfigured phone / WhatsApp provider
+  if (
+    normalizedCode === 'phone_provider_disabled' ||
+    normalizedCode === 'provider_not_configured' ||
+    normalizedCode === 'sms_provider_unconfigured' ||
+    normalizedCode === 'hook_secret_missing' ||
+    normalizedCode === 'whatsapp_provider_unconfigured' ||
+    normalizedCode === 'whatsapp_provider_unsupported' ||
+    normalizedCode === 'voice_provider_unconfigured' ||
+    normalizedCode === 'voice_provider_unsupported' ||
+    normalizedMsg.includes('unsupported phone provider') ||
+    normalizedMsg.includes('send_sms_hook_secret') ||
+    (normalizedMsg.includes('phone provider') &&
+      (normalizedMsg.includes('disabled') ||
+        normalizedMsg.includes('not configured') ||
+        normalizedMsg.includes('not enabled') ||
+        normalizedMsg.includes('unsupported'))) ||
+    (normalizedMsg.includes('otp provider') && normalizedMsg.includes('not configured'))
+  ) {
+    if (
+      channel === 'call' ||
+      normalizedCode === 'voice_provider_unconfigured' ||
+      normalizedCode === 'voice_provider_unsupported' ||
+      normalizedMsg.includes('voice')
+    ) {
+      return 'voice_provider_unsupported';
+    }
+    if (
+      channel === 'whatsapp' ||
+      normalizedCode === 'whatsapp_provider_unconfigured' ||
+      normalizedCode === 'whatsapp_provider_unsupported' ||
+      normalizedMsg.includes('whatsapp')
+    ) {
+      return 'whatsapp_provider_unsupported';
+    }
+    return 'provider_not_configured';
+  }
+
+  if (
+    normalizedMsg.includes('voice') &&
+    (normalizedMsg.includes('unsupported') ||
+      normalizedMsg.includes('not configured') ||
+      normalizedMsg.includes('disabled') ||
+      normalizedMsg.includes('not enabled'))
+  ) {
+    return 'voice_provider_unsupported';
+  }
+
+  if (
+    normalizedMsg.includes('whatsapp') &&
+    (normalizedMsg.includes('unsupported') ||
+      normalizedMsg.includes('not configured') ||
+      normalizedMsg.includes('disabled') ||
+      normalizedMsg.includes('not enabled'))
+  ) {
+    return 'whatsapp_provider_unsupported';
+  }
+
+  // Rate limits
+  if (
+    status === 429 ||
+    normalizedCode === 'over_sms_send_rate_limit' ||
+    normalizedCode === 'over_request_rate_limit' ||
+    normalizedMsg.includes('rate limit') ||
+    normalizedMsg.includes('too many requests') ||
+    normalizedMsg.includes('can only request this after') ||
+    normalizedMsg.includes('max_frequency')
+  ) {
+    return 'rate_limited';
+  }
+
+  // Signup disabled
+  if (
+    normalizedCode === 'signup_disabled' ||
+    normalizedCode === 'phone_signup_disabled' ||
+    normalizedMsg.includes('signups not allowed') ||
+    normalizedMsg.includes('signup is disabled') ||
+    normalizedMsg.includes('signups are disabled')
+  ) {
+    return 'signup_disabled';
+  }
+
+  // OTP invalid / expired
+  if (
+    normalizedCode === 'otp_expired' ||
+    (normalizedMsg.includes('expired') && !normalizedMsg.includes('or is invalid'))
+  ) {
+    return 'otp_expired';
+  }
+
+  if (
+    normalizedCode === 'invalid_otp' ||
+    normalizedMsg.includes('token has expired or is invalid') ||
+    normalizedMsg.includes('invalid otp') ||
+    normalizedMsg.includes('invalid token') ||
+    normalizedMsg.includes('invalid verification code') ||
+    (normalizedMsg.includes('otp') &&
+      (normalizedMsg.includes('invalid') ||
+        normalizedMsg.includes('incorrect') ||
+        normalizedMsg.includes('wrong')))
+  ) {
+    return 'invalid_otp';
+  }
+
+  // Invalid phone number
+  if (
+    normalizedCode === 'invalid_phone' ||
+    normalizedMsg.includes('invalid phone') ||
+    normalizedMsg.includes('unable to validate phone') ||
+    (normalizedMsg.includes('phone') &&
+      (normalizedMsg.includes('invalid') ||
+        normalizedMsg.includes('e.164') ||
+        normalizedMsg.includes('e164') ||
+        normalizedMsg.includes('format')))
+  ) {
+    return 'invalid_phone';
+  }
+
+  // Upstream SMS / Hook dispatch failure
+  if (
+    normalizedCode === 'sms_send_failed' ||
+    normalizedCode === 'hook_timeout' ||
+    normalizedCode === 'hook_payload_invalid_content_type' ||
+    normalizedMsg.includes('error sending') ||
+    normalizedMsg.includes('failed to send') ||
+    normalizedMsg.includes('twilio') ||
+    normalizedMsg.includes('msg91') ||
+    normalizedMsg.includes('fast2sms') ||
+    normalizedMsg.includes('send_sms')
+  ) {
+    return 'sms_send_failed';
+  }
+
+  // Network / connectivity errors
+  if (
+    name === 'AuthRetryableFetchError' ||
+    status === 0 ||
+    normalizedMsg.includes('network request failed') ||
+    normalizedMsg.includes('failed to fetch') ||
+    normalizedMsg.includes('network error') ||
+    normalizedMsg.includes('fetch failed') ||
+    normalizedMsg.includes('timed out') ||
+    normalizedMsg.includes('timeout') ||
+    normalizedMsg.includes('econnrefused') ||
+    normalizedMsg.includes('offline')
+  ) {
+    return 'network_error';
+  }
+
+  return 'unknown_error';
+};
+
+/**
+ * Sends a 6-digit OTP via SMS, WhatsApp, or Voice Call (`otp_channel` hook hint) using Supabase Phone Auth.
+ */
+export const signInWithPhoneOtp = async (
+  phoneE164: string,
+  channel: PhoneOtpChannel = 'sms'
+) => {
+  const supabaseChannel: 'sms' | 'whatsapp' = channel === 'whatsapp' ? 'whatsapp' : 'sms';
+  return await supabase.auth.signInWithOtp({
+    phone: phoneE164,
+    options: {
+      channel: supabaseChannel,
+      shouldCreateUser: true,
+      data: {
+        otp_channel: channel,
+      },
+    },
+  });
+};
+
+/**
+ * Verifies a 6-digit SMS or WhatsApp OTP code and creates/restores the Supabase session.
+ */
+export const verifyPhoneOtp = async (phoneE164: string, token: string) => {
+  return await supabase.auth.verifyOtp({
+    phone: phoneE164,
+    token: normalizePhoneDigits(token),
+    type: 'sms',
+  });
+};
+
+let authOnboardingPending = false;
+
+/**
+ * Holds automatic auth-gate redirect while a newly verified OTP user finishes
+ * the post-OTP first-time profile name step.
+ */
+export const setAuthOnboardingPending = (pending: boolean): void => {
+  authOnboardingPending = pending;
+};
+
+export const isAuthOnboardingPending = (): boolean => authOnboardingPending;
+
+let devUiTestBypass = false;
+
+/**
+ * Allows local UI testing across OTP/Name/Tabs in `__DEV__` builds when
+ * Supabase Phone Auth SMS providers are not configured yet on the server.
+ */
+export const setDevUiTestBypass = (enabled: boolean): void => {
+  devUiTestBypass = Boolean(enabled);
+};
+
+export const isDevUiTestBypassActive = (): boolean => devUiTestBypass;
+
 export const signInWithEmail = async (email: string, password?: string) => {
   return await supabase.auth.signInWithPassword({ email, password: password || '' });
 };

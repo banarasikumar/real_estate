@@ -23,7 +23,6 @@ import {
   type ListRenderItemInfo,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -62,7 +61,6 @@ import {
   HEADER_EXPANDED_HEIGHT,
 } from '../../components/ui/FloatingCollapsibleHeader';
 import { TactilePressable } from '../../components/ui/TactilePressable';
-import { AuthSheetModal } from '../../components/auth/AuthSheetModal';
 import {
   hydrateUserChatFromDisk,
   notifyChatPrefsChange,
@@ -512,11 +510,6 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const [inboxMenuVisible, setInboxMenuVisible] = useState(false);
   const [inboxMenuView, setInboxMenuView] = useState<'menu' | 'manage' | 'safety'>('menu');
 
-  // Auth modal for signed-out concierge showcase
-  const [authModalVisible, setAuthModalVisible] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
-
-  const inboxScrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const inboxListRef = useRef<FlatList>(null);
 
   const chatsScrollY = useSharedValue(0);
@@ -600,7 +593,6 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
   const handleScrollToTop = useCallback(() => {
     triggerSelectionHaptic();
     (inboxListRef.current as any)?.scrollToOffset?.({ offset: 0, animated: true });
-    (inboxScrollRef.current as any)?.scrollTo?.({ y: 0, animated: true });
   }, []);
 
   const latestEnquiryByProperty = useMemo(() => {
@@ -688,12 +680,6 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     refreshCounts();
   }, [user?.id, visibleThreads, unreadCounts, refreshCounts]);
 
-  const handleOpenAuth = useCallback((mode: 'login' | 'signup') => {
-    triggerSelectionHaptic();
-    setAuthModalMode(mode);
-    setAuthModalVisible(true);
-  }, []);
-
   const handleOpenThread = useCallback(
     async (item: InboxThreadItem) => {
       if (item.__syntheticEnquiry) {
@@ -744,9 +730,8 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
     [user?.id, unreadCounts, latestEnquiryByProperty, handleOpenThread, colors, isDark, styles]
   );
 
-  const inboxEyebrow = !user
-    ? 'DIRECT ADVISOR CONCIERGE'
-    : unreadThreadsTotal > 0
+  const inboxEyebrow =
+    unreadThreadsTotal > 0
       ? `${unreadThreadsTotal} UNREAD ${unreadThreadsTotal === 1 ? 'CONVERSATION' : 'CONVERSATIONS'}`
       : `${visibleThreads.length} ACTIVE ${visibleThreads.length === 1 ? 'CONVERSATION' : 'CONVERSATIONS'}`;
 
@@ -804,145 +789,21 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
         }
       />
 
-      {!user ? (
-        <Animated.ScrollView
-              ref={inboxScrollRef}
-              style={styles.scrollView}
-              contentContainerStyle={[
-                styles.scrollContent,
-                {
-                  paddingTop: insets.top + HEADER_EXPANDED_HEIGHT + 8,
-                  paddingBottom: Math.max(insets.bottom, 16) + 84,
-                  paddingHorizontal: 16,
-                },
-              ]}
-              showsVerticalScrollIndicator={false}
-              scrollEventThrottle={16}
-              onScroll={chatsScrollHandler}
-            >
-          <View style={styles.contentColumn}>
-            <View style={styles.guestShowcaseCard}>
-              <View style={styles.previewStage}>
-                <View style={styles.previewAdvisorRow}>
-                  <Image
-                    source={{ uri: DEFAULT_AVATAR }}
-                    fadeDuration={0}
-                    style={styles.previewAvatar}
-                  />
-                  <View style={styles.previewIncomingBubble}>
-                    <Text style={styles.previewIncomingText}>
-                      Good afternoon! Private viewing at Worli Sea Face is open at 4 PM.
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.previewOutgoingRow}>
-                  <LinearGradient
-                    colors={['#138998', '#0D6E7A', '#09555F']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.previewOutgoingBubble}
-                  >
-                    <Text style={styles.previewOutgoingText}>
-                      Perfect — please share the floor plan PDF as well.
-                    </Text>
-                    <View style={styles.previewTickRow}>
-                      <Text style={styles.previewTickTime}>4:12 PM</Text>
-                      <Ionicons
-                        name="checkmark-done"
-                        size={14}
-                        color="#D4F3F6"
-                        style={{ marginLeft: 4 }}
-                      />
-                    </View>
-                  </LinearGradient>
-                </View>
-              </View>
-
-              <Text style={styles.guestTitle}>Direct Concierge Chat</Text>
-              <Text style={styles.guestSubtitle}>
-                Connect in real time with verified property owners and luxury advisors.
-              </Text>
-
-              <View style={styles.guestFeaturesList}>
-                <View style={styles.guestFeatureRow}>
-                  <View style={styles.guestFeatureIcon}>
-                    <Ionicons
-                      name="shield-checkmark-outline"
-                      size={17}
-                      color={colors.brandPrimary}
-                    />
-                  </View>
-                  <Text style={styles.guestFeatureText}>
-                    Verified property owners & dedicated advisors
-                  </Text>
-                </View>
-
-                <View style={styles.guestFeatureRow}>
-                  <View style={[styles.guestFeatureIcon, styles.guestFeatureIconRose]}>
-                    <Ionicons name="images-outline" size={17} color={colors.brandPrimary} />
-                  </View>
-                  <Text style={styles.guestFeatureText}>
-                    Share photos, voice notes & floor-plan PDFs
-                  </Text>
-                </View>
-
-                <View style={styles.guestFeatureRow}>
-                  <View style={styles.guestFeatureIcon}>
-                    <Ionicons
-                      name="checkmark-done-outline"
-                      size={17}
-                      color={colors.inkPrimary}
-                    />
-                  </View>
-                  <Text style={styles.guestFeatureText}>
-                    Instant delivery & read-receipt indicators
-                  </Text>
-                </View>
-              </View>
-
-              <TactilePressable
-                onPress={() => handleOpenAuth('login')}
-                scaleTo={0.98}
-                style={styles.guestPrimaryBtn}
-              >
-                <Ionicons
-                  name="log-in-outline"
-                  size={18}
-                  color={colors.brandForeground}
-                  style={{ marginRight: 8 }}
-                />
-                <Text style={styles.guestPrimaryBtnText}>Sign In to Message</Text>
-              </TactilePressable>
-
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={() => handleOpenAuth('signup')}
-                style={styles.guestSecondaryLink}
-              >
-                <Text style={styles.guestSecondaryText}>
-                  New here? <Text style={styles.guestSecondaryHighlight}>Create Account</Text>
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Animated.ScrollView>
-      ) : (
-        <Animated.FlatList
-          ref={inboxListRef}
-          data={filteredThreads}
-          keyExtractor={threadKeyExtractor}
-          renderItem={renderThreadCard}
-          style={styles.scrollView}
-          contentContainerStyle={inboxContentContainerStyle}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          removeClippedSubviews={false}
-          windowSize={9}
-          initialNumToRender={10}
-          maxToRenderPerBatch={8}
-          updateCellsBatchingPeriod={16}
+      <Animated.FlatList
+        ref={inboxListRef}
+        data={filteredThreads}
+        keyExtractor={threadKeyExtractor}
+        renderItem={renderThreadCard}
+        style={styles.scrollView}
+        contentContainerStyle={inboxContentContainerStyle}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        removeClippedSubviews={false}
+        windowSize={9}
+        initialNumToRender={10}
+        maxToRenderPerBatch={8}
+        updateCellsBatchingPeriod={16}
           scrollEventThrottle={16}
           onScroll={chatsScrollHandler}
           refreshControl={
@@ -1129,13 +990,6 @@ const MessagesScreenContent = React.memo(function MessagesScreenContent() {
             </View>
           </View>
         }
-      />
-      )}
-
-      <AuthSheetModal
-        visible={authModalVisible}
-        initialMode={authModalMode}
-        onClose={() => setAuthModalVisible(false)}
       />
 
       {/* Inbox Options & Hidden/Blocked Modal */}
@@ -1631,147 +1485,6 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     unreadPillText: {
       color: colors.brandForeground,
       fontSize: 11,
-      fontWeight: '700',
-    },
-
-    // Guest Concierge Showcase
-    guestShowcaseCard: {
-      width: '100%',
-      backgroundColor: colors.surface,
-      borderRadius: RADII.hero,
-      borderWidth: 1,
-      borderColor: colors.borderHairline,
-      padding: 20,
-      ...shadows.card,
-    },
-    previewStage: {
-      backgroundColor: colors.canvas,
-      borderRadius: 18,
-      padding: 14,
-      marginBottom: 20,
-      borderWidth: 1,
-      borderColor: colors.borderHairline,
-      gap: 10,
-    },
-    previewAdvisorRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      gap: 8,
-    },
-    previewAvatar: {
-      width: 28,
-      height: 28,
-      borderRadius: 14,
-      backgroundColor: colors.surfaceSubtle,
-    },
-    previewIncomingBubble: {
-      flex: 1,
-      backgroundColor: colors.surface,
-      borderRadius: 16,
-      borderBottomLeftRadius: 4,
-      paddingHorizontal: 12,
-      paddingVertical: 9,
-      borderWidth: 1,
-      borderColor: colors.borderHairline,
-    },
-    previewIncomingText: {
-      fontSize: 12.5,
-      lineHeight: 17,
-      color: colors.inkPrimary,
-      fontWeight: '500',
-    },
-    previewOutgoingRow: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-    },
-    previewOutgoingBubble: {
-      maxWidth: '84%',
-      borderRadius: 16,
-      borderBottomRightRadius: 4,
-      paddingHorizontal: 12,
-      paddingVertical: 9,
-    },
-    previewOutgoingText: {
-      fontSize: 12.5,
-      lineHeight: 17,
-      color: '#ffffff',
-      fontWeight: '500',
-    },
-    previewTickRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'flex-end',
-      marginTop: 4,
-    },
-    previewTickTime: {
-      fontSize: 10,
-      color: 'rgba(255, 255, 255, 0.72)',
-    },
-    guestTitle: {
-      fontSize: 21,
-      fontWeight: '800',
-      color: colors.inkPrimary,
-      letterSpacing: -0.4,
-      marginBottom: 6,
-    },
-    guestSubtitle: {
-      fontSize: 13.5,
-      color: colors.inkMuted,
-      lineHeight: 19,
-      marginBottom: 18,
-    },
-    guestFeaturesList: {
-      gap: 12,
-      marginBottom: 22,
-    },
-    guestFeatureRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-    },
-    guestFeatureIcon: {
-      width: 34,
-      height: 34,
-      borderRadius: 10,
-      backgroundColor: colors.surfaceSubtle,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    guestFeatureIconRose: {
-      backgroundColor: colors.brandSoft,
-    },
-    guestFeatureText: {
-      flex: 1,
-      fontSize: 13.5,
-      fontWeight: '600',
-      color: colors.inkSecondary,
-    },
-    guestPrimaryBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.brandPrimary,
-      borderRadius: RADII.pill,
-      height: 50,
-      ...shadows.floating,
-    },
-    guestPrimaryBtnText: {
-      color: colors.brandForeground,
-      fontSize: 15,
-      fontWeight: '700',
-    },
-    guestSecondaryLink: {
-      alignItems: 'center',
-      paddingVertical: 12,
-      marginTop: 4,
-    },
-    guestSecondaryText: {
-      fontSize: 13.5,
-      color: colors.inkMuted,
-      fontWeight: '500',
-    },
-    guestSecondaryHighlight: {
-      color: colors.inkPrimary,
       fontWeight: '700',
     },
 

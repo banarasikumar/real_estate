@@ -255,17 +255,19 @@ otp_expiry = 3600
 
 [auth.sms]
 # Allow/disallow new user signups via SMS to your project.
-enable_signup = false
+enable_signup = true
 # If enabled, users need to confirm their phone number before signing in.
-enable_confirmations = false
+enable_confirmations = true
 # Template for sending OTP to users
 template = "Your code is {{ .Code }}"
 # Controls the minimum amount of time that must pass before sending another sms otp.
 max_frequency = "5s"
 
-# Use pre-defined map of phone number to OTP for testing.
+# Use pre-defined map of phone number to OTP for testing (local dev / QA only).
+# Uncomment [auth.sms.test_otp] and add E.164/local test numbers mapped to a 6-digit OTP:
 # [auth.sms.test_otp]
-# 4152127777 = "123456"
+# "919876543210" = "123456"
+# "4152127777" = "123456"
 
 # Configure logged in session timeouts.
 # [auth.sessions]
@@ -283,6 +285,12 @@ max_frequency = "5s"
 # [auth.hook.custom_access_token]
 # enabled = true
 # uri = "pg-functions://<database>/<schema>/<hook_name>"
+
+# This hook delegates SMS and WhatsApp OTP delivery to the `send-sms-otp` Edge Function.
+# [auth.hook.send_sms]
+# enabled = true
+# uri = "http://127.0.0.1:54321/functions/v1/send-sms-otp"
+# secrets = "env(SEND_SMS_HOOK_SECRET)"
 
 # Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.
 [auth.sms.twilio]

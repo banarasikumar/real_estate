@@ -126,6 +126,7 @@ export const CollectionsStrip = React.memo<CollectionsStripProps>(
             onPress={onSelectRecent}
             style={[
               styles.colPill,
+              styles.recentColPill,
               isRecentSelected && styles.colPillActive,
             ]}
             accessibilityRole="button"
@@ -142,8 +143,9 @@ export const CollectionsStrip = React.memo<CollectionsStripProps>(
                 styles.colPillText,
                 isRecentSelected && styles.colPillTextActive,
               ]}
+              numberOfLines={1}
             >
-              Recent ({recentCount})
+              Recently Viewed ({recentCount})
             </Text>
           </TactilePressable>
         ) : null}
@@ -507,6 +509,9 @@ const createStyles = (colors: ThemePalette) =>
       borderWidth: 1,
       borderColor: colors.borderHairline,
       maxWidth: 180,
+    },
+    recentColPill: {
+      maxWidth: 220,
     },
     colPillActive: {
       backgroundColor: colors.brandPrimary,

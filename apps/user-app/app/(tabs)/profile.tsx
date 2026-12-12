@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth, useInboxStore, supabase } from '@repo/api';
+import { useAuth, useInboxStore, supabase, setDevUiTestBypass } from '@repo/api';
 import { useNotification } from '../../context/NotificationContext';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 import { ProfileSkeleton } from '../../components/navigation/TabSkeletons';
@@ -27,7 +27,6 @@ import {
 } from '../../components/ui/FloatingCollapsibleHeader';
 import { AnimatedSegmentedControl } from '../../components/ui/AnimatedSegmentedControl';
 import { TactilePressable } from '../../components/ui/TactilePressable';
-import { AuthSheetModal } from '../../components/auth/AuthSheetModal';
 import { AccountIdentityCard } from '../../components/account/AccountIdentityCard';
 import { EditProfileModal } from '../../components/account/EditProfileModal';
 import {
@@ -109,8 +108,6 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
   const [hapticsEnabled, setHapticsEnabledState] = useState(() => getAppHapticsEnabled());
 
   // Modals State
-  const [authModalVisible, setAuthModalVisible] = useState(false);
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [editProfileVisible, setEditProfileVisible] = useState(false);
   const [currencyModalVisible, setCurrencyModalVisible] = useState(false);
   const [hiddenChatsVisible, setHiddenChatsVisible] = useState(false);
@@ -227,9 +224,13 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
         onPress: async () => {
           try {
             const currentId = user?.id;
+            setDevUiTestBypass(false);
             await supabase.auth.signOut();
             clearCachedUserProfile(currentId);
             triggerSuccessHaptic();
+            if (!user) {
+              router.replace('/login' as any);
+            }
           } catch (error) {
             console.error('Logout error:', error);
             Alert.alert('Error', 'Failed to sign out. Please try again.');
@@ -322,19 +323,11 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
           />
         }
       >
-        {/* 1. Identity Hero (or Guest Onboarding) */}
+        {/* 1. Identity Hero */}
         <AccountIdentityCard
           user={user}
           profile={profile}
           onPressEditProfile={() => setEditProfileVisible(true)}
-          onPressSignIn={() => {
-            setAuthMode('login');
-            setAuthModalVisible(true);
-          }}
-          onPressSignUp={() => {
-            setAuthMode('signup');
-            setAuthModalVisible(true);
-          }}
         />
 
         {/* 2. Preferences & Alerts */}
@@ -389,11 +382,7 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
               </View>
               <View style={styles.menuCopyCol}>
                 <Text style={styles.menuItemLabel}>Push Notifications</Text>
-                <Text style={styles.menuItemSub}>
-                  {user
-                    ? 'Tour confirmations & concierge replies'
-                    : 'Sign in to register push alerts on this device'}
-                </Text>
+                <Text style={styles.menuItemSub}>Tour confirmations &amp; concierge replies</Text>
               </View>
               <Switch
                 value={notifPrefs.pushEnabled}
@@ -448,36 +437,32 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
         <View style={styles.section}>
           <Text style={styles.sectionHeader}>Support &amp; Privacy</Text>
           <View style={styles.menuGroup}>
-            {user ? (
-              <>
-                <TactilePressable
-                  style={styles.menuItem}
-                  onPress={() => {
-                    triggerSelectionHaptic();
-                    setHiddenChatsVisible(true);
-                  }}
-                  accessibilityLabel="Manage hidden and blocked chats"
-                >
-                  <View style={styles.menuIconBox}>
-                    <Ionicons name="eye-off-outline" size={18} color={colors.inkPrimary} />
-                  </View>
-                  <View style={styles.menuCopyCol}>
-                    <Text style={styles.menuItemLabel}>Hidden &amp; Blocked Chats</Text>
-                    <Text style={styles.menuItemSub}>
-                      Restore archived threads or unblock contacts
-                    </Text>
-                  </View>
-                  {hiddenBlockedCount > 0 ? (
-                    <View style={styles.neutralCountPill}>
-                      <Text style={styles.neutralCountText}>{hiddenBlockedCount}</Text>
-                    </View>
-                  ) : null}
-                  <Ionicons name="chevron-forward" size={17} color={colors.inkMuted} />
-                </TactilePressable>
+            <TactilePressable
+              style={styles.menuItem}
+              onPress={() => {
+                triggerSelectionHaptic();
+                setHiddenChatsVisible(true);
+              }}
+              accessibilityLabel="Manage hidden and blocked chats"
+            >
+              <View style={styles.menuIconBox}>
+                <Ionicons name="eye-off-outline" size={18} color={colors.inkPrimary} />
+              </View>
+              <View style={styles.menuCopyCol}>
+                <Text style={styles.menuItemLabel}>Hidden &amp; Blocked Chats</Text>
+                <Text style={styles.menuItemSub}>
+                  Restore archived threads or unblock contacts
+                </Text>
+              </View>
+              {hiddenBlockedCount > 0 ? (
+                <View style={styles.neutralCountPill}>
+                  <Text style={styles.neutralCountText}>{hiddenBlockedCount}</Text>
+                </View>
+              ) : null}
+              <Ionicons name="chevron-forward" size={17} color={colors.inkMuted} />
+            </TactilePressable>
 
-                <View style={styles.menuDivider} />
-              </>
-            ) : null}
+            <View style={styles.menuDivider} />
 
             <TactilePressable
               style={styles.menuItem}
@@ -519,23 +504,21 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
           </View>
         </View>
 
-        {user ? (
-          <View style={styles.authSection}>
-            <TactilePressable
-              style={styles.logoutButton}
-              onPress={handleLogout}
-              accessibilityLabel="Sign out of account"
-            >
-              <Ionicons
-                name="log-out-outline"
-                size={18}
-                color={colors.danger}
-                style={{ marginRight: 8 }}
-              />
-              <Text style={styles.logoutButtonText}>Sign Out</Text>
-            </TactilePressable>
-          </View>
-        ) : null}
+        <View style={styles.authSection}>
+          <TactilePressable
+            style={styles.logoutButton}
+            onPress={handleLogout}
+            accessibilityLabel="Sign out of account"
+          >
+            <Ionicons
+              name="log-out-outline"
+              size={18}
+              color={colors.danger}
+              style={{ marginRight: 8 }}
+            />
+            <Text style={styles.logoutButtonText}>Sign Out</Text>
+          </TactilePressable>
+        </View>
 
         <Text style={styles.versionText}>
           Real Estate Concierge · v{appVersion} · Adriatic Atelier
@@ -543,12 +526,6 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
       </Animated.ScrollView>
 
       {/* Modals */}
-      <AuthSheetModal
-        visible={authModalVisible}
-        initialMode={authMode}
-        onClose={() => setAuthModalVisible(false)}
-      />
-
       <EditProfileModal
         visible={editProfileVisible}
         user={user}

@@ -31,7 +31,7 @@ Read these files in order — they are structured so you do not need to scan the
 | `packages/api` | `@repo/api` | Shared Supabase client, auth provider, unified `chatStore`, WhatsApp `textFormatting`, queries (`42703` fallback), 4-tier media & avatar storage, `collections` (`42P01`/`PGRST205` fallback), analytics, recommendations, demo data | `@supabase/supabase-js` `^2.39.0`, TypeScript `^5.3.3` | — |
 | `packages/types` | `@real-estate/types` | Shared TypeScript types (`Role`, `PropertyStatus`, `UserProfile`, `Conversation`, `ChatMessage`) | TypeScript | — |
 | `packages/ui` | `@real-estate/ui` | Shared cross-app web UI primitives (`Badge`, `Button`, `Input`, `PropertyCard`, `FilterBar`) | Tailwind CSS `^4.3.3`, `lucide-react` | — |
-| `supabase/` | — | Backend database schema (18 migrations: `00000000000000`–`00000000000017`) + `match-saved-searches` Deno Edge Function | PostgreSQL, RLS, Supabase Realtime, Deno | — |
+| `supabase/` | — | Backend database schema (19 migrations: `00000000000000`–`00000000000018`) + `match-saved-searches` Deno Edge Function | PostgreSQL, RLS, Supabase Realtime, Deno | — |
 
 ---
 

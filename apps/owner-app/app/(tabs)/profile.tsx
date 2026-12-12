@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { OWNER_COLORS } from '../../theme/tokens';
 
 export default function ProfileScreen() {
-  const { session, user } = useAuth();
+  const { user } = useAuth();
   const router = useRouter();
 
   const handleSignOut = async () => {
@@ -24,6 +24,14 @@ export default function ProfileScreen() {
     ]);
   };
 
+  const displayName =
+    (typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()) ||
+    user?.email?.split('@')[0] ||
+    user?.phone ||
+    'Property Owner';
+
+  const contactSubtitle = user?.email || user?.phone || 'Verified Partner';
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
@@ -32,10 +40,8 @@ export default function ProfileScreen() {
           <View style={styles.avatar}>
             <Ionicons name="person" size={38} color={OWNER_COLORS.executiveAccent} />
           </View>
-          <Text style={styles.userName}>
-            {user?.email?.split('@')[0] || 'Property Owner'}
-          </Text>
-          <Text style={styles.userEmail}>{user?.email || 'Not logged in'}</Text>
+          <Text style={styles.userName}>{displayName}</Text>
+          <Text style={styles.userEmail}>{contactSubtitle}</Text>
           <View style={styles.badge}>
             <Ionicons name="shield-checkmark" size={13} color={OWNER_COLORS.executiveBronze} />
             <Text style={styles.badgeText}>Verified Portfolio Partner</Text>
@@ -44,22 +50,11 @@ export default function ProfileScreen() {
 
         {/* Action Options */}
         <View style={styles.menu}>
-          {user ? (
-            <TouchableOpacity style={styles.menuItem} onPress={handleSignOut}>
-              <Ionicons name="log-out-outline" size={22} color={OWNER_COLORS.danger} />
-              <Text style={[styles.menuText, { color: OWNER_COLORS.danger }]}>Sign Out</Text>
-              <Ionicons name="chevron-forward" size={18} color={OWNER_COLORS.inkSubtle} />
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => router.push('/login')}
-            >
-              <Ionicons name="log-in-outline" size={22} color={OWNER_COLORS.brandPrimary} />
-              <Text style={[styles.menuText, { color: OWNER_COLORS.brandPrimary }]}>Sign In to Account</Text>
-              <Ionicons name="chevron-forward" size={18} color={OWNER_COLORS.inkSubtle} />
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity style={styles.menuItem} onPress={handleSignOut}>
+            <Ionicons name="log-out-outline" size={22} color={OWNER_COLORS.danger} />
+            <Text style={[styles.menuText, { color: OWNER_COLORS.danger }]}>Sign Out</Text>
+            <Ionicons name="chevron-forward" size={18} color={OWNER_COLORS.inkSubtle} />
+          </TouchableOpacity>
         </View>
       </View>
     </SafeAreaView>
@@ -141,8 +136,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: OWNER_COLORS.surfaceSubtle,
   },
   menuText: {
     flex: 1,

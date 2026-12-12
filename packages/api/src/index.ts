@@ -12,6 +12,7 @@ export const getProperties = async () => {
 
 export * from './database.types';
 export * from './auth';
+export * from './authLanguage';
 export * from './AuthProvider';
 export * from './properties';
 export * from './storage';

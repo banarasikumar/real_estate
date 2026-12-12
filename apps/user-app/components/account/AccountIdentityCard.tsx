@@ -11,8 +11,6 @@ export interface AccountIdentityCardProps {
   user: User | null;
   profile: Profile | null;
   onPressEditProfile: () => void;
-  onPressSignIn: () => void;
-  onPressSignUp: () => void;
 }
 
 interface RoleBadgeMeta {
@@ -61,28 +59,11 @@ function getRoleBadgeMeta(role: UserRole | undefined, colors: ThemePalette): Rol
   }
 }
 
-const GUEST_BENEFITS = [
-  {
-    icon: 'heart-outline' as const,
-    text: 'Sync shortlisted homes and custom polygon alerts across devices',
-  },
-  {
-    icon: 'calendar-outline' as const,
-    text: 'Track private tour confirmations and advisor updates live',
-  },
-  {
-    icon: 'chatbubbles-outline' as const,
-    text: 'Message verified owners and brokers with rich media threads',
-  },
-] as const;
-
 export const AccountIdentityCard = React.memo<AccountIdentityCardProps>(
   function AccountIdentityCard({
     user,
     profile,
     onPressEditProfile,
-    onPressSignIn,
-    onPressSignUp,
   }) {
     const { colors, shadows } = useAppTheme();
     const styles = useMemo(() => createStyles(colors, shadows), [colors, shadows]);
@@ -99,62 +80,17 @@ export const AccountIdentityCard = React.memo<AccountIdentityCardProps>(
     }, [avatarUrl]);
 
     if (!user) {
-      return (
-        <View style={styles.card}>
-          <View style={styles.guestTopRow}>
-            <View style={styles.guestEmblem}>
-              <Ionicons name="compass" size={24} color={colors.brandPrimary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.guestEyebrow}>ADRIATIC ATELIER CONCIERGE</Text>
-              <Text style={styles.guestTitle}>Sign in to your residence hub</Text>
-            </View>
-          </View>
-
-          <View style={styles.benefitsList}>
-            {GUEST_BENEFITS.map((item) => (
-              <View key={item.text} style={styles.benefitRow}>
-                <View style={styles.benefitIconBox}>
-                  <Ionicons name={item.icon} size={15} color={colors.brandPrimary} />
-                </View>
-                <Text style={styles.benefitText}>{item.text}</Text>
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.guestActionsRow}>
-            <TactilePressable
-              onPress={onPressSignIn}
-              style={styles.primaryAuthBtn}
-              accessibilityLabel="Sign in to your account"
-            >
-              <Ionicons
-                name="log-in-outline"
-                size={17}
-                color={colors.brandForeground}
-                style={{ marginRight: 6 }}
-              />
-              <Text style={styles.primaryAuthBtnText}>Sign In</Text>
-            </TactilePressable>
-
-            <TactilePressable
-              onPress={onPressSignUp}
-              style={styles.secondaryAuthBtn}
-              accessibilityLabel="Create a new account"
-            >
-              <Text style={styles.secondaryAuthBtnText}>Create Account</Text>
-            </TactilePressable>
-          </View>
-        </View>
-      );
+      return null;
     }
 
+    const phone = profile?.phone_number?.trim() || user.phone?.trim() || null;
     const displayName =
       profile?.full_name?.trim() ||
       (typeof user.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()) ||
-      (user.email ? user.email.split('@')[0] : 'Concierge Member');
+      (user.email ? user.email.split('@')[0] : null) ||
+      phone ||
+      'Concierge Member';
     const displayEmail = user.email || '';
-    const phone = profile?.phone_number?.trim() || null;
     const initial = (displayName.charAt(0) || 'U').toUpperCase();
     const roleMeta = getRoleBadgeMeta(profile?.role, colors);
 
@@ -375,92 +311,5 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens) =>
       fontSize: 11.5,
       fontWeight: '600',
       color: colors.inkMuted,
-    },
-    guestTopRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      marginBottom: 14,
-    },
-    guestEmblem: {
-      width: 48,
-      height: 48,
-      borderRadius: 15,
-      backgroundColor: colors.brandSoft,
-      borderWidth: 1,
-      borderColor: colors.brandBorder,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    guestEyebrow: {
-      fontSize: 10.5,
-      fontWeight: '700',
-      letterSpacing: 0.9,
-      color: colors.brandPrimary,
-      marginBottom: 2,
-    },
-    guestTitle: {
-      fontSize: 18,
-      fontWeight: '800',
-      letterSpacing: -0.3,
-      color: colors.inkPrimary,
-    },
-    benefitsList: {
-      gap: 9,
-      marginBottom: 16,
-    },
-    benefitRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-    },
-    benefitIconBox: {
-      width: 28,
-      height: 28,
-      borderRadius: 9,
-      backgroundColor: colors.surfaceSubtle,
-      borderWidth: 1,
-      borderColor: colors.borderHairline,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    benefitText: {
-      flex: 1,
-      fontSize: 12.5,
-      lineHeight: 17,
-      color: colors.inkSecondary,
-    },
-    guestActionsRow: {
-      flexDirection: 'row',
-      gap: 10,
-    },
-    primaryAuthBtn: {
-      flex: 1.2,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.brandPrimary,
-      paddingVertical: 12.5,
-      borderRadius: RADII.button,
-    },
-    primaryAuthBtnText: {
-      fontSize: 14,
-      fontWeight: '700',
-      color: colors.brandForeground,
-    },
-    secondaryAuthBtn: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surfaceSubtle,
-      borderWidth: 1,
-      borderColor: colors.borderHairline,
-      paddingVertical: 12.5,
-      borderRadius: RADII.button,
-    },
-    secondaryAuthBtnText: {
-      fontSize: 14,
-      fontWeight: '700',
-      color: colors.inkPrimary,
     },
   });
