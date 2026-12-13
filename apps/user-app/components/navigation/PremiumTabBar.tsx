@@ -404,10 +404,11 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
       'U';
     const initial = displayName.trim().charAt(0).toUpperCase() || 'U';
     const avatarUrl =
-      profile?.avatar_url ||
-      (typeof user?.user_metadata?.avatar_url === 'string'
-        ? user.user_metadata.avatar_url
-        : null);
+      profile !== null
+        ? profile.avatar_url || null
+        : typeof user?.user_metadata?.avatar_url === 'string'
+          ? user.user_metadata.avatar_url
+          : null;
     return { isAuthenticated, avatarUrl, initial };
   }, [
     user?.id,
@@ -554,8 +555,8 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
           backgroundColor:
             Platform.OS === 'ios'
               ? isDark
-                ? 'rgba(18, 17, 16, 0.78)'
-                : 'rgba(255, 255, 255, 0.78)'
+                ? 'rgba(14, 20, 23, 0.80)'
+                : 'rgba(255, 255, 255, 0.80)'
               : colors.surface,
           borderTopColor: colors.borderHairline,
           shadowColor: isDark ? '#000000' : '#1C1917',
@@ -576,8 +577,8 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
               StyleSheet.absoluteFill,
               {
                 backgroundColor: isDark
-                  ? 'rgba(18, 17, 16, 0.64)'
-                  : 'rgba(250, 249, 246, 0.68)',
+                  ? 'rgba(14, 20, 23, 0.66)'
+                  : 'rgba(250, 247, 242, 0.68)',
               },
             ]}
           />

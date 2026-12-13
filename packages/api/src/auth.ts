@@ -313,6 +313,7 @@ export const parseDetectedPhoneInput = (
 
 export type PhoneAuthErrorCode =
   | 'invalid_phone'
+  | 'phone_exists'
   | 'invalid_otp'
   | 'otp_expired'
   | 'rate_limited'
@@ -488,6 +489,17 @@ export const classifyPhoneAuthError = (
     return 'invalid_phone';
   }
 
+  // Phone already linked to another account
+  if (
+    normalizedCode === 'phone_exists' ||
+    normalizedMsg.includes('already been registered') ||
+    normalizedMsg.includes('already registered') ||
+    normalizedMsg.includes('already exists') ||
+    (normalizedMsg.includes('phone') && normalizedMsg.includes('already'))
+  ) {
+    return 'phone_exists';
+  }
+
   // Upstream SMS / Hook dispatch failure
   if (
     normalizedCode === 'sms_send_failed' ||
@@ -582,13 +594,36 @@ export const verifyPhoneChangeOtp = async (phoneE164: string, token: string) => 
 };
 
 /**
- * Splits an existing E.164 phone string into the closest matching country + clean local digits.
+ * Splits an existing E.164 phone string (with or without leading `+`) into the
+ * closest matching country + clean local digits.
  */
 export const parseE164ToCountryAndLocal = (
   phoneE164?: string | null,
   fallbackCountry: PhoneCountryCode = PHONE_COUNTRY_CODES[0]
 ): { country: PhoneCountryCode; localDigits: string } => {
-  const parsed = parseDetectedPhoneInput(phoneE164 || '', fallbackCountry);
+  const trimmed = String(phoneE164 || '').trim();
+  if (!trimmed) {
+    return { country: fallbackCountry, localDigits: '' };
+  }
+
+  const digits = normalizePhoneDigits(trimmed);
+  const hasExplicitIntl = trimmed.startsWith('+') || digits.startsWith('00');
+  const candidateInput = hasExplicitIntl ? trimmed : digits ? `+${digits}` : trimmed;
+  const parsed = parseDetectedPhoneInput(candidateInput, fallbackCountry);
+
+  if (
+    !hasExplicitIntl &&
+    parsed.hasDetectedDialCode &&
+    (parsed.localDigits.length < parsed.country.minDigits ||
+      parsed.localDigits.length > parsed.country.maxDigits)
+  ) {
+    const fallbackParsed = parseDetectedPhoneInput(trimmed, fallbackCountry);
+    return {
+      country: fallbackParsed.country,
+      localDigits: fallbackParsed.localDigits,
+    };
+  }
+
   return {
     country: parsed.country,
     localDigits: parsed.localDigits,
@@ -701,6 +736,33 @@ export const updateUserProfile = async (
       return { success: false, error };
     }
 
+    let resolvedProfile = (data as Profile | null) || null;
+
+    if (!resolvedProfile) {
+      const { data: inserted, error: insertError } = await supabase
+        .from('profiles')
+        .insert({ id: userId, ...payload })
+        .select('*')
+        .maybeSingle();
+
+      if (insertError) {
+        console.error(`Error inserting missing profile (${userId}):`, insertError);
+        return { success: false, error: insertError };
+      }
+
+      if (!inserted) {
+        return {
+          success: false,
+          error: {
+            code: 'profile_not_found',
+            message: 'Profile record could not be created or updated.',
+          },
+        };
+      }
+
+      resolvedProfile = inserted as Profile;
+    }
+
     if (Object.keys(authMeta).length > 0) {
       try {
         await supabase.auth.updateUser({ data: authMeta });
@@ -709,7 +771,7 @@ export const updateUserProfile = async (
       }
     }
 
-    return { success: true, data: (data as Profile) || null };
+    return { success: true, data: resolvedProfile };
   } catch (err) {
     console.error(`Unexpected error updating profile (${userId}):`, err);
     return { success: false, error: err };

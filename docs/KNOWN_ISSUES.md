@@ -1,6 +1,6 @@
 # Known Issues & Technical Debt
 
-> **Last Verified**: December 12, 2026 (Post-4-Step iOS Liquid Glass Auth & Login UX Polish)  
+> **Last Verified**: December 13, 2026 (Account Hub, Phone-Change OTP & Bugfix Hardening)  
 > **Related Docs**: [PROJECT_STATUS.md](../PROJECT_STATUS.md) · [ROADMAP.md](../ROADMAP.md)
 
 This tracker records active operational action items, resolved stabilization issues, and known environment gotchas.
@@ -9,9 +9,9 @@ This tracker records active operational action items, resolved stabilization iss
 
 ## Active Action Items
 
-### 1. Apply Migrations `00000000000016`, `00000000000017` & `00000000000018` on Target Supabase
+### 1. Apply Migrations `00000000000016`–`00000000000019` on Target Supabase
 - **Severity**: High (Production Database Deployment)
-- **Context**: `supabase/migrations/00000000000016_property_rich_media_and_pdp_v2.sql` adds `property_media` rich media columns (`media_kind`, `thumbnail_url`, `room_category`, `duration_sec`, `caption`), India PDP v2 columns on `properties` (`rera_id`, `carpet_area_sqft`, `facing`, `possession_status`, `total_floors`, `ownership_type`, `hoa_monthly`, `virtual_tour_url`, `floor_plan_url`), and the `property_videos` storage bucket. `supabase/migrations/00000000000017_saved_collections.sql` adds `saved_collections` and `saved_collection_items` tables with RLS policies. `supabase/migrations/00000000000018_phone_auth_profile_sync.sql` updates `public.handle_new_user()` so Phone/WhatsApp OTP signups sync `auth.users.phone` into `profiles.phone_number` safely (`ON CONFLICT`). Additionally, Supabase Dashboard Phone Auth (SMS / WhatsApp provider or Test Phone Numbers for development) must be configured for mobile OTP sign-in.
+- **Context**: `supabase/migrations/00000000000016_property_rich_media_and_pdp_v2.sql` adds `property_media` rich media columns (`media_kind`, `thumbnail_url`, `room_category`, `duration_sec`, `caption`), India PDP v2 columns on `properties` (`rera_id`, `carpet_area_sqft`, `facing`, `possession_status`, `total_floors`, `ownership_type`, `hoa_monthly`, `virtual_tour_url`, `floor_plan_url`), and the `property_videos` storage bucket. `supabase/migrations/00000000000017_saved_collections.sql` adds `saved_collections` and `saved_collection_items` tables with RLS policies. `supabase/migrations/00000000000018_phone_auth_profile_sync.sql` updates `public.handle_new_user()` so Phone/WhatsApp OTP signups sync `auth.users.phone` into `profiles.phone_number` safely (`ON CONFLICT`). `supabase/migrations/00000000000019_phone_change_profile_sync.sql` adds `public.handle_user_phone_updated()` (`AFTER UPDATE OF phone` on `auth.users`) and self-insert RLS on `profiles`. Additionally, Supabase Dashboard Phone Auth (SMS / WhatsApp provider or Test Phone Numbers for development) must be configured for mobile OTP sign-in.
 - **Workarounds in Place**: [`packages/api/src/properties.ts`](../packages/api/src/properties.ts) catches PostgreSQL `42703` undefined-column errors, [`packages/api/src/collections.ts`](../packages/api/src/collections.ts) / `savedCollectionsStore.ts` catch `42P01`/`PGRST205` missing-table errors with local device persistence fallback, and `user-app` / `owner-app` save `full_name` & `phone_number` after OTP verification via `updateUserProfile` / `saveUserProfile`.
 - **Action Required**: Run `npm run db:push` against your target Supabase project and configure Supabase Auth Phone provider (or Test Phone Numbers for dev) before enabling 4-tier video/360° uploads, PDP v2 fields, cloud-synced saved collections, and Phone/WhatsApp OTP login in production.
 

@@ -328,6 +328,8 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
     errors: {
       invalid_phone:
         'Please enter a valid mobile number with the right number of digits for your country.',
+      phone_exists:
+        'This mobile number is already linked to another Real Estate account.',
       invalid_otp:
         'The 6-digit verification code is incorrect. Please check and try again.',
       otp_expired:
@@ -511,6 +513,8 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
     errors: {
       invalid_phone:
         'कृपया चुने हुए देश के अनुसार सही अंकों वाला मान्य मोबाइल नंबर दर्ज करें।',
+      phone_exists:
+        'यह मोबाइल नंबर पहले से किसी अन्य Real Estate खाते से जुड़ा हुआ है।',
       invalid_otp:
         'दर्ज किया गया 6 अंकों का सत्यापन कोड गलत है। कृपया जाँच कर फिर से प्रयास करें।',
       otp_expired:

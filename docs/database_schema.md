@@ -1,14 +1,14 @@
 # Database Schema & Backend Reference (Supabase / PostgreSQL)
 
-> **Last Updated**: December 12, 2026  
-> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000018`  
+> **Last Updated**: December 13, 2026  
+> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000019`  
 > **Related Docs**: [System Architecture](./system_architecture.md) · [PROJECT_STATUS](../PROJECT_STATUS.md)
 
 The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Functions) with Row Level Security (RLS) enforced at the database layer across all roles (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`).
 
 ---
 
-## 1. Migration Index (19 Migrations)
+## 1. Migration Index (20 Migrations)
 
 | Migration File | Summary of Changes |
 |---|---|
@@ -31,6 +31,7 @@ The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Fu
 | `00000000000016_property_rich_media_and_pdp_v2.sql` | Wave M0: adds 4-tier `property_media` columns (`media_kind`, `thumbnail_url`, `room_category`, `duration_sec`, `caption`), India PDP v2 `properties` columns (`virtual_tour_url`, `floor_plan_url`, `rera_id`, `carpet_area_sqft`, `facing`, `possession_status`, `total_floors`, `ownership_type`, `hoa_monthly`), public `50 MB` `property_videos` bucket & Storage RLS |
 | `00000000000017_saved_collections.sql` | Creates `saved_collections` & `saved_collection_items` (`property_id TEXT` supporting live UUID and curated listings), user-scoped indexes, and owner RLS policies |
 | `00000000000018_phone_auth_profile_sync.sql` | Updates `public.handle_new_user()` trigger to sync `auth.users.phone` into `profiles.phone_number` on signup with idempotent `ON CONFLICT (id) DO UPDATE` |
+| `00000000000019_phone_change_profile_sync.sql` | Adds `public.handle_user_phone_updated()` `AFTER UPDATE OF phone` trigger on `auth.users` to keep `profiles.phone_number` synced on `phone_change` OTP, plus self-`INSERT` RLS policy on `profiles` |
 
 ---
 
@@ -97,6 +98,7 @@ Core listings table (supports standalone listings, multi-unit towers, child unit
 | Function | Purpose |
 |---|---|
 | `public.handle_new_user()` | Trigger function creating/syncing `profiles` rows (`full_name`, `phone_number`, `avatar_url`, `role`) on `auth.users` insert |
+| `public.handle_user_phone_updated()` | Trigger function syncing `profiles.phone_number` on `auth.users.phone` updates (`phone_change` OTP) |
 | `public.is_admin()` / `public.is_super_admin()` | `SECURITY DEFINER` role checks for RLS |
 | `public.set_enquiry_owner_id()` | Trigger auto-populating `owner_id` (from `properties`) and `user_id` (`auth.uid()`) on enquiry insert |
 | `public.is_complex_owner(UUID)` / `public.is_parent_published(UUID)` | Non-recursive `SECURITY DEFINER` helpers for multi-unit complex child rows |

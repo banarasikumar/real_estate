@@ -24,17 +24,17 @@ import Animated, {
 import { useAppTheme } from '../../theme/ThemeProvider';
 
 const LIGHT_MIST_COLORS = [
-  'rgba(250, 249, 246, 0.86)',
-  'rgba(250, 249, 246, 0.50)',
-  'rgba(250, 249, 246, 0.16)',
-  'rgba(250, 249, 246, 0)',
+  'rgba(250, 247, 242, 0.86)',
+  'rgba(250, 247, 242, 0.50)',
+  'rgba(250, 247, 242, 0.16)',
+  'rgba(250, 247, 242, 0)',
 ] as const;
 
 const DARK_MIST_COLORS = [
-  'rgba(18, 17, 16, 0.88)',
-  'rgba(18, 17, 16, 0.52)',
-  'rgba(18, 17, 16, 0.16)',
-  'rgba(18, 17, 16, 0)',
+  'rgba(14, 20, 23, 0.88)',
+  'rgba(14, 20, 23, 0.52)',
+  'rgba(14, 20, 23, 0.16)',
+  'rgba(14, 20, 23, 0)',
 ] as const;
 
 const MIST_LOCATIONS = [0, 0.36, 0.72, 1] as const;

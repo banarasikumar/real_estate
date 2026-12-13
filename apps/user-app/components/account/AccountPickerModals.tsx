@@ -314,6 +314,8 @@ export interface SupportLegalModalProps {
   phoneNumber?: string | null;
   userEmail?: string | null;
   userId?: string | null;
+  authUserId?: string | null;
+  isDevBypass?: boolean;
   onCacheCleared?: () => void;
   onClose: () => void;
 }
@@ -339,11 +341,16 @@ export const SupportLegalModal: React.FC<SupportLegalModalProps> = ({
   phoneNumber,
   userEmail,
   userId,
+  authUserId,
+  isDevBypass = false,
   onCacheCleared,
   onClose,
 }) => {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const deletionTargetId = authUserId ?? (isDevBypass ? null : userId);
+  const canRequestDeletion =
+    !isDevBypass && Boolean(deletionTargetId || phoneNumber || userEmail);
 
   const handleClearCache = () => {
     Alert.alert(
@@ -368,7 +375,7 @@ export const SupportLegalModal: React.FC<SupportLegalModalProps> = ({
   const handleRequestDeletion = () => {
     const subject = encodeURIComponent('Account Deletion Request — Real Estate Concierge');
     const body = encodeURIComponent(
-      `Please delete my account and associated profile data.\n\nRegistered Mobile: ${phoneNumber || 'N/A'}\nUser ID: ${userId || 'N/A'}`
+      `Please delete my account and associated profile data.\n\nRegistered Mobile: ${phoneNumber || 'N/A'}\nUser ID: ${deletionTargetId || 'N/A'}`
     );
     Linking.openURL(`mailto:support@realestate.com?subject=${subject}&body=${body}`).catch(() => {
       Alert.alert(
@@ -459,7 +466,7 @@ export const SupportLegalModal: React.FC<SupportLegalModalProps> = ({
           <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
         </TouchableOpacity>
 
-        {userId || phoneNumber || userEmail ? (
+        {canRequestDeletion ? (
           <TouchableOpacity
             style={[styles.actionRowCard, { borderColor: colors.dangerBorder }]}
             onPress={handleRequestDeletion}

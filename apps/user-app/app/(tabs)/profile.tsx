@@ -41,6 +41,7 @@ import {
   SupportLegalModal,
 } from '../../components/account/AccountPickerModals';
 import {
+  clearRecentlyViewedProperties,
   getAppCurrencyPreference,
   getAppHapticsEnabled,
   getBlockedUserIds,
@@ -237,9 +238,17 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
         onPress: async () => {
           try {
             const currentId = user?.id;
+            if (currentId) {
+              try {
+                await setPushRegistrationEnabled(false);
+              } catch {
+                // Best-effort push token cleanup on sign-out
+              }
+            }
             setDevUiTestBypass(false);
             await supabase.auth.signOut();
             clearUserProfileSession(currentId);
+            clearRecentlyViewedProperties();
             triggerSuccessHaptic();
             if (!user) {
               router.replace('/login' as any);
@@ -251,7 +260,7 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
         },
       },
     ]);
-  }, [user, router]);
+  }, [user, router, setPushRegistrationEnabled]);
 
   const appearanceCaption =
     preference === 'system'
@@ -567,8 +576,10 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
       <SupportLegalModal
         visible={supportModalMode !== null}
         mode={supportModalMode ?? 'support'}
-        phoneNumber={profile?.phone_number || user?.phone}
+        phoneNumber={user ? user.phone || profile?.phone_number : null}
         userId={effectiveUserId}
+        authUserId={user?.id}
+        isDevBypass={isDevBypass}
         onCacheCleared={handleCacheCleared}
         onClose={() => setSupportModalMode(null)}
       />

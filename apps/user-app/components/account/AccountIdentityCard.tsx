@@ -72,10 +72,11 @@ export const AccountIdentityCard = React.memo<AccountIdentityCardProps>(
     const [avatarLoadError, setAvatarLoadError] = useState(false);
 
     const avatarUrl =
-      profile?.avatar_url ||
-      (typeof user?.user_metadata?.avatar_url === 'string'
-        ? user.user_metadata.avatar_url
-        : null);
+      profile !== null
+        ? profile.avatar_url || null
+        : typeof user?.user_metadata?.avatar_url === 'string'
+          ? user.user_metadata.avatar_url
+          : null;
 
     useEffect(() => {
       setAvatarLoadError(false);
@@ -85,7 +86,9 @@ export const AccountIdentityCard = React.memo<AccountIdentityCardProps>(
       return null;
     }
 
-    const phone = profile?.phone_number?.trim() || user?.phone?.trim() || null;
+    const phone = user?.id
+      ? user.phone?.trim() || profile?.phone_number?.trim() || null
+      : profile?.phone_number?.trim() || null;
     const displayName =
       profile?.full_name?.trim() ||
       (typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()) ||

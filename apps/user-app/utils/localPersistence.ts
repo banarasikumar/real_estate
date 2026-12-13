@@ -508,10 +508,10 @@ export function deleteDevBypassAvatarFile(uri?: string | null): void {
 
 export async function saveDevBypassAvatarFile(
   sourceUri: string,
-  previousUri?: string | null
+  previousUri?: string | null,
+  preReadBuffer?: ArrayBuffer
 ): Promise<string> {
-  const sourceFile = new File(sourceUri);
-  const buffer = await sourceFile.arrayBuffer();
+  const buffer = preReadBuffer ?? (await new File(sourceUri).arrayBuffer());
   const targetFile = new File(
     Paths.document,
     'dev-avatars',

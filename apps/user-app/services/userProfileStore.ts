@@ -46,8 +46,19 @@ const profilesByUser = new Map<string, Profile | null>();
 const loadingByUser = new Map<string, boolean>();
 const fetchedOnceByUser = new Set<string>();
 const inflightFetches = new Map<string, Promise<Profile | null>>();
+const sessionGenerationByUser = new Map<string, number>();
 const snapshotCache = new Map<string, UserProfileSnapshot>();
 const listeners = new Set<() => void>();
+
+function getUserGeneration(userId: string): number {
+  return sessionGenerationByUser.get(userId) ?? 0;
+}
+
+function bumpUserGeneration(userId: string): number {
+  const next = getUserGeneration(userId) + 1;
+  sessionGenerationByUser.set(userId, next);
+  return next;
+}
 
 function emitChange(): void {
   listeners.forEach((listener) => {
@@ -117,9 +128,14 @@ export async function refreshUserProfile(
     emitChange();
   }
 
-  const promise = (async () => {
+  const startGen = getUserGeneration(userId);
+  let promise: Promise<Profile | null> | undefined;
+  promise = (async () => {
     try {
       const fetched = await getUserProfile(userId);
+      if (getUserGeneration(userId) !== startGen) {
+        return null;
+      }
       fetchedOnceByUser.add(userId);
       if (fetched) {
         profilesByUser.set(userId, fetched);
@@ -127,10 +143,14 @@ export async function refreshUserProfile(
       }
       return fetched;
     } finally {
-      loadingByUser.set(userId, false);
-      inflightFetches.delete(userId);
-      updateSnapshotForUser(userId);
-      emitChange();
+      if (promise && inflightFetches.get(userId) === promise) {
+        inflightFetches.delete(userId);
+      }
+      if (getUserGeneration(userId) === startGen) {
+        loadingByUser.set(userId, false);
+        updateSnapshotForUser(userId);
+        emitChange();
+      }
     }
   })();
 
@@ -168,6 +188,7 @@ export async function saveUserProfile(
     return { success: false, error: 'User ID is required' };
   }
 
+  const startGen = getUserGeneration(userId);
   const prev = profilesByUser.get(userId) ?? getCachedUserProfile(userId);
 
   if (isDevBypassProfileId(userId)) {
@@ -180,6 +201,9 @@ export async function saveUserProfile(
   }
 
   const res = await updateUserProfile(userId, updates);
+  if (getUserGeneration(userId) !== startGen) {
+    return { success: false, error: 'Session cleared' };
+  }
   if (res.success) {
     const merged = res.data ?? buildMergedProfile(userId, updates, prev);
 
@@ -202,12 +226,23 @@ export async function updateUserAvatar(
     return { success: false, error: 'User ID is required' };
   }
 
+  const startGen = getUserGeneration(userId);
+
   if (isDevBypassProfileId(userId)) {
     const sourceUri = typeof imageInput === 'string' ? imageInput : imageInput.uri;
-    if (!sourceUri) {
+    const preReadBuffer = typeof imageInput === 'string' ? undefined : imageInput.arrayBuffer;
+    if (!sourceUri && !preReadBuffer) {
       return { success: false, error: 'Image file URI is required in dev mode.' };
     }
-    const localUri = await saveDevBypassAvatarFile(sourceUri, previousUrl);
+    const localUri = await saveDevBypassAvatarFile(
+      sourceUri || '',
+      previousUrl,
+      preReadBuffer
+    );
+    if (getUserGeneration(userId) !== startGen) {
+      deleteDevBypassAvatarFile(localUri);
+      return { success: false, error: 'Session cleared' };
+    }
     const saveRes = await saveUserProfile(userId, { avatar_url: localUri });
     if (!saveRes.success) {
       return { success: false, error: saveRes.error };
@@ -216,6 +251,9 @@ export async function updateUserAvatar(
   }
 
   const uploadRes = await uploadProfileAvatar(imageInput, userId);
+  if (getUserGeneration(userId) !== startGen) {
+    return { success: false, error: 'Session cleared' };
+  }
   if (!uploadRes.success || !uploadRes.url) {
     return uploadRes;
   }
@@ -260,6 +298,7 @@ export function clearUserProfileSession(userId?: string | null): void {
   );
 
   for (const id of targets) {
+    bumpUserGeneration(id);
     const existing = profilesByUser.get(id) ?? getCachedUserProfile(id);
     if (isDevBypassProfileId(id) && existing?.avatar_url) {
       deleteDevBypassAvatarFile(existing.avatar_url);

@@ -28,7 +28,6 @@ import {
   findCountryByDialDigits,
   formatPhoneInputDisplay,
   getAuthCopy,
-  getAuthLanguage,
   getLocalizedPhoneAuthError,
   hasDialCodePrefixMatch,
   isUnambiguousDialCode,
@@ -44,6 +43,7 @@ import {
 import type { User } from '@supabase/supabase-js';
 import {
   DEV_BYPASS_USER_ID,
+  isDevBypassProfileId,
   removeUserAvatar,
   saveUserProfile,
   updateUserAvatar,
@@ -67,6 +67,18 @@ function formatCountdownClock(totalSeconds: number): string {
   return `${mins}:${secs < 10 ? `0${secs}` : String(secs)}`;
 }
 
+function getPhoneChangeErrorMessage(err: unknown, channel: PhoneOtpChannel): string {
+  const code = classifyPhoneAuthError(err, channel);
+  if (code === 'unknown_error') {
+    const rawMsg =
+      err && typeof err === 'object' && 'message' in err && typeof (err as any).message === 'string'
+        ? (err as any).message.trim()
+        : '';
+    return rawMsg || 'Could not complete mobile verification. Please try again.';
+  }
+  return getLocalizedPhoneAuthError(err, channel, 'en').message;
+}
+
 export interface EditProfileModalProps {
   visible: boolean;
   user: User | null;
@@ -86,8 +98,13 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const effectiveUserId = user?.id || (isDevBypass ? DEV_BYPASS_USER_ID : null);
-  const currentVerifiedPhone =
-    profile?.phone_number?.trim() || user?.phone?.trim() || '';
+  const authVerifiedPhone = user?.phone?.trim() || '';
+  const profilePhone = profile?.phone_number?.trim() || '';
+  const currentVerifiedPhone = user?.id ? authVerifiedPhone : profilePhone;
+  const hasUnverifiedProfilePhone =
+    Boolean(user?.id) &&
+    Boolean(profilePhone) &&
+    normalizePhoneDigits(profilePhone) !== normalizePhoneDigits(authVerifiedPhone);
 
   const [modalStep, setModalStep] = useState<EditModalStep>('details');
   const [overlaySheet, setOverlaySheet] = useState<OverlaySheetKind>(null);
@@ -110,8 +127,10 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const [phoneDigits, setPhoneDigits] = useState('');
   const [dialFocused, setDialFocused] = useState(false);
   const [phoneFocused, setPhoneFocused] = useState(false);
+  const [selectedSendChannel, setSelectedSendChannel] = useState<PhoneOtpChannel>('sms');
 
   const [pendingE164, setPendingE164] = useState('');
+  const [verifiedPhonePendingSync, setVerifiedPhonePendingSync] = useState<string | null>(null);
   const [activeChannel, setActiveChannel] = useState<PhoneOtpChannel>('sms');
   const [sendingChannel, setSendingChannel] = useState<PhoneOtpChannel | null>(null);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
@@ -126,36 +145,60 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const phoneInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const otpInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const lastAutoSubmittedOtpRef = useRef('');
+  const wasVisibleRef = useRef(false);
+  const prevOverlaySheetRef = useRef<OverlaySheetKind>(null);
+  const hasEditedNameRef = useRef(false);
+  const modalSessionRef = useRef(0);
 
   const currentAvatarUrl =
-    profile?.avatar_url ||
-    (typeof user?.user_metadata?.avatar_url === 'string'
-      ? user.user_metadata.avatar_url
-      : null);
+    profile !== null
+      ? profile.avatar_url || null
+      : typeof user?.user_metadata?.avatar_url === 'string'
+        ? user.user_metadata.avatar_url
+        : null;
 
   useEffect(() => {
     setAvatarLoadError(false);
   }, [currentAvatarUrl]);
 
+  const initialNameFromStore =
+    profile?.full_name ||
+    (typeof user?.user_metadata?.full_name === 'string'
+      ? user.user_metadata.full_name
+      : '') ||
+    '';
+
+  // Reset modal flow ONLY when opening/closing (never on mid-flow metadata/profile refreshes)
   useEffect(() => {
-    if (!visible) return;
-    const initialName =
-      profile?.full_name ||
-      (typeof user?.user_metadata?.full_name === 'string'
-        ? user.user_metadata.full_name
-        : '') ||
-      '';
-    setModalStep('details');
-    setOverlaySheet(null);
-    setFullName(initialName);
-    setFeedback(null);
-    setOtpCode('');
-    lastAutoSubmittedOtpRef.current = '';
-    setResendSeconds(0);
-    setSendingChannel(null);
-    setVerifyingOtp(false);
-    setPhoneDevBypass(false);
-  }, [visible, profile?.full_name, user?.user_metadata]);
+    if (visible && !wasVisibleRef.current) {
+      wasVisibleRef.current = true;
+      modalSessionRef.current += 1;
+      hasEditedNameRef.current = false;
+      setModalStep('details');
+      setOverlaySheet(null);
+      setFullName(initialNameFromStore);
+      setFeedback(null);
+      setOtpCode('');
+      lastAutoSubmittedOtpRef.current = '';
+      setPendingE164('');
+      setVerifiedPhonePendingSync(null);
+      setSelectedSendChannel('sms');
+      setResendSeconds(0);
+      setSendingChannel(null);
+      setVerifyingOtp(false);
+      setPhoneDevBypass(false);
+    } else if (!visible && wasVisibleRef.current) {
+      wasVisibleRef.current = false;
+      modalSessionRef.current += 1;
+    }
+  }, [visible, initialNameFromStore]);
+
+  // Hydrate late profile name arrival only if the user hasn't started editing
+  useEffect(() => {
+    if (visible && !hasEditedNameRef.current && initialNameFromStore) {
+      setFullName(initialNameFromStore);
+    }
+  }, [visible, initialNameFromStore]);
 
   useEffect(() => {
     if (resendSeconds <= 0) return;
@@ -165,32 +208,38 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     return () => clearInterval(timer);
   }, [resendSeconds]);
 
+  // Initialize fallback channel ONLY when opening the sheet (preserve user selection across ticks)
   useEffect(() => {
-    if (overlaySheet === 'verify_method') {
+    if (
+      overlaySheet === 'verify_method' &&
+      prevOverlaySheetRef.current !== 'verify_method'
+    ) {
       setSelectedFallbackChannel(
         resendSeconds > 0 && activeChannel === 'sms' ? 'whatsapp' : activeChannel
       );
     }
+    prevOverlaySheetRef.current = overlaySheet;
   }, [overlaySheet, activeChannel, resendSeconds]);
 
   const handleOpenChangePhone = useCallback(() => {
     triggerSelectionHaptic();
-    const { country } = parseE164ToCountryAndLocal(
-      currentVerifiedPhone,
-      PHONE_COUNTRY_CODES[0]
-    );
+    const seedPhone = currentVerifiedPhone || profilePhone;
+    const { country } = parseE164ToCountryAndLocal(seedPhone, PHONE_COUNTRY_CODES[0]);
     setSelectedCountry(country);
     setDialDigits(normalizePhoneDigits(country.dialCode));
     setPhoneDigits('');
+    setSelectedSendChannel('sms');
     setOtpCode('');
     lastAutoSubmittedOtpRef.current = '';
+    setPendingE164('');
+    setVerifiedPhonePendingSync(null);
     setFeedback(null);
     setPhoneDevBypass(false);
     setModalStep('change_phone');
     setTimeout(() => {
       phoneInputRef.current?.focus();
     }, 220);
-  }, [currentVerifiedPhone]);
+  }, [currentVerifiedPhone, profilePhone]);
 
   const handleStepBack = useCallback(() => {
     triggerSelectionHaptic();
@@ -201,6 +250,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     if (modalStep === 'verify_phone_otp') {
       setOtpCode('');
       lastAutoSubmittedOtpRef.current = '';
+      setVerifiedPhonePendingSync(null);
       setFeedback(null);
       setModalStep('change_phone');
       return;
@@ -216,6 +266,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
   const processAndUploadAvatar = async (asset: ImagePicker.ImagePickerAsset) => {
     if (!effectiveUserId) return;
+    const sessionId = modalSessionRef.current;
     setUploadingAvatar(true);
     setFeedback(null);
     try {
@@ -232,17 +283,22 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         format: SaveFormat.JPEG,
       });
 
-      const buffer = await new File(manipulated.uri).arrayBuffer();
+      const buffer = isDevBypassProfileId(effectiveUserId)
+        ? undefined
+        : await new File(manipulated.uri).arrayBuffer();
+
       const res = await updateUserAvatar(
         effectiveUserId,
         {
           uri: manipulated.uri,
-          arrayBuffer: buffer,
+          ...(buffer ? { arrayBuffer: buffer } : {}),
           contentType: 'image/jpeg',
           fileExt: 'jpg',
         },
         currentAvatarUrl
       );
+
+      if (modalSessionRef.current !== sessionId) return;
 
       if (!res.success) {
         throw new Error(
@@ -255,12 +311,15 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       triggerSuccessHaptic();
       setFeedback({ type: 'success', message: 'Profile photo updated.' });
     } catch (err: any) {
+      if (modalSessionRef.current !== sessionId) return;
       setFeedback({
         type: 'error',
         message: err?.message || 'Failed to update profile photo.',
       });
     } finally {
-      setUploadingAvatar(false);
+      if (modalSessionRef.current === sessionId) {
+        setUploadingAvatar(false);
+      }
     }
   };
 
@@ -308,23 +367,28 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
   const handleRemoveAvatar = async () => {
     if (!effectiveUserId || !currentAvatarUrl) return;
+    const sessionId = modalSessionRef.current;
     triggerSelectionHaptic();
     setUploadingAvatar(true);
     setFeedback(null);
     try {
       const res = await removeUserAvatar(effectiveUserId, currentAvatarUrl);
+      if (modalSessionRef.current !== sessionId) return;
       if (!res.success) {
         throw new Error(res.error?.message || 'Could not remove photo.');
       }
       triggerSuccessHaptic();
       setFeedback({ type: 'success', message: 'Profile photo removed.' });
     } catch (err: any) {
+      if (modalSessionRef.current !== sessionId) return;
       setFeedback({
         type: 'error',
         message: err?.message || 'Failed to remove profile photo.',
       });
     } finally {
-      setUploadingAvatar(false);
+      if (modalSessionRef.current === sessionId) {
+        setUploadingAvatar(false);
+      }
     }
   };
 
@@ -339,24 +403,29 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       return;
     }
 
+    const sessionId = modalSessionRef.current;
     setSaving(true);
     setFeedback(null);
     try {
       const res = await saveUserProfile(effectiveUserId, {
         full_name: trimmedName,
       });
+      if (modalSessionRef.current !== sessionId) return;
       if (!res.success) {
         throw new Error(res.error?.message || 'Failed to save profile changes.');
       }
       triggerSuccessHaptic();
       onClose();
     } catch (err: any) {
+      if (modalSessionRef.current !== sessionId) return;
       setFeedback({
         type: 'error',
         message: err?.message || 'Could not update your profile.',
       });
     } finally {
-      setSaving(false);
+      if (modalSessionRef.current === sessionId) {
+        setSaving(false);
+      }
     }
   };
 
@@ -386,6 +455,20 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const handlePhoneChange = useCallback(
     (rawText: string) => {
       setFeedback(null);
+      const trimmed = rawText.trim();
+      const rawDigits = normalizePhoneDigits(rawText);
+      const maxLen = selectedCountry?.maxDigits ?? 10;
+
+      if (
+        phoneDigits.length >= maxLen &&
+        !trimmed.startsWith('+') &&
+        rawDigits.length === maxLen + 1 &&
+        rawDigits.startsWith(phoneDigits)
+      ) {
+        setPhoneDigits(phoneDigits);
+        return;
+      }
+
       const active = selectedCountry ?? PHONE_COUNTRY_CODES[0];
       const parsed = parseDetectedPhoneInput(rawText, active);
       if (parsed.hasDetectedDialCode) {
@@ -395,10 +478,13 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         return;
       }
 
-      const maxLen = selectedCountry?.maxDigits ?? 15;
-      setPhoneDigits(normalizePhoneDigits(rawText).slice(0, maxLen));
+      setPhoneDigits(
+        selectedCountry
+          ? parsed.localDigits.slice(0, selectedCountry.maxDigits)
+          : rawDigits.replace(/^0+/, '').slice(0, 10)
+      );
     },
-    [selectedCountry]
+    [selectedCountry, phoneDigits]
   );
 
   const isDialCodeInvalid =
@@ -411,7 +497,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   );
 
   const handleSendPhoneChangeOtp = useCallback(
-    async (channel: PhoneOtpChannel = 'sms') => {
+    async (channel: PhoneOtpChannel = selectedSendChannel) => {
       if (sendingChannel || verifyingOtp) return;
 
       const cleanDigits = normalizePhoneDigits(phoneDigits);
@@ -423,7 +509,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         triggerSelectionHaptic();
         setFeedback({
           type: 'error',
-          message: getAuthCopy(getAuthLanguage()).validation.invalidPhoneLength,
+          message: getAuthCopy('en').validation.invalidPhoneLength,
         });
         return;
       }
@@ -436,59 +522,58 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         triggerSelectionHaptic();
         setFeedback({
           type: 'error',
-          message: 'Please enter a different mobile number than your current one.',
+          message: 'Please enter a different mobile number than your verified one.',
         });
         return;
       }
 
+      const sessionId = modalSessionRef.current;
       setSendingChannel(channel);
       setFeedback(null);
       setOverlaySheet(null);
+      setVerifiedPhonePendingSync(null);
 
       try {
         if (!user?.id && isDevBypass) {
           setPhoneDevBypass(true);
         } else {
           const { error } = await requestPhoneChangeOtp(nextE164, channel);
+          if (modalSessionRef.current !== sessionId) return;
           if (error) {
-            const errCode = classifyPhoneAuthError(error, channel);
-            const canBypassForDevTesting =
-              typeof __DEV__ !== 'undefined' &&
-              __DEV__ &&
-              (errCode === 'provider_not_configured' ||
-                errCode === 'whatsapp_provider_unsupported' ||
-                errCode === 'voice_provider_unsupported');
-
-            if (!canBypassForDevTesting) {
-              throw error;
-            }
-            setPhoneDevBypass(true);
-          } else {
-            setPhoneDevBypass(false);
+            throw error;
           }
+          setPhoneDevBypass(false);
         }
+
+        if (modalSessionRef.current !== sessionId) return;
 
         triggerSuccessHaptic();
         setPendingE164(nextE164);
         setActiveChannel(channel);
+        setSelectedSendChannel(channel);
         setOtpCode('');
         lastAutoSubmittedOtpRef.current = '';
         setResendSeconds(RESEND_COOLDOWN_SEC);
         setModalStep('verify_phone_otp');
         setTimeout(() => {
-          otpInputRef.current?.focus();
+          if (modalSessionRef.current === sessionId) {
+            otpInputRef.current?.focus();
+          }
         }, 220);
       } catch (err: unknown) {
-        const localized = getLocalizedPhoneAuthError(err, channel, getAuthLanguage());
+        if (modalSessionRef.current !== sessionId) return;
         setFeedback({
           type: 'error',
-          message: localized.message,
+          message: getPhoneChangeErrorMessage(err, channel),
         });
       } finally {
-        setSendingChannel(null);
+        if (modalSessionRef.current === sessionId) {
+          setSendingChannel(null);
+        }
       }
     },
     [
+      selectedSendChannel,
       sendingChannel,
       verifyingOtp,
       phoneDigits,
@@ -501,32 +586,40 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
   const handleVerifyPhoneChange = useCallback(
     async (codeOverride?: string) => {
-      if (verifyingOtp || !effectiveUserId || !pendingE164) return;
+      if (verifyingOtp || Boolean(sendingChannel) || !effectiveUserId || !pendingE164) {
+        return;
+      }
 
       const token = normalizePhoneDigits(codeOverride ?? otpCode);
       const isBypassMode =
         (phoneDevBypass || (!user?.id && isDevBypass)) &&
+        !user?.id &&
         typeof __DEV__ !== 'undefined' &&
         __DEV__;
 
-      if (!isBypassMode && token.length !== OTP_LENGTH) {
+      const alreadyVerifiedForSync = verifiedPhonePendingSync === pendingE164;
+
+      if (!isBypassMode && !alreadyVerifiedForSync && token.length !== OTP_LENGTH) {
         triggerSelectionHaptic();
         setFeedback({
           type: 'error',
-          message: getAuthCopy(getAuthLanguage()).validation.incompleteOtp,
+          message: getAuthCopy('en').validation.incompleteOtp,
         });
         return;
       }
 
+      const sessionId = modalSessionRef.current;
       setVerifyingOtp(true);
       setFeedback(null);
 
       try {
-        if (!isBypassMode) {
+        if (!isBypassMode && !alreadyVerifiedForSync) {
           const { error } = await verifyPhoneChangeOtp(pendingE164, token);
+          if (modalSessionRef.current !== sessionId) return;
           if (error) {
             throw error;
           }
+          setVerifiedPhonePendingSync(pendingE164);
         }
 
         const trimmedName = fullName.trim();
@@ -534,9 +627,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           phone_number: pendingE164,
           ...(trimmedName.length >= 2 ? { full_name: trimmedName } : {}),
         });
+        if (modalSessionRef.current !== sessionId) return;
         if (!saveRes.success) {
           throw new Error(
-            saveRes.error?.message || 'Verified number, but failed to update profile.'
+            saveRes.error?.message ||
+              'Number verified! Tap Verify & Update Number again to finish syncing your profile.'
           );
         }
 
@@ -544,34 +639,35 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         triggerSuccessHaptic();
         setOtpCode('');
         lastAutoSubmittedOtpRef.current = '';
+        setVerifiedPhonePendingSync(null);
         setModalStep('details');
         setFeedback({
           type: 'success',
           message: 'Mobile number verified and updated.',
         });
       } catch (err: unknown) {
+        if (modalSessionRef.current !== sessionId) return;
         lastAutoSubmittedOtpRef.current = '';
-        const localized = getLocalizedPhoneAuthError(
-          err,
-          activeChannel,
-          getAuthLanguage()
-        );
         setFeedback({
           type: 'error',
-          message: localized.message,
+          message: getPhoneChangeErrorMessage(err, activeChannel),
         });
       } finally {
-        setVerifyingOtp(false);
+        if (modalSessionRef.current === sessionId) {
+          setVerifyingOtp(false);
+        }
       }
     },
     [
       verifyingOtp,
+      sendingChannel,
       effectiveUserId,
       pendingE164,
       otpCode,
       phoneDevBypass,
       user?.id,
       isDevBypass,
+      verifiedPhonePendingSync,
       fullName,
       activeChannel,
     ]
@@ -579,6 +675,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
   const handleOtpInputChange = useCallback(
     (rawText: string) => {
+      if (Boolean(sendingChannel) || verifyingOtp) return;
       const digits = normalizePhoneDigits(rawText).slice(0, OTP_LENGTH);
       setOtpCode(digits);
       if (feedback) setFeedback(null);
@@ -587,12 +684,13 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         void handleVerifyPhoneChange(digits);
       }
     },
-    [feedback, handleVerifyPhoneChange]
+    [sendingChannel, verifyingOtp, feedback, handleVerifyPhoneChange]
   );
 
   const initial = (
     fullName.trim() ||
     currentVerifiedPhone ||
+    profilePhone ||
     'U'
   )
     .charAt(0)
@@ -609,7 +707,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       ? `+${dialDigits}`
       : 'Select country';
 
-  const copy = getAuthCopy(getAuthLanguage());
+  const copy = getAuthCopy('en');
   const whatsappAccent = isDark ? WHATSAPP_GREEN_DARK : WHATSAPP_GREEN_LIGHT;
   const activeChannelBadgeLabel =
     activeChannel === 'whatsapp'
@@ -624,10 +722,15 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         ? 'call-outline'
         : 'chatbox-ellipses-outline';
 
+  const isDevPhoneBypassActive =
+    (phoneDevBypass || (!user?.id && isDevBypass)) &&
+    !user?.id &&
+    typeof __DEV__ !== 'undefined' &&
+    __DEV__;
+
   const canSubmitOtp =
-    ((phoneDevBypass || (!user?.id && isDevBypass)) &&
-      typeof __DEV__ !== 'undefined' &&
-      __DEV__) ||
+    isDevPhoneBypassActive ||
+    verifiedPhonePendingSync === pendingE164 ||
     otpCode.length === OTP_LENGTH;
 
   const modalTitle =
@@ -764,6 +867,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                   <TextInput
                     value={fullName}
                     onChangeText={(text) => {
+                      hasEditedNameRef.current = true;
                       setFullName(text);
                       if (feedback) setFeedback(null);
                     }}
@@ -792,17 +896,25 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                       ]}
                       numberOfLines={1}
                     >
-                      {currentVerifiedPhone || 'No mobile number linked'}
+                      {currentVerifiedPhone
+                        ? currentVerifiedPhone
+                        : hasUnverifiedProfilePhone
+                          ? `${profilePhone} (Unverified)`
+                          : 'No mobile number linked'}
                     </Text>
                     <TouchableOpacity
                       onPress={handleOpenChangePhone}
                       style={styles.changePhonePill}
                       activeOpacity={0.8}
                       accessibilityRole="button"
-                      accessibilityLabel="Change verified mobile number"
+                      accessibilityLabel="Change or verify mobile number"
                     >
                       <Text style={styles.changePhonePillText}>
-                        {currentVerifiedPhone ? 'Change' : 'Add'}
+                        {currentVerifiedPhone
+                          ? 'Change'
+                          : hasUnverifiedProfilePhone
+                            ? 'Verify'
+                            : 'Add'}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -918,7 +1030,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                       returnKeyType="done"
                       onSubmitEditing={() => {
                         if (isNewPhoneValid) {
-                          void handleSendPhoneChangeOtp('sms');
+                          void handleSendPhoneChangeOtp(selectedSendChannel);
                         }
                       }}
                     />
@@ -939,12 +1051,55 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     ) : null}
                   </View>
 
+                  <Text style={styles.fieldLabel}>Send Code Via</Text>
+                  <View style={styles.sendMethodRow}>
+                    {(
+                      [
+                        { id: 'sms' as const, label: 'SMS', icon: 'chatbox-ellipses-outline' as const },
+                        { id: 'whatsapp' as const, label: 'WhatsApp', icon: 'logo-whatsapp' as const },
+                        { id: 'call' as const, label: 'Voice Call', icon: 'call-outline' as const },
+                      ] as const
+                    ).map((opt) => {
+                      const active = selectedSendChannel === opt.id;
+                      const iconColor = active
+                        ? colors.brandPrimary
+                        : opt.id === 'whatsapp'
+                          ? whatsappAccent
+                          : colors.inkMuted;
+                      return (
+                        <TouchableOpacity
+                          key={opt.id}
+                          style={[
+                            styles.sendMethodPill,
+                            active && styles.sendMethodPillActive,
+                          ]}
+                          disabled={Boolean(sendingChannel)}
+                          activeOpacity={0.8}
+                          onPress={() => {
+                            triggerSelectionHaptic();
+                            setSelectedSendChannel(opt.id);
+                          }}
+                        >
+                          <Ionicons name={opt.icon} size={14} color={iconColor} />
+                          <Text
+                            style={[
+                              styles.sendMethodPillText,
+                              active && styles.sendMethodPillTextActive,
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
                   <TouchableOpacity
                     style={[
                       styles.saveBtn,
                       (!isNewPhoneValid || Boolean(sendingChannel)) && { opacity: 0.55 },
                     ]}
-                    onPress={() => void handleSendPhoneChangeOtp('sms')}
+                    onPress={() => void handleSendPhoneChangeOtp(selectedSendChannel)}
                     disabled={!isNewPhoneValid || Boolean(sendingChannel)}
                     activeOpacity={0.85}
                   >
@@ -1000,7 +1155,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                   </View>
 
                   <Pressable
-                    onPress={() => otpInputRef.current?.focus()}
+                    onPress={() => {
+                      if (!sendingChannel && !verifyingOtp) {
+                        otpInputRef.current?.focus();
+                      }
+                    }}
                     style={styles.otpBoxesWrapper}
                   >
                     <View pointerEvents="none" style={styles.otpBoxesRow}>
@@ -1043,37 +1202,39 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                       onChangeText={handleOtpInputChange}
                       onFocus={() => setOtpFocused(true)}
                       onBlur={() => setOtpFocused(false)}
+                      showSoftInputOnFocus={true}
                       keyboardType="number-pad"
                       textContentType="oneTimeCode"
                       autoComplete="sms-otp"
+                      importantForAutofill="yes"
                       maxLength={OTP_LENGTH}
                       caretHidden
                       selectionColor="transparent"
                       underlineColorAndroid="transparent"
-                      editable={!verifyingOtp}
+                      editable={!verifyingOtp && !sendingChannel}
                       accessibilityLabel="6-digit verification code"
                       style={styles.otpOverlayInput}
                     />
                   </Pressable>
 
-                  {(phoneDevBypass || (!user?.id && isDevBypass)) &&
-                  typeof __DEV__ !== 'undefined' &&
-                  __DEV__ ? (
+                  {isDevPhoneBypassActive ? (
                     <Text style={styles.devBypassNote}>
-                      Dev test mode: SMS provider is not configured on Supabase yet — tap Verify &amp; Update Number to test saving locally.
+                      Dev preview mode: tap Verify &amp; Update Number to save locally on this device.
                     </Text>
                   ) : null}
 
                   <TouchableOpacity
                     style={[
                       styles.saveBtn,
-                      (!canSubmitOtp || verifyingOtp) && { opacity: 0.55 },
+                      (!canSubmitOtp || verifyingOtp || Boolean(sendingChannel)) && {
+                        opacity: 0.55,
+                      },
                     ]}
                     onPress={() => void handleVerifyPhoneChange()}
-                    disabled={!canSubmitOtp || verifyingOtp}
+                    disabled={!canSubmitOtp || verifyingOtp || Boolean(sendingChannel)}
                     activeOpacity={0.85}
                   >
-                    {verifyingOtp ? (
+                    {verifyingOtp || sendingChannel ? (
                       <ActivityIndicator color={colors.brandForeground} />
                     ) : (
                       <Text style={styles.saveBtnText}>Verify &amp; Update Number</Text>
@@ -1083,7 +1244,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               ) : null}
             </ScrollView>
 
-            {/* In-Tree Country Picker Sheet (avoids nested native Modals on iOS/Android) */}
+            {/* In-Tree Country Picker Sheet */}
             {overlaySheet === 'country' ? (
               <Pressable
                 style={styles.overlayBackdrop}
@@ -1514,7 +1675,7 @@ const createStyles = (colors: ThemePalette) =>
       borderRadius: 14,
       paddingHorizontal: 12,
       height: 54,
-      marginBottom: 18,
+      marginBottom: 16,
     },
     phoneWellFocused: {
       borderColor: colors.brandPrimary,
@@ -1552,6 +1713,37 @@ const createStyles = (colors: ThemePalette) =>
       fontWeight: '600',
       color: colors.inkPrimary,
       paddingVertical: 6,
+    },
+    sendMethodRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 18,
+    },
+    sendMethodPill: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 5,
+      paddingVertical: 9,
+      paddingHorizontal: 8,
+      borderRadius: 11,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      backgroundColor: colors.surface,
+    },
+    sendMethodPillActive: {
+      borderColor: colors.brandPrimary,
+      backgroundColor: colors.brandSoft,
+    },
+    sendMethodPillText: {
+      fontSize: 12.5,
+      fontWeight: '700',
+      color: colors.inkSecondary,
+    },
+    sendMethodPillTextActive: {
+      color: colors.brandPrimary,
     },
     otpHeaderRow: {
       flexDirection: 'row',

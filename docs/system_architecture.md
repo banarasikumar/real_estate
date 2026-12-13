@@ -92,7 +92,7 @@ real_estate/
 │   ├── functions/
 │   │   ├── match-saved-searches/   # Deno Edge Function (saved search filter + polygon matching)
 │   │   └── send-sms-otp/           # Deno Send SMS Hook (HMAC-verified SMS/WhatsApp/Voice OTP dispatch)
-│   └── migrations/                 # 19 SQL migrations (00000000000000 .. 00000000000018)
+│   └── migrations/                 # 20 SQL migrations (00000000000000 .. 00000000000019)
 ├── docs/                           # Architecture, DB schema, known issues, quotation PDF
 ├── .replit / replit.nix            # Replit multi-port dev runtime (Node.js 20)
 ├── turbo.json                      # Turborepo task graph (build, type-check, lint, dev)
