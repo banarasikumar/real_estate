@@ -70,7 +70,7 @@ import {
   type PhoneOtpChannel,
 } from '@repo/api';
 import { TactilePressable } from '../components/ui/TactilePressable';
-import { saveUserProfile } from '../services/userProfileStore';
+import { DEV_BYPASS_USER_ID, saveUserProfile } from '../services/userProfileStore';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
 import {
   speakLoginWelcome,
@@ -1433,11 +1433,23 @@ export default function UserLoginScreen() {
 
     if (!verifiedUserId) {
       if (devBypassActive && typeof __DEV__ !== 'undefined' && __DEV__) {
-        setDevUiTestBypass(true);
-        setAuthOnboardingPending(false);
-        haltVoice();
-        triggerSuccessHaptic();
-        router.replace('/(tabs)' as any);
+        setSavingName(true);
+        try {
+          const activeDialCode =
+            selectedCountry?.dialCode ?? (dialDigits ? `+${dialDigits}` : '+91');
+          const targetE164 = verifiedE164 || buildE164Phone(activeDialCode, phoneDigits);
+          await saveUserProfile(DEV_BYPASS_USER_ID, {
+            full_name: trimmed,
+            phone_number: targetE164,
+          });
+          setDevUiTestBypass(true);
+          setAuthOnboardingPending(false);
+          haltVoice();
+          triggerSuccessHaptic();
+          router.replace('/(tabs)' as any);
+        } finally {
+          setSavingName(false);
+        }
       }
       return;
     }

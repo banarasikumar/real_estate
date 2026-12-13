@@ -8,12 +8,11 @@ import {
   StyleSheet,
   Alert,
   Linking,
-  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
-import { requestPasswordReset, type Conversation } from '@repo/api';
+import { type Conversation } from '@repo/api';
 import {
   DISPLAY_CURRENCY_OPTIONS,
   formatPriceInCurrency,
@@ -312,6 +311,7 @@ export const HiddenBlockedChatsModal: React.FC<HiddenBlockedChatsModalProps> = (
 export interface SupportLegalModalProps {
   visible: boolean;
   mode: 'support' | 'privacy';
+  phoneNumber?: string | null;
   userEmail?: string | null;
   userId?: string | null;
   onCacheCleared?: () => void;
@@ -336,6 +336,7 @@ const FAQ_ITEMS = [
 export const SupportLegalModal: React.FC<SupportLegalModalProps> = ({
   visible,
   mode,
+  phoneNumber,
   userEmail,
   userId,
   onCacheCleared,
@@ -343,27 +344,6 @@ export const SupportLegalModal: React.FC<SupportLegalModalProps> = ({
 }) => {
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [sendingReset, setSendingReset] = useState(false);
-
-  const handlePasswordReset = async () => {
-    if (!userEmail) return;
-    setSendingReset(true);
-    try {
-      const res = await requestPasswordReset(userEmail);
-      if (!res.success) {
-        throw new Error(res.error?.message || 'Unable to send password reset email.');
-      }
-      triggerSuccessHaptic();
-      Alert.alert(
-        'Reset Link Sent',
-        `A password reset link has been sent to ${userEmail}.`
-      );
-    } catch (err: any) {
-      Alert.alert('Reset Failed', err?.message || 'Please try again later.');
-    } finally {
-      setSendingReset(false);
-    }
-  };
 
   const handleClearCache = () => {
     Alert.alert(
@@ -388,12 +368,12 @@ export const SupportLegalModal: React.FC<SupportLegalModalProps> = ({
   const handleRequestDeletion = () => {
     const subject = encodeURIComponent('Account Deletion Request — Real Estate Concierge');
     const body = encodeURIComponent(
-      `Please delete my account and associated profile data.\n\nAccount Email: ${userEmail || 'N/A'}\nUser ID: ${userId || 'N/A'}`
+      `Please delete my account and associated profile data.\n\nRegistered Mobile: ${phoneNumber || 'N/A'}\nUser ID: ${userId || 'N/A'}`
     );
     Linking.openURL(`mailto:support@realestate.com?subject=${subject}&body=${body}`).catch(() => {
       Alert.alert(
         'Request Account Deletion',
-        'Email support@realestate.com from your registered address to request permanent account deletion.'
+        'Email support@realestate.com with your registered mobile number to request permanent account deletion.'
       );
     });
   };
@@ -464,26 +444,6 @@ export const SupportLegalModal: React.FC<SupportLegalModalProps> = ({
 
         <Text style={[styles.subGroupTitle, { marginTop: 8 }]}>Account Controls</Text>
 
-        {userEmail ? (
-          <TouchableOpacity
-            style={styles.actionRowCard}
-            onPress={handlePasswordReset}
-            disabled={sendingReset}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="key-outline" size={18} color={colors.brandPrimary} />
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.optionTitle}>Send Password Reset Email</Text>
-              <Text style={styles.optionDesc}>Receive a secure reset link at {userEmail}</Text>
-            </View>
-            {sendingReset ? (
-              <ActivityIndicator size="small" color={colors.brandPrimary} />
-            ) : (
-              <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
-            )}
-          </TouchableOpacity>
-        ) : null}
-
         <TouchableOpacity
           style={styles.actionRowCard}
           onPress={handleClearCache}
@@ -499,7 +459,7 @@ export const SupportLegalModal: React.FC<SupportLegalModalProps> = ({
           <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
         </TouchableOpacity>
 
-        {userEmail ? (
+        {userId || phoneNumber || userEmail ? (
           <TouchableOpacity
             style={[styles.actionRowCard, { borderColor: colors.dangerBorder }]}
             onPress={handleRequestDeletion}

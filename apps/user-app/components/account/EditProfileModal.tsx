@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   Modal,
   View,
@@ -6,8 +6,10 @@ import {
   TextInput,
   Image,
   TouchableOpacity,
+  Pressable,
   StyleSheet,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   ScrollView,
   ActivityIndicator,
@@ -19,9 +21,29 @@ import * as ImagePicker from 'expo-image-picker';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { File } from 'expo-file-system';
 import { Ionicons } from '@expo/vector-icons';
-import type { Profile } from '@repo/api';
+import {
+  PHONE_COUNTRY_CODES,
+  buildE164Phone,
+  classifyPhoneAuthError,
+  findCountryByDialDigits,
+  formatPhoneInputDisplay,
+  getAuthCopy,
+  getAuthLanguage,
+  getLocalizedPhoneAuthError,
+  hasDialCodePrefixMatch,
+  isUnambiguousDialCode,
+  normalizePhoneDigits,
+  parseDetectedPhoneInput,
+  parseE164ToCountryAndLocal,
+  requestPhoneChangeOtp,
+  verifyPhoneChangeOtp,
+  type PhoneCountryCode,
+  type PhoneOtpChannel,
+  type Profile,
+} from '@repo/api';
 import type { User } from '@supabase/supabase-js';
 import {
+  DEV_BYPASS_USER_ID,
   removeUserAvatar,
   saveUserProfile,
   updateUserAvatar,
@@ -30,10 +52,26 @@ import { RADII, type ThemePalette } from '../../theme/tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
 
+type EditModalStep = 'details' | 'change_phone' | 'verify_phone_otp';
+type OverlaySheetKind = 'country' | 'verify_method' | null;
+
+const OTP_LENGTH = 6;
+const RESEND_COOLDOWN_SEC = 30;
+const WHATSAPP_GREEN_LIGHT = '#128C4A';
+const WHATSAPP_GREEN_DARK = '#25D366';
+
+function formatCountdownClock(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs < 10 ? `0${secs}` : String(secs)}`;
+}
+
 export interface EditProfileModalProps {
   visible: boolean;
   user: User | null;
   profile: Profile | null;
+  isDevBypass?: boolean;
   onClose: () => void;
 }
 
@@ -41,13 +79,22 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   visible,
   user,
   profile,
+  isDevBypass = false,
   onClose,
 }) => {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
+  const effectiveUserId = user?.id || (isDevBypass ? DEV_BYPASS_USER_ID : null);
+  const currentVerifiedPhone =
+    profile?.phone_number?.trim() || user?.phone?.trim() || '';
+
+  const [modalStep, setModalStep] = useState<EditModalStep>('details');
+  const [overlaySheet, setOverlaySheet] = useState<OverlaySheetKind>(null);
+
+  // Profile Details State
   const [fullName, setFullName] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -55,11 +102,40 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     message: string;
   } | null>(null);
 
+  // Phone Change & OTP State
+  const [selectedCountry, setSelectedCountry] = useState<PhoneCountryCode | null>(
+    PHONE_COUNTRY_CODES[0]
+  );
+  const [dialDigits, setDialDigits] = useState('91');
+  const [phoneDigits, setPhoneDigits] = useState('');
+  const [dialFocused, setDialFocused] = useState(false);
+  const [phoneFocused, setPhoneFocused] = useState(false);
+
+  const [pendingE164, setPendingE164] = useState('');
+  const [activeChannel, setActiveChannel] = useState<PhoneOtpChannel>('sms');
+  const [sendingChannel, setSendingChannel] = useState<PhoneOtpChannel | null>(null);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpFocused, setOtpFocused] = useState(false);
+  const [resendSeconds, setResendSeconds] = useState(0);
+  const [phoneDevBypass, setPhoneDevBypass] = useState(false);
+  const [selectedFallbackChannel, setSelectedFallbackChannel] =
+    useState<PhoneOtpChannel>('whatsapp');
+
+  const dialInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const phoneInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const otpInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const lastAutoSubmittedOtpRef = useRef('');
+
   const currentAvatarUrl =
     profile?.avatar_url ||
     (typeof user?.user_metadata?.avatar_url === 'string'
       ? user.user_metadata.avatar_url
       : null);
+
+  useEffect(() => {
+    setAvatarLoadError(false);
+  }, [currentAvatarUrl]);
 
   useEffect(() => {
     if (!visible) return;
@@ -69,13 +145,77 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         ? user.user_metadata.full_name
         : '') ||
       '';
+    setModalStep('details');
+    setOverlaySheet(null);
     setFullName(initialName);
-    setPhoneNumber(profile?.phone_number || '');
     setFeedback(null);
-  }, [visible, profile?.full_name, profile?.phone_number, user?.user_metadata]);
+    setOtpCode('');
+    lastAutoSubmittedOtpRef.current = '';
+    setResendSeconds(0);
+    setSendingChannel(null);
+    setVerifyingOtp(false);
+    setPhoneDevBypass(false);
+  }, [visible, profile?.full_name, user?.user_metadata]);
+
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setResendSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendSeconds]);
+
+  useEffect(() => {
+    if (overlaySheet === 'verify_method') {
+      setSelectedFallbackChannel(
+        resendSeconds > 0 && activeChannel === 'sms' ? 'whatsapp' : activeChannel
+      );
+    }
+  }, [overlaySheet, activeChannel, resendSeconds]);
+
+  const handleOpenChangePhone = useCallback(() => {
+    triggerSelectionHaptic();
+    const { country } = parseE164ToCountryAndLocal(
+      currentVerifiedPhone,
+      PHONE_COUNTRY_CODES[0]
+    );
+    setSelectedCountry(country);
+    setDialDigits(normalizePhoneDigits(country.dialCode));
+    setPhoneDigits('');
+    setOtpCode('');
+    lastAutoSubmittedOtpRef.current = '';
+    setFeedback(null);
+    setPhoneDevBypass(false);
+    setModalStep('change_phone');
+    setTimeout(() => {
+      phoneInputRef.current?.focus();
+    }, 220);
+  }, [currentVerifiedPhone]);
+
+  const handleStepBack = useCallback(() => {
+    triggerSelectionHaptic();
+    if (overlaySheet !== null) {
+      setOverlaySheet(null);
+      return;
+    }
+    if (modalStep === 'verify_phone_otp') {
+      setOtpCode('');
+      lastAutoSubmittedOtpRef.current = '';
+      setFeedback(null);
+      setModalStep('change_phone');
+      return;
+    }
+    if (modalStep === 'change_phone') {
+      Keyboard.dismiss();
+      setFeedback(null);
+      setModalStep('details');
+      return;
+    }
+    onClose();
+  }, [overlaySheet, modalStep, onClose]);
 
   const processAndUploadAvatar = async (asset: ImagePicker.ImagePickerAsset) => {
-    if (!user?.id) return;
+    if (!effectiveUserId) return;
     setUploadingAvatar(true);
     setFeedback(null);
     try {
@@ -94,8 +234,9 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
       const buffer = await new File(manipulated.uri).arrayBuffer();
       const res = await updateUserAvatar(
-        user.id,
+        effectiveUserId,
         {
+          uri: manipulated.uri,
           arrayBuffer: buffer,
           contentType: 'image/jpeg',
           fileExt: 'jpg',
@@ -166,12 +307,12 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   };
 
   const handleRemoveAvatar = async () => {
-    if (!user?.id || !currentAvatarUrl) return;
+    if (!effectiveUserId || !currentAvatarUrl) return;
     triggerSelectionHaptic();
     setUploadingAvatar(true);
     setFeedback(null);
     try {
-      const res = await removeUserAvatar(user.id, currentAvatarUrl);
+      const res = await removeUserAvatar(effectiveUserId, currentAvatarUrl);
       if (!res.success) {
         throw new Error(res.error?.message || 'Could not remove photo.');
       }
@@ -188,7 +329,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   };
 
   const handleSaveDetails = async () => {
-    if (!user?.id) return;
+    if (!effectiveUserId) return;
     const trimmedName = fullName.trim();
     if (trimmedName.length < 2) {
       setFeedback({
@@ -201,9 +342,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await saveUserProfile(user.id, {
+      const res = await saveUserProfile(effectiveUserId, {
         full_name: trimmedName,
-        phone_number: phoneNumber.trim() || null,
       });
       if (!res.success) {
         throw new Error(res.error?.message || 'Failed to save profile changes.');
@@ -220,20 +360,289 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     }
   };
 
+  const handleDialCodeChange = useCallback((rawText: string) => {
+    const clean = normalizePhoneDigits(rawText).slice(0, 4);
+    setDialDigits(clean);
+    setFeedback(null);
+
+    if (!clean) {
+      setSelectedCountry(null);
+      return;
+    }
+
+    const exact = findCountryByDialDigits(clean);
+    if (exact) {
+      setSelectedCountry(exact);
+      setPhoneDigits((prev) => prev.slice(0, exact.maxDigits));
+      if (isUnambiguousDialCode(clean)) {
+        phoneInputRef.current?.focus();
+      }
+      return;
+    }
+
+    setSelectedCountry(null);
+  }, []);
+
+  const handlePhoneChange = useCallback(
+    (rawText: string) => {
+      setFeedback(null);
+      const active = selectedCountry ?? PHONE_COUNTRY_CODES[0];
+      const parsed = parseDetectedPhoneInput(rawText, active);
+      if (parsed.hasDetectedDialCode) {
+        setSelectedCountry(parsed.country);
+        setDialDigits(normalizePhoneDigits(parsed.country.dialCode));
+        setPhoneDigits(parsed.localDigits.slice(0, parsed.country.maxDigits));
+        return;
+      }
+
+      const maxLen = selectedCountry?.maxDigits ?? 15;
+      setPhoneDigits(normalizePhoneDigits(rawText).slice(0, maxLen));
+    },
+    [selectedCountry]
+  );
+
+  const isDialCodeInvalid =
+    dialDigits.length > 0 && !selectedCountry && !hasDialCodePrefixMatch(dialDigits);
+
+  const isNewPhoneValid = Boolean(
+    selectedCountry &&
+      phoneDigits.length >= selectedCountry.minDigits &&
+      phoneDigits.length <= selectedCountry.maxDigits
+  );
+
+  const handleSendPhoneChangeOtp = useCallback(
+    async (channel: PhoneOtpChannel = 'sms') => {
+      if (sendingChannel || verifyingOtp) return;
+
+      const cleanDigits = normalizePhoneDigits(phoneDigits);
+      if (
+        !selectedCountry ||
+        cleanDigits.length < selectedCountry.minDigits ||
+        cleanDigits.length > selectedCountry.maxDigits
+      ) {
+        triggerSelectionHaptic();
+        setFeedback({
+          type: 'error',
+          message: getAuthCopy(getAuthLanguage()).validation.invalidPhoneLength,
+        });
+        return;
+      }
+
+      const nextE164 = buildE164Phone(selectedCountry.dialCode, cleanDigits);
+      if (
+        currentVerifiedPhone &&
+        normalizePhoneDigits(nextE164) === normalizePhoneDigits(currentVerifiedPhone)
+      ) {
+        triggerSelectionHaptic();
+        setFeedback({
+          type: 'error',
+          message: 'Please enter a different mobile number than your current one.',
+        });
+        return;
+      }
+
+      setSendingChannel(channel);
+      setFeedback(null);
+      setOverlaySheet(null);
+
+      try {
+        if (!user?.id && isDevBypass) {
+          setPhoneDevBypass(true);
+        } else {
+          const { error } = await requestPhoneChangeOtp(nextE164, channel);
+          if (error) {
+            const errCode = classifyPhoneAuthError(error, channel);
+            const canBypassForDevTesting =
+              typeof __DEV__ !== 'undefined' &&
+              __DEV__ &&
+              (errCode === 'provider_not_configured' ||
+                errCode === 'whatsapp_provider_unsupported' ||
+                errCode === 'voice_provider_unsupported');
+
+            if (!canBypassForDevTesting) {
+              throw error;
+            }
+            setPhoneDevBypass(true);
+          } else {
+            setPhoneDevBypass(false);
+          }
+        }
+
+        triggerSuccessHaptic();
+        setPendingE164(nextE164);
+        setActiveChannel(channel);
+        setOtpCode('');
+        lastAutoSubmittedOtpRef.current = '';
+        setResendSeconds(RESEND_COOLDOWN_SEC);
+        setModalStep('verify_phone_otp');
+        setTimeout(() => {
+          otpInputRef.current?.focus();
+        }, 220);
+      } catch (err: unknown) {
+        const localized = getLocalizedPhoneAuthError(err, channel, getAuthLanguage());
+        setFeedback({
+          type: 'error',
+          message: localized.message,
+        });
+      } finally {
+        setSendingChannel(null);
+      }
+    },
+    [
+      sendingChannel,
+      verifyingOtp,
+      phoneDigits,
+      selectedCountry,
+      currentVerifiedPhone,
+      user?.id,
+      isDevBypass,
+    ]
+  );
+
+  const handleVerifyPhoneChange = useCallback(
+    async (codeOverride?: string) => {
+      if (verifyingOtp || !effectiveUserId || !pendingE164) return;
+
+      const token = normalizePhoneDigits(codeOverride ?? otpCode);
+      const isBypassMode =
+        (phoneDevBypass || (!user?.id && isDevBypass)) &&
+        typeof __DEV__ !== 'undefined' &&
+        __DEV__;
+
+      if (!isBypassMode && token.length !== OTP_LENGTH) {
+        triggerSelectionHaptic();
+        setFeedback({
+          type: 'error',
+          message: getAuthCopy(getAuthLanguage()).validation.incompleteOtp,
+        });
+        return;
+      }
+
+      setVerifyingOtp(true);
+      setFeedback(null);
+
+      try {
+        if (!isBypassMode) {
+          const { error } = await verifyPhoneChangeOtp(pendingE164, token);
+          if (error) {
+            throw error;
+          }
+        }
+
+        const trimmedName = fullName.trim();
+        const saveRes = await saveUserProfile(effectiveUserId, {
+          phone_number: pendingE164,
+          ...(trimmedName.length >= 2 ? { full_name: trimmedName } : {}),
+        });
+        if (!saveRes.success) {
+          throw new Error(
+            saveRes.error?.message || 'Verified number, but failed to update profile.'
+          );
+        }
+
+        Keyboard.dismiss();
+        triggerSuccessHaptic();
+        setOtpCode('');
+        lastAutoSubmittedOtpRef.current = '';
+        setModalStep('details');
+        setFeedback({
+          type: 'success',
+          message: 'Mobile number verified and updated.',
+        });
+      } catch (err: unknown) {
+        lastAutoSubmittedOtpRef.current = '';
+        const localized = getLocalizedPhoneAuthError(
+          err,
+          activeChannel,
+          getAuthLanguage()
+        );
+        setFeedback({
+          type: 'error',
+          message: localized.message,
+        });
+      } finally {
+        setVerifyingOtp(false);
+      }
+    },
+    [
+      verifyingOtp,
+      effectiveUserId,
+      pendingE164,
+      otpCode,
+      phoneDevBypass,
+      user?.id,
+      isDevBypass,
+      fullName,
+      activeChannel,
+    ]
+  );
+
+  const handleOtpInputChange = useCallback(
+    (rawText: string) => {
+      const digits = normalizePhoneDigits(rawText).slice(0, OTP_LENGTH);
+      setOtpCode(digits);
+      if (feedback) setFeedback(null);
+      if (digits.length === OTP_LENGTH && lastAutoSubmittedOtpRef.current !== digits) {
+        lastAutoSubmittedOtpRef.current = digits;
+        void handleVerifyPhoneChange(digits);
+      }
+    },
+    [feedback, handleVerifyPhoneChange]
+  );
+
   const initial = (
     fullName.trim() ||
-    user?.email ||
+    currentVerifiedPhone ||
     'U'
   )
     .charAt(0)
     .toUpperCase();
+
+  const formattedPhone = useMemo(() => {
+    if (!selectedCountry) return phoneDigits;
+    return formatPhoneInputDisplay(selectedCountry.dialCode, phoneDigits);
+  }, [selectedCountry, phoneDigits]);
+
+  const countryDisplayLabel = selectedCountry
+    ? `${selectedCountry.label} (${selectedCountry.dialCode})`
+    : dialDigits
+      ? `+${dialDigits}`
+      : 'Select country';
+
+  const copy = getAuthCopy(getAuthLanguage());
+  const whatsappAccent = isDark ? WHATSAPP_GREEN_DARK : WHATSAPP_GREEN_LIGHT;
+  const activeChannelBadgeLabel =
+    activeChannel === 'whatsapp'
+      ? copy.otpStep.whatsappChannelBadge
+      : activeChannel === 'call'
+        ? copy.otpFallback.callChannelBadge
+        : copy.otpStep.smsChannelBadge;
+  const activeChannelBadgeIcon: React.ComponentProps<typeof Ionicons>['name'] =
+    activeChannel === 'whatsapp'
+      ? 'logo-whatsapp'
+      : activeChannel === 'call'
+        ? 'call-outline'
+        : 'chatbox-ellipses-outline';
+
+  const canSubmitOtp =
+    ((phoneDevBypass || (!user?.id && isDevBypass)) &&
+      typeof __DEV__ !== 'undefined' &&
+      __DEV__) ||
+    otpCode.length === OTP_LENGTH;
+
+  const modalTitle =
+    modalStep === 'change_phone'
+      ? 'Change Mobile'
+      : modalStep === 'verify_phone_otp'
+        ? 'Verify New Mobile'
+        : 'Edit Profile';
 
   return (
     <Modal
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      onRequestClose={handleStepBack}
     >
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
@@ -242,7 +651,19 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
             <View style={styles.topBar}>
-              <Text style={styles.topTitle}>Edit Identity</Text>
+              <View style={styles.topBarLeft}>
+                {modalStep !== 'details' ? (
+                  <TouchableOpacity
+                    onPress={handleStepBack}
+                    style={styles.backBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Go back"
+                  >
+                    <Ionicons name="arrow-back" size={18} color={colors.inkPrimary} />
+                  </TouchableOpacity>
+                ) : null}
+                <Text style={styles.topTitle}>{modalTitle}</Text>
+              </View>
               <TouchableOpacity
                 onPress={onClose}
                 style={styles.closeBtn}
@@ -258,56 +679,6 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              {/* Avatar Section */}
-              <View style={styles.avatarBlock}>
-                <View style={styles.avatarPreviewRing}>
-                  {currentAvatarUrl ? (
-                    <Image
-                      source={{ uri: currentAvatarUrl }}
-                      style={styles.avatarPreviewImage}
-                      fadeDuration={0}
-                    />
-                  ) : (
-                    <View style={styles.avatarPreviewFallback}>
-                      <Text style={styles.avatarPreviewInitial}>{initial}</Text>
-                    </View>
-                  )}
-                  {uploadingAvatar ? (
-                    <View style={styles.avatarLoadingOverlay}>
-                      <ActivityIndicator color="#FFFFFF" />
-                    </View>
-                  ) : null}
-                </View>
-
-                <View style={styles.avatarBtnsRow}>
-                  <TouchableOpacity
-                    style={styles.avatarActionBtn}
-                    onPress={() => handlePickAvatar('library')}
-                    disabled={uploadingAvatar}
-                  >
-                    <Ionicons name="images-outline" size={16} color={colors.brandPrimary} />
-                    <Text style={styles.avatarActionText}>Choose Photo</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.avatarActionBtn}
-                    onPress={() => handlePickAvatar('camera')}
-                    disabled={uploadingAvatar}
-                  >
-                    <Ionicons name="camera-outline" size={16} color={colors.brandPrimary} />
-                    <Text style={styles.avatarActionText}>Take Photo</Text>
-                  </TouchableOpacity>
-                  {currentAvatarUrl ? (
-                    <TouchableOpacity
-                      style={[styles.avatarActionBtn, styles.removePhotoBtn]}
-                      onPress={handleRemoveAvatar}
-                      disabled={uploadingAvatar}
-                    >
-                      <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-              </View>
-
               {feedback ? (
                 <View
                   style={[
@@ -335,67 +706,550 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 </View>
               ) : null}
 
-              <Text style={styles.fieldLabel}>Full Name</Text>
-              <TextInput
-                value={fullName}
-                onChangeText={setFullName}
-                placeholder="e.g. Aarav Singhania"
-                placeholderTextColor={colors.inkSubtle}
-                style={styles.input}
-                autoCapitalize="words"
-              />
-
-              <Text style={styles.fieldLabel}>Phone Number (Optional)</Text>
-              <TextInput
-                value={phoneNumber}
-                onChangeText={setPhoneNumber}
-                placeholder="+91 98XXX XXXXX"
-                placeholderTextColor={colors.inkSubtle}
-                keyboardType="phone-pad"
-                style={styles.input}
-              />
-
-              {user?.email ? (
+              {modalStep === 'details' ? (
                 <>
-                  <Text style={styles.fieldLabel}>Account Email</Text>
-                  <View style={styles.readOnlyField}>
-                    <Text style={styles.readOnlyText} numberOfLines={1}>
-                      {user.email}
-                    </Text>
-                    <Ionicons name="lock-closed-outline" size={15} color={colors.inkMuted} />
+                  {/* Avatar Section */}
+                  <View style={styles.avatarBlock}>
+                    <View style={styles.avatarPreviewRing}>
+                      {currentAvatarUrl && !avatarLoadError ? (
+                        <Image
+                          source={{ uri: currentAvatarUrl }}
+                          style={styles.avatarPreviewImage}
+                          fadeDuration={0}
+                          onError={() => setAvatarLoadError(true)}
+                        />
+                      ) : (
+                        <View style={styles.avatarPreviewFallback}>
+                          <Text style={styles.avatarPreviewInitial}>{initial}</Text>
+                        </View>
+                      )}
+                      {uploadingAvatar ? (
+                        <View style={styles.avatarLoadingOverlay}>
+                          <ActivityIndicator color="#FFFFFF" />
+                        </View>
+                      ) : null}
+                    </View>
+
+                    <View style={styles.avatarBtnsRow}>
+                      <TouchableOpacity
+                        style={styles.avatarActionBtn}
+                        onPress={() => handlePickAvatar('library')}
+                        disabled={uploadingAvatar}
+                      >
+                        <Ionicons name="images-outline" size={16} color={colors.brandPrimary} />
+                        <Text style={styles.avatarActionText}>Choose Photo</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.avatarActionBtn}
+                        onPress={() => handlePickAvatar('camera')}
+                        disabled={uploadingAvatar}
+                      >
+                        <Ionicons name="camera-outline" size={16} color={colors.brandPrimary} />
+                        <Text style={styles.avatarActionText}>Take Photo</Text>
+                      </TouchableOpacity>
+                      {currentAvatarUrl ? (
+                        <TouchableOpacity
+                          style={[styles.avatarActionBtn, styles.removePhotoBtn]}
+                          onPress={handleRemoveAvatar}
+                          disabled={uploadingAvatar}
+                          accessibilityLabel="Remove profile photo"
+                        >
+                          <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
                   </View>
-                  <Text style={styles.helperNote}>
-                    Managed by authentication credentials. Displayed on advisor enquiries.
-                  </Text>
-                </>
-              ) : (
-                <>
+
+                  <Text style={styles.fieldLabel}>Full Name</Text>
+                  <TextInput
+                    value={fullName}
+                    onChangeText={(text) => {
+                      setFullName(text);
+                      if (feedback) setFeedback(null);
+                    }}
+                    placeholder="e.g. Aarav Singhania"
+                    placeholderTextColor={colors.inkSubtle}
+                    style={styles.input}
+                    autoCapitalize="words"
+                  />
+
                   <Text style={styles.fieldLabel}>Verified Mobile</Text>
-                  <View style={styles.readOnlyField}>
-                    <Text style={styles.readOnlyText} numberOfLines={1}>
-                      {user?.phone || profile?.phone_number || 'Verified session'}
+                  <View style={styles.verifiedMobileCard}>
+                    <Ionicons
+                      name={
+                        currentVerifiedPhone
+                          ? 'shield-checkmark-outline'
+                          : 'call-outline'
+                      }
+                      size={17}
+                      color={currentVerifiedPhone ? colors.success : colors.inkMuted}
+                      style={{ marginRight: 10 }}
+                    />
+                    <Text
+                      style={[
+                        styles.verifiedMobileText,
+                        !currentVerifiedPhone && { color: colors.inkMuted },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {currentVerifiedPhone || 'No mobile number linked'}
                     </Text>
-                    <Ionicons name="shield-checkmark-outline" size={15} color={colors.success} />
+                    <TouchableOpacity
+                      onPress={handleOpenChangePhone}
+                      style={styles.changePhonePill}
+                      activeOpacity={0.8}
+                      accessibilityRole="button"
+                      accessibilityLabel="Change verified mobile number"
+                    >
+                      <Text style={styles.changePhonePillText}>
+                        {currentVerifiedPhone ? 'Change' : 'Add'}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                   <Text style={styles.helperNote}>
-                    Verified via mobile / WhatsApp OTP for instant advisor calls and tours.
+                    Changing your mobile number requires 6-digit OTP verification via SMS, WhatsApp, or voice call.
                   </Text>
-                </>
-              )}
 
-              <TouchableOpacity
-                style={[styles.saveBtn, (saving || uploadingAvatar) && { opacity: 0.65 }]}
-                onPress={handleSaveDetails}
-                disabled={saving || uploadingAvatar}
-                activeOpacity={0.85}
-              >
-                {saving ? (
-                  <ActivityIndicator color={colors.brandForeground} />
-                ) : (
-                  <Text style={styles.saveBtnText}>Save Changes</Text>
-                )}
-              </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.saveBtn, (saving || uploadingAvatar) && { opacity: 0.65 }]}
+                    onPress={handleSaveDetails}
+                    disabled={saving || uploadingAvatar}
+                    activeOpacity={0.85}
+                  >
+                    {saving ? (
+                      <ActivityIndicator color={colors.brandForeground} />
+                    ) : (
+                      <Text style={styles.saveBtnText}>Save Changes</Text>
+                    )}
+                  </TouchableOpacity>
+                </>
+              ) : null}
+
+              {modalStep === 'change_phone' ? (
+                <>
+                  <Text style={styles.stepTitle}>Enter your new mobile number</Text>
+                  <Text style={styles.stepSubtitle}>
+                    {currentVerifiedPhone
+                      ? `Current verified mobile: ${currentVerifiedPhone}. We'll send a 6-digit verification code to confirm the new number.`
+                      : "We'll send a 6-digit verification code to confirm your mobile number."}
+                  </Text>
+
+                  <View style={styles.countryRow}>
+                    <TouchableOpacity
+                      style={[
+                        styles.countryPillChip,
+                        isDialCodeInvalid && styles.countryPillChipError,
+                      ]}
+                      activeOpacity={0.78}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        Keyboard.dismiss();
+                        setOverlaySheet('country');
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Select country: ${countryDisplayLabel}`}
+                    >
+                      {selectedCountry ? (
+                        <Text style={styles.countryChipIso}>{selectedCountry.iso}</Text>
+                      ) : null}
+                      <Text
+                        style={[
+                          styles.countryChipLabel,
+                          isDialCodeInvalid && styles.countryChipLabelError,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {countryDisplayLabel}
+                      </Text>
+                      <Ionicons
+                        name="chevron-down"
+                        size={13}
+                        color={isDialCodeInvalid ? colors.danger : colors.inkMuted}
+                      />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.phoneWell,
+                      (phoneFocused || dialFocused) && styles.phoneWellFocused,
+                      isDialCodeInvalid && styles.phoneWellError,
+                    ]}
+                  >
+                    <View style={styles.dialWellBox}>
+                      <Text style={styles.dialPlusSign}>+</Text>
+                      <TextInput
+                        ref={dialInputRef}
+                        style={styles.dialCodeInput}
+                        value={dialDigits}
+                        onChangeText={handleDialCodeChange}
+                        onFocus={() => setDialFocused(true)}
+                        onBlur={() => setDialFocused(false)}
+                        keyboardType="number-pad"
+                        maxLength={4}
+                        editable={!sendingChannel}
+                        returnKeyType="next"
+                        onSubmitEditing={() => phoneInputRef.current?.focus()}
+                        accessibilityLabel="Country dial code"
+                      />
+                    </View>
+
+                    <View style={styles.phoneWellDivider} />
+
+                    <TextInput
+                      ref={phoneInputRef}
+                      style={styles.phoneInput}
+                      value={formattedPhone}
+                      onChangeText={handlePhoneChange}
+                      onKeyPress={({ nativeEvent }) => {
+                        if (nativeEvent.key === 'Backspace' && phoneDigits.length === 0) {
+                          dialInputRef.current?.focus();
+                        }
+                      }}
+                      onFocus={() => setPhoneFocused(true)}
+                      onBlur={() => setPhoneFocused(false)}
+                      placeholder={selectedCountry?.placeholder || '98765 43210'}
+                      placeholderTextColor={colors.inkSubtle}
+                      keyboardType="phone-pad"
+                      textContentType="telephoneNumber"
+                      autoComplete="tel"
+                      maxLength={24}
+                      editable={!sendingChannel}
+                      returnKeyType="done"
+                      onSubmitEditing={() => {
+                        if (isNewPhoneValid) {
+                          void handleSendPhoneChangeOtp('sms');
+                        }
+                      }}
+                    />
+
+                    {phoneDigits.length > 0 ? (
+                      <TouchableOpacity
+                        onPress={() => {
+                          triggerSelectionHaptic();
+                          setPhoneDigits('');
+                          setFeedback(null);
+                          phoneInputRef.current?.focus();
+                        }}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityLabel="Clear phone number"
+                      >
+                        <Ionicons name="close-circle" size={18} color={colors.inkSubtle} />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.saveBtn,
+                      (!isNewPhoneValid || Boolean(sendingChannel)) && { opacity: 0.55 },
+                    ]}
+                    onPress={() => void handleSendPhoneChangeOtp('sms')}
+                    disabled={!isNewPhoneValid || Boolean(sendingChannel)}
+                    activeOpacity={0.85}
+                  >
+                    {sendingChannel ? (
+                      <ActivityIndicator color={colors.brandForeground} />
+                    ) : (
+                      <Text style={styles.saveBtnText}>Send Verification Code</Text>
+                    )}
+                  </TouchableOpacity>
+                </>
+              ) : null}
+
+              {modalStep === 'verify_phone_otp' ? (
+                <>
+                  <Text style={styles.stepTitle}>Enter verification code</Text>
+                  <Text style={styles.stepSubtitle}>
+                    Sent to{' '}
+                    <Text style={{ fontWeight: '700', color: colors.inkPrimary }}>
+                      {pendingE164}
+                    </Text>
+                    . Enter the 6-digit code below to confirm your new mobile number.
+                  </Text>
+
+                  <View style={styles.otpHeaderRow}>
+                    <View style={styles.channelBadge}>
+                      <Ionicons
+                        name={activeChannelBadgeIcon}
+                        size={14}
+                        color={
+                          activeChannel === 'whatsapp'
+                            ? whatsappAccent
+                            : colors.brandPrimary
+                        }
+                      />
+                      <Text style={styles.channelBadgeText}>{activeChannelBadgeLabel}</Text>
+                    </View>
+
+                    <TouchableOpacity
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        Keyboard.dismiss();
+                        setOverlaySheet('verify_method');
+                      }}
+                      disabled={Boolean(sendingChannel) || verifyingOtp}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.didntReceiveLink}>
+                        {resendSeconds > 0
+                          ? `Didn't receive code? (${formatCountdownClock(resendSeconds)})`
+                          : "Didn't receive code?"}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <Pressable
+                    onPress={() => otpInputRef.current?.focus()}
+                    style={styles.otpBoxesWrapper}
+                  >
+                    <View pointerEvents="none" style={styles.otpBoxesRow}>
+                      {Array.from({ length: OTP_LENGTH }).map((_, idx) => {
+                        const char = otpCode[idx] || '';
+                        const activeIndex = Math.min(otpCode.length, OTP_LENGTH - 1);
+                        const isActiveCell = idx === activeIndex;
+                        return (
+                          <View
+                            key={idx}
+                            style={[
+                              styles.otpBox,
+                              char ? styles.otpBoxFilled : null,
+                              isActiveCell && (otpFocused || !char)
+                                ? styles.otpBoxActive
+                                : null,
+                            ]}
+                          >
+                            {char ? (
+                              <Text style={styles.otpDigitText}>{char}</Text>
+                            ) : idx === otpCode.length ? (
+                              <View
+                                style={[
+                                  styles.otpCursorBar,
+                                  {
+                                    backgroundColor: colors.brandPrimary,
+                                    opacity: otpFocused ? 1 : 0.35,
+                                  },
+                                ]}
+                              />
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </View>
+
+                    <TextInput
+                      ref={otpInputRef}
+                      value={otpCode}
+                      onChangeText={handleOtpInputChange}
+                      onFocus={() => setOtpFocused(true)}
+                      onBlur={() => setOtpFocused(false)}
+                      keyboardType="number-pad"
+                      textContentType="oneTimeCode"
+                      autoComplete="sms-otp"
+                      maxLength={OTP_LENGTH}
+                      caretHidden
+                      selectionColor="transparent"
+                      underlineColorAndroid="transparent"
+                      editable={!verifyingOtp}
+                      accessibilityLabel="6-digit verification code"
+                      style={styles.otpOverlayInput}
+                    />
+                  </Pressable>
+
+                  {(phoneDevBypass || (!user?.id && isDevBypass)) &&
+                  typeof __DEV__ !== 'undefined' &&
+                  __DEV__ ? (
+                    <Text style={styles.devBypassNote}>
+                      Dev test mode: SMS provider is not configured on Supabase yet — tap Verify &amp; Update Number to test saving locally.
+                    </Text>
+                  ) : null}
+
+                  <TouchableOpacity
+                    style={[
+                      styles.saveBtn,
+                      (!canSubmitOtp || verifyingOtp) && { opacity: 0.55 },
+                    ]}
+                    onPress={() => void handleVerifyPhoneChange()}
+                    disabled={!canSubmitOtp || verifyingOtp}
+                    activeOpacity={0.85}
+                  >
+                    {verifyingOtp ? (
+                      <ActivityIndicator color={colors.brandForeground} />
+                    ) : (
+                      <Text style={styles.saveBtnText}>Verify &amp; Update Number</Text>
+                    )}
+                  </TouchableOpacity>
+                </>
+              ) : null}
             </ScrollView>
+
+            {/* In-Tree Country Picker Sheet (avoids nested native Modals on iOS/Android) */}
+            {overlaySheet === 'country' ? (
+              <Pressable
+                style={styles.overlayBackdrop}
+                onPress={() => setOverlaySheet(null)}
+              >
+                <Pressable style={styles.bottomSheet} onPress={(e) => e.stopPropagation()}>
+                  <View style={styles.sheetHeader}>
+                    <Text style={styles.sheetTitle}>Select Country</Text>
+                    <TouchableOpacity
+                      onPress={() => setOverlaySheet(null)}
+                      style={styles.closeBtn}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name="close" size={18} color={colors.inkPrimary} />
+                    </TouchableOpacity>
+                  </View>
+                  <ScrollView
+                    style={styles.countryScroll}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                  >
+                    {PHONE_COUNTRY_CODES.map((item) => {
+                      const selected = item.iso === selectedCountry?.iso;
+                      return (
+                        <TouchableOpacity
+                          key={item.iso}
+                          style={[
+                            styles.sheetOption,
+                            selected && styles.sheetOptionSelected,
+                          ]}
+                          activeOpacity={0.78}
+                          onPress={() => {
+                            triggerSelectionHaptic();
+                            setSelectedCountry(item);
+                            setDialDigits(normalizePhoneDigits(item.dialCode));
+                            setPhoneDigits((prev) => prev.slice(0, item.maxDigits));
+                            setFeedback(null);
+                            setOverlaySheet(null);
+                            setTimeout(() => {
+                              phoneInputRef.current?.focus();
+                            }, 100);
+                          }}
+                        >
+                          <View style={styles.countryIsoBadge}>
+                            <Text style={styles.countryIsoBadgeText}>{item.iso}</Text>
+                          </View>
+                          <Text style={styles.sheetOptionLabel}>{item.label}</Text>
+                          <Text style={styles.countryOptionDial}>{item.dialCode}</Text>
+                          <Ionicons
+                            name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+                            size={20}
+                            color={selected ? colors.brandPrimary : colors.inkSubtle}
+                          />
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </Pressable>
+              </Pressable>
+            ) : null}
+
+            {/* In-Tree OTP Delivery Method Fallback Sheet */}
+            {overlaySheet === 'verify_method' ? (
+              <Pressable
+                style={styles.overlayBackdrop}
+                onPress={() => setOverlaySheet(null)}
+              >
+                <Pressable style={styles.bottomSheet} onPress={(e) => e.stopPropagation()}>
+                  <View style={styles.sheetHeader}>
+                    <Text style={styles.sheetTitle}>{copy.otpFallback.sheetTitle}</Text>
+                    <TouchableOpacity
+                      onPress={() => setOverlaySheet(null)}
+                      style={styles.closeBtn}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name="close" size={18} color={colors.inkPrimary} />
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.sheetSubtitle}>{copy.otpFallback.sheetSubtitle}</Text>
+
+                  {(
+                    [
+                      {
+                        id: 'sms' as const,
+                        title: copy.otpFallback.resendSmsTitle,
+                        desc: copy.otpFallback.resendSmsDesc,
+                        icon: 'chatbox-ellipses-outline' as const,
+                        iconColor: colors.brandPrimary,
+                      },
+                      {
+                        id: 'whatsapp' as const,
+                        title: copy.otpFallback.whatsappTitle,
+                        desc: copy.otpFallback.whatsappDesc,
+                        icon: 'logo-whatsapp' as const,
+                        iconColor: whatsappAccent,
+                      },
+                      {
+                        id: 'call' as const,
+                        title: copy.otpFallback.voiceCallTitle,
+                        desc: copy.otpFallback.voiceCallDesc,
+                        icon: 'call-outline' as const,
+                        iconColor: colors.brandPrimary,
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = selectedFallbackChannel === opt.id;
+                    const coolingDown = opt.id === activeChannel && resendSeconds > 0;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        style={[
+                          styles.sheetOption,
+                          selected && styles.sheetOptionSelected,
+                        ]}
+                        activeOpacity={0.8}
+                        onPress={() => {
+                          triggerSelectionHaptic();
+                          setSelectedFallbackChannel(opt.id);
+                        }}
+                      >
+                        <Ionicons
+                          name={opt.icon}
+                          size={20}
+                          color={opt.iconColor}
+                          style={{ marginRight: 10 }}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.sheetOptionLabel}>{opt.title}</Text>
+                          <Text style={styles.sheetOptionDesc}>
+                            {coolingDown
+                              ? `${copy.otpFallback.tryAgainIn} ${formatCountdownClock(resendSeconds)}`
+                              : opt.desc}
+                          </Text>
+                        </View>
+                        <Ionicons
+                          name={selected ? 'radio-button-on' : 'radio-button-off'}
+                          size={20}
+                          color={selected ? colors.brandPrimary : colors.inkSubtle}
+                        />
+                      </TouchableOpacity>
+                    );
+                  })}
+
+                  <TouchableOpacity
+                    style={[
+                      styles.saveBtn,
+                      { marginTop: 12 },
+                      ((selectedFallbackChannel === activeChannel && resendSeconds > 0) ||
+                        Boolean(sendingChannel)) && { opacity: 0.55 },
+                    ]}
+                    disabled={
+                      (selectedFallbackChannel === activeChannel && resendSeconds > 0) ||
+                      Boolean(sendingChannel)
+                    }
+                    onPress={() => void handleSendPhoneChangeOtp(selectedFallbackChannel)}
+                    activeOpacity={0.85}
+                  >
+                    {sendingChannel ? (
+                      <ActivityIndicator color={colors.brandForeground} />
+                    ) : (
+                      <Text style={styles.saveBtnText}>{copy.otpFallback.continueButton}</Text>
+                    )}
+                  </TouchableOpacity>
+                </Pressable>
+              </Pressable>
+            ) : null}
           </KeyboardAvoidingView>
         </SafeAreaView>
       </GestureHandlerRootView>
@@ -418,6 +1272,20 @@ const createStyles = (colors: ThemePalette) =>
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.borderHairline,
       backgroundColor: colors.surface,
+    },
+    topBarLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      flex: 1,
+    },
+    backBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     topTitle: {
       fontSize: 18,
@@ -539,26 +1407,40 @@ const createStyles = (colors: ThemePalette) =>
       color: colors.inkPrimary,
       marginBottom: 16,
     },
-    readOnlyField: {
+    verifiedMobileCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      backgroundColor: colors.surfaceSubtle,
+      backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.borderHairline,
       borderRadius: 12,
       paddingHorizontal: 14,
-      paddingVertical: 12,
+      paddingVertical: 10,
       marginBottom: 6,
     },
-    readOnlyText: {
+    verifiedMobileText: {
       flex: 1,
-      fontSize: 14.5,
-      color: colors.inkMuted,
+      fontSize: 15,
+      fontWeight: '600',
+      color: colors.inkPrimary,
       marginRight: 8,
+    },
+    changePhonePill: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.brandSoft,
+      borderWidth: 1,
+      borderColor: colors.brandBorder,
+    },
+    changePhonePillText: {
+      fontSize: 12.5,
+      fontWeight: '700',
+      color: colors.brandPrimary,
     },
     helperNote: {
       fontSize: 11.5,
+      lineHeight: 16,
       color: colors.inkMuted,
       marginBottom: 22,
       marginLeft: 2,
@@ -574,5 +1456,258 @@ const createStyles = (colors: ThemePalette) =>
       fontSize: 15,
       fontWeight: '800',
       color: colors.brandForeground,
+    },
+    stepTitle: {
+      fontSize: 20,
+      fontWeight: '800',
+      letterSpacing: -0.3,
+      color: colors.inkPrimary,
+      marginBottom: 6,
+    },
+    stepSubtitle: {
+      fontSize: 13.5,
+      lineHeight: 19,
+      color: colors.inkSecondary,
+      marginBottom: 18,
+    },
+    countryRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 10,
+    },
+    countryPillChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      borderRadius: RADII.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      maxWidth: '100%',
+    },
+    countryPillChipError: {
+      borderColor: colors.danger,
+      backgroundColor: colors.dangerSoft,
+    },
+    countryChipIso: {
+      fontSize: 11,
+      fontWeight: '800',
+      color: colors.brandPrimary,
+    },
+    countryChipLabel: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      flexShrink: 1,
+    },
+    countryChipLabelError: {
+      color: colors.danger,
+    },
+    phoneWell: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.borderHairline,
+      borderRadius: 14,
+      paddingHorizontal: 12,
+      height: 54,
+      marginBottom: 18,
+    },
+    phoneWellFocused: {
+      borderColor: colors.brandPrimary,
+    },
+    phoneWellError: {
+      borderColor: colors.danger,
+    },
+    dialWellBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      minWidth: 52,
+    },
+    dialPlusSign: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.inkSecondary,
+      marginRight: 2,
+    },
+    dialCodeInput: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+      minWidth: 34,
+      paddingVertical: 4,
+    },
+    phoneWellDivider: {
+      width: 1,
+      height: 24,
+      backgroundColor: colors.borderHairline,
+      marginHorizontal: 10,
+    },
+    phoneInput: {
+      flex: 1,
+      fontSize: 16,
+      fontWeight: '600',
+      color: colors.inkPrimary,
+      paddingVertical: 6,
+    },
+    otpHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+      gap: 10,
+    },
+    channelBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: RADII.pill,
+    },
+    channelBadgeText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+    },
+    didntReceiveLink: {
+      fontSize: 12.5,
+      fontWeight: '700',
+      color: colors.brandPrimary,
+    },
+    otpBoxesWrapper: {
+      position: 'relative',
+      marginBottom: 18,
+    },
+    otpBoxesRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    otpBox: {
+      flex: 1,
+      height: 54,
+      borderRadius: 13,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.borderHairline,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    otpBoxFilled: {
+      borderColor: colors.brandBorder,
+      backgroundColor: colors.brandSoft,
+    },
+    otpBoxActive: {
+      borderColor: colors.brandPrimary,
+    },
+    otpDigitText: {
+      fontSize: 22,
+      fontWeight: '800',
+      color: colors.inkPrimary,
+    },
+    otpCursorBar: {
+      width: 2,
+      height: 22,
+      borderRadius: 1,
+    },
+    otpOverlayInput: {
+      ...StyleSheet.absoluteFill,
+      opacity: 0.02,
+      color: 'transparent',
+    },
+    devBypassNote: {
+      fontSize: 12,
+      lineHeight: 17,
+      color: colors.inkMuted,
+      marginBottom: 16,
+    },
+    overlayBackdrop: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: 'rgba(11, 22, 24, 0.5)',
+      justifyContent: 'flex-end',
+      zIndex: 50,
+    },
+    bottomSheet: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: 22,
+      borderTopRightRadius: 22,
+      paddingHorizontal: 18,
+      paddingTop: 16,
+      paddingBottom: 26,
+      maxHeight: '78%',
+      borderTopWidth: 1,
+      borderColor: colors.borderHairline,
+    },
+    sheetHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+    },
+    sheetTitle: {
+      fontSize: 17,
+      fontWeight: '800',
+      color: colors.inkPrimary,
+    },
+    sheetSubtitle: {
+      fontSize: 12.5,
+      color: colors.inkSecondary,
+      marginBottom: 12,
+    },
+    countryScroll: {
+      maxHeight: 360,
+    },
+    sheetOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 11,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      backgroundColor: colors.canvas,
+      marginBottom: 8,
+    },
+    sheetOptionSelected: {
+      borderColor: colors.brandPrimary,
+      backgroundColor: colors.brandSoft,
+    },
+    countryIsoBadge: {
+      width: 34,
+      height: 24,
+      borderRadius: 6,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 10,
+    },
+    countryIsoBadgeText: {
+      fontSize: 11,
+      fontWeight: '800',
+      color: colors.inkSecondary,
+    },
+    sheetOptionLabel: {
+      flex: 1,
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.inkPrimary,
+    },
+    sheetOptionDesc: {
+      fontSize: 12,
+      color: colors.inkSecondary,
+      marginTop: 2,
+    },
+    countryOptionDial: {
+      fontSize: 13.5,
+      fontWeight: '700',
+      color: colors.inkMuted,
+      marginRight: 10,
     },
   });

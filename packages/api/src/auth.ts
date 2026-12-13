@@ -553,6 +553,48 @@ export const verifyPhoneOtp = async (phoneE164: string, token: string) => {
   });
 };
 
+/**
+ * Initiates or resends a phone-change OTP for the currently signed-in user.
+ * Passes `otp_channel` in user metadata so the `send-sms-otp` hook can route
+ * SMS, WhatsApp, or Voice Call verification codes to `user.new_phone`.
+ */
+export const requestPhoneChangeOtp = async (
+  phoneE164: string,
+  channel: PhoneOtpChannel = 'sms'
+) => {
+  return await supabase.auth.updateUser({
+    phone: phoneE164,
+    data: {
+      otp_channel: channel,
+    },
+  });
+};
+
+/**
+ * Verifies a 6-digit `phone_change` OTP code for the currently signed-in user.
+ */
+export const verifyPhoneChangeOtp = async (phoneE164: string, token: string) => {
+  return await supabase.auth.verifyOtp({
+    phone: phoneE164,
+    token: normalizePhoneDigits(token),
+    type: 'phone_change',
+  });
+};
+
+/**
+ * Splits an existing E.164 phone string into the closest matching country + clean local digits.
+ */
+export const parseE164ToCountryAndLocal = (
+  phoneE164?: string | null,
+  fallbackCountry: PhoneCountryCode = PHONE_COUNTRY_CODES[0]
+): { country: PhoneCountryCode; localDigits: string } => {
+  const parsed = parseDetectedPhoneInput(phoneE164 || '', fallbackCountry);
+  return {
+    country: parsed.country,
+    localDigits: parsed.localDigits,
+  };
+};
+
 let authOnboardingPending = false;
 
 /**

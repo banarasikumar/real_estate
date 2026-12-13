@@ -492,6 +492,40 @@ export function setNotificationPrefs(
   return merged;
 }
 
+export const DEV_BYPASS_USER_ID = '__dev_bypass_user__';
+
+export function deleteDevBypassAvatarFile(uri?: string | null): void {
+  if (!uri || !uri.includes('dev-avatars')) return;
+  try {
+    const file = new File(uri);
+    if (file.exists) {
+      file.delete();
+    }
+  } catch {
+    // Ignore local dev avatar cleanup failure
+  }
+}
+
+export async function saveDevBypassAvatarFile(
+  sourceUri: string,
+  previousUri?: string | null
+): Promise<string> {
+  const sourceFile = new File(sourceUri);
+  const buffer = await sourceFile.arrayBuffer();
+  const targetFile = new File(
+    Paths.document,
+    'dev-avatars',
+    `avatar_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`
+  );
+  targetFile.create({ intermediates: true, overwrite: true });
+  targetFile.writeSync(new Uint8Array(buffer));
+
+  if (previousUri && previousUri !== targetFile.uri) {
+    deleteDevBypassAvatarFile(previousUri);
+  }
+  return targetFile.uri;
+}
+
 export function getCachedUserProfile(userId?: string | null): Profile | null {
   if (!userId) return null;
   const store = readJsonStore(USER_PROFILE_CACHE_FILE);
@@ -513,7 +547,14 @@ export function saveCachedUserProfile(profile: Profile | null): void {
 
 export function clearCachedUserProfile(userId?: string | null): void {
   if (!userId) return;
-  const next = { ...readJsonStore(USER_PROFILE_CACHE_FILE) };
+  const store = readJsonStore(USER_PROFILE_CACHE_FILE);
+  if (userId === DEV_BYPASS_USER_ID) {
+    const existing = store[safeKey(userId)] as Profile | undefined;
+    if (existing?.avatar_url) {
+      deleteDevBypassAvatarFile(existing.avatar_url);
+    }
+  }
+  const next = { ...store };
   delete next[safeKey(userId)];
   writeJsonStore(USER_PROFILE_CACHE_FILE, next);
 }

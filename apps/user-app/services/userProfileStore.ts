@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import {
   deleteProfileAvatar,
   getUserProfile,
+  isDevUiTestBypassActive,
   updateUserProfile,
   uploadProfileAvatar,
   type Profile,
@@ -9,9 +10,27 @@ import {
   type UploadImageInput,
 } from '@repo/api';
 import {
+  DEV_BYPASS_USER_ID,
+  clearCachedUserProfile,
+  deleteDevBypassAvatarFile,
   getCachedUserProfile,
   saveCachedUserProfile,
+  saveDevBypassAvatarFile,
 } from '../utils/localPersistence';
+
+export { DEV_BYPASS_USER_ID };
+
+export function isDevBypassProfileId(userId?: string | null): boolean {
+  return userId === DEV_BYPASS_USER_ID;
+}
+
+export function getEffectiveProfileUserId(authUserId?: string | null): string | null {
+  if (authUserId) return authUserId;
+  if (typeof __DEV__ !== 'undefined' && __DEV__ && isDevUiTestBypassActive()) {
+    return DEV_BYPASS_USER_ID;
+  }
+  return null;
+}
 
 export interface UserProfileSnapshot {
   profile: Profile | null;
@@ -80,6 +99,14 @@ export async function refreshUserProfile(
   if (!userId) return null;
   hydrateSyncFromDisk(userId);
 
+  if (isDevBypassProfileId(userId)) {
+    fetchedOnceByUser.add(userId);
+    loadingByUser.set(userId, false);
+    updateSnapshotForUser(userId);
+    emitChange();
+    return profilesByUser.get(userId) ?? null;
+  }
+
   if (!force && inflightFetches.has(userId)) {
     return inflightFetches.get(userId)!;
   }
@@ -111,6 +138,28 @@ export async function refreshUserProfile(
   return promise;
 }
 
+function buildMergedProfile(
+  userId: string,
+  updates: UpdateUserProfileInput,
+  prev: Profile | null
+): Profile {
+  return {
+    id: userId,
+    full_name:
+      updates.full_name !== undefined ? updates.full_name : prev?.full_name ?? null,
+    phone_number:
+      updates.phone_number !== undefined
+        ? updates.phone_number
+        : prev?.phone_number ?? null,
+    role: prev?.role ?? 'USER',
+    avatar_url:
+      updates.avatar_url !== undefined ? updates.avatar_url : prev?.avatar_url ?? null,
+    push_token: prev?.push_token ?? null,
+    created_at: prev?.created_at ?? new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+}
+
 export async function saveUserProfile(
   userId: string,
   updates: UpdateUserProfileInput
@@ -119,24 +168,20 @@ export async function saveUserProfile(
     return { success: false, error: 'User ID is required' };
   }
 
+  const prev = profilesByUser.get(userId) ?? getCachedUserProfile(userId);
+
+  if (isDevBypassProfileId(userId)) {
+    const merged = buildMergedProfile(userId, updates, prev);
+    profilesByUser.set(userId, merged);
+    saveCachedUserProfile(merged);
+    updateSnapshotForUser(userId);
+    emitChange();
+    return { success: true, data: merged };
+  }
+
   const res = await updateUserProfile(userId, updates);
   if (res.success) {
-    const prev = profilesByUser.get(userId) ?? getCachedUserProfile(userId);
-    const merged: Profile = res.data ?? {
-      id: userId,
-      full_name:
-        updates.full_name !== undefined ? updates.full_name : prev?.full_name ?? null,
-      phone_number:
-        updates.phone_number !== undefined
-          ? updates.phone_number
-          : prev?.phone_number ?? null,
-      role: prev?.role ?? 'USER',
-      avatar_url:
-        updates.avatar_url !== undefined ? updates.avatar_url : prev?.avatar_url ?? null,
-      push_token: prev?.push_token ?? null,
-      created_at: prev?.created_at ?? new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
+    const merged = res.data ?? buildMergedProfile(userId, updates, prev);
 
     profilesByUser.set(userId, merged);
     saveCachedUserProfile(merged);
@@ -155,6 +200,19 @@ export async function updateUserAvatar(
 ): Promise<{ success: boolean; url?: string; error?: any }> {
   if (!userId) {
     return { success: false, error: 'User ID is required' };
+  }
+
+  if (isDevBypassProfileId(userId)) {
+    const sourceUri = typeof imageInput === 'string' ? imageInput : imageInput.uri;
+    if (!sourceUri) {
+      return { success: false, error: 'Image file URI is required in dev mode.' };
+    }
+    const localUri = await saveDevBypassAvatarFile(sourceUri, previousUrl);
+    const saveRes = await saveUserProfile(userId, { avatar_url: localUri });
+    if (!saveRes.success) {
+      return { success: false, error: saveRes.error };
+    }
+    return { success: true, url: localUri };
   }
 
   const uploadRes = await uploadProfileAvatar(imageInput, userId);
@@ -187,11 +245,34 @@ export async function removeUserAvatar(
     return { success: false, error: saveRes.error };
   }
 
-  if (previousUrl) {
+  if (isDevBypassProfileId(userId)) {
+    deleteDevBypassAvatarFile(previousUrl);
+  } else if (previousUrl) {
     void deleteProfileAvatar(previousUrl, userId);
   }
 
   return { success: true };
+}
+
+export function clearUserProfileSession(userId?: string | null): void {
+  const targets = [userId, DEV_BYPASS_USER_ID].filter(
+    (id): id is string => typeof id === 'string' && id.length > 0
+  );
+
+  for (const id of targets) {
+    const existing = profilesByUser.get(id) ?? getCachedUserProfile(id);
+    if (isDevBypassProfileId(id) && existing?.avatar_url) {
+      deleteDevBypassAvatarFile(existing.avatar_url);
+    }
+    profilesByUser.delete(id);
+    loadingByUser.delete(id);
+    fetchedOnceByUser.delete(id);
+    inflightFetches.delete(id);
+    snapshotCache.delete(id);
+    clearCachedUserProfile(id);
+  }
+
+  emitChange();
 }
 
 function subscribe(listener: () => void): () => void {

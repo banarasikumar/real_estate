@@ -24,9 +24,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth } from '@repo/api';
+import { isDevUiTestBypassActive, useAuth } from '@repo/api';
 import { useNotification } from '../../context/NotificationContext';
-import { useUserProfile } from '../../services/userProfileStore';
+import { getEffectiveProfileUserId, useUserProfile } from '../../services/userProfileStore';
 import { useAppTheme } from '../../theme/ThemeProvider';
 
 const INDICATOR_HEIGHT = 3;
@@ -388,15 +388,19 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
   const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { profile } = useUserProfile(user?.id);
+  const isDevBypass =
+    !user?.id && typeof __DEV__ !== 'undefined' && __DEV__ && isDevUiTestBypassActive();
+  const effectiveUserId = getEffectiveProfileUserId(user?.id);
+  const { profile } = useUserProfile(effectiveUserId);
   const { totalUnreadCount } = useNotification();
 
   const accountAvatarMeta = useMemo(() => {
-    const isAuthenticated = Boolean(user?.id);
+    const isAuthenticated = Boolean(user?.id || isDevBypass);
     const displayName =
       profile?.full_name ||
       user?.user_metadata?.full_name ||
-      user?.email ||
+      profile?.phone_number ||
+      user?.phone ||
       'U';
     const initial = displayName.trim().charAt(0).toUpperCase() || 'U';
     const avatarUrl =
@@ -405,7 +409,15 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
         ? user.user_metadata.avatar_url
         : null);
     return { isAuthenticated, avatarUrl, initial };
-  }, [user?.id, user?.email, user?.user_metadata, profile?.full_name, profile?.avatar_url]);
+  }, [
+    user?.id,
+    user?.phone,
+    user?.user_metadata,
+    isDevBypass,
+    profile?.full_name,
+    profile?.phone_number,
+    profile?.avatar_url,
+  ]);
 
   const activeColor = colors.brandPrimary;
   const inactiveColor = colors.inkSecondary;

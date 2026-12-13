@@ -21,7 +21,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@repo/api';
 import { TactilePressable } from '../components/ui/TactilePressable';
-import { useUserProfile } from '../services/userProfileStore';
+import { useUserProfile, getEffectiveProfileUserId } from '../services/userProfileStore';
 import { openOwnerDownloadPage } from '../utils/ownerPortalLinks';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
 import {
@@ -55,7 +55,7 @@ export default function PartnerPortalScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
-  const { profile } = useUserProfile(user?.id);
+  const { profile } = useUserProfile(getEffectiveProfileUserId(user?.id));
 
   const heroProgress = useSharedValue(0);
   const listProgress = useSharedValue(0);

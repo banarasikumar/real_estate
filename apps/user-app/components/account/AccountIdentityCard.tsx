@@ -10,6 +10,7 @@ import { useAppTheme } from '../../theme/ThemeProvider';
 export interface AccountIdentityCardProps {
   user: User | null;
   profile: Profile | null;
+  isDevBypass?: boolean;
   onPressEditProfile: () => void;
 }
 
@@ -63,6 +64,7 @@ export const AccountIdentityCard = React.memo<AccountIdentityCardProps>(
   function AccountIdentityCard({
     user,
     profile,
+    isDevBypass = false,
     onPressEditProfile,
   }) {
     const { colors, shadows } = useAppTheme();
@@ -79,22 +81,29 @@ export const AccountIdentityCard = React.memo<AccountIdentityCardProps>(
       setAvatarLoadError(false);
     }, [avatarUrl]);
 
-    if (!user) {
+    if (!user && !isDevBypass) {
       return null;
     }
 
-    const phone = profile?.phone_number?.trim() || user.phone?.trim() || null;
+    const phone = profile?.phone_number?.trim() || user?.phone?.trim() || null;
     const displayName =
       profile?.full_name?.trim() ||
-      (typeof user.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()) ||
-      (user.email ? user.email.split('@')[0] : null) ||
+      (typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()) ||
       phone ||
       'Concierge Member';
-    const displayEmail = user.email || '';
     const initial = (displayName.charAt(0) || 'U').toUpperCase();
-    const roleMeta = getRoleBadgeMeta(profile?.role, colors);
+    const roleMeta: RoleBadgeMeta =
+      isDevBypass && !user
+        ? {
+            label: 'Dev Preview',
+            icon: 'flask-outline',
+            bg: colors.luxurySoft,
+            border: colors.luxuryBorder,
+            text: colors.luxuryAccent,
+          }
+        : getRoleBadgeMeta(profile?.role, colors);
 
-    const memberSourceDate = profile?.created_at || user.created_at;
+    const memberSourceDate = profile?.created_at || user?.created_at;
     const memberYear = memberSourceDate
       ? new Date(memberSourceDate).getFullYear()
       : new Date().getFullYear();
@@ -148,17 +157,15 @@ export const AccountIdentityCard = React.memo<AccountIdentityCardProps>(
               </TactilePressable>
             </View>
 
-            {displayEmail ? (
-              <Text style={styles.userEmail} numberOfLines={1}>
-                {displayEmail}
-              </Text>
-            ) : null}
-
             {phone ? (
               <Text style={styles.userPhone} numberOfLines={1}>
                 {phone}
               </Text>
-            ) : null}
+            ) : (
+              <Text style={styles.userPhone} numberOfLines={1}>
+                Tap Edit to add verified mobile
+              </Text>
+            )}
 
             <View style={styles.badgesRow}>
               <View
@@ -277,11 +284,6 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens) =>
       fontSize: 12,
       fontWeight: '700',
       color: colors.brandPrimary,
-    },
-    userEmail: {
-      fontSize: 13,
-      color: colors.inkSecondary,
-      marginBottom: 2,
     },
     userPhone: {
       fontSize: 12.5,

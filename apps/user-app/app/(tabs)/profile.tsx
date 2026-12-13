@@ -17,7 +17,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth, useInboxStore, supabase, setDevUiTestBypass } from '@repo/api';
+import {
+  useAuth,
+  useInboxStore,
+  supabase,
+  setDevUiTestBypass,
+  isDevUiTestBypassActive,
+} from '@repo/api';
 import { useNotification } from '../../context/NotificationContext';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 import { ProfileSkeleton } from '../../components/navigation/TabSkeletons';
@@ -35,7 +41,6 @@ import {
   SupportLegalModal,
 } from '../../components/account/AccountPickerModals';
 import {
-  clearCachedUserProfile,
   getAppCurrencyPreference,
   getAppHapticsEnabled,
   getBlockedUserIds,
@@ -45,7 +50,12 @@ import {
   setAppHapticsEnabled,
   setNotificationPrefs,
 } from '../../utils/localPersistence';
-import { refreshUserProfile, useUserProfile } from '../../services/userProfileStore';
+import {
+  clearUserProfileSession,
+  getEffectiveProfileUserId,
+  refreshUserProfile,
+  useUserProfile,
+} from '../../services/userProfileStore';
 import {
   notifyChatPrefsChange,
   subscribeChatPrefsChange,
@@ -76,7 +86,10 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
-  const { profile } = useUserProfile(user?.id);
+  const isDevBypass =
+    !user?.id && typeof __DEV__ !== 'undefined' && __DEV__ && isDevUiTestBypassActive();
+  const effectiveUserId = getEffectiveProfileUserId(user?.id);
+  const { profile } = useUserProfile(effectiveUserId);
   const { setPushRegistrationEnabled } = useNotification();
   const { conversations } = useInboxStore(user?.id);
 
@@ -121,16 +134,16 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
   }, []);
 
   const syncRemoteActivity = useCallback(async () => {
-    if (!user?.id) {
+    if (!effectiveUserId) {
       return;
     }
 
     try {
-      await refreshUserProfile(user.id, true);
+      await refreshUserProfile(effectiveUserId, true);
     } catch (err) {
       console.warn('Error refreshing account hub profile:', err);
     }
-  }, [user?.id]);
+  }, [effectiveUserId]);
 
   useEffect(() => {
     const unsubChatPrefs = subscribeChatPrefsChange(() => {
@@ -226,7 +239,7 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
             const currentId = user?.id;
             setDevUiTestBypass(false);
             await supabase.auth.signOut();
-            clearCachedUserProfile(currentId);
+            clearUserProfileSession(currentId);
             triggerSuccessHaptic();
             if (!user) {
               router.replace('/login' as any);
@@ -238,7 +251,7 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
         },
       },
     ]);
-  }, [user?.id]);
+  }, [user, router]);
 
   const appearanceCaption =
     preference === 'system'
@@ -252,15 +265,15 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
   const appVersion = Constants.expoConfig?.version || '1.0.0';
 
   const firstName = useMemo(() => {
-    if (!user) return null;
+    if (!user && !isDevBypass) return null;
     const raw =
       profile?.full_name?.trim() ||
-      (typeof user.user_metadata?.full_name === 'string'
+      (typeof user?.user_metadata?.full_name === 'string'
         ? user.user_metadata.full_name.trim()
         : '');
     if (!raw) return null;
     return raw.split(/\s+/)[0] || null;
-  }, [user, profile?.full_name]);
+  }, [user, isDevBypass, profile?.full_name]);
 
   const listPropertyHeaderPill = useMemo(
     () => (
@@ -327,6 +340,7 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
         <AccountIdentityCard
           user={user}
           profile={profile}
+          isDevBypass={isDevBypass}
           onPressEditProfile={() => setEditProfileVisible(true)}
         />
 
@@ -497,7 +511,7 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
               </View>
               <View style={styles.menuCopyCol}>
                 <Text style={styles.menuItemLabel}>Privacy, Terms &amp; Security</Text>
-                <Text style={styles.menuItemSub}>Password reset, cache clear &amp; RERA notice</Text>
+                <Text style={styles.menuItemSub}>Account security, cache clear &amp; RERA notice</Text>
               </View>
               <Ionicons name="chevron-forward" size={17} color={colors.inkMuted} />
             </TactilePressable>
@@ -530,6 +544,7 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
         visible={editProfileVisible}
         user={user}
         profile={profile}
+        isDevBypass={isDevBypass}
         onClose={() => setEditProfileVisible(false)}
       />
 
@@ -552,8 +567,8 @@ const AccountScreenContent = React.memo(function AccountScreenContent() {
       <SupportLegalModal
         visible={supportModalMode !== null}
         mode={supportModalMode ?? 'support'}
-        userEmail={user?.email}
-        userId={user?.id}
+        phoneNumber={profile?.phone_number || user?.phone}
+        userId={effectiveUserId}
         onCacheCleared={handleCacheCleared}
         onClose={() => setSupportModalMode(null)}
       />
