@@ -29,7 +29,7 @@ export const AUTH_LANGUAGE_OPTIONS: readonly AuthLanguageOption[] = [
 ] as const;
 
 export interface AuthCopy {
-  brandName: 'Real Estate';
+  brandName: 'AbodeMe';
   brandTagline: string;
   ownerPortalBadge: string;
   languageLabel: string;
@@ -168,7 +168,7 @@ export interface AuthCopy {
 
 export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
   en: {
-    brandName: 'Real Estate',
+    brandName: 'AbodeMe',
     brandTagline: 'Verified Homes & Properties',
     ownerPortalBadge: 'Partner Portal',
     languageLabel: 'Language',
@@ -188,21 +188,21 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
     },
     voiceLocale: 'en-IN',
     voiceWelcomeScript:
-      'Welcome to Real Estate. Enter your mobile number and tap Continue with Mobile Number for an SMS code, or tap Continue with WhatsApp to receive your verification code on WhatsApp.',
+      'Welcome to AbodeMe. Enter your mobile number and tap Continue with Mobile Number for an SMS code, or tap Continue with WhatsApp to receive your verification code on WhatsApp.',
     voiceOtpScript:
       'Enter the 6-digit verification code sent to your mobile number to continue.',
     voiceNameScript:
-      'Please enter your full name to finish setting up your Real Estate account.',
+      'Please enter your full name to finish setting up your AbodeMe account.',
     voicePlayLabel: 'Listen',
     voiceReplayLabel: 'Replay voice guide',
     voiceStopLabel: 'Mute voice',
     voiceSpeakingLabel: 'Speaking...',
     liquidStart: {
-      headline: 'Sign in to Real Estate',
+      headline: 'Sign in to AbodeMe',
       subheadline: 'Select your language and enter your mobile number to continue.',
       continueCta: 'Continue',
       combinedVoiceScript:
-        'Welcome to Real Estate. Please select your language and enter your mobile number to continue.',
+        'Welcome to AbodeMe. Please select your language and enter your mobile number to continue.',
       legalLead: 'By continuing, you accept our ',
       privacyPolicy: 'Privacy Policy',
       legalAnd: ' and ',
@@ -210,7 +210,7 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       legalEnd: '.',
     },
     welcomeStep: {
-      title: 'Welcome to Real Estate',
+      title: 'Welcome to AbodeMe',
       legalLead: 'Read our ',
       privacyPolicy: 'Privacy Policy',
       legalMiddle: '. Tap "Agree and continue" to accept the ',
@@ -219,12 +219,12 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       agreeAndContinue: 'Agree and continue',
       continueLabel: 'Continue',
       voiceScript:
-        'Welcome to Real Estate. Please choose your language and tap Continue to proceed.',
+        'Welcome to AbodeMe. Please choose your language and tap Continue to proceed.',
     },
     phoneEntry: {
       title: 'Enter your phone number',
-      subtitle: 'Real Estate will send an SMS message to verify your phone number.',
-      subtitlePrefix: 'Real Estate will need to verify your phone number.',
+      subtitle: 'AbodeMe will send an SMS message to verify your phone number.',
+      subtitlePrefix: 'AbodeMe will need to verify your phone number.',
       whatsMyNumber: "What's my number?",
       phonePlaceholder: 'Phone number',
       chooseCountry: 'Choose a country',
@@ -258,18 +258,18 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
     legalModal: {
       privacyTitle: 'Privacy Policy',
       privacyBody:
-        'Real Estate uses your verified mobile number solely to secure your account, sync your saved homes, and connect you with verified advisors and property owners. Your number is encrypted in transit and never sold to third parties.',
+        'AbodeMe uses your verified mobile number solely to secure your account, sync your saved homes, and connect you with verified advisors and property owners. Your number is encrypted in transit and never sold to third parties.',
       termsTitle: 'Terms of Service',
       termsBody:
-        'By using Real Estate, you agree to provide accurate contact information, communicate respectfully with property owners and advisors, and follow RERA transparency standards across the platform.',
+        'By using AbodeMe, you agree to provide accurate contact information, communicate respectfully with property owners and advisors, and follow RERA transparency standards across the platform.',
       closeLabel: 'Got it',
     },
     phoneStep: {
-      headline: 'Sign in to\nReal Estate',
+      headline: 'Sign in to\nAbodeMe',
       subheadline: 'Verify your mobile number via SMS or WhatsApp to get started.',
       ownerHeadline: 'Partner Sign In',
       ownerSubheadline:
-        'Manage your Real Estate listings, media tours, and verified buyer enquiries.',
+        'Manage your AbodeMe listings, media tours, and verified buyer enquiries.',
       mobileNumberLabel: 'Mobile Number',
       selectCountryTitle: 'Select Country Code',
       useDetectedNumberLabel: 'Use phone number from SIM',
@@ -306,18 +306,18 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       ownerNameLabel: 'Partner / Full Name',
       fullNamePlaceholder: 'e.g. Aarav Sharma',
       ownerNamePlaceholder: 'e.g. Vikramaditya Oberoi',
-      completeCta: 'Continue to Real Estate',
+      completeCta: 'Continue to AbodeMe',
       ownerCompleteCta: 'Enter Partner Portal',
       savingProfile: 'Saving...',
     },
     legal: {
-      termsPrefix: 'By continuing, you agree to Real Estate’s',
+      termsPrefix: 'By continuing, you agree to AbodeMe’s',
       termsOfService: 'Terms of Service',
       andWord: 'and',
       privacyPolicy: 'Privacy Policy',
       termsSuffix: '.',
       fullNotice:
-        'By continuing, you agree to Real Estate’s Terms of Service and Privacy Policy.',
+        'By continuing, you agree to AbodeMe’s Terms of Service and Privacy Policy.',
       securityFooter: 'Verified mobile sign-in · Encrypted OTP authentication',
     },
     validation: {
@@ -329,7 +329,7 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       invalid_phone:
         'Please enter a valid mobile number with the right number of digits for your country.',
       phone_exists:
-        'This mobile number is already linked to another Real Estate account.',
+        'This mobile number is already linked to another AbodeMe account.',
       invalid_otp:
         'The 6-digit verification code is incorrect. Please check and try again.',
       otp_expired:
@@ -353,7 +353,7 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
     },
   },
   hi: {
-    brandName: 'Real Estate',
+    brandName: 'AbodeMe',
     brandTagline: 'सत्यापित घर और प्रॉपर्टी',
     ownerPortalBadge: 'पार्टनर पोर्टल',
     languageLabel: 'भाषा',
@@ -373,21 +373,21 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
     },
     voiceLocale: 'hi-IN',
     voiceWelcomeScript:
-      'रियल एस्टेट में आपका स्वागत है। लॉग इन करने के लिए अपना मोबाइल नंबर दर्ज करें और एसएमएस कोड के लिए मोबाइल नंबर से जारी रखें पर टैप करें, या व्हाट्सऐप पर कोड पाने के लिए व्हाट्सऐप से जारी रखें चुनें।',
+      'अबोडमी में आपका स्वागत है। लॉग इन करने के लिए अपना मोबाइल नंबर दर्ज करें और एसएमएस कोड के लिए मोबाइल नंबर से जारी रखें पर टैप करें, या व्हाट्सऐप पर कोड पाने के लिए व्हाट्सऐप से जारी रखें चुनें।',
     voiceOtpScript:
       'आगे बढ़ने के लिए कृपया अपने मोबाइल नंबर पर भेजा गया 6 अंकों का सत्यापन कोड दर्ज करें।',
     voiceNameScript:
-      'अपना रियल एस्टेट खाता पूरा करने के लिए कृपया अपना पूरा नाम दर्ज करें।',
+      'अपना अबोडमी खाता पूरा करने के लिए कृपया अपना पूरा नाम दर्ज करें।',
     voicePlayLabel: 'सुनें',
     voiceReplayLabel: 'फिर से सुनें',
     voiceStopLabel: 'आवाज़ बंद करें',
     voiceSpeakingLabel: 'बोल रहा है...',
     liquidStart: {
-      headline: 'Real Estate में साइन इन करें',
+      headline: 'AbodeMe में साइन इन करें',
       subheadline: 'आगे बढ़ने के लिए अपनी भाषा चुनें और अपना मोबाइल नंबर दर्ज करें।',
       continueCta: 'आगे बढ़ें',
       combinedVoiceScript:
-        'रियल एस्टेट में आपका स्वागत है। आगे बढ़ने के लिए कृपया अपनी भाषा चुनें और अपना मोबाइल नंबर दर्ज करें।',
+        'अबोडमी में आपका स्वागत है। आगे बढ़ने के लिए कृपया अपनी भाषा चुनें और अपना मोबाइल नंबर दर्ज करें।',
       legalLead: 'आगे बढ़कर, आप हमारी ',
       privacyPolicy: 'गोपनीयता नीति',
       legalAnd: ' और ',
@@ -395,7 +395,7 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       legalEnd: ' स्वीकार करते हैं।',
     },
     welcomeStep: {
-      title: 'Real Estate में आपका स्वागत है',
+      title: 'AbodeMe में आपका स्वागत है',
       legalLead: 'हमारी ',
       privacyPolicy: 'गोपनीयता नीति',
       legalMiddle: ' पढ़ें। स्वीकार करने के लिए "सहमति दें और आगे बढ़ें" पर टैप करें: ',
@@ -404,12 +404,12 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       agreeAndContinue: 'सहमति दें और आगे बढ़ें',
       continueLabel: 'आगे बढ़ें',
       voiceScript:
-        'रियल एस्टेट में आपका स्वागत है। आगे बढ़ने के लिए कृपया अपनी भाषा चुनें और आगे बढ़ें पर टैप करें।',
+        'अबोडमी में आपका स्वागत है। आगे बढ़ने के लिए कृपया अपनी भाषा चुनें और आगे बढ़ें पर टैप करें।',
     },
     phoneEntry: {
       title: 'अपना फ़ोन नंबर दर्ज करें',
-      subtitle: 'Real Estate आपका फ़ोन नंबर सत्यापित करने के लिए एक एसएमएस भेजेगा।',
-      subtitlePrefix: 'Real Estate को आपका फ़ोन नंबर सत्यापित करना होगा।',
+      subtitle: 'AbodeMe आपका फ़ोन नंबर सत्यापित करने के लिए एक एसएमएस भेजेगा।',
+      subtitlePrefix: 'AbodeMe को आपका फ़ोन नंबर सत्यापित करना होगा।',
       whatsMyNumber: 'मेरा नंबर क्या है?',
       phonePlaceholder: 'फ़ोन नंबर',
       chooseCountry: 'देश चुनें',
@@ -443,18 +443,18 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
     legalModal: {
       privacyTitle: 'गोपनीयता नीति',
       privacyBody:
-        'Real Estate आपके सत्यापित मोबाइल नंबर का उपयोग केवल आपके खाते को सुरक्षित रखने, आपकी सेव की गई प्रॉपर्टी सिंक करने और आपको सत्यापित सलाहकारों व मालिकों से जोड़ने के लिए करता है। आपका नंबर सुरक्षित रूप से एन्क्रिप्ट रहता है।',
+        'AbodeMe आपके सत्यापित मोबाइल नंबर का उपयोग केवल आपके खाते को सुरक्षित रखने, आपकी सेव की गई प्रॉपर्टी सिंक करने और आपको सत्यापित सलाहकारों व मालिकों से जोड़ने के लिए करता है। आपका नंबर सुरक्षित रूप से एन्क्रिप्ट रहता है।',
       termsTitle: 'सेवा की शर्तें',
       termsBody:
-        'Real Estate का उपयोग करके आप सही संपर्क विवरण देने, प्रॉपर्टी मालिकों व सलाहकारों से सम्मानपूर्वक संवाद करने और प्लेटफ़ॉर्म पर RERA पारदर्शिता नियमों का पालन करने के लिए सहमत होते हैं।',
+        'AbodeMe का उपयोग करके आप सही संपर्क विवरण देने, प्रॉपर्टी मालिकों व सलाहकारों से सम्मानपूर्वक संवाद करने और प्लेटफ़ॉर्म पर RERA पारदर्शिता नियमों का पालन करने के लिए सहमत होते हैं।',
       closeLabel: 'समझ गया',
     },
     phoneStep: {
-      headline: 'Real Estate में\nसाइन इन करें',
+      headline: 'AbodeMe में\nसाइन इन करें',
       subheadline: 'शुरू करने के लिए एसएमएस या व्हाट्सऐप के ज़रिए अपना मोबाइल नंबर सत्यापित करें।',
       ownerHeadline: 'पार्टनर साइन इन',
       ownerSubheadline:
-        'अपनी Real Estate प्रॉपर्टी लिस्टिंग, मीडिया टूर और सत्यापित खरीदार पूछताछ प्रबंधित करें।',
+        'अपनी AbodeMe प्रॉपर्टी लिस्टिंग, मीडिया टूर और सत्यापित खरीदार पूछताछ प्रबंधित करें।',
       mobileNumberLabel: 'मोबाइल नंबर',
       selectCountryTitle: 'देश का कोड चुनें',
       useDetectedNumberLabel: 'सिम से मोबाइल नंबर चुनें',
@@ -491,18 +491,18 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       ownerNameLabel: 'पार्टनर / पूरा नाम',
       fullNamePlaceholder: 'जैसे आरव शर्मा',
       ownerNamePlaceholder: 'जैसे विक्रमादित्य ओबेरॉय',
-      completeCta: 'Real Estate में आगे बढ़ें',
+      completeCta: 'AbodeMe में आगे बढ़ें',
       ownerCompleteCta: 'पार्टनर पोर्टल खोलें',
       savingProfile: 'सहेजा जा रहा है...',
     },
     legal: {
-      termsPrefix: 'आगे बढ़कर, आप Real Estate की',
+      termsPrefix: 'आगे बढ़कर, आप AbodeMe की',
       termsOfService: 'सेवा की शर्तों',
       andWord: 'और',
       privacyPolicy: 'गोपनीयता नीति',
       termsSuffix: ' से सहमत होते हैं।',
       fullNotice:
-        'आगे बढ़कर, आप Real Estate की सेवा की शर्तों और गोपनीयता नीति से सहमत होते हैं।',
+        'आगे बढ़कर, आप AbodeMe की सेवा की शर्तों और गोपनीयता नीति से सहमत होते हैं।',
       securityFooter: 'सत्यापित मोबाइल साइन-इन · सुरक्षित ओटीपी प्रमाणीकरण',
     },
     validation: {
@@ -514,7 +514,7 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       invalid_phone:
         'कृपया चुने हुए देश के अनुसार सही अंकों वाला मान्य मोबाइल नंबर दर्ज करें।',
       phone_exists:
-        'यह मोबाइल नंबर पहले से किसी अन्य Real Estate खाते से जुड़ा हुआ है।',
+        'यह मोबाइल नंबर पहले से किसी अन्य AbodeMe खाते से जुड़ा हुआ है।',
       invalid_otp:
         'दर्ज किया गया 6 अंकों का सत्यापन कोड गलत है। कृपया जाँच कर फिर से प्रयास करें।',
       otp_expired:

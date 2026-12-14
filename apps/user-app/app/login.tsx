@@ -46,7 +46,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  AUTH_COPY,
   AUTH_LANGUAGE_OPTIONS,
   PHONE_COUNTRY_CODES,
   buildE164Phone,
@@ -73,9 +72,11 @@ import { TactilePressable } from '../components/ui/TactilePressable';
 import { DEV_BYPASS_USER_ID, saveUserProfile } from '../services/userProfileStore';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
 import {
-  speakLoginWelcome,
-  speakSequentialPrompts,
+  clearPreloadedLoginVoices,
+  playLoginStepVoice,
+  preloadLoginVoices,
   stopLoginVoice,
+  type LoginVoiceStep,
 } from '../utils/loginVoiceGuide';
 import {
   detectPhoneNumberFromDevice,
@@ -721,12 +722,12 @@ export default function UserLoginScreen() {
     void stopLoginVoice();
   }, [clearVoiceTimer]);
 
-  const startSingleVoice = useCallback(
-    (targetLang: AuthLanguage, script: string) => {
+  const startStepVoice = useCallback(
+    (targetStep: LoginVoiceStep, targetLang: AuthLanguage) => {
       clearVoiceTimer();
       const session = ++voiceSessionRef.current;
 
-      void speakLoginWelcome(targetLang, script, {
+      void playLoginStepVoice(targetStep, targetLang, {
         onStart: () => {
           if (mountedRef.current && voiceSessionRef.current === session) {
             setIsVoiceSpeaking(true);
@@ -747,40 +748,11 @@ export default function UserLoginScreen() {
     [clearVoiceTimer]
   );
 
-  // Screen 1 plays English followed smoothly by Hindi so both audiences hear clear instructions
-  const startWelcomeBilingualVoice = useCallback(() => {
-    clearVoiceTimer();
-    const session = ++voiceSessionRef.current;
-
-    void speakSequentialPrompts(
-      [
-        { lang: 'en', text: AUTH_COPY.en.welcomeStep.voiceScript },
-        { lang: 'hi', text: AUTH_COPY.hi.welcomeStep.voiceScript },
-      ],
-      {
-        onStart: () => {
-          if (mountedRef.current && voiceSessionRef.current === session) {
-            setIsVoiceSpeaking(true);
-          }
-        },
-        onDone: () => {
-          if (mountedRef.current && voiceSessionRef.current === session) {
-            setIsVoiceSpeaking(false);
-          }
-        },
-        onError: () => {
-          if (mountedRef.current && voiceSessionRef.current === session) {
-            setIsVoiceSpeaking(false);
-          }
-        },
-      }
-    );
-  }, [clearVoiceTimer]);
-
-  // Mount lifecycle: start ambient liquid glass drift + EN->HI welcome audio
+  // Mount lifecycle: start ambient liquid glass drift, preload MP3 assets, and play bilingual welcome audio
   useEffect(() => {
     mountedRef.current = true;
     setAuthLanguage('en');
+    void preloadLoginVoices();
 
     orb1Float.value = withRepeat(
       withSequence(
@@ -817,7 +789,7 @@ export default function UserLoginScreen() {
       ) {
         return;
       }
-      startWelcomeBilingualVoice();
+      startStepVoice('welcome', languageRef.current);
     }, 340);
 
     return () => {
@@ -835,6 +807,7 @@ export default function UserLoginScreen() {
       cancelAnimation(headerBackProgress);
       cancelAnimation(shakeX);
       void stopLoginVoice();
+      void clearPreloadedLoginVoices();
       setAuthOnboardingPending(false);
     };
   }, [
@@ -844,7 +817,7 @@ export default function UserLoginScreen() {
     orb1Float,
     orb2Float,
     shakeX,
-    startWelcomeBilingualVoice,
+    startStepVoice,
     transitionProgress,
   ]);
 
@@ -865,26 +838,33 @@ export default function UserLoginScreen() {
     return () => clearInterval(timer);
   }, [resendSeconds]);
 
-  // Step 2 (`phone`): Focus input cleanly after slide settles + auto-play Phone voice if armed
+  // Steps 2–4 (`phone`, `otp`, `name`): Focus the active input after slide settles + auto-play localized voice if armed
   useEffect(() => {
-    if (step !== 'phone') return;
-    let cancelled = false;
+    if (step === 'welcome') return;
 
-    const cancelFocus = focusFieldAfterSlide(phoneInputRef, () => cancelled);
+    const activeStep = step;
+    const fieldRef =
+      activeStep === 'phone'
+        ? phoneInputRef
+        : activeStep === 'otp'
+          ? otpInputRef
+          : nameInputRef;
+
+    let cancelled = false;
+    const cancelFocus = focusFieldAfterSlide(fieldRef, () => cancelled);
 
     let voiceDelay: ReturnType<typeof setTimeout> | null = null;
     if (voiceAutoplayEnabledRef.current && AppState.currentState === 'active') {
       const activeLang = languageRef.current;
-      const activeCopy = getAuthCopy(activeLang);
       voiceDelay = setTimeout(() => {
         if (
           !cancelled &&
           mountedRef.current &&
           voiceAutoplayEnabledRef.current &&
-          stepRef.current === 'phone' &&
+          stepRef.current === activeStep &&
           AppState.currentState === 'active'
         ) {
-          startSingleVoice(activeLang, activeCopy.phoneEntry.voiceScript);
+          startStepVoice(activeStep, activeLang);
         }
       }, 240);
     }
@@ -894,69 +874,7 @@ export default function UserLoginScreen() {
       cancelFocus();
       if (voiceDelay) clearTimeout(voiceDelay);
     };
-  }, [step, startSingleVoice]);
-
-  // Step 3 (`otp`): Auto-open numeric keyboard after slide settles + play OTP voice if armed
-  useEffect(() => {
-    if (step !== 'otp') return;
-    let cancelled = false;
-
-    const cancelFocus = focusFieldAfterSlide(otpInputRef, () => cancelled);
-
-    let voiceDelay: ReturnType<typeof setTimeout> | null = null;
-    if (voiceAutoplayEnabledRef.current && AppState.currentState === 'active') {
-      const activeLang = languageRef.current;
-      const activeCopy = getAuthCopy(activeLang);
-      voiceDelay = setTimeout(() => {
-        if (
-          !cancelled &&
-          mountedRef.current &&
-          voiceAutoplayEnabledRef.current &&
-          stepRef.current === 'otp' &&
-          AppState.currentState === 'active'
-        ) {
-          startSingleVoice(activeLang, activeCopy.voiceOtpScript);
-        }
-      }, 240);
-    }
-
-    return () => {
-      cancelled = true;
-      cancelFocus();
-      if (voiceDelay) clearTimeout(voiceDelay);
-    };
-  }, [step, startSingleVoice]);
-
-  // Step 4 (`name`): Focus full name input reliably after slide settles + play Name voice if armed
-  useEffect(() => {
-    if (step !== 'name') return;
-    let cancelled = false;
-
-    const cancelFocus = focusFieldAfterSlide(nameInputRef, () => cancelled);
-
-    let voiceDelay: ReturnType<typeof setTimeout> | null = null;
-    if (voiceAutoplayEnabledRef.current && AppState.currentState === 'active') {
-      const activeLang = languageRef.current;
-      const activeCopy = getAuthCopy(activeLang);
-      voiceDelay = setTimeout(() => {
-        if (
-          !cancelled &&
-          mountedRef.current &&
-          voiceAutoplayEnabledRef.current &&
-          stepRef.current === 'name' &&
-          AppState.currentState === 'active'
-        ) {
-          startSingleVoice(activeLang, activeCopy.voiceNameScript);
-        }
-      }, 240);
-    }
-
-    return () => {
-      cancelled = true;
-      cancelFocus();
-      if (voiceDelay) clearTimeout(voiceDelay);
-    };
-  }, [step, startSingleVoice]);
+  }, [step, startStepVoice]);
 
   const transitionRafRef = useRef<number | null>(null);
 
@@ -1122,20 +1040,8 @@ export default function UserLoginScreen() {
 
     voiceAutoplayEnabledRef.current = true;
     setIsVoiceAutoplayArmed(true);
-
-    if (step === 'welcome') {
-      startSingleVoice(language, copy.welcomeStep.voiceScript);
-      return;
-    }
-
-    const script =
-      step === 'phone'
-        ? copy.phoneEntry.voiceScript
-        : step === 'otp'
-          ? copy.voiceOtpScript
-          : copy.voiceNameScript;
-    startSingleVoice(language, script);
-  }, [copy, haltVoice, isVoiceSpeaking, language, startSingleVoice, step]);
+    startStepVoice(step, language);
+  }, [haltVoice, isVoiceSpeaking, language, startStepVoice, step]);
 
   const handleSelectLanguage = useCallback(
     (nextCode: AuthLanguage) => {
@@ -1143,13 +1049,8 @@ export default function UserLoginScreen() {
       triggerSelectionHaptic();
       const resolved = setAuthLanguage(nextCode);
       setLanguage(resolved);
-
-      if (voiceAutoplayEnabledRef.current && stepRef.current === 'welcome') {
-        const nextCopy = getAuthCopy(resolved);
-        startSingleVoice(resolved, nextCopy.welcomeStep.voiceScript);
-      }
     },
-    [language, startSingleVoice]
+    [language]
   );
 
   // Silent tap device number detection (Expo Go crash-free)
@@ -1908,7 +1809,7 @@ export default function UserLoginScreen() {
                 ]}
                 onPress={() => void handleSendOtp('sms')}
                 disabled={!isPhoneValid || isSending}
-                accessibilityLabel={copy.welcomeStep.continueLabel}
+                accessibilityLabel={copy.phoneEntry.nextButton}
               >
                 {sendingChannel === 'sms' ? (
                   <ActivityIndicator color={colors.brandForeground} />
@@ -1919,7 +1820,7 @@ export default function UserLoginScreen() {
                       !isPhoneValid && styles.primaryCtaTextInactive,
                     ]}
                   >
-                    {copy.welcomeStep.continueLabel}
+                    {copy.phoneEntry.nextButton}
                   </Text>
                 )}
               </TactilePressable>

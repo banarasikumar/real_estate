@@ -82,6 +82,7 @@ export interface MobileTriStateBottomSheetProps {
   onSelectProperty: (property: any) => void;
   onCheckAvailability?: (property: any) => void;
   onToggleFavorite: (id: string) => void;
+  onLongPressFavorite?: (id: string) => void;
   isSaved: (id: string) => boolean;
   savedIds?: Set<string>;
   listType: 'SALE' | 'RENT' | string;
@@ -251,13 +252,14 @@ CardHeartBurst.displayName = 'CardHeartBurst';
 interface CardHeartButtonProps {
   isFavorite: boolean;
   onPress: (e: any) => void;
+  onLongPress?: (e: any) => void;
 }
 
 /**
  * Tap-activated Brand Rose spring heart:
  * Zero Reanimated shared values allocated while scrolling; mounts spring burst only on tap.
  */
-const CardHeartButton = React.memo<CardHeartButtonProps>(({ isFavorite, onPress }) => {
+const CardHeartButton = React.memo<CardHeartButtonProps>(({ isFavorite, onPress, onLongPress }) => {
   const { colors } = useAppTheme();
   const [burstState, setBurstState] = useState<{ key: number; showHalo: boolean } | null>(null);
 
@@ -279,6 +281,8 @@ const CardHeartButton = React.memo<CardHeartButtonProps>(({ isFavorite, onPress 
   return (
     <Pressable
       onPress={handlePress}
+      onLongPress={onLongPress}
+      delayLongPress={300}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       accessibilityRole="button"
       accessibilityState={{ selected: isFavorite }}
@@ -321,6 +325,7 @@ interface LuxuryPropertyCardProps {
   onSelect: (property: any) => void;
   onCheckAvailability?: (property: any) => void;
   onToggleFavorite: (id: string) => void;
+  onLongPressFavorite?: (id: string) => void;
 }
 
 const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
@@ -333,6 +338,7 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
   onSelect,
   onCheckAvailability,
   onToggleFavorite,
+  onLongPressFavorite,
 }) => {
   const { colors, shadows } = useAppTheme();
   const hasVideo = useMemo(() => hasPropertyVideoTour(property), [property]);
@@ -482,6 +488,16 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
     [property.id, onToggleFavorite]
   );
 
+  const handleFavoriteLongPress = useCallback(
+    (e: any) => {
+      if (!onLongPressFavorite) return;
+      e?.stopPropagation?.();
+      triggerSelectionHaptic();
+      onLongPressFavorite(property.id);
+    },
+    [property.id, onLongPressFavorite]
+  );
+
   const handleCallPress = useCallback(() => {
     triggerSelectionHaptic();
     const rawPhone = property.phone || getEnrichedPropertyDetails(property).agent.phone;
@@ -580,7 +596,11 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
         )}
 
         {/* Top-Right Tap-Activated Spring Heart */}
-        <CardHeartButton isFavorite={isFavorite} onPress={handleFavoritePress} />
+        <CardHeartButton
+          isFavorite={isFavorite}
+          onPress={handleFavoritePress}
+          onLongPress={onLongPressFavorite ? handleFavoriteLongPress : undefined}
+        />
 
         {/* Bottom Airbnb-Style Expanding Pill Pagination Dots */}
         <View style={styles.dotsContainer} pointerEvents="none">
@@ -687,6 +707,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   onSelectProperty,
   onCheckAvailability,
   onToggleFavorite,
+  onLongPressFavorite,
   isSaved,
   savedIds,
   listType,
@@ -1626,6 +1647,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
           onSelect={onSelectProperty}
           onCheckAvailability={onCheckAvailability}
           onToggleFavorite={onToggleFavorite}
+          onLongPressFavorite={onLongPressFavorite}
         />
       </View>
     ),
@@ -1638,6 +1660,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       onSelectProperty,
       onCheckAvailability,
       onToggleFavorite,
+      onLongPressFavorite,
     ]
   );
 

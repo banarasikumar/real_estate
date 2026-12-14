@@ -17,6 +17,7 @@ import { triggerSelectionHaptic } from '../../utils/haptics';
 export interface SpringHeartButtonProps {
   isSaved: boolean;
   onToggle: () => void;
+  onLongPress?: () => void;
   variant?: 'glass' | 'surface';
   size?: number;
   accessibilityLabel?: string;
@@ -28,6 +29,7 @@ export interface SpringHeartButtonProps {
 const SpringHeartButtonComponent: React.FC<SpringHeartButtonProps> = ({
   isSaved,
   onToggle,
+  onLongPress,
   variant = 'glass',
   size = 36,
   accessibilityLabel,
@@ -74,6 +76,16 @@ const SpringHeartButtonComponent: React.FC<SpringHeartButtonProps> = ({
     [isSaved, onToggle, iconScale, haloScale, haloOpacity]
   );
 
+  const handleLongPress = useCallback(
+    (e: any) => {
+      if (!onLongPress) return;
+      e?.stopPropagation?.();
+      triggerSelectionHaptic();
+      onLongPress();
+    },
+    [onLongPress]
+  );
+
   const iconAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: iconScale.value }],
   }));
@@ -114,6 +126,8 @@ const SpringHeartButtonComponent: React.FC<SpringHeartButtonProps> = ({
     <TouchableOpacity
       activeOpacity={0.85}
       onPress={handlePress}
+      onLongPress={onLongPress ? handleLongPress : undefined}
+      delayLongPress={300}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       accessibilityRole="button"
       accessibilityState={{ selected: isSaved }}

@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import type { ChatMessage, Conversation, Profile, SavedCollectionWithItems } from '@repo/api';
 import type { ThemePreference } from '@real-estate/theme';
@@ -9,6 +10,7 @@ const CHAT_PREFS_FILE = 'concierge-chat-prefs.json';
 const APP_PREFS_FILE = 'app-ui-prefs.json';
 const USER_PROFILE_CACHE_FILE = 'user-profile-cache.json';
 const SAVED_COLLECTIONS_FILE = 'saved-collections.json';
+const SAVED_PROPERTIES_FILE = 'saved-properties.json';
 const RECENTLY_VIEWED_FILE = 'recently-viewed-properties.json';
 const MAX_RECENTLY_VIEWED = 12;
 const CHAT_CACHE_DIR = 'chat-cache';
@@ -33,6 +35,10 @@ function getDocFile(relativePath: string): File {
   return new File(Paths.document, ...parts);
 }
 
+function webStorageKey(fileName: string): string {
+  return `agy_userapp_${safeKey(fileName)}`;
+}
+
 function readJsonStore(fileName: string): Record<string, unknown> {
   const cached = memoryCache.get(fileName);
   if (cached) {
@@ -40,13 +46,18 @@ function readJsonStore(fileName: string): Record<string, unknown> {
   }
 
   try {
-    const file = getDocFile(fileName);
-    if (!file.exists) {
-      const empty: Record<string, unknown> = {};
-      memoryCache.set(fileName, empty);
-      return empty;
+    let raw: string | null = null;
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+        raw = window.localStorage.getItem(webStorageKey(fileName));
+      }
+    } else {
+      const file = getDocFile(fileName);
+      if (file.exists) {
+        raw = file.textSync();
+      }
     }
-    const raw = file.textSync();
+
     if (!raw || !raw.trim()) {
       const empty: Record<string, unknown> = {};
       memoryCache.set(fileName, empty);
@@ -69,13 +80,20 @@ function readJsonStore(fileName: string): Record<string, unknown> {
 function writeJsonStore(fileName: string, data: Record<string, unknown>): void {
   memoryCache.set(fileName, data);
   try {
+    const serialized = JSON.stringify(data);
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+        window.localStorage.setItem(webStorageKey(fileName), serialized);
+      }
+      return;
+    }
     const file = getDocFile(fileName);
     if (!file.exists) {
       file.create({ intermediates: true, overwrite: true });
     }
-    file.writeSync(JSON.stringify(data));
+    file.writeSync(serialized);
   } catch {
-    // Graceful fallback to in-memory cache if filesystem write fails
+    // Graceful fallback to in-memory cache if filesystem/localStorage write fails
   }
 }
 
@@ -378,6 +396,25 @@ export interface RecentlyViewedProperty {
   viewedAt: number;
 }
 
+const recentlyViewedListeners = new Set<() => void>();
+
+function emitRecentlyViewedChanged(): void {
+  recentlyViewedListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
+export function subscribeRecentlyViewedChanges(listener: () => void): () => void {
+  recentlyViewedListeners.add(listener);
+  return () => {
+    recentlyViewedListeners.delete(listener);
+  };
+}
+
 export function getRecentlyViewedProperties(): RecentlyViewedProperty[] {
   const store = readJsonStore(RECENTLY_VIEWED_FILE);
   return Array.isArray(store.items) ? (store.items as RecentlyViewedProperty[]) : [];
@@ -396,12 +433,47 @@ export function recordRecentlyViewedProperty(
   const payload = { items: next };
   memoryCache.set(RECENTLY_VIEWED_FILE, payload as unknown as Record<string, unknown>);
   scheduleAsyncJsonWrite(RECENTLY_VIEWED_FILE, payload, 200);
+  emitRecentlyViewedChanged();
   return next;
 }
 
 export function clearRecentlyViewedProperties(): void {
   const payload = { items: [] };
   writeJsonStore(RECENTLY_VIEWED_FILE, payload as unknown as Record<string, unknown>);
+  emitRecentlyViewedChanged();
+}
+
+export function removeRecentlyViewedProperty(propertyId: string): {
+  items: RecentlyViewedProperty[];
+  previousItems: RecentlyViewedProperty[];
+  removed: RecentlyViewedProperty | null;
+} {
+  const previousItems = getRecentlyViewedProperties();
+  if (!propertyId) {
+    return { items: previousItems, previousItems, removed: null };
+  }
+  const targetId = String(propertyId);
+  const removed = previousItems.find((p) => String(p.id) === targetId) ?? null;
+  if (!removed) {
+    return { items: previousItems, previousItems, removed: null };
+  }
+  const items = previousItems.filter((p) => String(p.id) !== targetId);
+  writeJsonStore(RECENTLY_VIEWED_FILE, {
+    items,
+  } as unknown as Record<string, unknown>);
+  emitRecentlyViewedChanged();
+  return { items, previousItems, removed };
+}
+
+export function restoreRecentlyViewedSnapshot(
+  items: RecentlyViewedProperty[]
+): RecentlyViewedProperty[] {
+  const safeItems = Array.isArray(items) ? items.slice(0, MAX_RECENTLY_VIEWED) : [];
+  writeJsonStore(RECENTLY_VIEWED_FILE, {
+    items: safeItems,
+  } as unknown as Record<string, unknown>);
+  emitRecentlyViewedChanged();
+  return safeItems;
 }
 
 const VALID_CURRENCIES: readonly DisplayCurrency[] = ['INR', 'USD', 'AED'];
@@ -619,5 +691,137 @@ export function saveLocalCollectionsSnapshot(
   writeJsonStore(SAVED_COLLECTIONS_FILE, {
     ...store,
     [collectionsScopeKey(userId)]: collections,
+  });
+}
+
+export interface PersistedSavedProperty {
+  id: string;
+  title: string;
+  price: number;
+  prop_type?: string;
+  list_type?: string;
+  bedrooms?: number;
+  bathrooms?: number;
+  area_sqft?: number;
+  address?: string;
+  city?: string;
+  property_media?: { url: string }[];
+  statusBadge?: {
+    type: 'price_drop' | 'new' | 'contract';
+    label: string;
+    sublabel?: string;
+  };
+  [key: string]: any;
+}
+
+export function getLocalSavedPropertiesSnapshot(
+  userId?: string | null
+): PersistedSavedProperty[] {
+  const store = readJsonStore(SAVED_PROPERTIES_FILE);
+  const raw = store[collectionsScopeKey(userId)];
+  return Array.isArray(raw) ? (raw as PersistedSavedProperty[]) : [];
+}
+
+export function saveLocalSavedPropertiesSnapshot(
+  items: PersistedSavedProperty[],
+  userId?: string | null
+): void {
+  const store = readJsonStore(SAVED_PROPERTIES_FILE);
+  writeJsonStore(SAVED_PROPERTIES_FILE, {
+    ...store,
+    [collectionsScopeKey(userId)]: items,
+  });
+}
+
+export function hasSeededSavedDemo(userId?: string | null): boolean {
+  const store = readJsonStore(APP_PREFS_FILE);
+  const seededMap = store.seededSavedDemo as Record<string, unknown> | undefined;
+  return Boolean(seededMap?.[collectionsScopeKey(userId)]);
+}
+
+export function markSeededSavedDemo(userId?: string | null): void {
+  const store = readJsonStore(APP_PREFS_FILE);
+  const seededMap =
+    store.seededSavedDemo && typeof store.seededSavedDemo === 'object'
+      ? (store.seededSavedDemo as Record<string, unknown>)
+      : {};
+  writeJsonStore(APP_PREFS_FILE, {
+    ...store,
+    seededSavedDemo: {
+      ...seededMap,
+      [collectionsScopeKey(userId)]: true,
+    },
+  });
+}
+
+export function getLastUsedCollectionId(userId?: string | null): string | null {
+  const store = readJsonStore(APP_PREFS_FILE);
+  const map = store.lastUsedCollectionByScope as Record<string, unknown> | undefined;
+  const val = map?.[collectionsScopeKey(userId)];
+  return typeof val === 'string' && val.trim().length > 0 ? val : null;
+}
+
+export function setLastUsedCollectionId(
+  collectionId: string | null,
+  userId?: string | null
+): void {
+  const store = readJsonStore(APP_PREFS_FILE);
+  const map =
+    store.lastUsedCollectionByScope && typeof store.lastUsedCollectionByScope === 'object'
+      ? (store.lastUsedCollectionByScope as Record<string, unknown>)
+      : {};
+  const nextMap = { ...map };
+  const key = collectionsScopeKey(userId);
+  if (collectionId) {
+    nextMap[key] = collectionId;
+  } else {
+    delete nextMap[key];
+  }
+  writeJsonStore(APP_PREFS_FILE, {
+    ...store,
+    lastUsedCollectionByScope: nextMap,
+  });
+}
+
+export function getCollectionCoverMap(
+  userId?: string | null
+): Record<string, string> {
+  const store = readJsonStore(APP_PREFS_FILE);
+  const byScope = store.collectionCoverByScope as Record<string, unknown> | undefined;
+  const scoped = byScope?.[collectionsScopeKey(userId)];
+  if (!scoped || typeof scoped !== 'object') return {};
+  const result: Record<string, string> = {};
+  for (const [k, v] of Object.entries(scoped as Record<string, unknown>)) {
+    if (typeof v === 'string' && v.trim().length > 0) {
+      result[k] = v;
+    }
+  }
+  return result;
+}
+
+export function setCollectionCoverPreference(
+  collectionId: string,
+  propertyId: string | null,
+  userId?: string | null
+): void {
+  if (!collectionId) return;
+  const store = readJsonStore(APP_PREFS_FILE);
+  const byScope =
+    store.collectionCoverByScope && typeof store.collectionCoverByScope === 'object'
+      ? (store.collectionCoverByScope as Record<string, Record<string, string>>)
+      : {};
+  const key = collectionsScopeKey(userId);
+  const nextScope = { ...(byScope[key] || {}) };
+  if (propertyId && String(propertyId).trim().length > 0) {
+    nextScope[collectionId] = String(propertyId);
+  } else {
+    delete nextScope[collectionId];
+  }
+  writeJsonStore(APP_PREFS_FILE, {
+    ...store,
+    collectionCoverByScope: {
+      ...byScope,
+      [key]: nextScope,
+    },
   });
 }

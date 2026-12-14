@@ -34,6 +34,7 @@ export interface RecommendationEditorialCardProps {
   variant?: EditorialCardVariant;
   onPress?: () => void;
   onSaveToggle?: () => void;
+  onSaveLongPress?: () => void;
   isSaved?: boolean;
   style?: StyleProp<ViewStyle>;
   velocityBadge?: string;
@@ -73,6 +74,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
   variant,
   onPress,
   onSaveToggle,
+  onSaveLongPress,
   isSaved = false,
   style,
   velocityBadge,
@@ -176,6 +178,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
                 <SpringHeartButton
                   isSaved={isSaved}
                   onToggle={onSaveToggle}
+                  onLongPress={onSaveLongPress}
                   variant="glass"
                   size={36}
                 />
@@ -276,6 +279,7 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
               <SpringHeartButton
                 isSaved={isSaved}
                 onToggle={onSaveToggle}
+                onLongPress={onSaveLongPress}
                 variant="glass"
                 size={36}
               />
@@ -359,117 +363,120 @@ const RecommendationEditorialCardComponent: React.FC<RecommendationEditorialCard
   const isVelocityTrending = Boolean(cleanVelocity);
 
   return (
-    <TactilePressable
-      swipeSafe
-      scaleTo={0.98}
-      opacityTo={0.94}
-      onPress={onPress}
-      accessibilityLabel={`${item?.title || 'Curated Residence'}, ${formattedCompactPrice}`}
-      style={[styles.railCard, style]}
-    >
-      <View style={styles.railMediaWrap}>
-        <Image
-          source={{ uri: primaryPhoto }}
-          fadeDuration={0}
-          style={styles.railImage}
-          resizeMode="cover"
-        />
-
-        {/* Top Row Overlays */}
-        <View pointerEvents="box-none" style={styles.railTopOverlay}>
-          <View
-            style={[
-              styles.glassMatchBadge,
-              isVelocityTrending && styles.velocityRosePill,
-            ]}
-          >
-            <Ionicons
-              name={
-                isVelocityTrending
-                  ? cleanVelocity.toLowerCase().includes('price')
-                    ? 'trending-down'
-                    : 'flame'
-                  : 'sparkles'
-              }
-              size={11}
-              color={isVelocityTrending ? '#ffffff' : '#E86A54'}
-              style={styles.pillIcon}
-            />
-            <Text style={styles.glassMatchText} numberOfLines={1}>
-              {isVelocityTrending ? cleanVelocity : `${score}% Match`}
-            </Text>
-          </View>
-
-          {onSaveToggle && (
-            <SpringHeartButton
-              isSaved={isSaved}
-              onToggle={onSaveToggle}
-              variant="glass"
-              size={34}
-            />
-          )}
-        </View>
-
-        {/* Bottom Photo Count Indicator */}
-        <View pointerEvents="none" style={styles.photoCountBadge}>
-          <Ionicons
-            name="images-outline"
-            size={11}
-            color="#ffffff"
-            style={{ marginRight: 4 }}
+    <View style={[styles.railCard, style]}>
+      <TactilePressable
+        swipeSafe
+        scaleTo={0.98}
+        opacityTo={0.94}
+        onPress={onPress}
+        accessibilityLabel={`${item?.title || 'Curated Residence'}, ${formattedCompactPrice}`}
+      >
+        <View style={styles.railMediaWrap}>
+          <Image
+            source={{ uri: primaryPhoto }}
+            fadeDuration={0}
+            style={styles.railImage}
+            resizeMode="cover"
           />
-          <Text style={styles.photoCountText}>{photos.length}</Text>
-        </View>
-      </View>
 
-      {/* Clean White Body */}
-      <View style={styles.railBody}>
-        <View style={styles.lightPriceRow}>
-          <Text style={styles.railPriceText}>{formattedCompactPrice}</Text>
-          <View style={styles.listTag}>
-            <Text style={styles.listTagText}>{isRent ? 'LEASE' : 'SALE'}</Text>
-          </View>
-        </View>
-
-        <Text style={styles.railTitleText} numberOfLines={1}>
-          {item?.title || 'Luxury Residence'}
-        </Text>
-
-        {item?.address ? (
-          <View style={styles.lightAddressRow}>
+          {/* Bottom Photo Count Indicator */}
+          <View pointerEvents="none" style={styles.photoCountBadge}>
             <Ionicons
-              name="location-sharp"
-              size={12}
-              color={colors.inkMuted}
-              style={styles.addressIcon}
+              name="images-outline"
+              size={11}
+              color="#ffffff"
+              style={{ marginRight: 4 }}
             />
-            <Text style={styles.lightAddressText} numberOfLines={1}>
-              {item.address}
-            </Text>
+            <Text style={styles.photoCountText}>{photos.length}</Text>
           </View>
-        ) : null}
+        </View>
 
-        {specsLine ? (
-          <Text style={styles.lightSpecsText} numberOfLines={1}>
-            {specsLine}
+        {/* Clean White Body */}
+        <View style={styles.railBody}>
+          <View style={styles.lightPriceRow}>
+            <Text style={styles.railPriceText}>{formattedCompactPrice}</Text>
+            <View style={styles.listTag}>
+              <Text style={styles.listTagText}>{isRent ? 'LEASE' : 'SALE'}</Text>
+            </View>
+          </View>
+
+          <Text style={styles.railTitleText} numberOfLines={1}>
+            {item?.title || 'Luxury Residence'}
           </Text>
-        ) : null}
 
-        {cleanReason ? (
-          <View style={styles.lightInsightRow}>
-            <Ionicons
-              name="sparkles-outline"
-              size={12}
-              color={colors.brandPrimary}
-              style={styles.insightIcon}
-            />
-            <Text style={styles.lightInsightText} numberOfLines={1}>
-              {cleanReason}
+          {item?.address ? (
+            <View style={styles.lightAddressRow}>
+              <Ionicons
+                name="location-sharp"
+                size={12}
+                color={colors.inkMuted}
+                style={styles.addressIcon}
+              />
+              <Text style={styles.lightAddressText} numberOfLines={1}>
+                {item.address}
+              </Text>
+            </View>
+          ) : null}
+
+          {specsLine ? (
+            <Text style={styles.lightSpecsText} numberOfLines={1}>
+              {specsLine}
             </Text>
-          </View>
-        ) : null}
+          ) : null}
+
+          {cleanReason ? (
+            <View style={styles.lightInsightRow}>
+              <Ionicons
+                name="sparkles-outline"
+                size={12}
+                color={colors.brandPrimary}
+                style={styles.insightIcon}
+              />
+              <Text style={styles.lightInsightText} numberOfLines={1}>
+                {cleanReason}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </TactilePressable>
+
+      {/* Top Row Overlays kept outside TactilePressable so Heart tap/long-press never collides */}
+      <View pointerEvents="box-none" style={styles.railTopOverlay}>
+        <View
+          pointerEvents="none"
+          style={[
+            styles.glassMatchBadge,
+            isVelocityTrending && styles.velocityRosePill,
+          ]}
+        >
+          <Ionicons
+            name={
+              isVelocityTrending
+                ? cleanVelocity.toLowerCase().includes('price')
+                  ? 'trending-down'
+                  : 'flame'
+                : 'sparkles'
+            }
+            size={11}
+            color={isVelocityTrending ? '#ffffff' : '#E86A54'}
+            style={styles.pillIcon}
+          />
+          <Text style={styles.glassMatchText} numberOfLines={1}>
+            {isVelocityTrending ? cleanVelocity : `${score}% Match`}
+          </Text>
+        </View>
+
+        {onSaveToggle && (
+          <SpringHeartButton
+            isSaved={isSaved}
+            onToggle={onSaveToggle}
+            onLongPress={onSaveLongPress}
+            variant="glass"
+            size={34}
+          />
+        )}
       </View>
-    </TactilePressable>
+    </View>
   );
 };
 

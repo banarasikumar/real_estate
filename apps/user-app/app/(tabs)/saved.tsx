@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback, useMemo, useRef, type Componen
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -14,15 +15,12 @@ import {
 import Animated, {
   cancelAnimation,
   useAnimatedScrollHandler,
-  useAnimatedStyle,
   useSharedValue,
-  withSpring,
-  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth, getSavedProperties, toggleSavedProperty } from '@repo/api';
+import { useAuth } from '@repo/api';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 import { SavedSkeleton } from '../../components/navigation/TabSkeletons';
 import {
@@ -36,23 +34,50 @@ import {
   extractCardPhotos,
 } from '../../components/ui/SwipeableCardPhotoCarousel';
 import {
-  AssignCollectionModal,
-  CollectionsStrip,
+  CollectionListSection,
   CreateCollectionModal,
+  getCollectionCoverInfo,
+  type CollectionCoverCandidate,
 } from '../../components/saved/CollectionsStrip';
-import { SavedCompareSheetModal } from '../../components/saved/SavedCompareSheetModal';
 import {
+  CollectionCoverPickerModal,
+  CollectionDetailHeroCard,
+} from '../../components/saved/CollectionDetailHeroCard';
+import { RecentlyViewedRail } from '../../components/saved/RecentlyViewedRail';
+import { SavedCompareSheetModal } from '../../components/saved/SavedCompareSheetModal';
+import { SavedPropertyActionSheet } from '../../components/saved/SavedPropertyActionSheet';
+import {
+  BUILTIN_FAVORITES_ID,
+  addPropertyToCollection,
+  deleteCollection,
+  isSystemCollectionId,
   refreshSavedCollections,
+  setCollectionCover,
+  toggleCollectionMembership,
   useSavedCollections,
+  type AppSavedCollection,
 } from '../../services/savedCollectionsStore';
+import {
+  emitSavedActionToast,
+  handleHeartLongPress,
+  handleHeartTap,
+  openCollectionSheetForProperty,
+  refreshSavedProperties,
+  useSavedProperties,
+} from '../../services/savedPropertiesStore';
+import { getEffectiveProfileUserId } from '../../services/userProfileStore';
 import { ALL_DEMO_PROPERTIES } from '../../data/mockProperties';
 import {
   clearRecentlyViewedProperties,
   getAppCurrencyPreference,
   getRecentlyViewedProperties,
+  removeRecentlyViewedProperty,
+  restoreRecentlyViewedSnapshot,
+  subscribeRecentlyViewedChanges,
+  type PersistedSavedProperty,
   type RecentlyViewedProperty,
 } from '../../utils/localPersistence';
-import { RADII, SPRINGS, type ShadowTokens, type ThemePalette } from '../../theme/tokens';
+import { RADII, type ShadowTokens, type ThemePalette } from '../../theme/tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import {
   formatINRCompact,
@@ -65,87 +90,7 @@ import {
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../../utils/haptics';
 import { jumpToTabSync, openPropertyInstant } from '../../utils/navigation';
 
-interface SavedPropertyItem {
-  id: string;
-  title: string;
-  price: number;
-  prop_type?: string;
-  list_type?: string;
-  bedrooms?: number;
-  bathrooms?: number;
-  area_sqft?: number;
-  address?: string;
-  city?: string;
-  property_media?: { url: string }[];
-  statusBadge?: {
-    type: 'price_drop' | 'new' | 'contract';
-    label: string;
-    sublabel?: string;
-  };
-  [key: string]: any;
-}
-
-const LUXURY_SAVED_HOMES: SavedPropertyItem[] = [
-  {
-    id: 'mum-2',
-    title: 'Lodha Park · 3 BHK Horizon Suite',
-    price: 32000000,
-    prop_type: 'APARTMENT',
-    list_type: 'SALE',
-    bedrooms: 3,
-    bathrooms: 3,
-    area_sqft: 1850,
-    address: 'Lodha Park, Worli, Mumbai',
-    city: 'Mumbai',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=900&q=85' },
-    ],
-    statusBadge: {
-      type: 'price_drop',
-      label: 'Price Reduced',
-      sublabel: '-₹15 L',
-    },
-  },
-  {
-    id: 'blr-1',
-    title: 'Prestige Golfshire Designer Villa',
-    price: 48000000,
-    prop_type: 'VILLA',
-    list_type: 'SALE',
-    bedrooms: 4,
-    bathrooms: 5,
-    area_sqft: 4500,
-    address: 'Nandi Hills Road, Devanahalli, Bangalore',
-    city: 'Bangalore',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=900&q=85' },
-    ],
-    statusBadge: {
-      type: 'new',
-      label: 'New to Market',
-    },
-  },
-  {
-    id: 'goa-1',
-    title: 'Assagao Heritage Sanctuary Villa',
-    price: 150000,
-    prop_type: 'VILLA',
-    list_type: 'RENT',
-    bedrooms: 4,
-    bathrooms: 4,
-    area_sqft: 3800,
-    address: 'Badem Road, Assagao, North Goa',
-    city: 'Goa',
-    property_media: [
-      { url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=900&q=85' },
-    ],
-    statusBadge: {
-      type: 'contract',
-      label: 'Under Contract',
-    },
-  },
-];
-
+type SavedPropertyItem = PersistedSavedProperty;
 type SavedViewMode = 'homes' | 'recent';
 type FilterType = 'ALL' | 'SALE' | 'RENT';
 type SortMode = 'RECENT' | 'PRICE_ASC' | 'PRICE_DESC';
@@ -156,7 +101,65 @@ const SORT_LABELS: Record<SortMode, string> = {
   PRICE_DESC: 'Sort: High',
 };
 
+const COMPACT_SORT_LABELS: Record<SortMode, string> = {
+  RECENT: 'Recent',
+  PRICE_ASC: 'Low',
+  PRICE_DESC: 'High',
+};
+
 const MAX_COMPARE_ITEMS = 4;
+
+type TimelineBucket = 'Today' | 'Yesterday' | 'Earlier';
+
+function getViewedTimelineGroup(timestamp?: number): TimelineBucket {
+  if (!timestamp || !Number.isFinite(timestamp)) return 'Earlier';
+  const now = new Date();
+  const todayStart = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  ).getTime();
+  const yesterdayStart = todayStart - 24 * 60 * 60 * 1000;
+  if (timestamp >= todayStart) return 'Today';
+  if (timestamp >= yesterdayStart) return 'Yesterday';
+  return 'Earlier';
+}
+
+function filterAndSortSavedList<T extends SavedPropertyItem>(
+  items: T[],
+  subFilter: FilterType,
+  sortMode: SortMode,
+  searchQuery: string = ''
+): T[] {
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = items.filter((item) => {
+    if (subFilter !== 'ALL' && item.list_type !== subFilter) {
+      return false;
+    }
+    if (!q) return true;
+    const haystack = [
+      item.title,
+      item.city,
+      item.address,
+      item.prop_type,
+      item.bedrooms ? `${item.bedrooms} bhk` : '',
+      item.bedrooms ? `${item.bedrooms} bd` : '',
+      item.list_type === 'RENT' ? 'rent' : 'sale buy',
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+
+  if (sortMode === 'PRICE_ASC') {
+    return [...filtered].sort((a, b) => (a.price || 0) - (b.price || 0));
+  }
+  if (sortMode === 'PRICE_DESC') {
+    return [...filtered].sort((a, b) => (b.price || 0) - (a.price || 0));
+  }
+  return filtered;
+}
 
 const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() {
   const { colors, shadows, isDark } = useAppTheme();
@@ -166,26 +169,43 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const { user } = useAuth();
+  const effectiveUserId = getEffectiveProfileUserId(user?.id);
 
   const [activeView, setActiveView] = useState<SavedViewMode>('homes');
   const [homeSubFilter, setHomeSubFilter] = useState<FilterType>('ALL');
   const [sortMode, setSortMode] = useState<SortMode>('RECENT');
   const [currency, setCurrency] = useState<DisplayCurrency>(() => getAppCurrencyPreference());
 
-  const [savedHomes, setSavedHomes] = useState<SavedPropertyItem[]>(LUXURY_SAVED_HOMES);
+  const {
+    items: savedHomes,
+    idSet: savedIdSet,
+    unavailableIdSet,
+  } = useSavedProperties(effectiveUserId);
+  const collections = useSavedCollections(effectiveUserId);
+
   const [recentlyViewed, setRecentlyViewed] = useState<RecentlyViewedProperty[]>(() =>
     getRecentlyViewedProperties()
   );
-  const [loading, setLoading] = useState<boolean>(Boolean(user?.id));
+  const [recentSearchQuery, setRecentSearchQuery] = useState('');
+  const [dismissedHiddenCountByCol, setDismissedHiddenCountByCol] = useState<
+    Record<string, number>
+  >({});
+  const [loading, setLoading] = useState<boolean>(
+    () => Boolean(user?.id) && savedHomes.length === 0
+  );
   const [refreshing, setRefreshing] = useState(false);
 
-  // Collections State
-  const collections = useSavedCollections(user?.id);
+  // Drill-in Collection & Create/Rename/Cover Modal State
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [createColVisible, setCreateColVisible] = useState(false);
-  const [assignTarget, setAssignTarget] = useState<{
-    id: string;
-    title?: string;
+  const [editingCollection, setEditingCollection] = useState<AppSavedCollection | null>(null);
+  const [rootCoverPickerState, setRootCoverPickerState] = useState<{
+    collection: AppSavedCollection;
+    candidates: CollectionCoverCandidate[];
+  } | null>(null);
+  const [actionSheetTarget, setActionSheetTarget] = useState<{
+    item: SavedPropertyItem;
+    source: 'recent' | 'saved';
   } | null>(null);
 
   // Multi-Home Compare Mode State
@@ -193,29 +213,24 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareSheetVisible, setCompareSheetVisible] = useState(false);
 
-  // Undo Remove State
-  const [undoToast, setUndoToast] = useState<{ property: SavedPropertyItem } | null>(null);
-  const undoTranslateY = useSharedValue(120);
-  const undoOpacity = useSharedValue(0);
-  const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const undoDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const scrollViewRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const navLockRef = useRef(false);
   const navLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const actionHandoffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const scrollY = useSharedValue(0);
 
   useEffect(() => {
+    const unsubscribeRecent = subscribeRecentlyViewedChanges(() => {
+      setRecentlyViewed(getRecentlyViewedProperties());
+    });
     return () => {
+      unsubscribeRecent();
       cancelAnimation(scrollY);
-      cancelAnimation(undoTranslateY);
-      cancelAnimation(undoOpacity);
-      if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
-      if (undoDismissTimerRef.current) clearTimeout(undoDismissTimerRef.current);
       if (navLockTimerRef.current) clearTimeout(navLockTimerRef.current);
+      if (actionHandoffTimerRef.current) clearTimeout(actionHandoffTimerRef.current);
     };
-  }, [scrollY, undoTranslateY, undoOpacity]);
+  }, [scrollY]);
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -223,63 +238,42 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
     },
   });
 
-  const undoBannerStyle = useAnimatedStyle(() => ({
-    opacity: undoOpacity.value,
-    transform: [{ translateY: undoTranslateY.value }],
-  }));
-
-  const fetchHomes = useCallback(async () => {
-    try {
-      if (user?.id) {
-        const data = await getSavedProperties(user.id);
-        if (data && data.length > 0) {
-          const enhanced = data.map((item: any, idx: number) => ({
-            ...item,
-            statusBadge:
-              item.statusBadge ||
-              (idx === 0
-                ? { type: 'price_drop', label: 'Price Reduced', sublabel: '-₹5 L' }
-                : idx === 1
-                  ? { type: 'new', label: 'New Listing' }
-                  : undefined),
-          }));
-          setSavedHomes(enhanced as SavedPropertyItem[]);
-          return;
-        }
-      }
-      setSavedHomes(LUXURY_SAVED_HOMES);
-    } catch (error) {
-      console.warn('[Saved] Error fetching saved properties:', error);
-      setSavedHomes(LUXURY_SAVED_HOMES);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [user?.id]);
-
   useEffect(() => {
-    fetchHomes();
-  }, [fetchHomes]);
+    let active = true;
+    Promise.all([
+      refreshSavedProperties(effectiveUserId),
+      refreshSavedCollections(effectiveUserId),
+    ]).finally(() => {
+      if (active) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [effectiveUserId]);
 
   useFocusEffect(
     useCallback(() => {
       setRecentlyViewed(getRecentlyViewedProperties());
       setCurrency(getAppCurrencyPreference());
-      if (user?.id) {
-        void refreshSavedCollections(user.id);
-      }
-    }, [user?.id])
+      void refreshSavedProperties(effectiveUserId);
+      void refreshSavedCollections(effectiveUserId);
+    }, [effectiveUserId])
   );
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     setRecentlyViewed(getRecentlyViewedProperties());
     setCurrency(getAppCurrencyPreference());
-    void fetchHomes();
-    if (user?.id) {
-      void refreshSavedCollections(user.id, true);
-    }
-  }, [fetchHomes, user?.id]);
+    void Promise.all([
+      refreshSavedProperties(effectiveUserId, true),
+      refreshSavedCollections(effectiveUserId, true),
+    ]).finally(() => {
+      setRefreshing(false);
+    });
+  }, [effectiveUserId]);
 
   const handleOpenProperty = useCallback(
     (item: SavedPropertyItem) => {
@@ -306,15 +300,33 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
     (scrollViewRef.current as any)?.scrollTo?.({ y: 0, animated: true });
   }, []);
 
-  const handleSelectCollection = useCallback((colId: string | null) => {
+  const handleSelectCollection = useCallback((colId: string) => {
     setSelectedCollectionId(colId);
+    setHomeSubFilter('ALL');
     setActiveView('homes');
     setCompareMode(false);
     setCompareIds([]);
+    (scrollViewRef.current as any)?.scrollTo?.({ y: 0, animated: false });
   }, []);
 
   const handleSelectRecent = useCallback(() => {
+    setSelectedCollectionId(null);
+    setHomeSubFilter('ALL');
+    setSortMode('RECENT');
+    setRecentSearchQuery('');
     setActiveView('recent');
+    setCompareMode(false);
+    setCompareIds([]);
+    (scrollViewRef.current as any)?.scrollTo?.({ y: 0, animated: false });
+  }, []);
+
+  const handleExitDrillIn = useCallback(() => {
+    triggerSelectionHaptic();
+    setSelectedCollectionId(null);
+    setActiveView('homes');
+    setHomeSubFilter('ALL');
+    setSortMode('RECENT');
+    setRecentSearchQuery('');
     setCompareMode(false);
     setCompareIds([]);
   }, []);
@@ -352,84 +364,36 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
     });
   }, []);
 
-  const handleRemoveHome = useCallback(
-    (property: SavedPropertyItem) => {
-      setSavedHomes((prev) => prev.filter((p) => p.id !== property.id));
-
-      if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
-      if (undoDismissTimerRef.current) clearTimeout(undoDismissTimerRef.current);
-      setUndoToast({ property });
-
-      undoTranslateY.value = 120;
-      undoOpacity.value = 0;
-      undoTranslateY.value = withSpring(0, SPRINGS.snappy);
-      undoOpacity.value = withTiming(1, { duration: 180 });
-
-      undoTimeoutRef.current = setTimeout(() => {
-        undoTranslateY.value = withTiming(120, { duration: 220 });
-        undoOpacity.value = withTiming(0, { duration: 180 });
-        undoDismissTimerRef.current = setTimeout(() => setUndoToast(null), 230);
-
-        if (user?.id) {
-          toggleSavedProperty(user.id, property.id).catch(console.warn);
-        }
-      }, 4500);
+  const handleCardHeartTap = useCallback(
+    (item: SavedPropertyItem) => {
+      void handleHeartTap(effectiveUserId, item);
     },
-    [undoTranslateY, undoOpacity, user?.id]
+    [effectiveUserId]
   );
 
-  const handleToggleSaveFromRecent = useCallback(
-    (recentItem: SavedPropertyItem) => {
-      const isAlreadySaved = savedHomes.some((h) => String(h.id) === String(recentItem.id));
-      if (isAlreadySaved) {
-        handleRemoveHome(recentItem);
-        return;
-      }
-
-      triggerSuccessHaptic();
-      setSavedHomes((prev) => [recentItem, ...prev]);
-      if (user?.id) {
-        toggleSavedProperty(user.id, recentItem.id).catch(console.warn);
-      }
+  const handleCardHeartLongPress = useCallback(
+    (item: SavedPropertyItem) => {
+      handleHeartLongPress(effectiveUserId, item);
     },
-    [savedHomes, handleRemoveHome, user?.id]
+    [effectiveUserId]
   );
-
-  const handleUndoRemove = useCallback(() => {
-    if (!undoToast) return;
-    triggerSelectionHaptic();
-    const restored = undoToast.property;
-    setSavedHomes((prev) =>
-      prev.some((p) => p.id === restored.id) ? prev : [restored, ...prev]
-    );
-
-    if (undoTimeoutRef.current) {
-      clearTimeout(undoTimeoutRef.current);
-      undoTimeoutRef.current = null;
-    }
-    if (undoDismissTimerRef.current) {
-      clearTimeout(undoDismissTimerRef.current);
-      undoDismissTimerRef.current = null;
-    }
-
-    undoTranslateY.value = withTiming(120, { duration: 180 });
-    undoOpacity.value = withTiming(0, { duration: 150 });
-    undoDismissTimerRef.current = setTimeout(() => setUndoToast(null), 190);
-  }, [undoToast, undoTranslateY, undoOpacity]);
 
   const handleShareProperty = useCallback(async (item: SavedPropertyItem) => {
     triggerSelectionHaptic();
     try {
-      const priceStr = formatINRFull(item.price, item.list_type);
+      const priceStr =
+        currency === 'INR'
+          ? formatINRFull(item.price, item.list_type)
+          : formatPriceInCurrency(item.price, currency, item.list_type, false);
       await Share.share({
         title: item.title,
-        message: `Check out this residence: ${item.title} (${priceStr}) at ${item.address || 'prime location'}.`,
+        message: `Check out this residence on AbodeMe: ${item.title} (${priceStr}) at ${item.address || item.city || 'prime location'}.`,
         url: item.property_media?.[0]?.url,
       });
     } catch (e) {
       console.warn('[Saved] Share error:', e);
     }
-  }, []);
+  }, [currency]);
 
   const handleClearRecent = useCallback(() => {
     Alert.alert(
@@ -448,6 +412,11 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
         },
       ]
     );
+  }, []);
+
+  const handleOpenCreateModal = useCallback((col?: AppSavedCollection | null) => {
+    setEditingCollection(col ?? null);
+    setCreateColVisible(true);
   }, []);
 
   const enrichedRecentItems: SavedPropertyItem[] = useMemo(() => {
@@ -477,28 +446,62 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
     }
   }, [selectedCollectionId, activeCollection]);
 
-  const filteredAndSortedHomes = useMemo(() => {
-    const filtered = savedHomes.filter((item) => {
-      if (activeCollection && !activeCollection.property_ids.includes(String(item.id))) {
-        return false;
+  const { activeCollectionHomes, hiddenUnavailableCount } = useMemo(() => {
+    if (!activeCollection) {
+      return {
+        activeCollectionHomes: [] as SavedPropertyItem[],
+        hiddenUnavailableCount: 0,
+      };
+    }
+    const byId = new Map(savedHomes.map((item) => [String(item.id), item]));
+    const ordered: SavedPropertyItem[] = [];
+    let hiddenCount = 0;
+
+    for (const pid of activeCollection.property_ids) {
+      const idStr = String(pid);
+      if (unavailableIdSet.has(idStr)) {
+        hiddenCount += 1;
+        continue;
       }
-      if (homeSubFilter === 'ALL') return true;
-      return item.list_type === homeSubFilter;
-    });
-
-    if (sortMode === 'PRICE_ASC') {
-      return [...filtered].sort((a, b) => (a.price || 0) - (b.price || 0));
+      const match = byId.get(idStr);
+      if (match) ordered.push(match);
     }
-    if (sortMode === 'PRICE_DESC') {
-      return [...filtered].sort((a, b) => (b.price || 0) - (a.price || 0));
-    }
-    return filtered;
-  }, [savedHomes, activeCollection, homeSubFilter, sortMode]);
+    return { activeCollectionHomes: ordered, hiddenUnavailableCount: hiddenCount };
+  }, [savedHomes, activeCollection, unavailableIdSet]);
 
-  const savedIdSet = useMemo(
-    () => new Set(savedHomes.map((h) => String(h.id))),
-    [savedHomes]
+  const filteredAndSortedHomes = useMemo(
+    () => filterAndSortSavedList(activeCollectionHomes, homeSubFilter, sortMode),
+    [activeCollectionHomes, homeSubFilter, sortMode]
   );
+
+  const filteredAndSortedRecent = useMemo(
+    () =>
+      filterAndSortSavedList(
+        enrichedRecentItems,
+        homeSubFilter,
+        sortMode,
+        recentSearchQuery
+      ),
+    [enrichedRecentItems, homeSubFilter, sortMode, recentSearchQuery]
+  );
+
+  const recentTimelineSections = useMemo(() => {
+    if (sortMode !== 'RECENT') return null;
+    const buckets: Record<TimelineBucket, SavedPropertyItem[]> = {
+      Today: [],
+      Yesterday: [],
+      Earlier: [],
+    };
+    for (const item of filteredAndSortedRecent) {
+      const group = getViewedTimelineGroup(
+        typeof item.viewedAt === 'number' ? item.viewedAt : undefined
+      );
+      buckets[group].push(item);
+    }
+    return (['Today', 'Yesterday', 'Earlier'] as const)
+      .filter((key) => buckets[key].length > 0)
+      .map((key) => ({ label: key, items: buckets[key] }));
+  }, [filteredAndSortedRecent, sortMode]);
 
   const collectionNamesByProp = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -540,6 +543,177 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
     ),
     [handleGoToMap, styles, colors.inkPrimary]
   );
+
+  const shareCollectionHomes = useCallback(
+    async (col: AppSavedCollection, list: SavedPropertyItem[]) => {
+      if (!col || list.length === 0) return;
+      triggerSelectionHaptic();
+      try {
+        const summaryLines = list.slice(0, 8).map((item, idx) => {
+          const p =
+            currency === 'INR'
+              ? formatINRCompact(item.price, item.list_type)
+              : formatPriceInCurrency(item.price, currency, item.list_type, true);
+          const loc = item.city || item.address ? ` · ${item.city || item.address}` : '';
+          return `${idx + 1}. ${item.title}${loc} — ${p}`;
+        });
+        const extraNote =
+          list.length > 8 ? `\n+ ${list.length - 8} more homes` : '';
+        await Share.share({
+          title: `${col.name} · AbodeMe`,
+          message: `${col.name} (${list.length} ${
+            list.length === 1 ? 'residence' : 'residences'
+          }) on AbodeMe:\n\n${summaryLines.join('\n')}${extraNote}`,
+        });
+      } catch (e) {
+        console.warn('[Saved] Share collection error:', e);
+      }
+    },
+    [currency]
+  );
+
+  const handleShareCollection = useCallback(async () => {
+    if (!activeCollection) return;
+    await shareCollectionHomes(activeCollection, activeCollectionHomes);
+  }, [activeCollection, activeCollectionHomes, shareCollectionHomes]);
+
+  const handleShareRootCollection = useCallback(
+    (col: AppSavedCollection) => {
+      const byId = new Map(savedHomes.map((item) => [String(item.id), item]));
+      const visible = col.property_ids
+        .filter((pid) => !unavailableIdSet.has(String(pid)))
+        .map((pid) => byId.get(String(pid)))
+        .filter(Boolean) as SavedPropertyItem[];
+      void shareCollectionHomes(col, visible);
+    },
+    [savedHomes, unavailableIdSet, shareCollectionHomes]
+  );
+
+  const activeCollectionCoverInfo = useMemo(() => {
+    if (!activeCollection || activeCollectionHomes.length === 0) {
+      return { coverCandidates: [] as CollectionCoverCandidate[] };
+    }
+    const map = new Map<string, SavedPropertyItem>();
+    for (const h of activeCollectionHomes) {
+      map.set(String(h.id), h);
+    }
+    return getCollectionCoverInfo(
+      activeCollectionHomes.map((h) => String(h.id)),
+      map,
+      activeCollection.cover_property_id
+    );
+  }, [activeCollection, activeCollectionHomes]);
+
+  const openPropertyActionSheet = useCallback(
+    (item: SavedPropertyItem, source: 'recent' | 'saved') => {
+      triggerSelectionHaptic();
+      setActionSheetTarget({ item, source });
+    },
+    []
+  );
+
+  const handleActionSaveToCollection = useCallback(() => {
+    if (!actionSheetTarget) return;
+    const { item } = actionSheetTarget;
+    setActionSheetTarget(null);
+    if (actionHandoffTimerRef.current) {
+      clearTimeout(actionHandoffTimerRef.current);
+    }
+    actionHandoffTimerRef.current = setTimeout(() => {
+      actionHandoffTimerRef.current = null;
+      openCollectionSheetForProperty(effectiveUserId, item, 'quick');
+    }, 260);
+  }, [actionSheetTarget, effectiveUserId]);
+
+  const handleActionSetAsCover = useCallback(() => {
+    if (!actionSheetTarget || !activeCollection) return;
+    const { item } = actionSheetTarget;
+    setActionSheetTarget(null);
+    setCollectionCover(effectiveUserId, activeCollection.id, String(item.id));
+    triggerSuccessHaptic();
+    emitSavedActionToast({
+      title: `Cover updated for ${activeCollection.name}`,
+      subtitle: item.title,
+      thumbnailUrl: extractCardPhotos(item, 1)[0],
+    });
+  }, [actionSheetTarget, activeCollection, effectiveUserId]);
+
+  const handleActionShare = useCallback(() => {
+    if (!actionSheetTarget) return;
+    const { item } = actionSheetTarget;
+    setActionSheetTarget(null);
+    void handleShareProperty(item);
+  }, [actionSheetTarget, handleShareProperty]);
+
+  const handleActionRemove = useCallback(() => {
+    if (!actionSheetTarget) return;
+    const { item, source } = actionSheetTarget;
+    setActionSheetTarget(null);
+    const thumb = extractCardPhotos(item, 1)[0];
+
+    if (source === 'recent') {
+      const res = removeRecentlyViewedProperty(String(item.id));
+      triggerSuccessHaptic();
+      if (res.removed) {
+        emitSavedActionToast({
+          title: 'Removed from Recently Viewed',
+          subtitle: item.title,
+          thumbnailUrl: thumb,
+          actionLabel: 'Undo',
+          onAction: () => {
+            restoreRecentlyViewedSnapshot(res.previousItems);
+          },
+        });
+      }
+      return;
+    }
+
+    if (activeCollection) {
+      const colId = activeCollection.id;
+      const colName = activeCollection.name;
+      const propId = String(item.id);
+      triggerSuccessHaptic();
+      void toggleCollectionMembership(effectiveUserId, colId, propId).then((res) => {
+        if (!res.added) {
+          emitSavedActionToast({
+            title: `Removed from ${colName}`,
+            subtitle: item.title,
+            thumbnailUrl: thumb,
+            actionLabel: 'Undo',
+            onAction: async () => {
+              await addPropertyToCollection(effectiveUserId, colId, propId);
+            },
+          });
+        }
+      });
+    }
+  }, [actionSheetTarget, activeCollection, effectiveUserId]);
+
+  const openActiveCollectionMenu = useCallback(() => {
+    if (!activeCollection || isSystemCollectionId(activeCollection.id)) return;
+    triggerSelectionHaptic();
+    Alert.alert(
+      activeCollection.name,
+      `${activeCollectionHomes.length} ${
+        activeCollectionHomes.length === 1 ? 'saved residence' : 'saved residences'
+      }`,
+      [
+        {
+          text: 'Rename Collection',
+          onPress: () => handleOpenCreateModal(activeCollection),
+        },
+        {
+          text: 'Delete Collection',
+          style: 'destructive',
+          onPress: () => {
+            setSelectedCollectionId(null);
+            void deleteCollection(effectiveUserId, activeCollection.id);
+          },
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ]
+    );
+  }, [activeCollection, activeCollectionHomes.length, effectiveUserId, handleOpenCreateModal]);
 
   const renderPropertyCard = (
     item: SavedPropertyItem,
@@ -651,66 +825,26 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
                 )}
               </TouchableOpacity>
             ) : (
-              <View style={styles.cardTopActions}>
-                {source === 'saved' ? (
-                  <TouchableOpacity
-                    style={[
-                      styles.shareCircleBtn,
-                      assignedNames.length > 0 && styles.collectionCircleActive,
-                    ]}
-                    onPress={() => {
-                      triggerSelectionHaptic();
-                      setAssignTarget({ id: String(item.id), title: item.title });
-                    }}
-                    activeOpacity={0.82}
-                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Organize ${item.title} in collections`}
-                  >
-                    <Ionicons
-                      name={assignedNames.length > 0 ? 'folder' : 'folder-outline'}
-                      size={16}
-                      color="#ffffff"
-                    />
-                  </TouchableOpacity>
-                ) : null}
-
-                <TouchableOpacity
-                  style={styles.shareCircleBtn}
-                  onPress={() => handleShareProperty(item)}
-                  activeOpacity={0.82}
-                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Share ${item.title}`}
-                >
-                  <Ionicons name="share-outline" size={16} color="#ffffff" />
-                </TouchableOpacity>
-
-                <SpringHeartButton
-                  isSaved={isSaved}
-                  onToggle={() =>
-                    source === 'saved'
-                      ? handleRemoveHome(item)
-                      : handleToggleSaveFromRecent(item)
-                  }
-                  variant="glass"
-                  size={36}
-                  accessibilityLabel={
-                    isSaved
-                      ? `Remove ${item.title} from saved`
-                      : `Save ${item.title}`
-                  }
-                />
-              </View>
+              <SpringHeartButton
+                isSaved={isSaved}
+                onToggle={() => handleCardHeartTap(item)}
+                onLongPress={() => handleCardHeartLongPress(item)}
+                variant="glass"
+                size={36}
+                accessibilityLabel={
+                  isSaved
+                    ? `Manage collections for ${item.title}`
+                    : `Save ${item.title}`
+                }
+              />
             )
           }
         />
 
-        <TactilePressable
-          swipeSafe
-          scaleTo={0.985}
-          opacityTo={0.94}
+        <TouchableOpacity
+          activeOpacity={0.9}
           onPress={handleCardTap}
+          accessibilityRole="button"
           accessibilityLabel={`${item.title}, ${compactPrice}`}
           style={styles.cardBody}
         >
@@ -728,7 +862,15 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
           </Text>
 
           {item.address || item.city ? (
-            <View style={styles.addressRow}>
+            <View
+              style={[
+                styles.addressRow,
+                !compareMode &&
+                  !scanLine &&
+                  assignedNames.length === 0 &&
+                  styles.cardBottomReserve,
+              ]}
+            >
               <Ionicons
                 name="location-sharp"
                 size={13}
@@ -742,13 +884,26 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
           ) : null}
 
           {scanLine ? (
-            <Text style={styles.scanLineText} numberOfLines={1}>
+            <Text
+              style={[
+                styles.scanLineText,
+                !compareMode &&
+                  assignedNames.length === 0 &&
+                  styles.cardBottomReserve,
+              ]}
+              numberOfLines={1}
+            >
               {scanLine}
             </Text>
           ) : null}
 
-          {source === 'saved' && assignedNames.length > 0 ? (
-            <View style={styles.assignedCollectionsRow}>
+          {assignedNames.length > 0 ? (
+            <View
+              style={[
+                styles.assignedCollectionsRow,
+                !compareMode && styles.cardBottomReserve,
+              ]}
+            >
               <Ionicons
                 name="folder-outline"
                 size={12}
@@ -760,23 +915,168 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
               </Text>
             </View>
           ) : null}
-        </TactilePressable>
+
+          {!compareMode ? (
+            <TouchableOpacity
+              style={styles.cardMoreBtn}
+              onPress={(e) => {
+                e.stopPropagation?.();
+                openPropertyActionSheet(item, source);
+              }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button"
+              accessibilityLabel={`More options for ${item.title}`}
+            >
+              <Ionicons
+                name="ellipsis-vertical"
+                size={15}
+                color={colors.inkSecondary}
+              />
+            </TouchableOpacity>
+          ) : null}
+        </TouchableOpacity>
       </View>
     );
   };
+
+  const renderFilterToolbar = (totalCount: number, includeCompare = true) => (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.filterStrip}
+      contentContainerStyle={styles.filterStripContent}
+    >
+      {(
+        [
+          { id: 'ALL', label: `All (${totalCount})` },
+          { id: 'SALE', label: 'Sale' },
+          { id: 'RENT', label: 'Rent' },
+        ] as const
+      ).map((filter) => {
+        const isSelected = homeSubFilter === filter.id;
+        return (
+          <TactilePressable
+            key={filter.id}
+            scaleTo={0.96}
+            onPress={() => setHomeSubFilter(filter.id)}
+            style={[
+              styles.subFilterPill,
+              isSelected && styles.subFilterPillActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.subFilterPillText,
+                isSelected && styles.subFilterPillTextActive,
+              ]}
+            >
+              {filter.label}
+            </Text>
+          </TactilePressable>
+        );
+      })}
+
+      <View style={styles.filterDivider} />
+
+      <TactilePressable
+        haptic="none"
+        scaleTo={0.96}
+        onPress={handleCycleSort}
+        accessibilityLabel={`Sort saved homes, currently ${SORT_LABELS[sortMode]}`}
+        style={styles.sortPill}
+      >
+        <Ionicons
+          name="swap-vertical-outline"
+          size={13}
+          color={colors.inkSecondary}
+          style={{ marginRight: 5 }}
+        />
+        <Text style={styles.sortPillText}>{SORT_LABELS[sortMode]}</Text>
+      </TactilePressable>
+
+      {includeCompare ? (
+        <TactilePressable
+          scaleTo={0.96}
+          onPress={handleToggleCompareMode}
+          accessibilityLabel="Toggle side-by-side compare selection"
+          style={[styles.sortPill, compareMode && styles.comparePillActive]}
+        >
+          <Ionicons
+            name="git-compare-outline"
+            size={13}
+            color={compareMode ? colors.brandForeground : colors.inkSecondary}
+            style={{ marginRight: 5 }}
+          />
+          <Text
+            style={[
+              styles.sortPillText,
+              compareMode && styles.comparePillTextActive,
+            ]}
+          >
+            {compareMode ? 'Cancel' : 'Compare'}
+          </Text>
+        </TactilePressable>
+      ) : null}
+    </ScrollView>
+  );
+
+  const isRecentDrillIn = activeView === 'recent';
+  const isCollectionDrillIn = activeView === 'homes' && Boolean(activeCollection);
+
+  const backHeaderBtn = useMemo(() => {
+    if (!isRecentDrillIn && !isCollectionDrillIn) return undefined;
+    return (
+      <TactilePressable
+        scaleTo={0.92}
+        onPress={handleExitDrillIn}
+        accessibilityRole="button"
+        accessibilityLabel="Back to Saved"
+        style={styles.headerBackBtn}
+      >
+        <Ionicons name="chevron-back" size={19} color={colors.inkPrimary} />
+      </TactilePressable>
+    );
+  }, [
+    isRecentDrillIn,
+    isCollectionDrillIn,
+    handleExitDrillIn,
+    styles.headerBackBtn,
+    colors.inkPrimary,
+  ]);
 
   if (loading) {
     return <SavedSkeleton />;
   }
 
-  const headerEyebrowText =
-    activeView === 'homes'
-      ? activeCollection
-        ? `${activeCollection.name.toUpperCase()} · ${filteredAndSortedHomes.length} ${
-            filteredAndSortedHomes.length === 1 ? 'HOME' : 'HOMES'
-          }`
-        : `${savedHomes.length} LUXURY ${savedHomes.length === 1 ? 'RESIDENCE' : 'RESIDENCES'}`
-      : `${recentlyViewed.length} RECENTLY INSPECTED`;
+  const visibleSavedCount = useMemo(
+    () =>
+      savedHomes.filter((item) => !unavailableIdSet.has(String(item.id))).length,
+    [savedHomes, unavailableIdSet]
+  );
+
+  const headerEyebrowText = isRecentDrillIn
+    ? `${enrichedRecentItems.length} ${
+        enrichedRecentItems.length === 1 ? 'HOME VIEWED' : 'HOMES VIEWED'
+      }`
+    : activeCollection
+      ? `SAVED COLLECTION · ${filteredAndSortedHomes.length} ${
+          filteredAndSortedHomes.length === 1 ? 'HOME' : 'HOMES'
+        }`
+      : `${visibleSavedCount} ${
+          visibleSavedCount === 1 ? 'SAVED RESIDENCE' : 'SAVED RESIDENCES'
+        }`;
+
+  const headerTitle = isRecentDrillIn
+    ? 'Recently Viewed'
+    : activeCollection
+      ? activeCollection.name
+      : 'Saved';
+
+  const isDefaultFav = activeCollection?.id === BUILTIN_FAVORITES_ID;
+  const showUnavailableBanner =
+    Boolean(activeCollection) &&
+    hiddenUnavailableCount > 0 &&
+    dismissedHiddenCountByCol[activeCollection!.id] !== hiddenUnavailableCount;
 
   return (
     <View style={styles.root}>
@@ -785,7 +1085,8 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
       <FloatingCollapsibleHeader
         scrollY={scrollY}
         eyebrow={headerEyebrowText}
-        title="Saved"
+        title={headerTitle}
+        leftAction={backHeaderBtn}
         rightAction={mapPill}
         onPressCollapsed={handleScrollToTop}
       />
@@ -814,185 +1115,199 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
         }
       >
         <View style={styles.contentColumn}>
-          {/* Collections & Recent Strip */}
-          <CollectionsStrip
-            userId={user?.id}
-            collections={collections}
-            selectedCollectionId={selectedCollectionId}
-            totalSavedCount={savedHomes.length}
-            recentCount={recentlyViewed.length}
-            isRecentSelected={activeView === 'recent'}
-            onSelectCollection={handleSelectCollection}
-            onSelectRecent={handleSelectRecent}
-            onPressCreate={() => setCreateColVisible(true)}
-          />
-
-          {activeView === 'homes' ? (
+          {isRecentDrillIn ? (
             <>
-              {/* Sub-Filter + Sort + Compare Toolbar */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.filterStrip}
-                contentContainerStyle={styles.filterStripContent}
-              >
-                {(
-                  [
-                    { id: 'ALL', label: `All (${savedHomes.length})` },
-                    { id: 'SALE', label: 'Sale' },
-                    { id: 'RENT', label: 'Rent' },
-                  ] as const
-                ).map((filter) => {
-                  const isSelected = homeSubFilter === filter.id;
-                  return (
-                    <TactilePressable
-                      key={filter.id}
-                      scaleTo={0.96}
-                      onPress={() => setHomeSubFilter(filter.id)}
-                      style={[
-                        styles.subFilterPill,
-                        isSelected && styles.subFilterPillActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.subFilterPillText,
-                          isSelected && styles.subFilterPillTextActive,
-                        ]}
-                      >
-                        {filter.label}
-                      </Text>
-                    </TactilePressable>
-                  );
-                })}
-
-                <View style={styles.filterDivider} />
-
-                <TactilePressable
-                  haptic="none"
-                  scaleTo={0.96}
-                  onPress={handleCycleSort}
-                  accessibilityLabel={`Sort saved homes, currently ${SORT_LABELS[sortMode]}`}
-                  style={styles.sortPill}
-                >
-                  <Ionicons
-                    name="swap-vertical-outline"
-                    size={13}
-                    color={colors.inkSecondary}
-                    style={{ marginRight: 5 }}
-                  />
-                  <Text style={styles.sortPillText}>{SORT_LABELS[sortMode]}</Text>
-                </TactilePressable>
-
-                <TactilePressable
-                  scaleTo={0.96}
-                  onPress={handleToggleCompareMode}
-                  accessibilityLabel="Toggle side-by-side compare selection"
-                  style={[styles.sortPill, compareMode && styles.comparePillActive]}
-                >
-                  <Ionicons
-                    name="git-compare-outline"
-                    size={13}
-                    color={compareMode ? colors.brandForeground : colors.inkSecondary}
-                    style={{ marginRight: 5 }}
-                  />
-                  <Text
-                    style={[
-                      styles.sortPillText,
-                      compareMode && styles.comparePillTextActive,
-                    ]}
-                  >
-                    {compareMode ? 'Cancel' : 'Compare'}
-                  </Text>
-                </TactilePressable>
-              </ScrollView>
-
-              {filteredAndSortedHomes.length > 0 ? (
-                <View style={styles.cardsList}>
-                  {filteredAndSortedHomes.map((item) => renderPropertyCard(item, 'saved'))}
-                </View>
-              ) : (
-                <View style={styles.emptyStateCard}>
-                  <View style={styles.emptyIconBubble}>
-                    <Ionicons
-                      name={activeCollection ? 'folder-open-outline' : 'heart-outline'}
-                      size={32}
-                      color={activeCollection ? colors.brandPrimary : colors.heartActive}
-                    />
-                  </View>
-                  <Text style={styles.emptyTitle}>
-                    {activeCollection
-                      ? `Nothing in "${activeCollection.name}" yet`
-                      : 'No Saved Homes Yet'}
-                  </Text>
-                  <Text style={styles.emptySubtitle}>
-                    {activeCollection
-                      ? 'Tap the folder icon on any saved residence to add it to this collection.'
-                      : 'Tap the heart on any residence while exploring to track price drops and organize collections.'}
-                  </Text>
-                  <TactilePressable
-                    onPress={() =>
-                      activeCollection ? setSelectedCollectionId(null) : handleGoToMap()
-                    }
-                    style={styles.emptyActionButton}
-                  >
-                    <Ionicons
-                      name={activeCollection ? 'layers-outline' : 'compass-outline'}
-                      size={17}
-                      color={colors.brandForeground}
-                      style={{ marginRight: 6 }}
-                    />
-                    <Text style={styles.emptyActionText}>
-                      {activeCollection ? 'Show All Saved Homes' : 'Explore Homes on Map'}
-                    </Text>
-                  </TactilePressable>
-                </View>
-              )}
-            </>
-          ) : (
-            <>
-              {/* Recently Viewed Toolbar */}
               {enrichedRecentItems.length > 0 ? (
-                <View style={styles.recentToolbar}>
-                  <Text style={styles.recentToolbarLabel}>
-                    Tap ♥ to shortlist or Compare side-by-side
-                  </Text>
-                  <View style={styles.recentToolbarActions}>
-                    <TactilePressable
-                      scaleTo={0.96}
-                      onPress={handleToggleCompareMode}
-                      style={[styles.sortPill, compareMode && styles.comparePillActive]}
-                    >
+                <>
+                  {/* Option 1 Row 1: Elevated AbodeMe Search Bar + Circular Clear */}
+                  <View style={styles.recentSearchRow}>
+                    <View style={styles.recentSearchBox}>
                       <Ionicons
-                        name="git-compare-outline"
-                        size={13}
-                        color={compareMode ? colors.brandForeground : colors.inkSecondary}
-                        style={{ marginRight: 4 }}
+                        name="search-outline"
+                        size={17}
+                        color={colors.inkMuted}
+                        style={{ marginRight: 8 }}
                       />
-                      <Text
-                        style={[
-                          styles.sortPillText,
-                          compareMode && styles.comparePillTextActive,
-                        ]}
-                      >
-                        {compareMode ? 'Cancel' : 'Compare'}
-                      </Text>
-                    </TactilePressable>
+                      <TextInput
+                        value={recentSearchQuery}
+                        onChangeText={setRecentSearchQuery}
+                        placeholder="Search city, home, BHK..."
+                        placeholderTextColor={colors.inkSubtle}
+                        style={styles.recentSearchInput}
+                        returnKeyType="search"
+                        clearButtonMode="never"
+                        accessibilityLabel="Search recently viewed homes"
+                      />
+                      {recentSearchQuery.length > 0 ? (
+                        <TouchableOpacity
+                          onPress={() => setRecentSearchQuery('')}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityRole="button"
+                          accessibilityLabel="Clear search query"
+                        >
+                          <Ionicons
+                            name="close-circle"
+                            size={17}
+                            color={colors.inkMuted}
+                          />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
 
                     <TouchableOpacity
                       onPress={handleClearRecent}
-                      style={styles.clearRecentBtn}
+                      style={styles.recentTrashBtn}
+                      activeOpacity={0.78}
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear all recently viewed homes"
                     >
-                      <Text style={styles.clearRecentText}>Clear</Text>
+                      <Ionicons
+                        name="trash-outline"
+                        size={18}
+                        color={colors.inkSecondary}
+                      />
                     </TouchableOpacity>
                   </View>
-                </View>
+
+                  {/* Option 1 Row 2: Balanced Filters + Sort + Compare (fits cleanly on narrow screens) */}
+                  <View style={styles.recentUtilityRow}>
+                    <View style={styles.recentFilterGroup}>
+                      {(
+                        [
+                          { id: 'ALL', label: `All (${enrichedRecentItems.length})` },
+                          { id: 'SALE', label: 'Sale' },
+                          { id: 'RENT', label: 'Rent' },
+                        ] as const
+                      ).map((filter) => {
+                        const isSelected = homeSubFilter === filter.id;
+                        return (
+                          <TactilePressable
+                            key={filter.id}
+                            scaleTo={0.96}
+                            onPress={() => setHomeSubFilter(filter.id)}
+                            style={[
+                              styles.compactFilterPill,
+                              isSelected && styles.subFilterPillActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.compactFilterPillText,
+                                isSelected && styles.subFilterPillTextActive,
+                              ]}
+                            >
+                              {filter.label}
+                            </Text>
+                          </TactilePressable>
+                        );
+                      })}
+                    </View>
+
+                    <View style={styles.recentActionGroup}>
+                      <TactilePressable
+                        haptic="none"
+                        scaleTo={0.96}
+                        onPress={handleCycleSort}
+                        accessibilityLabel={`Sort recently viewed, currently ${SORT_LABELS[sortMode]}`}
+                        style={styles.compactUtilityPill}
+                      >
+                        <Ionicons
+                          name="swap-vertical-outline"
+                          size={12.5}
+                          color={colors.inkSecondary}
+                          style={{ marginRight: 4 }}
+                        />
+                        <Text style={styles.compactUtilityPillText}>
+                          {COMPACT_SORT_LABELS[sortMode]}
+                        </Text>
+                      </TactilePressable>
+
+                      <TactilePressable
+                        scaleTo={0.96}
+                        onPress={handleToggleCompareMode}
+                        accessibilityLabel="Toggle side-by-side compare selection"
+                        style={[
+                          styles.compactUtilityPill,
+                          compareMode && styles.comparePillActive,
+                        ]}
+                      >
+                        <Ionicons
+                          name="git-compare-outline"
+                          size={12.5}
+                          color={
+                            compareMode ? colors.brandForeground : colors.inkSecondary
+                          }
+                          style={{ marginRight: 4 }}
+                        />
+                        <Text
+                          style={[
+                            styles.compactUtilityPillText,
+                            compareMode && styles.comparePillTextActive,
+                          ]}
+                        >
+                          {compareMode ? 'Cancel' : 'Compare'}
+                        </Text>
+                      </TactilePressable>
+                    </View>
+                  </View>
+                </>
               ) : null}
 
               {enrichedRecentItems.length > 0 ? (
-                <View style={styles.cardsList}>
-                  {enrichedRecentItems.map((item) => renderPropertyCard(item, 'recent'))}
-                </View>
+                filteredAndSortedRecent.length > 0 ? (
+                  recentTimelineSections ? (
+                    <View style={styles.timelineSectionsWrap}>
+                      {recentTimelineSections.map((section) => (
+                        <View key={section.label} style={styles.timelineSection}>
+                          <View style={styles.timelineHeaderRow}>
+                            <Text style={styles.timelineLabel}>
+                              {section.label.toUpperCase()}
+                            </Text>
+                            <View style={styles.timelineCountPill}>
+                              <Text style={styles.timelineCountText}>
+                                {section.items.length}
+                              </Text>
+                            </View>
+                          </View>
+                          <View style={styles.cardsList}>
+                            {section.items.map((item) =>
+                              renderPropertyCard(item, 'recent')
+                            )}
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <View style={styles.cardsList}>
+                      {filteredAndSortedRecent.map((item) =>
+                        renderPropertyCard(item, 'recent')
+                      )}
+                    </View>
+                  )
+                ) : (
+                  <View style={styles.emptyStateCard}>
+                    <View style={styles.emptyIconBubble}>
+                      <Ionicons
+                        name="search-outline"
+                        size={28}
+                        color={colors.brandPrimary}
+                      />
+                    </View>
+                    <Text style={styles.emptyTitle}>No matching viewed homes</Text>
+                    <Text style={styles.emptySubtitle}>
+                      Try clearing your search or switching back to All viewed residences.
+                    </Text>
+                    <TactilePressable
+                      onPress={() => {
+                        setRecentSearchQuery('');
+                        setHomeSubFilter('ALL');
+                      }}
+                      style={styles.emptyActionButton}
+                    >
+                      <Text style={styles.emptyActionText}>Reset Search &amp; Filters</Text>
+                    </TactilePressable>
+                  </View>
+                )
               ) : (
                 <View style={styles.emptyStateCard}>
                   <View style={styles.emptyIconBubble}>
@@ -1000,7 +1315,7 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
                   </View>
                   <Text style={styles.emptyTitle}>No Recently Viewed Homes</Text>
                   <Text style={styles.emptySubtitle}>
-                    Every residence you inspect on Explore or For You appears here so you can
+                    Every residence you view on Explore or For You appears here so you can
                     compare specs or save it anytime.
                   </Text>
                   <TactilePressable
@@ -1017,6 +1332,139 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
                   </TactilePressable>
                 </View>
               )}
+            </>
+          ) : isCollectionDrillIn && activeCollection ? (
+            <>
+              <CollectionDetailHeroCard
+                userId={effectiveUserId}
+                collection={activeCollection}
+                homes={activeCollectionHomes}
+                currency={currency}
+                compareMode={compareMode}
+                onToggleCompareMode={handleToggleCompareMode}
+                onShareCollection={() => void handleShareCollection()}
+                onManageCollection={openActiveCollectionMenu}
+              />
+
+              {activeCollectionHomes.length > 0
+                ? renderFilterToolbar(activeCollectionHomes.length, false)
+                : null}
+
+              {showUnavailableBanner ? (
+                <View style={styles.unavailableBanner}>
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={16}
+                    color={colors.inkSecondary}
+                    style={{ marginRight: 8 }}
+                  />
+                  <Text style={styles.unavailableBannerText}>
+                    {hiddenUnavailableCount}{' '}
+                    {hiddenUnavailableCount === 1
+                      ? 'unavailable residence is hidden'
+                      : 'unavailable residences are hidden'}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setDismissedHiddenCountByCol((prev) => ({
+                        ...prev,
+                        [activeCollection.id]: hiddenUnavailableCount,
+                      }));
+                    }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Dismiss unavailable residences notice"
+                  >
+                    <Ionicons name="close" size={18} color={colors.inkSecondary} />
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+
+              {filteredAndSortedHomes.length > 0 ? (
+                <View style={styles.cardsList}>
+                  {filteredAndSortedHomes.map((item) => renderPropertyCard(item, 'saved'))}
+                </View>
+              ) : activeCollectionHomes.length > 0 ? (
+                <View style={styles.emptyStateCard}>
+                  <View style={styles.emptyIconBubble}>
+                    <Ionicons name="filter-outline" size={28} color={colors.brandPrimary} />
+                  </View>
+                  <Text style={styles.emptyTitle}>
+                    No {homeSubFilter === 'RENT' ? 'rental' : 'for-sale'} homes here
+                  </Text>
+                  <Text style={styles.emptySubtitle}>
+                    Switch back to All ({activeCollectionHomes.length}) to see every saved
+                    residence in &ldquo;{activeCollection.name}&rdquo;.
+                  </Text>
+                  <TactilePressable
+                    onPress={() => setHomeSubFilter('ALL')}
+                    style={styles.emptyActionButton}
+                  >
+                    <Text style={styles.emptyActionText}>
+                      Show All ({activeCollectionHomes.length})
+                    </Text>
+                  </TactilePressable>
+                </View>
+              ) : (
+                <View style={styles.emptyStateCard}>
+                  <View style={styles.emptyIconBubble}>
+                    <Ionicons
+                      name={isDefaultFav ? 'heart-outline' : 'folder-open-outline'}
+                      size={32}
+                      color={colors.brandPrimary}
+                    />
+                  </View>
+                  <Text style={styles.emptyTitle}>
+                    Nothing in &ldquo;{activeCollection.name}&rdquo; yet
+                  </Text>
+                  <Text style={styles.emptySubtitle}>
+                    Tap the heart on any residence while exploring, or use the folder icon on a
+                    saved home to add it here.
+                  </Text>
+                  <TactilePressable
+                    onPress={handleGoToMap}
+                    style={styles.emptyActionButton}
+                  >
+                    <Ionicons
+                      name="compass-outline"
+                      size={17}
+                      color={colors.brandForeground}
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={styles.emptyActionText}>Explore Homes on Map</Text>
+                  </TactilePressable>
+                </View>
+              )}
+            </>
+          ) : (
+            <>
+              {/* 1. Horizontal Recently Viewed Rail */}
+              <RecentlyViewedRail
+                items={enrichedRecentItems}
+                currency={currency}
+                savedIdSet={savedIdSet}
+                onPressViewAll={handleSelectRecent}
+                onOpenProperty={handleOpenProperty}
+                onToggleSave={handleCardHeartTap}
+                onLongPressSave={handleCardHeartLongPress}
+                onPressMore={(item) => openPropertyActionSheet(item, 'recent')}
+              />
+
+              {/* 2. AbodeMe Horizontal Split Collection Cards (Favorites, Tour Later & Custom) */}
+              <CollectionListSection
+                userId={effectiveUserId}
+                collections={collections}
+                savedHomes={savedHomes}
+                unavailableIdSet={unavailableIdSet}
+                onSelectCollection={handleSelectCollection}
+                onPressCreate={() => handleOpenCreateModal(null)}
+                onPressRename={(col) => handleOpenCreateModal(col)}
+                onShareCollection={handleShareRootCollection}
+                onOpenCoverPicker={(col, candidates) =>
+                  setRootCoverPickerState({ collection: col, candidates })
+                }
+              />
             </>
           )}
         </View>
@@ -1059,51 +1507,81 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
         </View>
       ) : null}
 
-      {/* Reanimated Floating Obsidian Undo Banner */}
-      {undoToast && !compareMode && (
-        <Animated.View
-          style={[
-            styles.undoBanner,
-            { bottom: Math.max(insets.bottom, 12) + 12 },
-            undoBannerStyle,
-          ]}
-        >
-          <View style={styles.undoTextWrap}>
-            <Text style={styles.undoTitle} numberOfLines={1}>
-              Removed &ldquo;{undoToast.property.title}&rdquo;
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={styles.undoButton}
-            onPress={handleUndoRemove}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.undoButtonText}>Undo</Text>
-          </TouchableOpacity>
-        </Animated.View>
-      )}
-
-      {/* Modals */}
+      {/* Create / Rename Collection Modal */}
       <CreateCollectionModal
         visible={createColVisible}
-        userId={user?.id}
-        onCreated={(col) => {
-          setSelectedCollectionId(col.id);
-          setActiveView('homes');
-          setCompareMode(false);
-          setCompareIds([]);
+        userId={effectiveUserId}
+        editingCollection={editingCollection}
+        onClose={() => {
+          setEditingCollection(null);
+          setCreateColVisible(false);
         }}
-        onClose={() => setCreateColVisible(false)}
       />
 
-      <AssignCollectionModal
-        visible={Boolean(assignTarget)}
-        userId={user?.id}
-        propertyId={assignTarget?.id ?? null}
-        propertyTitle={assignTarget?.title}
-        collections={collections}
-        onPressCreateNew={() => setCreateColVisible(true)}
-        onClose={() => setAssignTarget(null)}
+      {rootCoverPickerState ? (
+        <CollectionCoverPickerModal
+          visible={Boolean(rootCoverPickerState)}
+          collectionName={rootCoverPickerState.collection.name}
+          candidates={rootCoverPickerState.candidates}
+          selectedPropertyId={
+            rootCoverPickerState.collection.cover_property_id ??
+            rootCoverPickerState.candidates[0]?.propertyId ??
+            null
+          }
+          hasCustomCover={Boolean(
+            rootCoverPickerState.collection.cover_property_id
+          )}
+          onSelectProperty={(propertyId) => {
+            setCollectionCover(
+              effectiveUserId,
+              rootCoverPickerState.collection.id,
+              propertyId
+            );
+            triggerSuccessHaptic();
+            setRootCoverPickerState(null);
+          }}
+          onResetDefault={() => {
+            setCollectionCover(
+              effectiveUserId,
+              rootCoverPickerState.collection.id,
+              null
+            );
+            triggerSuccessHaptic();
+            setRootCoverPickerState(null);
+          }}
+          onClose={() => setRootCoverPickerState(null)}
+        />
+      ) : null}
+
+      <SavedPropertyActionSheet
+        visible={Boolean(actionSheetTarget)}
+        source={actionSheetTarget?.source ?? 'recent'}
+        property={actionSheetTarget?.item ?? null}
+        currency={currency}
+        isSaved={
+          actionSheetTarget
+            ? savedIdSet.has(String(actionSheetTarget.item.id))
+            : false
+        }
+        collectionName={
+          actionSheetTarget?.source === 'saved'
+            ? activeCollection?.name ?? null
+            : null
+        }
+        canSetAsCover={
+          actionSheetTarget?.source === 'saved' &&
+          activeCollectionCoverInfo.coverCandidates.length >= 2
+        }
+        isAlreadyCover={
+          actionSheetTarget?.source === 'saved' &&
+          activeCollectionCoverInfo.coverCandidates[0]?.propertyId ===
+            String(actionSheetTarget.item.id)
+        }
+        onPressSaveToCollection={handleActionSaveToCollection}
+        onPressSetAsCover={handleActionSetAsCover}
+        onPressShare={handleActionShare}
+        onPressRemove={handleActionRemove}
+        onClose={() => setActionSheetTarget(null)}
       />
 
       <SavedCompareSheetModal
@@ -1170,6 +1648,150 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       fontWeight: '700',
       color: colors.inkPrimary,
     },
+    headerBackBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      alignItems: 'center',
+      justifyContent: 'center',
+      ...shadows.floating,
+      shadowOpacity: isDark ? 0.25 : 0.05,
+      elevation: 2,
+    },
+    recentSearchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 9,
+      marginBottom: 10,
+    },
+    recentSearchBox: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      height: 42,
+      backgroundColor: colors.surface,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      paddingHorizontal: 13,
+      ...shadows.card,
+      shadowOpacity: isDark ? 0.2 : 0.04,
+      elevation: 1,
+    },
+    recentSearchInput: {
+      flex: 1,
+      fontSize: 13.5,
+      fontWeight: '500',
+      color: colors.inkPrimary,
+      paddingVertical: 0,
+    },
+    recentTrashBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    recentUtilityRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 6,
+      marginBottom: 14,
+    },
+    recentFilterGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    recentActionGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    compactFilterPill: {
+      paddingHorizontal: 10,
+      paddingVertical: 6.5,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+    },
+    compactFilterPillText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
+    compactUtilityPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 9.5,
+      paddingVertical: 6.5,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+    },
+    compactUtilityPillText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
+    timelineSectionsWrap: {
+      width: '100%',
+      gap: 18,
+    },
+    timelineSection: {
+      width: '100%',
+    },
+    timelineHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      marginBottom: 10,
+    },
+    timelineLabel: {
+      fontSize: 11.5,
+      fontWeight: '800',
+      letterSpacing: 0.9,
+      color: colors.inkSecondary,
+    },
+    timelineCountPill: {
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      paddingHorizontal: 7,
+      paddingVertical: 1,
+      borderRadius: 9,
+    },
+    timelineCountText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: colors.inkMuted,
+    },
+    unavailableBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : colors.surfaceSubtle,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      paddingHorizontal: 13,
+      paddingVertical: 10.5,
+      marginBottom: 14,
+    },
+    unavailableBannerText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
     filterStrip: {
       marginBottom: 16,
     },
@@ -1227,24 +1849,6 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     comparePillTextActive: {
       color: colors.brandForeground,
       fontWeight: '700',
-    },
-    recentToolbar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 14,
-      gap: 8,
-    },
-    recentToolbarLabel: {
-      flex: 1,
-      fontSize: 12,
-      color: colors.inkMuted,
-      fontWeight: '500',
-    },
-    recentToolbarActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
     },
     clearRecentBtn: {
       paddingHorizontal: 10,
@@ -1342,6 +1946,10 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
     },
     cardBody: {
       padding: 16,
+      position: 'relative',
+    },
+    cardBottomReserve: {
+      paddingRight: 40,
     },
     priceRow: {
       flexDirection: 'row',
@@ -1377,6 +1985,19 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       color: colors.inkPrimary,
       letterSpacing: -0.2,
       marginBottom: 4,
+    },
+    cardMoreBtn: {
+      position: 'absolute',
+      right: 12,
+      bottom: 11,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderHairline,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     addressRow: {
       flexDirection: 'row',
@@ -1433,6 +2054,7 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       fontWeight: '700',
       color: colors.inkPrimary,
       marginBottom: 6,
+      textAlign: 'center',
     },
     emptySubtitle: {
       fontSize: 13.5,
@@ -1491,41 +2113,5 @@ const createStyles = (colors: ThemePalette, shadows: ShadowTokens, isDark: boole
       fontSize: 13,
       fontWeight: '800',
       color: '#0B1618',
-    },
-    undoBanner: {
-      position: 'absolute',
-      left: 16,
-      right: 16,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      backgroundColor: colors.executiveBg,
-      borderWidth: 1,
-      borderColor: isDark ? colors.borderHairline : '#2A393F',
-      borderRadius: 16,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      ...shadows.hero,
-      zIndex: 40,
-    },
-    undoTextWrap: {
-      flex: 1,
-      marginRight: 12,
-    },
-    undoTitle: {
-      color: colors.executiveText,
-      fontSize: 13.5,
-      fontWeight: '600',
-    },
-    undoButton: {
-      backgroundColor: colors.executiveAccent,
-      paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: RADII.pill,
-    },
-    undoButtonText: {
-      color: '#0B1618',
-      fontSize: 13,
-      fontWeight: '700',
     },
   });

@@ -33,12 +33,16 @@ import Animated, {
 } from 'react-native-reanimated';
 import {
   getPropertyById,
-  checkIfSaved,
-  toggleSavedProperty,
   useAuth,
   trackPropertyView,
   getOrCreateConversation,
 } from '@repo/api';
+import {
+  handleHeartLongPress,
+  handleHeartTap,
+  useSavedProperties,
+} from '../../services/savedPropertiesStore';
+import { getEffectiveProfileUserId } from '../../services/userProfileStore';
 import { findDemoPropertyById } from '../../data/mockProperties';
 import { getPropertyPreview } from '../../services/propertyPreviewCache';
 import { getEnrichedPropertyDetails, MediaCategory } from '../../types/propertyDetails';
@@ -125,6 +129,8 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const effectiveUserId = getEffectiveProfileUserId(user?.id);
+  const { idSet: savedPropertyIds } = useSavedProperties(effectiveUserId);
   const { colors, isDark, shadows } = useAppTheme();
 
   const initialProperty = useMemo(
@@ -135,8 +141,8 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
   const [property, setProperty] = useState<any>(initialProperty);
   const [dataReady, setDataReady] = useState<boolean>(Boolean(initialProperty));
   const [belowFoldStage, setBelowFoldStage] = useState<0 | 1 | 2>(0);
-  const [isSaved, setIsSaved] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const targetSaveId = String(propertyId || property?.id || '');
+  const isSaved = Boolean(targetSaveId && savedPropertyIds.has(targetSaveId));
   const [descExpanded, setDescExpanded] = useState(false);
   const [isStickySolid, setIsStickySolid] = useState(false);
   const [isTabBarPinned, setIsTabBarPinned] = useState(false);
@@ -210,20 +216,13 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         return;
       }
       try {
-        const [propData, savedStatus] = await Promise.all([
-          getPropertyById(propertyId),
-          user ? checkIfSaved(user.id, propertyId) : Promise.resolve(false),
-        ]);
+        const propData = await getPropertyById(propertyId);
         if (!active) return;
 
         if (propData) {
           setProperty(propData);
         } else if (!initialProperty) {
           setProperty(FALLBACK_PROPERTY);
-        }
-
-        if (user) {
-          setIsSaved(savedStatus);
         }
       } catch (error) {
         console.error('Error fetching property data:', error);
@@ -238,7 +237,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
     return () => {
       active = false;
     };
-  }, [propertyId, user, initialProperty]);
+  }, [propertyId, initialProperty]);
 
   // Signal the Frame-1 fluid loader shell once above-the-fold data is ready
   useEffect(() => {
@@ -322,26 +321,16 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
   ]);
 
   const handleToggleSave = useCallback(async () => {
-    if (!user) {
-      setIsSaved((prev) => !prev);
-      return;
-    }
-    if (saving || !propertyId) return;
+    const payload = property ?? (propertyId ? { ...enriched, id: propertyId } : null);
+    if (!payload) return;
+    await handleHeartTap(effectiveUserId, payload);
+  }, [effectiveUserId, enriched, property, propertyId]);
 
-    setSaving(true);
-    try {
-      const result = await toggleSavedProperty(user.id, propertyId);
-      if (result.success) {
-        setIsSaved(result.isSaved);
-      } else {
-        setIsSaved((prev) => !prev);
-      }
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setSaving(false);
-    }
-  }, [user, saving, propertyId]);
+  const handleLongPressSave = useCallback(() => {
+    const payload = property ?? (propertyId ? { ...enriched, id: propertyId } : null);
+    if (!payload) return;
+    handleHeartLongPress(effectiveUserId, payload);
+  }, [effectiveUserId, enriched, property, propertyId]);
 
   const priceFormatted = formatPriceInCurrency(enriched.price, currency, enriched.list_type, false);
   const compactPrice = formatPriceInCurrency(enriched.price, currency, enriched.list_type, true);
@@ -546,6 +535,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         propertyId={propertyId}
         isSaved={isSaved}
         onToggleSave={handleToggleSave}
+        onLongPressSave={handleLongPressSave}
         onBack={onBack}
         onPressAI={handleScrollToAI}
         heroHeight={HERO_HEIGHT}
@@ -593,6 +583,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
           propertyId={propertyId}
           isSaved={isSaved}
           onToggleSave={handleToggleSave}
+          onLongPressSave={handleLongPressSave}
           onOpenGallery={(idx) => handleOpenGallery(idx)}
           onBack={onBack}
           onPressAI={handleScrollToAI}

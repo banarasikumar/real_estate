@@ -1,5 +1,14 @@
-import * as Speech from 'expo-speech';
+import {
+  clearPreloadedSource,
+  createAudioPlayer,
+  preload,
+  setAudioModeAsync,
+  type AudioPlayer,
+  type AudioStatus,
+} from 'expo-audio';
 import type { AuthLanguage } from '@repo/api';
+
+export type LoginVoiceStep = 'welcome' | 'phone' | 'otp' | 'name';
 
 export interface LoginVoiceCallbacks {
   onStart?: () => void;
@@ -7,284 +16,175 @@ export interface LoginVoiceCallbacks {
   onError?: () => void;
 }
 
-export interface LoginVoiceSegment {
-  lang: AuthLanguage;
-  text: string;
+const LOGIN_VOICE_ASSETS = {
+  welcomeBilingual: require('../assets/audio/login/01_welcome_bilingual.mp3') as number,
+  phone: {
+    en: require('../assets/audio/login/02_phone_en.mp3') as number,
+    hi: require('../assets/audio/login/03_phone_hi.mp3') as number,
+  },
+  otp: {
+    en: require('../assets/audio/login/04_otp_en.mp3') as number,
+    hi: require('../assets/audio/login/05_otp_hi.mp3') as number,
+  },
+  name: {
+    en: require('../assets/audio/login/06_name_en.mp3') as number,
+    hi: require('../assets/audio/login/07_name_hi.mp3') as number,
+  },
+} as const;
+
+const ALL_LOGIN_VOICE_ASSETS: readonly number[] = [
+  LOGIN_VOICE_ASSETS.welcomeBilingual,
+  LOGIN_VOICE_ASSETS.phone.en,
+  LOGIN_VOICE_ASSETS.phone.hi,
+  LOGIN_VOICE_ASSETS.otp.en,
+  LOGIN_VOICE_ASSETS.otp.hi,
+  LOGIN_VOICE_ASSETS.name.en,
+  LOGIN_VOICE_ASSETS.name.hi,
+];
+
+let activePlaybackToken = 0;
+let activePlayer: AudioPlayer | null = null;
+let activeStatusSub: { remove: () => void } | null = null;
+
+function resolveLoginVoiceAsset(step: LoginVoiceStep, lang: AuthLanguage): number {
+  if (step === 'welcome') {
+    return LOGIN_VOICE_ASSETS.welcomeBilingual;
+  }
+  return LOGIN_VOICE_ASSETS[step][lang];
 }
 
-let activeSpeechToken = 0;
-let pendingSequenceTimer: ReturnType<typeof setTimeout> | null = null;
-let cachedVoicesPromise: Promise<Speech.Voice[]> | null = null;
-const cachedBestVoiceByLang: Partial<Record<AuthLanguage, string | undefined>> = {};
-
-function clearSequenceTimer(): void {
-  if (pendingSequenceTimer) {
-    clearTimeout(pendingSequenceTimer);
-    pendingSequenceTimer = null;
-  }
-}
-
-async function getCachedAvailableVoices(): Promise<Speech.Voice[]> {
-  if (!cachedVoicesPromise) {
-    const fetchWithTimeout = Promise.race<Speech.Voice[]>([
-      Speech.getAvailableVoicesAsync().catch(() => []),
-      new Promise<Speech.Voice[]>((resolve) => {
-        setTimeout(() => resolve([]), 350);
-      }),
-    ]);
-    cachedVoicesPromise = fetchWithTimeout;
-  }
-  try {
-    return await cachedVoicesPromise;
-  } catch {
-    return [];
-  }
-}
-
-function scoreVoiceCandidate(voice: Speech.Voice, targetLang: AuthLanguage): number {
-  const voiceLang = String(voice.language || '').toLowerCase();
-  const idAndName = `${voice.identifier || ''} ${voice.name || ''}`.toLowerCase();
-
-  let score = 0;
-  if (targetLang === 'hi') {
-    if (!voiceLang.startsWith('hi')) return -1;
-    score += voiceLang === 'hi-in' ? 40 : 20;
-    if (
-      idAndName.includes('hia') ||
-      idAndName.includes('hie') ||
-      idAndName.includes('lekha') ||
-      idAndName.includes('neerja')
-    ) {
-      score += 22;
+function teardownActivePlayer(): void {
+  if (activeStatusSub) {
+    try {
+      activeStatusSub.remove();
+    } catch {
+      // Safe no-op during teardown
     }
-  } else {
-    if (!voiceLang.startsWith('en')) return -1;
-    if (voiceLang === 'en-in') score += 40;
-    else if (voiceLang === 'en-gb') score += 28;
-    else if (voiceLang === 'en-us') score += 22;
-    else score += 10;
+    activeStatusSub = null;
+  }
 
-    if (
-      idAndName.includes('ena') ||
-      idAndName.includes('end') ||
-      idAndName.includes('isha') ||
-      idAndName.includes('rishi') ||
-      idAndName.includes('samantha') ||
-      idAndName.includes('karen') ||
-      idAndName.includes('neural') ||
-      idAndName.includes('natural')
-    ) {
-      score += 22;
+  if (activePlayer) {
+    const player = activePlayer;
+    activePlayer = null;
+    try {
+      player.pause();
+    } catch {
+      // Ignore if player already released
     }
-  }
-
-  if (voice.quality === Speech.VoiceQuality.Enhanced) {
-    score += 55;
-  }
-
-  // Prefer locally cached/fast voices over slow network voices that stall initial greeting
-  if (idAndName.includes('local')) {
-    score += 12;
-  }
-
-  return score;
-}
-
-async function resolveBestVoiceIdentifier(lang: AuthLanguage): Promise<string | undefined> {
-  if (lang in cachedBestVoiceByLang) {
-    return cachedBestVoiceByLang[lang];
-  }
-
-  const voices = await getCachedAvailableVoices();
-  let bestVoiceId: string | undefined;
-  let bestScore = -1;
-
-  for (const candidate of voices) {
-    if (!candidate?.identifier) continue;
-    const score = scoreVoiceCandidate(candidate, lang);
-    if (score > bestScore) {
-      bestScore = score;
-      bestVoiceId = candidate.identifier;
-    }
-  }
-
-  cachedBestVoiceByLang[lang] = bestVoiceId;
-  return bestVoiceId;
-}
-
-function speakSingleUtterance(
-  segment: LoginVoiceSegment,
-  token: number,
-  voiceId: string | undefined,
-  events: {
-    onStart?: () => void;
-    onComplete?: () => void;
-    onStopped?: () => void;
-    onError?: () => void;
-  }
-): void {
-  if (token !== activeSpeechToken) {
-    return;
-  }
-
-  const locale = segment.lang === 'hi' ? 'hi-IN' : 'en-IN';
-  const rate = segment.lang === 'hi' ? 0.94 : 0.96;
-  const pitch = 1.04;
-
-  try {
-    const maybePromise: unknown = Speech.speak(segment.text, {
-      language: locale,
-      ...(voiceId ? { voice: voiceId } : {}),
-      rate,
-      pitch,
-      onStart: () => {
-        if (token === activeSpeechToken) {
-          events.onStart?.();
-        }
-      },
-      onDone: () => {
-        if (token === activeSpeechToken) {
-          events.onComplete?.();
-        }
-      },
-      onStopped: () => {
-        if (token === activeSpeechToken) {
-          events.onStopped?.();
-        }
-      },
-      onError: () => {
-        if (token === activeSpeechToken) {
-          events.onError?.();
-        }
-      },
-    });
-
-    if (maybePromise && typeof (maybePromise as Promise<unknown>).catch === 'function') {
-      (maybePromise as Promise<unknown>).catch(() => {
-        if (token === activeSpeechToken) {
-          events.onError?.();
-        }
-      });
-    }
-  } catch {
-    if (token === activeSpeechToken) {
-      events.onError?.();
+    try {
+      player.remove();
+    } catch {
+      // Ignore if native shared object already disposed
     }
   }
 }
 
 /**
- * Immediately halts any active or queued login voice prompt across single or bilingual playback.
+ * Preloads the bundled login voice clips so initial and step-transition playback starts promptly.
+ */
+export async function preloadLoginVoices(): Promise<void> {
+  await Promise.allSettled(
+    ALL_LOGIN_VOICE_ASSETS.map((asset) => Promise.resolve(preload(asset)).catch(() => undefined))
+  );
+}
+
+/**
+ * Releases preloaded login voice clips from the audio preload cache when leaving the login flow.
+ */
+export async function clearPreloadedLoginVoices(): Promise<void> {
+  await Promise.allSettled(
+    ALL_LOGIN_VOICE_ASSETS.map((asset) =>
+      Promise.resolve(clearPreloadedSource(asset)).catch(() => undefined)
+    )
+  );
+}
+
+/**
+ * Immediately halts and disposes any active login voice playback.
  */
 export async function stopLoginVoice(): Promise<void> {
-  activeSpeechToken += 1;
-  clearSequenceTimer();
-  try {
-    await Speech.stop();
-  } catch {
-    // Safe no-op on devices without TTS support
-  }
+  activePlaybackToken += 1;
+  teardownActivePlayer();
 }
 
 /**
- * Speaks a login onboarding prompt in Indian English (`en-IN`) or Hindi (`hi-IN`),
- * selecting the clearest available enhanced OS voice and always halting prior audio first.
+ * Plays the bundled high-quality voice guide for a login step (`welcome` uses the bilingual EN+HI
+ * clip; `phone`, `otp`, and `name` use the clip matching the selected `AuthLanguage`).
  */
-export async function speakLoginWelcome(
+export async function playLoginStepVoice(
+  step: LoginVoiceStep,
   lang: AuthLanguage,
-  text: string,
   callbacks?: LoginVoiceCallbacks
 ): Promise<void> {
-  const trimmed = String(text || '').trim();
-  if (!trimmed) {
-    callbacks?.onDone?.();
-    return;
-  }
-  await speakSequentialPrompts([{ lang, text: trimmed }], callbacks);
-}
-
-/**
- * Plays one or more language segments sequentially (e.g. English followed smoothly by Hindi
- * on Welcome Screen), while cancelling cleanly at any point if `stopLoginVoice()` is called.
- */
-export async function speakSequentialPrompts(
-  segments: ReadonlyArray<LoginVoiceSegment>,
-  callbacks?: LoginVoiceCallbacks
-): Promise<void> {
-  const cleanSegments = segments
-    .map((item) => ({ lang: item.lang, text: String(item.text || '').trim() }))
-    .filter((item) => item.text.length > 0);
-
-  const token = ++activeSpeechToken;
-  clearSequenceTimer();
+  const token = ++activePlaybackToken;
+  teardownActivePlayer();
 
   try {
-    await Speech.stop();
+    await setAudioModeAsync({
+      allowsRecording: false,
+      playsInSilentMode: true,
+      interruptionMode: 'duckOthers',
+    });
   } catch {
-    // Safe no-op on devices without TTS support
+    // Non-fatal on platforms without full audio mode support
   }
 
-  if (token !== activeSpeechToken || cleanSegments.length === 0) {
-    callbacks?.onDone?.();
+  if (token !== activePlaybackToken) {
     return;
   }
 
-  // Pre-resolve best voice identifiers in parallel so handoff between EN -> HI has zero lookup delay
-  const voiceIds = await Promise.all(
-    cleanSegments.map((item) => resolveBestVoiceIdentifier(item.lang))
-  );
+  const assetSource = resolveLoginVoiceAsset(step, lang);
+  let didNotifyStart = false;
+  let didNotifyEnd = false;
 
-  if (token !== activeSpeechToken) {
-    return;
-  }
-
-  let started = false;
-
-  const playAt = (index: number) => {
-    if (token !== activeSpeechToken) return;
-    if (index >= cleanSegments.length) {
-      callbacks?.onDone?.();
+  const finish = (kind: 'done' | 'error') => {
+    if (didNotifyEnd || token !== activePlaybackToken) {
       return;
     }
-
-    const segment = cleanSegments[index];
-    speakSingleUtterance(segment, token, voiceIds[index], {
-      onStart: () => {
-        if (!started) {
-          started = true;
-          callbacks?.onStart?.();
-        }
-      },
-      onComplete: () => {
-        if (token !== activeSpeechToken) return;
-        const nextIndex = index + 1;
-        if (nextIndex >= cleanSegments.length) {
-          callbacks?.onDone?.();
-          return;
-        }
-        pendingSequenceTimer = setTimeout(() => {
-          pendingSequenceTimer = null;
-          playAt(nextIndex);
-        }, 220);
-      },
-      onStopped: () => {
-        clearSequenceTimer();
-        callbacks?.onDone?.();
-      },
-      onError: () => {
-        // If one segment fails (e.g., offline Hindi TTS voice missing), try continuing or finish gracefully
-        const nextIndex = index + 1;
-        if (nextIndex < cleanSegments.length && token === activeSpeechToken) {
-          pendingSequenceTimer = setTimeout(() => {
-            pendingSequenceTimer = null;
-            playAt(nextIndex);
-          }, 120);
-        } else {
-          callbacks?.onError?.();
-        }
-      },
-    });
+    didNotifyEnd = true;
+    teardownActivePlayer();
+    if (kind === 'error') {
+      callbacks?.onError?.();
+    } else {
+      callbacks?.onDone?.();
+    }
   };
 
-  playAt(0);
+  try {
+    const player = createAudioPlayer(assetSource, {
+      updateInterval: 100,
+      keepAudioSessionActive: false,
+    });
+    activePlayer = player;
+
+    activeStatusSub = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {
+      if (token !== activePlaybackToken || didNotifyEnd) {
+        return;
+      }
+
+      if (status.error) {
+        finish('error');
+        return;
+      }
+
+      if (status.playing && !didNotifyStart) {
+        didNotifyStart = true;
+        callbacks?.onStart?.();
+      }
+
+      const reachedTrackEnd =
+        status.duration > 0 &&
+        status.currentTime >= status.duration - 0.12 &&
+        !status.playing &&
+        !status.isBuffering;
+
+      if (status.didJustFinish || (didNotifyStart && reachedTrackEnd)) {
+        finish('done');
+      }
+    });
+
+    player.play();
+  } catch {
+    finish('error');
+  }
 }

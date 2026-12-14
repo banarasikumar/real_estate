@@ -15,6 +15,7 @@ import { useNotification } from '../context/NotificationContext';
 import { AlertsFeedSection } from '../components/inbox/AlertsFeedSection';
 import { useAppTheme } from '../theme/ThemeProvider';
 import type { ThemePalette } from '../theme/tokens';
+import { triggerSelectionHaptic } from '../utils/haptics';
 
 export default function NotificationCenterScreen() {
   const { colors, isDark } = useAppTheme();
@@ -43,6 +44,9 @@ export default function NotificationCenterScreen() {
     );
   };
 
+  const unreadLabel =
+    unreadNotificationsCount > 99 ? '99+ new' : `${unreadNotificationsCount} new`;
+
   return (
     <SafeAreaView style={styles.safeContainer} edges={['top']}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
@@ -52,6 +56,7 @@ export default function NotificationCenterScreen() {
           <TouchableOpacity
             style={styles.backButton}
             onPress={() => {
+              triggerSelectionHaptic();
               if (router.canGoBack()) {
                 router.back();
               } else {
@@ -60,16 +65,27 @@ export default function NotificationCenterScreen() {
             }}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
           >
             <Ionicons name="chevron-back" size={22} color={colors.inkPrimary} />
           </TouchableOpacity>
 
           <View style={styles.titleWrapper}>
-            <Text style={styles.headerTitle}>Notifications</Text>
+            <Text
+              style={styles.headerTitle}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.82}
+            >
+              Notifications
+            </Text>
             {unreadNotificationsCount > 0 && (
-              <View style={styles.unreadPill}>
-                <View style={styles.unreadPillDot} />
-                <Text style={styles.unreadPillText}>{unreadNotificationsCount} new</Text>
+              <View style={styles.unreadMetaRow}>
+                <View style={styles.unreadMetaDot} />
+                <Text style={styles.unreadMetaText} numberOfLines={1}>
+                  {unreadLabel}
+                </Text>
               </View>
             )}
           </View>
@@ -79,25 +95,38 @@ export default function NotificationCenterScreen() {
           {unreadNotificationsCount > 0 && (
             <TouchableOpacity
               style={styles.markAllButton}
-              onPress={() => markAllNotificationsAsRead()}
+              onPress={() => {
+                triggerSelectionHaptic();
+                void markAllNotificationsAsRead();
+              }}
               activeOpacity={0.75}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              accessibilityRole="button"
+              accessibilityLabel="Mark all notifications as read"
             >
               <Ionicons
                 name="checkmark-done"
-                size={17}
+                size={16}
                 color={colors.brandPrimary}
                 style={{ marginRight: 4 }}
               />
-              <Text style={styles.markAllText}>Mark Read</Text>
+              <Text style={styles.markAllText} numberOfLines={1}>
+                Mark Read
+              </Text>
             </TouchableOpacity>
           )}
 
           {notifications.length > 0 && (
             <TouchableOpacity
               style={styles.clearAllButton}
-              onPress={handleConfirmClearAll}
+              onPress={() => {
+                triggerSelectionHaptic();
+                handleConfirmClearAll();
+              }}
               activeOpacity={0.75}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Clear all notifications"
             >
               <Ionicons name="trash-outline" size={19} color={colors.inkSecondary} />
             </TouchableOpacity>
@@ -146,6 +175,8 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       flexDirection: 'row',
       alignItems: 'center',
       flex: 1,
+      minWidth: 0,
+      marginRight: 10,
     },
     backButton: {
       width: 36,
@@ -154,38 +185,36 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       backgroundColor: colors.surfaceSubtle,
       justifyContent: 'center',
       alignItems: 'center',
-      marginRight: 12,
+      marginRight: 10,
+      flexShrink: 0,
     },
     titleWrapper: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      flex: 1,
+      minWidth: 0,
+      justifyContent: 'center',
     },
     headerTitle: {
-      fontSize: 22,
+      fontSize: 21,
+      lineHeight: 25,
       fontWeight: '700',
       color: colors.inkPrimary,
       letterSpacing: -0.4,
     },
-    unreadPill: {
+    unreadMetaRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.brandSoft,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 12,
-      marginLeft: 10,
-      borderWidth: 1,
-      borderColor: colors.brandBorder,
+      marginTop: 2,
     },
-    unreadPillDot: {
+    unreadMetaDot: {
       width: 6,
       height: 6,
       borderRadius: 3,
       backgroundColor: colors.brandPrimary,
       marginRight: 5,
     },
-    unreadPillText: {
-      fontSize: 11,
+    unreadMetaText: {
+      fontSize: 12,
+      lineHeight: 15,
       fontWeight: '700',
       color: colors.brandPrimary,
     },
@@ -193,6 +222,7 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
+      flexShrink: 0,
     },
     markAllButton: {
       flexDirection: 'row',

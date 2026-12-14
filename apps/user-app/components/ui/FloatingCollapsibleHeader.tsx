@@ -267,6 +267,18 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
     };
   });
 
+  const leftActionAnimatedStyle = useAnimatedStyle(() => {
+    const translateY = interpolate(
+      scrollY.value,
+      [0, dist],
+      [0, titleTargetDeltaY],
+      Extrapolation.CLAMP
+    );
+    return {
+      transform: [{ translateY }],
+    };
+  });
+
   return (
     <View
       pointerEvents="box-none"
@@ -361,12 +373,12 @@ const FloatingCollapsibleHeaderComponent: React.FC<FloatingCollapsibleHeaderProp
 
       {/* Optional Left Action (e.g. Back Pill) */}
       {leftAction ? (
-        <View
+        <Animated.View
           pointerEvents="box-none"
-          style={[styles.leftActionSlot, { top: insets.top + 4 }]}
+          style={[styles.leftActionSlot, { top: titleTop }, leftActionAnimatedStyle]}
         >
           {leftAction}
-        </View>
+        </Animated.View>
       ) : null}
 
       {/* Single Eyebrow */}
@@ -473,8 +485,8 @@ const styles = StyleSheet.create({
   },
   leftActionSlot: {
     position: 'absolute',
-    left: 12,
-    height: 34,
+    left: 14,
+    height: 36,
     justifyContent: 'center',
     zIndex: 10,
   },

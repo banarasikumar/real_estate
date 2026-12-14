@@ -70,6 +70,7 @@ export interface MobilePropertyCardCarouselProps {
   onOpenBuilding: (building: MultiUnitBuildingMarker) => void;
   onCheckAvailability?: (property: any) => void;
   onToggleSaved: (id: string) => void;
+  onLongPressSaved?: (id: string) => void;
   isPropertySaved: (id: string) => boolean;
 }
 
@@ -187,6 +188,7 @@ interface MarkerPreviewCardProps {
   onOpenBuilding: (building: MultiUnitBuildingMarker) => void;
   onCheckAvailability?: (property: any) => void;
   onToggleSaved: (id: string) => void;
+  onLongPressSaved?: (id: string) => void;
 }
 
 const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
@@ -198,6 +200,7 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
     onOpenBuilding,
     onCheckAvailability,
     onToggleSaved,
+    onLongPressSaved,
   }) => {
     const { colors, shadows } = useAppTheme();
     const [activePhotoIndex, setActivePhotoIndex] = useState(0);
@@ -325,6 +328,16 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
         onToggleSaved(saveTargetId);
       },
       [saveTargetId, onToggleSaved]
+    );
+
+    const handleHeartLongPress = useCallback(
+      (e: any) => {
+        if (!onLongPressSaved) return;
+        e?.stopPropagation?.();
+        triggerSelectionHaptic();
+        onLongPressSaved(saveTargetId);
+      },
+      [saveTargetId, onLongPressSaved]
     );
 
     const handleCallPress = useCallback(() => {
@@ -492,6 +505,8 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
           <TouchableOpacity
             style={styles.heartButton}
             onPress={handleHeartPress}
+            onLongPress={onLongPressSaved ? handleHeartLongPress : undefined}
+            delayLongPress={300}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             activeOpacity={0.8}
             accessibilityRole="button"
@@ -747,6 +762,7 @@ export const MobilePropertyCardCarousel: React.FC<MobilePropertyCardCarouselProp
   onOpenBuilding,
   onCheckAvailability,
   onToggleSaved,
+  onLongPressSaved,
   isPropertySaved,
 }) => {
   const listRef = useRef<FlatList<ClusteredMarker>>(null);
@@ -859,6 +875,7 @@ export const MobilePropertyCardCarousel: React.FC<MobilePropertyCardCarouselProp
                 onOpenBuilding={onOpenBuilding}
                 onCheckAvailability={onCheckAvailability}
                 onToggleSaved={onToggleSaved}
+                onLongPressSaved={onLongPressSaved}
               />
             </View>
           );

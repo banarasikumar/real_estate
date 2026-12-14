@@ -20,6 +20,7 @@ export interface SavedSearchesFeedSectionProps {
   searches: SavedSearchItem[];
   savedPropertyIds: Set<string>;
   onToggleSaveProperty: (propertyId: string) => void;
+  onLongPressSaveProperty?: (propertyId: string) => void;
   onOpenProperty: (property: any) => void;
   onRunSearchOnMap: (search: SavedSearchItem) => void;
   onExploreOnMap: () => void;
@@ -118,6 +119,7 @@ export const SavedSearchesFeedSection = React.memo<SavedSearchesFeedSectionProps
     searches,
     savedPropertyIds,
     onToggleSaveProperty,
+    onLongPressSaveProperty,
     onOpenProperty,
     onRunSearchOnMap,
     onExploreOnMap,
@@ -324,6 +326,11 @@ export const SavedSearchesFeedSection = React.memo<SavedSearchesFeedSectionProps
                     matchReason={`Matches ${search.name}`}
                     isSaved={savedPropertyIds.has(item.id)}
                     onSaveToggle={() => onToggleSaveProperty(item.id)}
+                    onSaveLongPress={
+                      onLongPressSaveProperty
+                        ? () => onLongPressSaveProperty(item.id)
+                        : undefined
+                    }
                     onPress={() => onOpenProperty(item)}
                     style={styles.railCardMargin}
                   />

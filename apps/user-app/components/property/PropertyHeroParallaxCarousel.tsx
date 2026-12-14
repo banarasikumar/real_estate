@@ -42,6 +42,7 @@ export interface PropertyStickyNavBarProps {
   propertyId?: string;
   isSaved?: boolean;
   onToggleSave?: () => void;
+  onLongPressSave?: () => void;
   onBack?: () => void;
   onPressAI?: () => void;
   heroHeight?: number;
@@ -57,6 +58,7 @@ export function PropertyStickyNavBar({
   propertyId,
   isSaved = false,
   onToggleSave,
+  onLongPressSave,
   onBack,
   onPressAI,
   heroHeight = HERO_HEIGHT,
@@ -251,6 +253,15 @@ export function PropertyStickyNavBar({
             <Animated.View style={animatedHeartStyle}>
               <TouchableOpacity
                 onPress={handleToggleHeart}
+                onLongPress={
+                  onLongPressSave
+                    ? () => {
+                        triggerSelectionHaptic();
+                        onLongPressSave();
+                      }
+                    : undefined
+                }
+                delayLongPress={300}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
                 style={styles.groupedIconBtn}
                 activeOpacity={0.72}
@@ -321,6 +332,7 @@ export interface PropertyHeroParallaxCarouselProps {
   propertyId?: string;
   isSaved?: boolean;
   onToggleSave?: () => void;
+  onLongPressSave?: () => void;
   onOpenGallery?: (initialIndex: number) => void;
   onBack?: () => void;
   onPressAI?: () => void;
@@ -382,6 +394,7 @@ export function PropertyHeroParallaxCarousel({
   propertyId,
   isSaved = false,
   onToggleSave,
+  onLongPressSave,
   onOpenGallery,
   onBack,
   onPressAI,
@@ -623,6 +636,7 @@ export function PropertyHeroParallaxCarousel({
           propertyId={propertyId}
           isSaved={isSaved}
           onToggleSave={onToggleSave}
+          onLongPressSave={onLongPressSave}
           onBack={onBack}
           onPressAI={onPressAI}
           heroHeight={heroHeight}

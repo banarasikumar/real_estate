@@ -24,11 +24,16 @@ import { useNavigation, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   useAuth,
-  getSavedProperties,
-  toggleSavedProperty,
   getRecommendationRails,
   type RecommendationRails,
 } from '@repo/api';
+import {
+  handleHeartLongPress,
+  handleHeartTap,
+  refreshSavedProperties,
+  useSavedProperties,
+} from '../../services/savedPropertiesStore';
+import { getEffectiveProfileUserId } from '../../services/userProfileStore';
 import { RecommendationEditorialCard } from '../../components/RecommendationEditorialCard';
 import { LazyTabScreen } from '../../components/navigation/LazyTabScreen';
 import { ForYouSkeleton } from '../../components/navigation/TabSkeletons';
@@ -236,7 +241,8 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
 
   const [selectedLifestyle, setSelectedLifestyle] = useState<LifestyleFilter>('ALL');
   const [refreshing, setRefreshing] = useState(false);
-  const [savedPropertyIds, setSavedPropertyIds] = useState<Set<string>>(new Set());
+  const effectiveUserId = getEffectiveProfileUserId(user?.id);
+  const { idSet: savedPropertyIds } = useSavedProperties(effectiveUserId);
   const [savedSearches, setSavedSearches] = useState<SavedSearchItem[]>(() =>
     savedSearchesStore.getSearches()
   );
@@ -308,24 +314,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
       .toUpperCase();
   }, []);
 
-  // Load Saved Properties
-  useEffect(() => {
-    let active = true;
-    if (user?.id) {
-      getSavedProperties(user.id)
-        .then((data) => {
-          if (active && Array.isArray(data)) {
-            setSavedPropertyIds(
-              new Set(data.map((item: any) => String(item.property_id || item.id)))
-            );
-          }
-        })
-        .catch(() => {});
-    }
-    return () => {
-      active = false;
-    };
-  }, [user?.id]);
+  // Saved Properties are synced across tabs automatically via useSavedProperties(effectiveUserId)
 
   const inferredCity = useMemo(
     () => inferMarketFromActivity(savedPropertyIds, savedSearches),
@@ -355,47 +344,57 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
     };
   }, [user?.id, effectiveCity, currentCityMeta.cityName]);
 
+  const resolvePoolProperty = useCallback(
+    (propertyId: string) => {
+      const pid = String(propertyId || '');
+      if (!pid) return null;
+      const allLive = [
+        ...(liveRails?.topPick?.property ? [liveRails.topPick.property] : []),
+        ...(liveRails?.forYou ?? []).map((r) => r.property).filter(Boolean),
+        ...(liveRails?.trending ?? []).map((r) => r.property).filter(Boolean),
+      ];
+      return (
+        allLive.find((p: any) => String(p.id) === pid) ||
+        ALL_DEMO_PROPERTIES.find((p) => String(p.id) === pid) ||
+        pid
+      );
+    },
+    [liveRails]
+  );
+
   const handleToggleSave = useCallback(
     async (propertyId: string) => {
-      const isCurrentlySaved = savedPropertyIds.has(propertyId);
-      setSavedPropertyIds((prev) => {
-        const next = new Set(prev);
-        if (isCurrentlySaved) next.delete(propertyId);
-        else next.add(propertyId);
-        return next;
-      });
-
-      if (user?.id) {
-        try {
-          await toggleSavedProperty(user.id, propertyId);
-        } catch (err) {
-          console.warn('[ForYou] toggleSavedProperty error:', err);
-        }
-      }
+      const resolved = resolvePoolProperty(propertyId);
+      if (!resolved) return;
+      await handleHeartTap(effectiveUserId, resolved);
     },
-    [savedPropertyIds, user?.id]
+    [effectiveUserId, resolvePoolProperty]
+  );
+
+  const handleLongPressSave = useCallback(
+    (propertyId: string) => {
+      const resolved = resolvePoolProperty(propertyId);
+      if (!resolved) return;
+      handleHeartLongPress(effectiveUserId, resolved);
+    },
+    [effectiveUserId, resolvePoolProperty]
   );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     const cityParam = effectiveCity === 'all' ? undefined : currentCityMeta.cityName;
     try {
-      const [rails, saved] = await Promise.all([
+      const [rails] = await Promise.all([
         getRecommendationRails(user?.id, cityParam).catch(() => null),
-        user?.id ? getSavedProperties(user.id).catch(() => null) : Promise.resolve(null),
+        refreshSavedProperties(effectiveUserId, true),
         savedSearchesStore.syncWithRemote(user?.id),
       ]);
       if (rails) setLiveRails(rails);
-      if (Array.isArray(saved)) {
-        setSavedPropertyIds(
-          new Set(saved.map((item: any) => String(item.property_id || item.id)))
-        );
-      }
       setRecentTick((t) => t + 1);
     } finally {
       setRefreshing(false);
     }
-  }, [user?.id, effectiveCity, currentCityMeta.cityName]);
+  }, [user?.id, effectiveUserId, effectiveCity, currentCityMeta.cityName]);
 
   const handleOpenProperty = useCallback(
     (item: CuratedProperty | any) => {
@@ -583,11 +582,12 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
         matchReason={item.matchReason}
         isSaved={savedPropertyIds.has(item.id)}
         onSaveToggle={() => handleToggleSave(item.id)}
+        onSaveLongPress={() => handleLongPressSave(item.id)}
         onPress={() => handleOpenProperty(item)}
         style={styles.railCardMargin}
       />
     ),
-    [savedPropertyIds, handleToggleSave, handleOpenProperty, styles.railCardMargin]
+    [savedPropertyIds, handleToggleSave, handleLongPressSave, handleOpenProperty, styles.railCardMargin]
   );
 
   const renderTrendingItem = useCallback(
@@ -600,11 +600,12 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
         matchReason={item.matchReason}
         isSaved={savedPropertyIds.has(item.id)}
         onSaveToggle={() => handleToggleSave(item.id)}
+        onSaveLongPress={() => handleLongPressSave(item.id)}
         onPress={() => handleOpenProperty(item)}
         style={styles.railCardMargin}
       />
     ),
-    [savedPropertyIds, handleToggleSave, handleOpenProperty, styles.railCardMargin]
+    [savedPropertyIds, handleToggleSave, handleLongPressSave, handleOpenProperty, styles.railCardMargin]
   );
 
   const keyPersonalized = useCallback((item: CuratedProperty) => `p-${item.id}`, []);
@@ -792,6 +793,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                         matchReason={topPick.matchReason}
                         isSaved={savedPropertyIds.has(topPick.id)}
                         onSaveToggle={() => handleToggleSave(topPick.id)}
+                        onSaveLongPress={() => handleLongPressSave(topPick.id)}
                         onPress={() => handleOpenProperty(topPick)}
                       />
                     </View>
@@ -852,6 +854,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                     searches={savedSearches}
                     savedPropertyIds={savedPropertyIds}
                     onToggleSaveProperty={handleToggleSave}
+                    onLongPressSaveProperty={handleLongPressSave}
                     onOpenProperty={handleOpenProperty}
                     onRunSearchOnMap={handleRunSearchOnMap}
                     onExploreOnMap={handleExploreOnMap}
@@ -970,6 +973,7 @@ const ForYouScreenContent = React.memo(function ForYouScreenContent() {
                           matchReason={item.matchReason}
                           isSaved={savedPropertyIds.has(item.id)}
                           onSaveToggle={() => handleToggleSave(item.id)}
+                          onSaveLongPress={() => handleLongPressSave(item.id)}
                           onPress={() => handleOpenProperty(item)}
                         />
                       ))}

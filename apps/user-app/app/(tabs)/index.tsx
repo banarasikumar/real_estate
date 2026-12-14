@@ -41,11 +41,15 @@ import {
   searchProperties,
   getPublishedProperties,
   useAuth,
-  toggleSavedProperty,
-  getSavedProperties,
   SearchBounds,
   SearchPropertiesParams,
 } from '@repo/api';
+import {
+  handleHeartLongPress,
+  handleHeartTap,
+  useSavedProperties,
+} from '../../services/savedPropertiesStore';
+import { getEffectiveProfileUserId } from '../../services/userProfileStore';
 
 import { MobileFilterModal, MobileFilterState } from '../../components/MobileFilterModal';
 import { MobileSaveSearchModal } from '../../components/MobileSaveSearchModal';
@@ -265,6 +269,7 @@ function UserAppHomeScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const { user } = useAuth();
+  const effectiveUserId = getEffectiveProfileUserId(user?.id);
   const { colors, isDark, shadows } = useAppTheme();
 
   // View Mode: 'map' (Fullscreen Map + Snapping Card) | 'list' (Vertical Feed)
@@ -285,7 +290,7 @@ function UserAppHomeScreen() {
   );
   const [isSearchSaved, setIsSearchSaved] = useState(false);
   const [viewedPropertyIds, setViewedPropertyIds] = useState<Set<string>>(new Set());
-  const [savedPropertyIds, setSavedPropertyIds] = useState<Set<string>>(new Set());
+  const { idSet: savedPropertyIds } = useSavedProperties(effectiveUserId);
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('Mumbai Luxury Homes');
@@ -458,18 +463,7 @@ function UserAppHomeScreen() {
     };
   }, [showSavedSearchToast]);
 
-  // Load Saved Properties for Authenticated User
-  useEffect(() => {
-    if (user?.id) {
-      getSavedProperties(user.id)
-        .then((data) => {
-          if (Array.isArray(data)) {
-            setSavedPropertyIds(new Set(data.map((item: any) => item.property_id || item.id)));
-          }
-        })
-        .catch(() => {});
-    }
-  }, [user?.id]);
+  // Saved Properties are synced automatically via useSavedProperties(effectiveUserId)
 
   // Data Fetching with Query, Viewport Bounds & Zillow Map Loading Spinner
   const fetchHomes = useCallback(
@@ -851,25 +845,29 @@ function UserAppHomeScreen() {
 
   const savedPropertyIdsRef = useRef(savedPropertyIds);
   savedPropertyIdsRef.current = savedPropertyIds;
+  const propertiesRef = useRef(properties);
+  propertiesRef.current = properties;
 
   // Toggle Favorite (stable across savedPropertyIds changes so React.memo property cards don't all re-render)
-  const handleToggleFavorite = useCallback(async (propertyId: string) => {
-    const isCurrentlySaved = savedPropertyIdsRef.current.has(propertyId);
-    setSavedPropertyIds((prev) => {
-      const next = new Set(prev);
-      if (isCurrentlySaved) next.delete(propertyId);
-      else next.add(propertyId);
-      return next;
-    });
+  const handleToggleFavorite = useCallback(
+    async (propertyId: string) => {
+      const pid = String(propertyId || '');
+      if (!pid) return;
+      const match = propertiesRef.current.find((p) => String(p.id) === pid);
+      await handleHeartTap(effectiveUserId, match ?? pid);
+    },
+    [effectiveUserId]
+  );
 
-    if (user?.id) {
-      try {
-        await toggleSavedProperty(user.id, propertyId);
-      } catch (err) {
-        console.warn('[UserApp] toggleSavedProperty error:', err);
-      }
-    }
-  }, [user?.id]);
+  const handleLongPressFavorite = useCallback(
+    (propertyId: string) => {
+      const pid = String(propertyId || '');
+      if (!pid) return;
+      const match = propertiesRef.current.find((p) => String(p.id) === pid);
+      handleHeartLongPress(effectiveUserId, match ?? pid);
+    },
+    [effectiveUserId]
+  );
 
   const handleCameraMoveStart = useCallback(() => {
     if (debounceRegionTimerRef.current) {
@@ -1348,6 +1346,7 @@ function UserAppHomeScreen() {
             onSelectProperty={handleSelectSheetProperty}
             onCheckAvailability={handleCheckAvailability}
             onToggleFavorite={handleToggleFavorite}
+            onLongPressFavorite={handleLongPressFavorite}
             isSaved={isSaved}
             savedIds={savedPropertyIds}
             listType={isRent ? 'RENT' : 'SALE'}
@@ -1386,6 +1385,7 @@ function UserAppHomeScreen() {
                   onOpenBuilding={(bldg) => setBuildingDrawerTarget(bldg)}
                   onCheckAvailability={handleCheckAvailability}
                   onToggleSaved={handleToggleFavorite}
+                  onLongPressSaved={handleLongPressFavorite}
                   isPropertySaved={isSaved}
                 />
               </Animated.View>
@@ -1699,6 +1699,8 @@ function UserAppHomeScreen() {
                     <TouchableOpacity
                       style={styles.vertHeartBtn}
                       onPress={() => handleToggleFavorite(item.id)}
+                      onLongPress={() => handleLongPressFavorite(item.id)}
+                      delayLongPress={300}
                     >
                       <Ionicons
                         name={isSavedItem ? 'heart' : 'heart-outline'}

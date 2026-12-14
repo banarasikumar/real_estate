@@ -13,6 +13,7 @@ import {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NotificationProvider } from '../context/NotificationContext';
 import { InAppNotificationBanner } from '../components/InAppNotificationBanner';
+import { SavedCollectionPromptHost } from '../components/saved/SavedCollectionToast';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ThemeProvider, useAppTheme } from '../theme/ThemeProvider';
 
@@ -84,6 +85,7 @@ function RootStackNavigator() {
       </Stack>
 
       {user ? <InAppNotificationBanner /> : null}
+      <SavedCollectionPromptHost />
 
       {isLoading ? (
         <View

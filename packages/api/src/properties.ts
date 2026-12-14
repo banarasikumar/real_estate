@@ -971,6 +971,106 @@ export const getSavedProperties = async (userId: string) => {
   }
 };
 
+export interface SavedPropertyEntry {
+  propertyId: string;
+  property: any | null;
+}
+
+export const getSavedPropertyEntries = async (
+  userId: string
+): Promise<{ entries: SavedPropertyEntry[]; error?: any }> => {
+  if (!userId) return { entries: [] };
+  try {
+    const { data, error } = await supabase
+      .from('saved_properties')
+      .select('property_id, properties(*, property_media(url))')
+      .eq('user_id', userId);
+
+    if (error) {
+      console.error('Error fetching saved property entries:', error);
+      return { entries: [], error };
+    }
+
+    const entries: SavedPropertyEntry[] = (data || [])
+      .map((item: any) => ({
+        propertyId: String(item?.property_id || item?.properties?.id || '').trim(),
+        property: item?.properties ?? null,
+      }))
+      .filter((entry) => entry.propertyId.length > 0);
+
+    return { entries };
+  } catch (err) {
+    console.error('Unexpected error fetching saved property entries:', err);
+    return { entries: [], error: err };
+  }
+};
+
+export interface PropertiesAvailabilityResult {
+  availableById: Record<string, any>;
+  unavailableIds: string[];
+  error?: any;
+}
+
+const PROPERTY_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const getPropertiesAvailabilityByIds = async (
+  propertyIds: string[]
+): Promise<PropertiesAvailabilityResult> => {
+  const uniqueUuids = Array.from(
+    new Set(
+      propertyIds
+        .map((id) => String(id || '').trim())
+        .filter((id) => PROPERTY_UUID_REGEX.test(id))
+    )
+  );
+
+  if (uniqueUuids.length === 0) {
+    return { availableById: {}, unavailableIds: [] };
+  }
+
+  try {
+    const rowById = new Map<string, any>();
+    const chunkSize = 100;
+
+    for (let i = 0; i < uniqueUuids.length; i += chunkSize) {
+      const chunk = uniqueUuids.slice(i, i + chunkSize);
+      const { data, error } = await supabase
+        .from('properties')
+        .select('*, property_media(url)')
+        .in('id', chunk);
+
+      if (error) {
+        return { availableById: {}, unavailableIds: [], error };
+      }
+
+      for (const row of data || []) {
+        if (row?.id) rowById.set(String(row.id), row);
+      }
+    }
+
+    const availableById: Record<string, any> = {};
+    const unavailableIds: string[] = [];
+
+    for (const id of uniqueUuids) {
+      const row = rowById.get(id);
+      const isInactive =
+        !row ||
+        Boolean(row.deleted_at) ||
+        (row.status && row.status !== 'PUBLISHED');
+      if (isInactive) {
+        unavailableIds.push(id);
+      } else {
+        availableById[id] = row;
+      }
+    }
+
+    return { availableById, unavailableIds };
+  } catch (err) {
+    return { availableById: {}, unavailableIds: [], error: err };
+  }
+};
+
 // ============================================================================
 // Multi-Unit Complexes & Owner Harmonization
 // ============================================================================
