@@ -17,6 +17,7 @@ import {
   Linking,
   Modal,
   StatusBar,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -30,6 +31,7 @@ import Animated, {
   useAnimatedStyle,
   withTiming,
   runOnJS,
+  type SharedValue,
 } from 'react-native-reanimated';
 import {
   getPropertyById,
@@ -112,6 +114,58 @@ const FALLBACK_PROPERTY = {
   ],
 };
 
+interface PropertyDetailStatusBarProps {
+  scrollY: SharedValue<number>;
+  solidEnterY: number;
+  solidExitY: number;
+  isDark: boolean;
+}
+
+/**
+ * Isolates scroll-driven StatusBar style updates from PropertyDetailContent so
+ * crossing the hero threshold invokes StatusBar.setBarStyle immediately without
+ * waiting on a full screen re-render, using a hysteresis band to prevent flicker.
+ */
+const PropertyDetailStatusBar = React.memo<PropertyDetailStatusBarProps>(
+  function PropertyDetailStatusBar({ scrollY, solidEnterY, solidExitY, isDark }) {
+    const [isSolid, setIsSolid] = useState(() => scrollY.value >= solidEnterY);
+    const isSolidSV = useSharedValue(scrollY.value >= solidEnterY);
+
+    const syncBarStyle = useCallback(
+      (nextSolid: boolean) => {
+        if (!isDark) {
+          StatusBar.setBarStyle(nextSolid ? 'dark-content' : 'light-content', true);
+        }
+        setIsSolid(nextSolid);
+      },
+      [isDark]
+    );
+
+    useAnimatedReaction(
+      () => {
+        const y = scrollY.value;
+        if (!isSolidSV.value && y >= solidEnterY) {
+          return true;
+        }
+        if (isSolidSV.value && y <= solidExitY) {
+          return false;
+        }
+        return isSolidSV.value;
+      },
+      (nextSolid, prevSolid) => {
+        if (nextSolid !== prevSolid && (prevSolid !== null || nextSolid !== isSolidSV.value)) {
+          isSolidSV.value = nextSolid;
+          runOnJS(syncBarStyle)(nextSolid);
+        }
+      },
+      [solidEnterY, solidExitY, syncBarStyle, isSolidSV]
+    );
+
+    const barStyle = isDark ? 'light-content' : isSolid ? 'dark-content' : 'light-content';
+    return <StatusBar animated barStyle={barStyle} />;
+  }
+);
+
 interface PropertyDetailContentProps {
   propertyId?: string;
   isRevealed: boolean;
@@ -144,8 +198,6 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
   const targetSaveId = String(propertyId || property?.id || '');
   const isSaved = Boolean(targetSaveId && savedPropertyIds.has(targetSaveId));
   const [descExpanded, setDescExpanded] = useState(false);
-  const [isStickySolid, setIsStickySolid] = useState(false);
-  const [isTabBarPinned, setIsTabBarPinned] = useState(false);
 
   // PDP v2 Interactive State
   const [activeTab, setActiveTab] = useState<PropertyDetailTabKey>('overview');
@@ -172,15 +224,23 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
   // Scroll & Anchor Measurements
   const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const [aiStripY, setAiStripY] = useState(0);
-  const [tabBarAnchorY, setTabBarAnchorY] = useState(0);
   const [tabBodyAnchorY, setTabBodyAnchorY] = useState(0);
   const [calcLocalY, setCalcLocalY] = useState(0);
   const [floorPlanLocalY, setFloorPlanLocalY] = useState(0);
   const pendingScrollTargetRef = useRef<'calculator' | 'floorPlan' | null>(null);
   const scrollY = useSharedValue(0);
+  const tabBarAnchorY = useSharedValue(0);
+  const tabBarAnchorYRef = useRef(0);
 
   const navTotalHeight = (insets.top > 0 ? insets.top : 12) + 54;
-  const stickyThreshold = Math.max(80, HERO_HEIGHT - navTotalHeight);
+  const navTotalHeightSV = useSharedValue(navTotalHeight);
+  const navFadeThreshold = Math.max(80, HERO_HEIGHT - navTotalHeight - 24);
+  const statusSolidEnterY = navFadeThreshold - 18;
+  const statusSolidExitY = navFadeThreshold - 32;
+
+  useEffect(() => {
+    navTotalHeightSV.value = navTotalHeight;
+  }, [navTotalHeight, navTotalHeightSV]);
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -188,24 +248,26 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
     },
   });
 
-  useAnimatedReaction(
-    () => scrollY.value > stickyThreshold - 12,
-    (solid, prevSolid) => {
-      if (solid !== prevSolid && prevSolid !== null) {
-        runOnJS(setIsStickySolid)(solid);
-      }
-    },
-    [stickyThreshold]
-  );
+  // Drive sticky tab bar pinning synchronously on the UI thread so it never lags or lingers at top
+  const pinnedTabBarAnimatedStyle = useAnimatedStyle(() => {
+    const anchorY = tabBarAnchorY.value;
+    const navH = navTotalHeightSV.value;
+    const isPinned = anchorY > navH && scrollY.value >= anchorY - navH;
+    return {
+      opacity: isPinned ? 1 : 0,
+      transform: [{ translateY: isPinned ? 0 : -10000 }],
+    };
+  });
 
-  useAnimatedReaction(
-    () => tabBarAnchorY > 0 && scrollY.value >= tabBarAnchorY - navTotalHeight,
-    (pinned, prevPinned) => {
-      if (pinned !== prevPinned && (prevPinned !== null || pinned)) {
-        runOnJS(setIsTabBarPinned)(pinned);
+  const handleTabBarLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const nextY = e.nativeEvent.layout.y;
+      if (nextY > 0 && Math.abs(tabBarAnchorYRef.current - nextY) > 0.5) {
+        tabBarAnchorYRef.current = nextY;
+        tabBarAnchorY.value = nextY;
       }
     },
-    [tabBarAnchorY, navTotalHeight]
+    [tabBarAnchorY]
   );
 
   useEffect(() => {
@@ -368,14 +430,16 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
       if (belowFoldStage < 1) {
         setBelowFoldStage(1);
       }
-      if (isTabBarPinned && tabBarAnchorY > 0) {
+      const anchorY = tabBarAnchorYRef.current;
+      const pinOffset = anchorY - navTotalHeight;
+      if (anchorY > navTotalHeight && scrollY.value >= pinOffset) {
         scrollRef.current?.scrollTo({
-          y: Math.max(0, tabBarAnchorY - navTotalHeight),
+          y: Math.max(0, Math.ceil(pinOffset)),
           animated: true,
         });
       }
     },
-    [activeTab, belowFoldStage, isTabBarPinned, tabBarAnchorY, navTotalHeight]
+    [activeTab, belowFoldStage, navTotalHeight, scrollY]
   );
 
   const handleScrollToAI = useCallback(() => {
@@ -515,15 +579,16 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
   const heroPhotoUrl = enriched.categorizedMedia[0]?.url;
   const activeFloorPlanImage = floorPlanInspectUrl || enriched.floorPlan.url;
 
-  const statusBarStyle = isStickySolid
-    ? isDark
-      ? 'light-content'
-      : 'dark-content'
-    : 'light-content';
-
   return (
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
-      {isRevealed && <StatusBar barStyle={statusBarStyle} />}
+      {isRevealed && (
+        <PropertyDetailStatusBar
+          scrollY={scrollY}
+          solidEnterY={statusSolidEnterY}
+          solidExitY={statusSolidExitY}
+          isDark={isDark}
+        />
+      )}
 
       {/* Pinned Top Sticky NavBar */}
       <PropertyStickyNavBar
@@ -542,26 +607,24 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         pinToTop={false}
       />
 
-      {/* Pinned Floating 3-Tab Sub-Nav */}
-      {isTabBarPinned && (
-        <View
-          style={[
-            styles.pinnedTabBarWrap,
-            {
-              top: navTotalHeight,
-              backgroundColor: colors.surface,
-              borderBottomColor: colors.borderHairline,
-            },
-            shadows.card,
-          ]}
-        >
-          <PropertyStickyTabBar
-            activeTab={activeTab}
-            onSelectTab={handleSelectTab}
-            isRent={isRent}
-          />
-        </View>
-      )}
+      {/* Pinned Floating 3-Tab Sub-Nav (always mounted, toggled on UI thread) */}
+      <Animated.View
+        style={[
+          shadows.card,
+          styles.pinnedTabBarWrap,
+          {
+            top: navTotalHeight,
+            backgroundColor: colors.surface,
+          },
+          pinnedTabBarAnimatedStyle,
+        ]}
+      >
+        <PropertyStickyTabBar
+          activeTab={activeTab}
+          onSelectTab={handleSelectTab}
+          isRent={isRent}
+        />
+      </Animated.View>
 
       <Animated.ScrollView
         ref={scrollRef}
@@ -659,7 +722,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         {/* 4. Inline Sticky 3-Tab Sub-Navigation Bar */}
         <View
           style={{ backgroundColor: colors.surface }}
-          onLayout={(e) => setTabBarAnchorY(e.nativeEvent.layout.y)}
+          onLayout={handleTabBarLayout}
         >
           <PropertyStickyTabBar
             activeTab={activeTab}
@@ -1327,6 +1390,7 @@ export default function PropertyDetailScreen() {
     <View style={[styles.container, { backgroundColor: colors.canvas }]}>
       {!isFadingOut && showSkeleton && (
         <StatusBar
+          animated
           barStyle={hasPreviewPhoto ? 'light-content' : isDark ? 'light-content' : 'dark-content'}
         />
       )}
@@ -1362,6 +1426,7 @@ export default function PropertyDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    overflow: 'hidden',
   },
   contentLayer: {
     flex: 1,
@@ -1375,8 +1440,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 15,
-    elevation: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    elevation: 6,
   },
   scrollContent: {},
   hairlineDivider: {

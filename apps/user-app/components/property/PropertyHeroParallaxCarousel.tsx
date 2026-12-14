@@ -121,7 +121,8 @@ export function PropertyStickyNavBar({
 
   const animatedSolidBgStyle = useAnimatedStyle(() => {
     const y = activeScrollY.value;
-    const opacity = interpolate(y, [threshold - 44, threshold], [0, 1], Extrapolation.CLAMP);
+    const progress = interpolate(y, [threshold - 56, threshold], [0, 1], Extrapolation.CLAMP);
+    const opacity = progress * progress * (3 - 2 * progress);
     return { opacity };
   });
 

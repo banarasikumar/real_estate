@@ -1274,6 +1274,7 @@ export default function UserLoginScreen() {
           if (!profile?.phone_number) {
             void saveUserProfile(data.user.id, { phone_number: e164 });
           }
+          setDevUiTestBypass(false);
           setAuthOnboardingPending(false);
           haltVoice();
           triggerSuccessHaptic();
@@ -1367,6 +1368,7 @@ export default function UserLoginScreen() {
       if (!res.success) {
         throw new Error(res.error?.message || copy.errors.unknown_error);
       }
+      setDevUiTestBypass(false);
       setAuthOnboardingPending(false);
       haltVoice();
       triggerSuccessHaptic();

@@ -43,11 +43,13 @@ function getActiveStorage(): AuthStorageAdapter {
   };
 }
 
-const delegatingAuthStorage: AuthStorageAdapter = {
+export const authStorage: AuthStorageAdapter = {
   getItem: (key) => getActiveStorage().getItem(key),
   setItem: (key, value) => getActiveStorage().setItem(key, value),
   removeItem: (key) => getActiveStorage().removeItem(key),
 };
+
+const delegatingAuthStorage: AuthStorageAdapter = authStorage;
 
 const supabaseUrl =
   process.env.NEXT_PUBLIC_SUPABASE_URL ||

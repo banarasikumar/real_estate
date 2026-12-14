@@ -1,4 +1,4 @@
-import { supabase } from './client';
+import { authStorage, supabase } from './client';
 import type { Profile, UserRole } from './database.types';
 
 export interface UpdateUserProfileInput {
@@ -642,17 +642,52 @@ export const setAuthOnboardingPending = (pending: boolean): void => {
 
 export const isAuthOnboardingPending = (): boolean => authOnboardingPending;
 
-let devUiTestBypass = false;
+const DEV_UI_TEST_BYPASS_STORAGE_KEY = 'agy_dev_ui_test_bypass_v1';
+let devUiTestBypass: boolean | null = null;
+
+function readPersistedDevUiTestBypass(): boolean | null {
+  try {
+    const raw = authStorage.getItem(DEV_UI_TEST_BYPASS_STORAGE_KEY);
+    if (raw === null) return false;
+    if (typeof raw === 'string') {
+      return raw === '1' || raw === 'true';
+    }
+  } catch {
+    // Ignore storage read failures
+  }
+  return null;
+}
 
 /**
  * Allows local UI testing across OTP/Name/Tabs in `__DEV__` builds when
  * Supabase Phone Auth SMS providers are not configured yet on the server.
+ * Persists across app restarts until explicitly cleared on sign-out.
  */
 export const setDevUiTestBypass = (enabled: boolean): void => {
-  devUiTestBypass = Boolean(enabled);
+  const next = Boolean(enabled);
+  devUiTestBypass = next;
+  try {
+    if (next) {
+      authStorage.setItem(DEV_UI_TEST_BYPASS_STORAGE_KEY, '1');
+    } else {
+      authStorage.removeItem(DEV_UI_TEST_BYPASS_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage write failures
+  }
 };
 
-export const isDevUiTestBypassActive = (): boolean => devUiTestBypass;
+export const isDevUiTestBypassActive = (): boolean => {
+  if (devUiTestBypass !== null) {
+    return devUiTestBypass;
+  }
+  const persisted = readPersistedDevUiTestBypass();
+  if (persisted !== null) {
+    devUiTestBypass = persisted;
+    return persisted;
+  }
+  return false;
+};
 
 export const signInWithEmail = async (email: string, password?: string) => {
   return await supabase.auth.signInWithPassword({ email, password: password || '' });
@@ -663,6 +698,7 @@ export const signUpWithEmail = async (email: string, password?: string) => {
 };
 
 export const signOut = async () => {
+  setDevUiTestBypass(false);
   return await supabase.auth.signOut();
 };
 
