@@ -210,6 +210,7 @@ export interface EnrichedPropertyDetails {
   categorizedMedia: CategorizedMediaItem[];
   videoTours: VideoTourItem[];
   panoramas360: Panorama360Item[];
+  hasFloorPlan: boolean;
   hasReal3DTour: boolean;
   floorPlan: FloorPlanData;
   virtualTour: VirtualTourData;
@@ -240,6 +241,48 @@ export interface EnrichedPropertyDetails {
 
 const DEFAULT_DEMO_WALKTHROUGH_VIDEO =
   'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4';
+
+const DEFAULT_DEMO_FLOOR_PLAN_IMAGE =
+  'https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=1200&q=80';
+
+function buildFloorPlanRooms(
+  beds: number,
+  totalSqft: number,
+  propTypeUpper: string
+): FloorPlanRoom[] {
+  const scale = Math.max(0.7, Math.min(1.65, totalSqft / 2200));
+  const dims = (baseW: number, baseH: number) => {
+    const w = Math.max(8, Math.round(baseW * Math.sqrt(scale)));
+    const h = Math.max(7, Math.round(baseH * Math.sqrt(scale)));
+    return { size: `${w}' × ${h}'`, sqft: w * h };
+  };
+
+  const rooms: FloorPlanRoom[] = [
+    { name: beds >= 3 ? 'Grand Living Lounge' : 'Living & Lounge', ...dims(22, 16) },
+    { name: beds >= 3 ? 'Chef Kitchen & Dining' : 'Modular Kitchen & Dining', ...dims(17, 13) },
+    { name: 'Primary Bedroom Suite', ...dims(18, 15) },
+    { name: 'Ensuite Primary Bath', ...dims(12, 9) },
+  ];
+
+  if (beds >= 2) {
+    rooms.push({ name: 'Guest Bedroom 2', ...dims(14, 12) });
+  }
+  if (beds >= 4) {
+    rooms.push({ name: 'Bedroom 3 & Family Lounge', ...dims(15, 13) });
+  }
+
+  rooms.push({
+    name:
+      propTypeUpper === 'VILLA'
+        ? 'Private Courtyard & Pool Deck'
+        : propTypeUpper === 'PENTHOUSE'
+          ? 'Panoramic Sky Deck'
+          : 'Sun Balcony Deck',
+    ...dims(26, 8),
+  });
+
+  return rooms.slice(0, 6);
+}
 
 const LUXURY_ROOM_PHOTOS: Record<MediaCategory, string[]> = {
   All: [],
@@ -757,6 +800,8 @@ export function getEnrichedPropertyDetails(rawProperty: any): EnrichedPropertyDe
 
   const rawVirtualTourUrl = rawProperty?.virtual_tour_url;
   const hasReal3DTour = isValidVirtualTourUrl(rawVirtualTourUrl);
+  const hasFloorPlan = !isLiveUuid || Boolean(customFloorPlanUrl);
+  const resolvedFloorPlanUrl = customFloorPlanUrl || (isLiveUuid ? '' : DEFAULT_DEMO_FLOOR_PLAN_IMAGE);
 
   const city = rawProperty?.city || profile.city;
   const state = rawProperty?.state || profile.state;
@@ -915,7 +960,7 @@ export function getEnrichedPropertyDetails(rawProperty: any): EnrichedPropertyDe
           price: u.price || price,
           availability: String(u.availability_status || u.availability || 'AVAILABLE'),
           floorNumber: u.floor_number ?? floorNumber,
-          floorPlanUrl: customFloorPlanUrl || 'https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=1200&q=80',
+          floorPlanUrl: u.floor_plan_url || resolvedFloorPlanUrl,
         }))
       : rawProperty?.is_complex || propTypeUpper === 'APARTMENT' || propTypeUpper === 'PENTHOUSE'
       ? [
@@ -928,7 +973,7 @@ export function getEnrichedPropertyDetails(rawProperty: any): EnrichedPropertyDe
             price,
             availability: 'AVAILABLE',
             floorNumber,
-            floorPlanUrl: customFloorPlanUrl || 'https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=1200&q=80',
+            floorPlanUrl: resolvedFloorPlanUrl,
           },
           {
             id: 'cfg-alt-1',
@@ -939,7 +984,7 @@ export function getEnrichedPropertyDetails(rawProperty: any): EnrichedPropertyDe
             price: Math.round(price * 0.79),
             availability: 'AVAILABLE',
             floorNumber: Math.max(4, floorNumber - 5),
-            floorPlanUrl: customFloorPlanUrl || 'https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=1200&q=80',
+            floorPlanUrl: resolvedFloorPlanUrl,
           },
           {
             id: 'cfg-alt-2',
@@ -950,7 +995,7 @@ export function getEnrichedPropertyDetails(rawProperty: any): EnrichedPropertyDe
             price: Math.round(price * 1.28),
             availability: '2 Units Left',
             floorNumber: Math.min(totalFloors - 1, floorNumber + 8),
-            floorPlanUrl: customFloorPlanUrl || 'https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=1200&q=80',
+            floorPlanUrl: resolvedFloorPlanUrl,
           },
         ]
       : [];
@@ -1049,19 +1094,13 @@ export function getEnrichedPropertyDetails(rawProperty: any): EnrichedPropertyDe
     categorizedMedia,
     videoTours,
     panoramas360,
+    hasFloorPlan,
     hasReal3DTour,
     floorPlan: {
-      url: customFloorPlanUrl || 'https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=1200&q=80',
+      url: resolvedFloorPlanUrl,
       dimensions: `${beds} Beds • ${baths} Baths • ${sqft.toLocaleString('en-IN')} sq.ft.`,
       totalSqft: sqft,
-      rooms: [
-        { name: 'Grand Living Lounge', size: "24' × 18'", sqft: 432 },
-        { name: 'Chef Kitchen & Dining', size: "19' × 14'", sqft: 266 },
-        { name: 'Primary Suite', size: "20' × 16'", sqft: 320 },
-        { name: 'Ensuite Primary Bath', size: "14' × 10'", sqft: 140 },
-        { name: 'Guest Bedroom 2', size: "15' × 13'", sqft: 195 },
-        { name: 'Wrap-around Deck', size: "32' × 8'", sqft: 256 },
-      ],
+      rooms: buildFloorPlanRooms(beds, sqft, propTypeUpper),
     },
     virtualTour: {
       tourUrl: hasReal3DTour ? String(rawVirtualTourUrl) : 'https://my.matterport.com/show/?m=sample',

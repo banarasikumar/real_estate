@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import type { PropertyUnitOption } from '../../types/propertyDetails';
 import { formatPriceInCurrency, type DisplayCurrency } from '../../utils/currency';
@@ -12,11 +12,20 @@ export interface PropertyUnitsConfigTableProps {
   currency: DisplayCurrency;
   floorPlanUrl: string;
   onInspectFloorPlan: (url: string) => void;
+  onMissingFloorPlan?: () => void;
   onEnquireUnit: (unitLabel: string) => void;
 }
 
 export const PropertyUnitsConfigTable = React.memo<PropertyUnitsConfigTableProps>(
-  ({ units, isRent, currency, floorPlanUrl, onInspectFloorPlan, onEnquireUnit }) => {
+  ({
+    units,
+    isRent,
+    currency,
+    floorPlanUrl,
+    onInspectFloorPlan,
+    onMissingFloorPlan,
+    onEnquireUnit,
+  }) => {
     const { colors } = useAppTheme();
     const [selectedBeds, setSelectedBeds] = useState<number | 'ALL'>('ALL');
     const [sortAsc, setSortAsc] = useState(true);
@@ -166,14 +175,30 @@ export const PropertyUnitsConfigTable = React.memo<PropertyUnitsConfigTableProps
                       activeOpacity={0.85}
                       onPress={() => {
                         triggerSelectionHaptic();
-                        onInspectFloorPlan(thumbUrl);
+                        if (thumbUrl) {
+                          onInspectFloorPlan(thumbUrl);
+                        } else if (onMissingFloorPlan) {
+                          onMissingFloorPlan();
+                        } else {
+                          onEnquireUnit(unit.unitLabel);
+                        }
                       }}
                       style={[
                         styles.planThumbWrap,
                         { borderColor: colors.borderHairline, backgroundColor: colors.surfaceSubtle },
                       ]}
                     >
-                      <Image source={{ uri: thumbUrl }} style={styles.planThumb} resizeMode="cover" />
+                      {thumbUrl ? (
+                        <Image source={{ uri: thumbUrl }} style={styles.planThumb} resizeMode="cover" />
+                      ) : (
+                        <View style={styles.planThumbFallback}>
+                          <MaterialCommunityIcons
+                            name="floor-plan"
+                            size={16}
+                            color={colors.inkMuted}
+                          />
+                        </View>
+                      )}
                     </TouchableOpacity>
                     <View style={styles.unitMeta}>
                       <Text style={[styles.unitName, { color: colors.inkPrimary }]} numberOfLines={1}>
@@ -311,6 +336,11 @@ const styles = StyleSheet.create({
   planThumb: {
     width: '100%',
     height: '100%',
+  },
+  planThumbFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   unitMeta: {
     flex: 1,

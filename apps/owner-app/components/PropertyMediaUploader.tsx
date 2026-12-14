@@ -58,6 +58,8 @@ interface PropertyMediaUploaderProps {
   floorPlan: FloorPlanItem;
   onSetFloorPlan: (item: NonNullable<FloorPlanItem>) => void;
   onRemoveFloorPlan: () => void;
+  floorPlanRequired?: boolean;
+  floorPlanMissingError?: boolean;
 
   virtualTourUrl: string;
   onChangeVirtualTourUrl: (url: string) => void;
@@ -91,6 +93,8 @@ export const PropertyMediaUploader: React.FC<PropertyMediaUploaderProps> = ({
   floorPlan,
   onSetFloorPlan,
   onRemoveFloorPlan,
+  floorPlanRequired = false,
+  floorPlanMissingError = false,
   virtualTourUrl,
   onChangeVirtualTourUrl,
   disabled = false,
@@ -378,10 +382,18 @@ export const PropertyMediaUploader: React.FC<PropertyMediaUploaderProps> = ({
             <View style={styles.emeraldPill}>
               <Text style={styles.emeraldPillText}>Attached</Text>
             </View>
+          ) : floorPlanRequired ? (
+            <View style={floorPlanMissingError ? styles.dangerPill : styles.bronzePill}>
+              <Text style={floorPlanMissingError ? styles.dangerPillText : styles.bronzePillText}>
+                Required to Publish
+              </Text>
+            </View>
           ) : null}
         </View>
         <Text style={styles.helperText}>
-          High-res 2D CAD layout or builder brochure plan for buyer verification.
+          {floorPlanMissingError && !floorPlan
+            ? 'Please upload a 2D CAD layout or builder floor plan before publishing (optional for drafts).'
+            : 'High-res 2D CAD layout or builder brochure plan for buyer verification.'}
         </Text>
 
         {floorPlan ? (
@@ -408,13 +420,27 @@ export const PropertyMediaUploader: React.FC<PropertyMediaUploaderProps> = ({
           </View>
         ) : (
           <TouchableOpacity
-            style={styles.pickDashedBtn}
+            style={[
+              styles.pickDashedBtn,
+              floorPlanMissingError && styles.pickDashedBtnError,
+            ]}
             onPress={handlePickFloorPlan}
             disabled={disabled}
             activeOpacity={0.8}
           >
-            <Ionicons name="document-outline" size={18} color={OWNER_COLORS.brandPrimary} />
-            <Text style={styles.pickDashedText}>Upload Floor Plan Image</Text>
+            <Ionicons
+              name="document-outline"
+              size={18}
+              color={floorPlanMissingError ? OWNER_COLORS.danger : OWNER_COLORS.brandPrimary}
+            />
+            <Text
+              style={[
+                styles.pickDashedText,
+                floorPlanMissingError && { color: OWNER_COLORS.danger },
+              ]}
+            >
+              Upload Floor Plan Image
+            </Text>
           </TouchableOpacity>
         )}
       </View>
@@ -562,6 +588,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
+  pickDashedBtnError: {
+    backgroundColor: OWNER_COLORS.dangerSoft,
+    borderColor: OWNER_COLORS.danger,
+  },
   pickDashedText: {
     fontSize: 13,
     fontWeight: '700',
@@ -640,6 +670,19 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     color: OWNER_COLORS.luxuryAccent,
+  },
+  dangerPill: {
+    backgroundColor: OWNER_COLORS.dangerSoft,
+    borderWidth: 1,
+    borderColor: OWNER_COLORS.dangerBorder,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+  },
+  dangerPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: OWNER_COLORS.danger,
   },
   captionInput: {
     backgroundColor: OWNER_COLORS.surface,

@@ -72,6 +72,29 @@ export default function PropertiesScreen() {
 
   // Submit Draft to Pending Approval
   const handlePublishDraft = async (propertyId: string) => {
+    const target = activeProperties.find((p) => p.id === propertyId);
+    const hasFloorPlan =
+      Boolean(target?.floor_plan_url) ||
+      (Array.isArray(target?.property_media) &&
+        target.property_media.some(
+          (m: any) => String(m?.media_kind || '').toUpperCase() === 'FLOOR_PLAN'
+        ));
+
+    if (!hasFloorPlan) {
+      Alert.alert(
+        'Floor Plan Required',
+        'Please attach an Architectural Floor Plan before submitting this draft for Admin review.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Attach Floor Plan',
+            onPress: () => router.push(`/edit-property/${propertyId}` as any),
+          },
+        ]
+      );
+      return;
+    }
+
     try {
       setUpdatingId(propertyId);
       const { success, error } = await submitPropertyForApproval(propertyId);

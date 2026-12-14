@@ -8,6 +8,8 @@ import {
   Share,
   Platform,
   FlatList,
+  Pressable,
+  ScrollView,
   NativeSyntheticEvent,
   NativeScrollEvent,
   useWindowDimensions,
@@ -19,12 +21,14 @@ import Animated, {
   Extrapolation,
   withSequence,
   withSpring,
+  withTiming,
   SharedValue,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { SPRINGS } from '../../theme/tokens';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { CategorizedMediaItem } from '../../types/propertyDetails';
 import { formatINRCompact } from '../../utils/currency';
@@ -322,6 +326,8 @@ export function PropertyStickyNavBar({
   );
 }
 
+export type MediaPillKind = 'video' | '360' | 'plan' | '3d';
+
 export interface PropertyHeroParallaxCarouselProps {
   media:
     | CategorizedMediaItem[]
@@ -345,6 +351,7 @@ export interface PropertyHeroParallaxCarouselProps {
   onOpen360?: () => void;
   onOpenFloorPlan?: () => void;
   onOpen3DTour?: () => void;
+  onUnavailablePress?: (kind: MediaPillKind) => void;
   scrollY?: SharedValue<number>;
   heroHeight?: number;
   showStickyNav?: boolean;
@@ -386,6 +393,89 @@ const HeroSlideImage = React.memo<HeroSlideImageProps>(({ url, width, height, is
 
 HeroSlideImage.displayName = 'HeroSlideImage';
 
+interface AnimatedMediaPillProps {
+  kind: MediaPillKind;
+  label: string;
+  iconLib: 'ion' | 'mci';
+  iconName: string;
+  iconSize: number;
+  available: boolean;
+  onPressAvailable?: () => void;
+  onPressUnavailable?: (kind: MediaPillKind) => void;
+}
+
+const AnimatedMediaPill = React.memo<AnimatedMediaPillProps>(
+  ({
+    kind,
+    label,
+    iconLib,
+    iconName,
+    iconSize,
+    available,
+    onPressAvailable,
+    onPressUnavailable,
+  }) => {
+    const pressScale = useSharedValue(1);
+    const nudgeX = useSharedValue(0);
+
+    const animatedStyle = useAnimatedStyle(() => ({
+      transform: [{ translateX: nudgeX.value }, { scale: pressScale.value }],
+    }));
+
+    const fgColor = available ? '#FFFFFF' : 'rgba(255, 255, 255, 0.50)';
+
+    return (
+      <Animated.View style={animatedStyle}>
+        <Pressable
+          onPressIn={() => {
+            pressScale.value = withSpring(0.93, SPRINGS.iosButtonPress);
+          }}
+          onPressOut={() => {
+            pressScale.value = withSpring(1, SPRINGS.iosButtonPress);
+          }}
+          onPress={() => {
+            triggerSelectionHaptic();
+            if (available) {
+              onPressAvailable?.();
+            } else {
+              nudgeX.value = withSequence(
+                withTiming(-3.5, { duration: 45 }),
+                withTiming(3.5, { duration: 55 }),
+                withSpring(0, SPRINGS.iosButtonPress)
+              );
+              onPressUnavailable?.(kind);
+            }
+          }}
+          style={[
+            styles.mediaGlassPill,
+            available ? styles.mediaGlassPillActive : styles.mediaGlassPillDisabled,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={available ? label : `${label} (unavailable)`}
+          accessibilityState={{ disabled: !available }}
+        >
+          {iconLib === 'mci' ? (
+            <MaterialCommunityIcons name={iconName as any} size={iconSize} color={fgColor} />
+          ) : (
+            <Ionicons name={iconName as any} size={iconSize} color={fgColor} />
+          )}
+          <Text
+            style={[
+              styles.mediaGlassText,
+              !available && styles.mediaGlassTextDisabled,
+            ]}
+            numberOfLines={1}
+          >
+            {label}
+          </Text>
+        </Pressable>
+      </Animated.View>
+    );
+  }
+);
+
+AnimatedMediaPill.displayName = 'AnimatedMediaPill';
+
 export function PropertyHeroParallaxCarousel({
   media,
   title = 'Property Details',
@@ -407,6 +497,7 @@ export function PropertyHeroParallaxCarousel({
   onOpen360,
   onOpenFloorPlan,
   onOpen3DTour,
+  onUnavailablePress,
   scrollY,
   heroHeight = HERO_HEIGHT,
   showStickyNav = false,
@@ -547,65 +638,56 @@ export function PropertyHeroParallaxCarousel({
           </View>
         )}
 
-        {/* Dynamic 3-Tier Media Switcher Pills + Photo Counter (above overlapping sheet) */}
+        {/* Always-Visible 4-Tier Media Switcher Pills + Photo Counter (above overlapping sheet) */}
         <View style={styles.bottomOverlayRow} pointerEvents="box-none">
-          <View style={styles.mediaPillsRow}>
-            {videoCount > 0 && onOpenVideo && (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  onOpenVideo();
-                }}
-                style={styles.mediaGlassPill}
-              >
-                <Ionicons name="play" size={11} color="#FFFFFF" />
-                <Text style={styles.mediaGlassText}>Video</Text>
-              </TouchableOpacity>
-            )}
-
-            {panoramaCount > 0 && onOpen360 && (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  onOpen360();
-                }}
-                style={styles.mediaGlassPill}
-              >
-                <MaterialCommunityIcons name="rotate-3d-variant" size={13} color="#FFFFFF" />
-                <Text style={styles.mediaGlassText}>360°</Text>
-              </TouchableOpacity>
-            )}
-
-            {hasFloorPlan && onOpenFloorPlan && (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  onOpenFloorPlan();
-                }}
-                style={styles.mediaGlassPill}
-              >
-                <MaterialCommunityIcons name="floor-plan" size={12} color="#FFFFFF" />
-                <Text style={styles.mediaGlassText}>Plan</Text>
-              </TouchableOpacity>
-            )}
-
-            {has3DTour && onOpen3DTour && (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  onOpen3DTour();
-                }}
-                style={styles.mediaGlassPill}
-              >
-                <Ionicons name="cube-outline" size={12} color="#FFFFFF" />
-                <Text style={styles.mediaGlassText}>3D/VR</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            bounces={false}
+            style={styles.mediaPillsScroll}
+            contentContainerStyle={styles.mediaPillsRow}
+          >
+            <AnimatedMediaPill
+              kind="video"
+              label="Video"
+              iconLib="ion"
+              iconName="play"
+              iconSize={10.5}
+              available={videoCount > 0 && Boolean(onOpenVideo)}
+              onPressAvailable={onOpenVideo}
+              onPressUnavailable={onUnavailablePress}
+            />
+            <AnimatedMediaPill
+              kind="360"
+              label="360°"
+              iconLib="mci"
+              iconName="rotate-3d-variant"
+              iconSize={12.5}
+              available={panoramaCount > 0 && Boolean(onOpen360)}
+              onPressAvailable={onOpen360}
+              onPressUnavailable={onUnavailablePress}
+            />
+            <AnimatedMediaPill
+              kind="plan"
+              label="Plan"
+              iconLib="mci"
+              iconName="floor-plan"
+              iconSize={11.5}
+              available={hasFloorPlan && Boolean(onOpenFloorPlan)}
+              onPressAvailable={onOpenFloorPlan}
+              onPressUnavailable={onUnavailablePress}
+            />
+            <AnimatedMediaPill
+              kind="3d"
+              label="3D/VR"
+              iconLib="ion"
+              iconName="cube-outline"
+              iconSize={11.5}
+              available={has3DTour && Boolean(onOpen3DTour)}
+              onPressAvailable={onOpen3DTour}
+              onPressUnavailable={onUnavailablePress}
+            />
+          </ScrollView>
 
           <TouchableOpacity
             activeOpacity={0.82}
@@ -705,35 +787,47 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  mediaPillsScroll: {
+    flex: 1,
+  },
   mediaPillsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    flex: 1,
+    gap: 5,
+    paddingRight: 2,
   },
   mediaGlassPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4.5,
-    backgroundColor: 'rgba(28, 25, 23, 0.72)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 4,
+    paddingHorizontal: 8.5,
+    paddingVertical: 5.5,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.28)',
+  },
+  mediaGlassPillActive: {
+    backgroundColor: 'rgba(28, 25, 23, 0.78)',
+    borderColor: 'rgba(255, 255, 255, 0.30)',
+  },
+  mediaGlassPillDisabled: {
+    backgroundColor: 'rgba(28, 25, 23, 0.36)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
   },
   mediaGlassText: {
     color: '#FFFFFF',
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '700',
+  },
+  mediaGlassTextDisabled: {
+    color: 'rgba(255, 255, 255, 0.50)',
   },
   counterPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     backgroundColor: 'rgba(28, 25, 23, 0.78)',
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5.5,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255, 255, 255, 0.30)',

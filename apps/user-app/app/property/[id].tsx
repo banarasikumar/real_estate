@@ -52,7 +52,10 @@ import {
   HERO_HEIGHT,
   PropertyHeroParallaxCarousel,
   PropertyStickyNavBar,
+  type MediaPillKind,
   FullScreenPhotoGalleryModal,
+  MediaUnavailableToast,
+  type MediaUnavailableToastState,
   InteractiveMortgageCalculator,
   TourBookingModal,
   ContactAgentModal,
@@ -220,6 +223,8 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
   const [contactInitialMessage, setContactInitialMessage] = useState<string | undefined>(undefined);
   const [floorPlanModalVisible, setFloorPlanModalVisible] = useState(false);
   const [floorPlanInspectUrl, setFloorPlanInspectUrl] = useState<string | null>(null);
+  const [unavailableToast, setUnavailableToast] = useState<MediaUnavailableToastState | null>(null);
+  const toastCounterRef = useRef(0);
 
   // Scroll & Anchor Measurements
   const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
@@ -512,6 +517,40 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
     }
   }, [activeTab, belowFoldStage, tabBodyAnchorY, calcLocalY, floorPlanLocalY, navTotalHeight]);
 
+  const buildMediaRequestDraft = useCallback(
+    (kind: MediaPillKind) => {
+      const advisorFirst = enriched.agent.name.split(' ')[0] || 'Advisor';
+      switch (kind) {
+        case 'video':
+          return `Hi ${advisorFirst}, could you share a walkthrough video for ${enriched.title}?`;
+        case '360':
+          return `Hi ${advisorFirst}, could you share 360° room views for ${enriched.title}?`;
+        case 'plan':
+          return `Hi ${advisorFirst}, could you share the architectural floor plan for ${enriched.title}?`;
+        case '3d':
+          return `Hi ${advisorFirst}, could you share a 3D / VR virtual tour link for ${enriched.title}?`;
+      }
+    },
+    [enriched.agent.name, enriched.title]
+  );
+
+  const handleUnavailableMediaPress = useCallback((kind: MediaPillKind) => {
+    toastCounterRef.current += 1;
+    setUnavailableToast({ id: toastCounterRef.current, kind });
+  }, []);
+
+  const handleDismissUnavailableToast = useCallback(() => {
+    setUnavailableToast(null);
+  }, []);
+
+  const handleRequestUnavailableMedia = useCallback(
+    (kind: MediaPillKind) => {
+      setContactInitialMessage(buildMediaRequestDraft(kind));
+      setContactModalVisible(true);
+    },
+    [buildMediaRequestDraft]
+  );
+
   const handleOpenGallery = useCallback(
     (indexOrCategory: number | MediaCategory) => {
       if (typeof indexOrCategory === 'number') {
@@ -652,7 +691,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
           onPressAI={handleScrollToAI}
           videoCount={enriched.videoTours.length}
           panoramaCount={enriched.panoramas360.length}
-          hasFloorPlan={Boolean(enriched.floorPlan?.url)}
+          hasFloorPlan={enriched.hasFloorPlan}
           has3DTour={enriched.hasReal3DTour}
           onOpenVideo={() => setVideoModalVisible(true)}
           onOpen360={() => setPanoramaModalVisible(true)}
@@ -662,6 +701,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
               setVirtualTourVisible(true);
             }
           }}
+          onUnavailablePress={handleUnavailableMediaPress}
           scrollY={scrollY}
           showStickyNav={false}
         />
@@ -763,6 +803,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
                       setFloorPlanInspectUrl(url);
                       setFloorPlanModalVisible(true);
                     }}
+                    onMissingFloorPlan={() => handleUnavailableMediaPress('plan')}
                     onEnquireUnit={(unitLabel) => {
                       const advisorFirst = enriched.agent.name.split(' ')[0] || 'Advisor';
                       setContactInitialMessage(
@@ -830,64 +871,114 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
                           {enriched.floorPlan.dimensions}
                         </Text>
                       </View>
+                      {enriched.hasFloorPlan && Boolean(enriched.floorPlan.url) && (
+                        <TouchableOpacity
+                          style={[
+                            styles.inspectChip,
+                            {
+                              backgroundColor: colors.surfaceSubtle,
+                              borderColor: colors.borderHairline,
+                            },
+                          ]}
+                          onPress={() => {
+                            triggerSelectionHaptic();
+                            setFloorPlanInspectUrl(enriched.floorPlan.url);
+                            setFloorPlanModalVisible(true);
+                          }}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons name="expand-outline" size={14} color={colors.inkPrimary} />
+                          <Text style={[styles.inspectChipText, { color: colors.inkPrimary }]}>
+                            Inspect CAD
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+
+                    {enriched.hasFloorPlan && Boolean(enriched.floorPlan.url) ? (
                       <TouchableOpacity
-                        style={[
-                          styles.inspectChip,
-                          {
-                            backgroundColor: colors.surfaceSubtle,
-                            borderColor: colors.borderHairline,
-                          },
-                        ]}
+                        activeOpacity={0.92}
                         onPress={() => {
                           triggerSelectionHaptic();
                           setFloorPlanInspectUrl(enriched.floorPlan.url);
                           setFloorPlanModalVisible(true);
                         }}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons name="expand-outline" size={14} color={colors.inkPrimary} />
-                        <Text style={[styles.inspectChipText, { color: colors.inkPrimary }]}>
-                          Inspect CAD
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    <TouchableOpacity
-                      activeOpacity={0.92}
-                      onPress={() => {
-                        triggerSelectionHaptic();
-                        setFloorPlanInspectUrl(enriched.floorPlan.url);
-                        setFloorPlanModalVisible(true);
-                      }}
-                      style={[
-                        styles.blueprintCard,
-                        {
-                          backgroundColor: colors.executiveBg,
-                          borderColor: colors.borderHairline,
-                        },
-                      ]}
-                    >
-                      <Image
-                        source={{ uri: enriched.floorPlan.url }}
-                        style={styles.blueprintThumb}
-                        resizeMode="cover"
-                      />
-                      <View
                         style={[
-                          styles.blueprintBadge,
-                          { backgroundColor: colors.glassDark, borderColor: colors.glassDarkBorder },
+                          styles.blueprintCard,
+                          {
+                            backgroundColor: colors.executiveBg,
+                            borderColor: colors.borderHairline,
+                          },
                         ]}
                       >
-                        <Ionicons
-                          name="checkmark-circle"
-                          size={13}
-                          color={colors.executiveAccent}
+                        <Image
+                          source={{ uri: enriched.floorPlan.url }}
+                          style={styles.blueprintThumb}
+                          resizeMode="cover"
                         />
-                        <Text style={[styles.blueprintBadgeText, { color: colors.executiveText }]}>
-                          Verified Floor Plan · Tap to zoom
-                        </Text>
+                        <View
+                          style={[
+                            styles.blueprintBadge,
+                            { backgroundColor: colors.glassDark, borderColor: colors.glassDarkBorder },
+                          ]}
+                        >
+                          <Ionicons
+                            name="checkmark-circle"
+                            size={13}
+                            color={colors.executiveAccent}
+                          />
+                          <Text style={[styles.blueprintBadgeText, { color: colors.executiveText }]}>
+                            Verified Floor Plan · Tap to zoom
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    ) : (
+                      <View
+                        style={[
+                          styles.missingFloorPlanCard,
+                          {
+                            backgroundColor: colors.surfaceSubtle,
+                            borderColor: colors.borderHairline,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.missingFloorPlanIconWrap,
+                            { backgroundColor: colors.brandSoft, borderColor: colors.brandBorder },
+                          ]}
+                        >
+                          <MaterialCommunityIcons
+                            name="floor-plan"
+                            size={22}
+                            color={colors.brandPrimary}
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.missingFloorPlanTitle, { color: colors.inkPrimary }]}>
+                            Floor plan not uploaded yet
+                          </Text>
+                          <Text style={[styles.missingFloorPlanSub, { color: colors.inkSecondary }]}>
+                            Request the architectural layout directly from the advisor.
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          activeOpacity={0.82}
+                          onPress={() => {
+                            triggerSelectionHaptic();
+                            handleRequestUnavailableMedia('plan');
+                          }}
+                          style={[
+                            styles.missingFloorPlanBtn,
+                            { backgroundColor: colors.brandPrimary },
+                          ]}
+                        >
+                          <Text style={[styles.missingFloorPlanBtnText, { color: colors.brandForeground }]}>
+                            Request
+                          </Text>
+                        </TouchableOpacity>
                       </View>
-                    </TouchableOpacity>
+                    )}
 
                     {/* Compact 2-column room dimension grid */}
                     <View style={styles.roomsGrid}>
@@ -1112,6 +1203,14 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
         )}
       </Animated.ScrollView>
 
+      {/* Floating iOS-Smooth Unavailable Media Toast */}
+      <MediaUnavailableToast
+        toast={unavailableToast}
+        bottomOffset={footerBottomPad + 70}
+        onDismiss={handleDismissUnavailableToast}
+        onRequestMedia={handleRequestUnavailableMedia}
+      />
+
       {/* Clean Docked Footer */}
       <PropertyDockedFooter
         footerBottomPad={footerBottomPad}
@@ -1238,7 +1337,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
       )}
 
       {/* Lightweight Fullscreen CAD Floor Plan Inspection Modal */}
-      {floorPlanModalVisible && (
+      {floorPlanModalVisible && Boolean(activeFloorPlanImage) && (
         <Modal
           visible={floorPlanModalVisible}
           transparent
@@ -1507,6 +1606,42 @@ const styles = StyleSheet.create({
   blueprintBadgeText: {
     fontSize: 11,
     fontWeight: '700',
+  },
+  missingFloorPlanCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  missingFloorPlanIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  missingFloorPlanTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  missingFloorPlanSub: {
+    fontSize: 12,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  missingFloorPlanBtn: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 999,
+    flexShrink: 0,
+  },
+  missingFloorPlanBtnText: {
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   roomsGrid: {
     flexDirection: 'row',

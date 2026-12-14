@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { FlatList } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
+import { CardPhotoDotsOverlay } from './ui/CardPhotoDotsOverlay';
 import { triggerSelectionHaptic } from '../utils/haptics';
 import { formatINRCompact, formatINRFull } from '../utils/currency';
 import { formatCompactPinPrice } from '../utils/mapGeometry';
@@ -474,6 +475,9 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
             ))}
           </ScrollView>
 
+          {/* Zillow-Style Symmetrical Circular Photo Dots + Soft Vignette */}
+          <CardPhotoDotsOverlay count={photos.length} activeIndex={activePhotoIndex} />
+
           {/* Top-Left Contextual Pill Badge */}
           <View
             style={[
@@ -519,16 +523,6 @@ const MarkerPreviewCard = React.memo<MarkerPreviewCardProps>(
               style={styles.heartShadow}
             />
           </TouchableOpacity>
-
-          {/* Bottom Centered Pagination Dots */}
-          <View style={styles.dotsContainer} pointerEvents="none">
-            {photos.map((_, idx) => (
-              <View
-                key={`dot-${idx}`}
-                style={[styles.dot, activePhotoIndex === idx && styles.dotActive]}
-              />
-            ))}
-          </View>
         </View>
 
         {/* 2. Card Body */}
@@ -978,28 +972,6 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(18, 17, 16, 0.45)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
-  },
-  dotsContainer: {
-    position: 'absolute',
-    bottom: 10,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.55)',
-  },
-  dotActive: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#FFFFFF',
   },
   cardDetails: {
     paddingHorizontal: 14,

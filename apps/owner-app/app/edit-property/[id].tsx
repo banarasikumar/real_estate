@@ -105,6 +105,7 @@ export default function EditPropertyScreen() {
   const [walkthroughVideos, setWalkthroughVideos] = useState<WalkthroughVideoItem[]>([]);
   const [panoramas, setPanoramas] = useState<Panorama360Item[]>([]);
   const [floorPlan, setFloorPlan] = useState<FloorPlanItem>(null);
+  const [floorPlanError, setFloorPlanError] = useState(false);
   const [virtualTourUrl, setVirtualTourUrl] = useState('');
 
   // Image Cropper Modal states
@@ -410,6 +411,7 @@ export default function EditPropertyScreen() {
       setDeletedMediaIds((prev) => [...prev, floorPlan.existingId!]);
     }
     setFloorPlan(nextPlan);
+    setFloorPlanError(false);
   };
 
   const handleRemoveFloorPlan = () => {
@@ -439,6 +441,15 @@ export default function EditPropertyScreen() {
     }
     if (!address.trim()) {
       Alert.alert('Missing Field', 'Please enter a property address.');
+      return;
+    }
+    const isDraft = String(property?.status || '').toUpperCase() === 'DRAFT';
+    if (!isDraft && !floorPlan) {
+      setFloorPlanError(true);
+      Alert.alert(
+        'Floor Plan Required',
+        'Architectural Floor Plan is required for submitted and published listings.'
+      );
       return;
     }
     const trimmedTourUrl = virtualTourUrl.trim();
@@ -1116,6 +1127,8 @@ export default function EditPropertyScreen() {
           floorPlan={floorPlan}
           onSetFloorPlan={handleSetFloorPlan}
           onRemoveFloorPlan={handleRemoveFloorPlan}
+          floorPlanRequired={String(property?.status || '').toUpperCase() !== 'DRAFT'}
+          floorPlanMissingError={floorPlanError}
           virtualTourUrl={virtualTourUrl}
           onChangeVirtualTourUrl={setVirtualTourUrl}
           disabled={isSaving}

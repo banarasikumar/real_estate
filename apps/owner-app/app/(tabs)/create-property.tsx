@@ -86,6 +86,7 @@ export default function CreatePropertyScreen() {
   const [walkthroughVideos, setWalkthroughVideos] = useState<WalkthroughVideoItem[]>([]);
   const [panoramas, setPanoramas] = useState<Panorama360Item[]>([]);
   const [floorPlan, setFloorPlan] = useState<FloorPlanItem>(null);
+  const [floorPlanError, setFloorPlanError] = useState(false);
   const [virtualTourUrl, setVirtualTourUrl] = useState('');
 
   // Optional Indian Luxury Specs & RERA
@@ -221,6 +222,7 @@ export default function CreatePropertyScreen() {
     setWalkthroughVideos([]);
     setPanoramas([]);
     setFloorPlan(null);
+    setFloorPlanError(false);
     setVirtualTourUrl('');
     setReraId('');
     setCarpetArea('');
@@ -236,6 +238,15 @@ export default function CreatePropertyScreen() {
 
     if (!title || !price || !address) {
       Alert.alert('Missing Fields', 'Please fill in Title, Price, and Address.');
+      return;
+    }
+
+    if (submitStatus === 'PENDING_APPROVAL' && !floorPlan) {
+      setFloorPlanError(true);
+      Alert.alert(
+        'Floor Plan Required',
+        'Please upload an Architectural Floor Plan before publishing your listing. You can still Save as Draft without one.'
+      );
       return;
     }
 
@@ -931,8 +942,13 @@ export default function CreatePropertyScreen() {
             )
           }
           floorPlan={floorPlan}
-          onSetFloorPlan={(item) => setFloorPlan(item)}
+          onSetFloorPlan={(item) => {
+            setFloorPlan(item);
+            setFloorPlanError(false);
+          }}
           onRemoveFloorPlan={() => setFloorPlan(null)}
+          floorPlanRequired={true}
+          floorPlanMissingError={floorPlanError}
           virtualTourUrl={virtualTourUrl}
           onChangeVirtualTourUrl={setVirtualTourUrl}
           disabled={isLoading}

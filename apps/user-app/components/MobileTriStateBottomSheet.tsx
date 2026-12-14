@@ -39,6 +39,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { ZillowDrawIcon } from './ZillowIcons';
+import { CardPhotoDotsOverlay } from './ui/CardPhotoDotsOverlay';
 import { LazyShimmerImage } from './ui/LazyShimmerImage';
 import { COLORS, SPRINGS } from '../theme/tokens';
 import { useAppTheme } from '../theme/ThemeProvider';
@@ -538,7 +539,7 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
           onScrollBeginDrag={handlePhotoScrollBegin}
           onScrollEndDrag={handlePhotoScrollEnd}
           onMomentumScrollEnd={handlePhotoMomentumEnd}
-          scrollEventThrottle={32}
+          scrollEventThrottle={16}
           decelerationRate="fast"
           snapToInterval={CARD_INNER_WIDTH}
           directionalLockEnabled={true}
@@ -568,6 +569,9 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
             </Pressable>
           ))}
         </ScrollView>
+
+        {/* Zillow-Style Symmetrical Circular Photo Dots + Soft Vignette */}
+        <CardPhotoDotsOverlay count={photos.length} activeIndex={activePhotoIndex} />
 
         {/* Top-Left Special Badge */}
         <View
@@ -601,19 +605,6 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
           onPress={handleFavoritePress}
           onLongPress={onLongPressFavorite ? handleFavoriteLongPress : undefined}
         />
-
-        {/* Bottom Airbnb-Style Expanding Pill Pagination Dots */}
-        <View style={styles.dotsContainer} pointerEvents="none">
-          {photos.map((_, idx) => (
-            <View
-              key={idx}
-              style={[
-                styles.dot,
-                activePhotoIndex === idx && styles.dotActive,
-              ]}
-            />
-          ))}
-        </View>
       </View>
 
       {/* 2. Card Details (Lightweight swipe-safe Pressable + Sibling Action Buttons) */}
@@ -2586,30 +2577,6 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 17,
     borderWidth: 2,
-  },
-  dotsContainer: {
-    position: 'absolute',
-    bottom: 8,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(18, 17, 16, 0.45)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  dot: {
-    width: 5.5,
-    height: 5.5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.52)',
-  },
-  dotActive: {
-    width: 16,
-    height: 5.5,
-    borderRadius: 3,
-    backgroundColor: '#FFFFFF',
   },
   cardBody: {
     padding: 14,
