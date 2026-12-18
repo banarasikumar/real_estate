@@ -40,6 +40,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { MapBottomHudBar } from './map/MapFloatingControls';
 import { SaveSearchHeartLensIcon } from './map/MapActionIcons';
+import {
+  EmptyPropertyListState,
+  getNoResultsSubtitle,
+} from './map/EmptyPropertyListState';
 import { CardPhotoDotsOverlay } from './ui/CardPhotoDotsOverlay';
 import { LazyShimmerImage } from './ui/LazyShimmerImage';
 import { COLORS, SPRINGS } from '../theme/tokens';
@@ -103,6 +107,7 @@ export interface MobileTriStateBottomSheetProps {
   searchQuery?: string;
   onOpenSearchModal?: () => void;
   onClearSearch?: () => void;
+  onExpandSearchArea?: () => void;
   regionName?: string;
   translateYAnim?: SharedValue<number>;
   searchRowTotalHeight?: number;
@@ -706,8 +711,8 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   savedIds,
   listType,
   onHeightChange,
-  onOpenFilters: _onOpenFilters,
-  activeFilterCount: _activeFilterCount = 0,
+  onOpenFilters,
+  activeFilterCount = 0,
   mapType,
   onToggleMapType,
   isDrawingMode = false,
@@ -716,10 +721,11 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   onRecenter,
   isSearchSaved: isSearchSavedProp,
   onToggleSaveSearch,
-  searchQuery: _searchQuery = '',
-  onOpenSearchModal: _onOpenSearchModal,
-  onClearSearch: _onClearSearch,
-  regionName: _regionName,
+  searchQuery = '',
+  onOpenSearchModal,
+  onClearSearch,
+  onExpandSearchArea,
+  regionName,
   translateYAnim: externalTranslateYAnim,
   searchRowTotalHeight,
   hideHud = false,
@@ -747,10 +753,11 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   const fullDockY = Math.max(0, computedSearchRowTotalHeight - 6);
 
   // Calibrated Heights & Snap Point Geometry
+  const isNoResults = !isLoading && !isZoomedOutTooFar && (!properties || properties.length === 0);
   const fullHeight = availableHeight || (SCREEN_HEIGHT - 60);
   const bottomInset = insets.bottom || (Platform.OS === 'android' ? 12 : 0);
   const MINI_PEEK_HEIGHT = 28;
-  const PEEK_HEIGHT = 68;
+  const PEEK_HEIGHT = isNoResults ? 96 : 68;
   const DUAL_HEIGHT = Math.round(fullHeight * 0.44);
   // In FULL mode, the single sheet expands to the absolute top of the screen (0),
   // smoothly flattening its top corners and wiping out the search bar background.
@@ -792,10 +799,22 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   const isSettledInFullShared = useSharedValue(snapState === 'FULL');
   const isFullSettled = snapState === 'FULL';
   const syncedReactSnapState = useSharedValue<SheetSnapState>(snapState);
+  const isNoResultsShared = useSharedValue(isNoResults);
+  const searchRowHeightShared = useSharedValue(computedSearchRowTotalHeight);
+  const fullDockYShared = useSharedValue(fullDockY);
 
   useEffect(() => {
     syncedReactSnapState.value = snapState;
   }, [snapState, syncedReactSnapState]);
+
+  useEffect(() => {
+    isNoResultsShared.value = isNoResults;
+  }, [isNoResults, isNoResultsShared]);
+
+  useEffect(() => {
+    searchRowHeightShared.value = computedSearchRowTotalHeight;
+    fullDockYShared.value = fullDockY;
+  }, [computedSearchRowTotalHeight, fullDockY, searchRowHeightShared, fullDockYShared]);
 
   const flatListRef = useAnimatedRef<any>();
   const scrollYRef = useRef(0);
@@ -819,6 +838,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   const pendingGestureStateRef = useRef<SheetSnapState | null>(null);
   const prevSnapStateRef = useRef<SheetSnapState>(snapState);
   const prevFullHeightRef = useRef(fullHeight);
+  const prevPeekHeightRef = useRef(PEEK_HEIGHT);
 
   const handleShimmerActiveChange = useCallback(
     (active: boolean) => {
@@ -995,6 +1015,21 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     isAtTopShared,
   ]);
 
+  // Smoothly re-align PEEK height when toggling between listings and unified No results header
+  useEffect(() => {
+    if (prevPeekHeightRef.current === PEEK_HEIGHT) return;
+    prevPeekHeightRef.current = PEEK_HEIGHT;
+    if (snapState === 'PEEK' && !isDraggingSheetFromList.value && !isDraggingFromMapFab.value) {
+      animateToState('PEEK');
+    }
+  }, [
+    PEEK_HEIGHT,
+    snapState,
+    animateToState,
+    isDraggingSheetFromList,
+    isDraggingFromMapFab,
+  ]);
+
   // Auto-reset scroll to top ONLY when the property data changes (e.g. map moved)
   const prevDataKey = useRef(`${properties?.length}-${properties?.[0]?.id}`);
   useEffect(() => {
@@ -1024,10 +1059,11 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
 
   // Docked Content Translation: stays docked at fullDockY as container moves from 0 to fullDockY
   const contentDockingStyle = useAnimatedStyle(() => {
+    const dockY = fullDockYShared.value;
     const translateY = interpolate(
       translateYAnim.value,
-      [0, fullDockY],
-      [fullDockY, 0],
+      [0, dockY],
+      [dockY, 0],
       Extrapolation.CLAMP
     );
     return {
@@ -1036,10 +1072,12 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   });
 
   const countRowAnimatedStyle = useAnimatedStyle(() => {
+    const base = searchRowHeightShared.value;
+    const mid = Math.min(base + 40, Math.max(base + 1, dualY - 1));
     return {
       opacity: interpolate(
         translateYAnim.value,
-        [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 40, dualY],
+        [base, mid, dualY],
         [0, 0.4, 1],
         Extrapolation.CLAMP
       ),
@@ -1047,7 +1085,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         {
           translateY: interpolate(
             translateYAnim.value,
-            [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 40, dualY],
+            [base, mid, dualY],
             [-4, -2, 0],
             Extrapolation.CLAMP
           ),
@@ -1057,10 +1095,12 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   });
 
   const sortRowAnimatedStyle = useAnimatedStyle(() => {
+    const base = searchRowHeightShared.value;
+    const mid = Math.min(base + 40, Math.max(base + 1, dualY - 1));
     return {
       opacity: interpolate(
         translateYAnim.value,
-        [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 40, dualY],
+        [base, mid, dualY],
         [1, 0.6, 0],
         Extrapolation.CLAMP
       ),
@@ -1068,7 +1108,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         {
           translateY: interpolate(
             translateYAnim.value,
-            [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 40, dualY],
+            [base, mid, dualY],
             [0, 2, 4],
             Extrapolation.CLAMP
           ),
@@ -1078,10 +1118,13 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   });
 
   const hudAnimatedStyle = useAnimatedStyle(() => {
+    const base = searchRowHeightShared.value;
+    const fadeStart = Math.max(base + 1, dualY - 80);
+    const fadeMid = Math.max(fadeStart + 1, dualY - 20);
     return {
       opacity: interpolate(
         translateYAnim.value,
-        [computedSearchRowTotalHeight, Math.max(computedSearchRowTotalHeight + 1, dualY - 80), dualY - 20, dualY, peekY],
+        [base, fadeStart, fadeMid, dualY, peekY],
         [0, 0, 0.7, 1, 1],
         Extrapolation.CLAMP
       ),
@@ -1116,10 +1159,12 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
 
   // Grab handle bar in FULL mode: GPU-only opacity & transform fade (zero Yoga height relayout per frame)
   const handleBarAnimatedStyle = useAnimatedStyle(() => {
+    const base = searchRowHeightShared.value;
+    const mid = Math.min(base + 24, Math.max(base + 1, dualY - 1));
     return {
       opacity: interpolate(
         translateYAnim.value,
-        [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 24, dualY],
+        [base, mid, dualY],
         [0, 1, 1],
         Extrapolation.CLAMP
       ),
@@ -1127,7 +1172,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         {
           translateY: interpolate(
             translateYAnim.value,
-            [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 24, dualY],
+            [base, mid, dualY],
             [-8, 0, 0],
             Extrapolation.CLAMP
           ),
@@ -1135,7 +1180,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         {
           scaleX: interpolate(
             translateYAnim.value,
-            [computedSearchRowTotalHeight, computedSearchRowTotalHeight + 24, dualY],
+            [base, mid, dualY],
             [0.7, 1, 1],
             Extrapolation.CLAMP
           ),
@@ -1147,9 +1192,16 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   // Smoothly glides the divider + feed up by 10px in FULL mode so the Sort/Save row
   // sits at a compact 38px height while keeping PEEK/DUAL at a spacious 48px around the grab bar.
   const fullCompactBodyStyle = useAnimatedStyle(() => {
+    if (isNoResultsShared.value) {
+      return {
+        transform: [{ translateY: 0 }],
+      };
+    }
+    const dockY = fullDockYShared.value;
+    const mid = Math.min(dockY + 40, Math.max(dockY + 1, dualY - 1));
     const translateY = interpolate(
       translateYAnim.value,
-      [fullDockY, fullDockY + 40, dualY],
+      [dockY, mid, dualY],
       [-10, -5, 0],
       Extrapolation.CLAMP
     );
@@ -1158,12 +1210,25 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     };
   });
 
-  // Crisp hairline below Sort/Save row: always visible in FULL mode (at rest & scrolling), hidden in DUAL and PEEK.
+  // Crisp hairline below header: in normal mode visible in FULL, hidden in PEEK/DUAL;
+  // in no-results mode visible in both DUAL and FULL and cleanly faded out in PEEK.
   const headerDividerAnimatedStyle = useAnimatedStyle(() => {
+    if (isNoResultsShared.value) {
+      return {
+        opacity: interpolate(
+          translateYAnim.value,
+          [0, dualY, (dualY + peekY) / 2, peekY],
+          [1, 1, 0.3, 0],
+          Extrapolation.CLAMP
+        ),
+      };
+    }
+    const dockY = fullDockYShared.value;
+    const mid = Math.min(dockY + 40, Math.max(dockY + 1, dualY - 1));
     return {
       opacity: interpolate(
         translateYAnim.value,
-        [fullDockY, fullDockY + 40, dualY],
+        [dockY, mid, dualY],
         [1, 0.5, 0],
         Extrapolation.CLAMP
       ),
@@ -1273,11 +1338,11 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   }, []);
 
   useAnimatedReaction(
-    () => translateYAnim.value >= (dualY + peekY) / 2,
-    (isPeekZone, prevIsPeekZone) => {
+    () => translateYAnim.value >= (dualY + peekY) / 2 && !isNoResultsShared.value,
+    (shouldHideBorder, prevShouldHideBorder) => {
       'worklet';
-      if (prevIsPeekZone === null || isPeekZone !== prevIsPeekZone) {
-        runOnJS(syncTabBarBorderHidden)(isPeekZone);
+      if (prevShouldHideBorder === null || shouldHideBorder !== prevShouldHideBorder) {
+        runOnJS(syncTabBarBorderHidden)(shouldHideBorder);
       }
     },
     [dualY, peekY, syncTabBarBorderHidden]
@@ -1673,11 +1738,16 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     return copy;
   }, [properties, sortOption]);
 
+  const nounPlural = listType === 'RENT' ? 'rentals' : 'homes';
+  const noResultsSubtitle = isMapUpdating
+    ? 'Searching this area...'
+    : getNoResultsSubtitle({ hasCustomBoundary, activeFilterCount });
+
   const countText = isZoomedOutTooFar
     ? 'Zoom in to see results'
-    : `${(properties || []).length.toLocaleString()} ${
-        listType === 'RENT' ? 'rentals' : 'homes'
-      } available`;
+    : sortedProperties.length === 0
+      ? 'No matching results'
+      : `${(properties || []).length.toLocaleString()} ${nounPlural} available`;
 
   const renderItem = useCallback(
     ({ item }: { item: any }) => (
@@ -2019,87 +2089,106 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
               </TouchableOpacity>
             </Animated.View>
 
-            <View style={styles.headerContentWrapper}>
-              {/* Layer A (PEEK / DUAL): Centered Count Available */}
-              <Animated.View
-                style={[
-                  styles.countSubheaderLayer,
-                  countRowAnimatedStyle,
-                ]}
-                pointerEvents={isFullSettled ? 'none' : 'auto'}
+            {isNoResults ? (
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={handleHeaderPress}
+                disabled={isFullSettled}
+                style={styles.noResultsHeaderWrapper}
               >
-                <TouchableOpacity
-                  activeOpacity={0.9}
-                  onPress={isZoomedOutTooFar && onZoomInPress ? onZoomInPress : handleHeaderPress}
-                  style={styles.headerRow}
+                <Text style={[styles.noResultsHeaderTitle, { color: colors.inkPrimary }]}>
+                  No matching results
+                </Text>
+                <Text
+                  style={[styles.noResultsHeaderSubtitle, { color: colors.inkSecondary }]}
+                  numberOfLines={2}
                 >
-                  {isZoomedOutTooFar ? (
-                    <>
-                      <Ionicons
-                        name="search-outline"
-                        size={16}
-                        color={colors.brandPrimary}
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={[styles.headerTitle, { color: colors.brandPrimary }]}>
-                        Zoom in to see results
+                  {noResultsSubtitle}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.headerContentWrapper}>
+                {/* Layer A (PEEK / DUAL): Centered Count Available */}
+                <Animated.View
+                  style={[
+                    styles.countSubheaderLayer,
+                    countRowAnimatedStyle,
+                  ]}
+                  pointerEvents={isFullSettled ? 'none' : 'auto'}
+                >
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    onPress={isZoomedOutTooFar && onZoomInPress ? onZoomInPress : handleHeaderPress}
+                    style={styles.headerRow}
+                  >
+                    {isZoomedOutTooFar ? (
+                      <>
+                        <Ionicons
+                          name="search-outline"
+                          size={16}
+                          color={colors.brandPrimary}
+                          style={{ marginRight: 6 }}
+                        />
+                        <Text style={[styles.headerTitle, { color: colors.brandPrimary }]}>
+                          Zoom in to see results
+                        </Text>
+                      </>
+                    ) : isLoading || isMapUpdating ? (
+                      <Text style={[styles.headerTitle, { color: colors.inkPrimary }]}>
+                        Loading...
                       </Text>
-                    </>
-                  ) : isLoading || isMapUpdating ? (
-                    <Text style={[styles.headerTitle, { color: colors.inkPrimary }]}>
-                      Loading...
-                    </Text>
-                  ) : (
-                    <Text style={[styles.headerTitle, { color: colors.inkPrimary }]}>
-                      {countText}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              </Animated.View>
+                    ) : (
+                      <Text style={[styles.headerTitle, { color: colors.inkPrimary }]}>
+                        {countText}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </Animated.View>
 
-              {/* Layer B (FULL): Sort: {sortOption} ⇅ | Save Search */}
-              <Animated.View
-                style={[
-                  styles.sortSubheaderLayer,
-                  sortRowAnimatedStyle,
-                ]}
-                pointerEvents={isFullSettled ? 'auto' : 'none'}
-              >
-                <TouchableOpacity
-                  style={styles.zillowSortButton}
-                  onPress={handleSortToggle}
-                  activeOpacity={0.7}
+                {/* Layer B (FULL): Sort: {sortOption} ⇅ | Save Search */}
+                <Animated.View
+                  style={[
+                    styles.sortSubheaderLayer,
+                    sortRowAnimatedStyle,
+                  ]}
+                  pointerEvents={isFullSettled ? 'auto' : 'none'}
                 >
-                  <Text style={[styles.zillowSortText, { color: colors.brandPrimary }]}>
-                    Sort: {sortOption}
-                  </Text>
-                  <Ionicons
-                    name="swap-vertical"
-                    size={14}
-                    color={colors.brandPrimary}
-                    style={{ marginLeft: 4 }}
-                  />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.zillowSaveButton}
-                  onPress={handleToggleSaveSearch}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.zillowSaveIconWrap}>
-                    <SaveSearchHeartLensIcon
-                      saved={isSearchSaved}
-                      size={17}
+                  <TouchableOpacity
+                    style={styles.zillowSortButton}
+                    onPress={handleSortToggle}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.zillowSortText, { color: colors.brandPrimary }]}>
+                      Sort: {sortOption}
+                    </Text>
+                    <Ionicons
+                      name="swap-vertical"
+                      size={14}
                       color={colors.brandPrimary}
-                      heartColor={colors.heartActive}
+                      style={{ marginLeft: 4 }}
                     />
-                  </View>
-                  <Text style={[styles.zillowSaveText, { color: colors.brandPrimary }]}>
-                    {isSearchSaved ? 'Saved' : 'Save search'}
-                  </Text>
-                </TouchableOpacity>
-              </Animated.View>
-            </View>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.zillowSaveButton}
+                    onPress={handleToggleSaveSearch}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.zillowSaveIconWrap}>
+                      <SaveSearchHeartLensIcon
+                        saved={isSearchSaved}
+                        size={17}
+                        color={colors.brandPrimary}
+                        heartColor={colors.heartActive}
+                      />
+                    </View>
+                    <Text style={[styles.zillowSaveText, { color: colors.brandPrimary }]}>
+                      {isSearchSaved ? 'Saved' : 'Save search'}
+                    </Text>
+                  </TouchableOpacity>
+                </Animated.View>
+              </View>
+            )}
           </View>
         </GestureDetector>
 
@@ -2150,7 +2239,10 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
               scrollEnabled={isFullSettled}
               contentContainerStyle={[
                 styles.listContent,
-                { paddingBottom: Math.max(insets.bottom, 12) + 72 },
+                {
+                  paddingTop: isNoResults ? 2 : 10,
+                  paddingBottom: Math.max(insets.bottom, 12) + (isNoResults ? 88 : 72),
+                },
               ]}
               renderItem={renderItem}
               ListEmptyComponent={
@@ -2192,20 +2284,18 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
                     ) : null}
                   </View>
                 ) : (
-                  <View style={styles.emptyContainer}>
-                    <Ionicons
-                      name="home-outline"
-                      size={40}
-                      color={colors.inkMuted}
-                      style={{ marginBottom: 8 }}
-                    />
-                    <Text style={[styles.emptyTitle, { color: colors.inkPrimary }]}>
-                      No listings in this area
-                    </Text>
-                    <Text style={[styles.emptySubtitle, { color: colors.inkSecondary }]}>
-                      Try zooming out or moving the map to discover homes.
-                    </Text>
-                  </View>
+                  <EmptyPropertyListState
+                    listType={listType}
+                    searchQuery={searchQuery}
+                    regionName={regionName}
+                    activeFilterCount={activeFilterCount}
+                    hasCustomBoundary={hasCustomBoundary}
+                    showHero={false}
+                    onOpenFilters={onOpenFilters}
+                    onOpenSearchModal={onOpenSearchModal}
+                    onClearSearch={onClearSearch}
+                    onExpandSearchArea={onExpandSearchArea}
+                  />
                 )
               }
             />
@@ -2379,6 +2469,30 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     lineHeight: 20,
+    includeFontPadding: false,
+  },
+  noResultsHeaderWrapper: {
+    width: '100%',
+    paddingTop: 24,
+    paddingBottom: 16,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noResultsHeaderTitle: {
+    fontSize: 16.5,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+    lineHeight: 22,
+    includeFontPadding: false,
+    textAlign: 'center',
+  },
+  noResultsHeaderSubtitle: {
+    marginTop: 6,
+    fontSize: 13.5,
+    lineHeight: 19,
+    letterSpacing: -0.1,
+    textAlign: 'center',
     includeFontPadding: false,
   },
   zillowSaveButton: {

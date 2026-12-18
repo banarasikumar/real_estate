@@ -737,12 +737,13 @@ SalePreferencesCard.displayName = 'SalePreferencesCard';
 interface AmenitiesFilterCardProps {
   amenities?: AmenityFilterKey[];
   onToggleArray: ArrayToggler;
+  defaultShowMore?: boolean;
 }
 
 export const AmenitiesFilterCard: React.FC<AmenitiesFilterCardProps> = React.memo(
-  ({ amenities, onToggleArray }) => {
+  ({ amenities, onToggleArray, defaultShowMore = false }) => {
     const { colors, shadows, cardBg, cardBorder, subtleTileBg } = useIOSCardColors();
-    const [showMore, setShowMore] = useState(false);
+    const [showMore, setShowMore] = useState(defaultShowMore);
 
     const visibleItems = showMore ? [...TOP_AMENITIES, ...MORE_AMENITIES] : TOP_AMENITIES;
 
@@ -826,6 +827,7 @@ interface PropertyDetailsAccordionCardProps {
   maxPropertyAgeYears?: number;
   onToggleArray: ArrayToggler;
   onSetScalar: ScalarSetter;
+  defaultExpanded?: boolean;
 }
 
 export const PropertyDetailsAccordionCard: React.FC<PropertyDetailsAccordionCardProps> = React.memo(
@@ -838,9 +840,10 @@ export const PropertyDetailsAccordionCard: React.FC<PropertyDetailsAccordionCard
     maxPropertyAgeYears,
     onToggleArray,
     onSetScalar,
+    defaultExpanded = false,
   }) => {
     const { colors, shadows, cardBg, cardBorder, subtlePillBg, insetDivider } = useIOSCardColors();
-    const [expanded, setExpanded] = useState(false);
+    const [expanded, setExpanded] = useState(defaultExpanded);
 
     const badgeCount = useMemo(() => {
       let n = 0;
@@ -1005,12 +1008,21 @@ interface MediaListingAccordionCardProps {
   isVerified?: boolean;
   maxDaysListed?: number;
   onSetScalar: ScalarSetter;
+  defaultExpanded?: boolean;
 }
 
 export const MediaListingAccordionCard: React.FC<MediaListingAccordionCardProps> = React.memo(
-  ({ hasVideoTour, has3DTour, hasFloorPlan, isVerified, maxDaysListed, onSetScalar }) => {
+  ({
+    hasVideoTour,
+    has3DTour,
+    hasFloorPlan,
+    isVerified,
+    maxDaysListed,
+    onSetScalar,
+    defaultExpanded = false,
+  }) => {
     const { colors, shadows, cardBg, cardBorder, subtlePillBg, insetDivider } = useIOSCardColors();
-    const [expanded, setExpanded] = useState(false);
+    const [expanded, setExpanded] = useState(defaultExpanded);
 
     const badgeCount = useMemo(() => {
       let n = 0;

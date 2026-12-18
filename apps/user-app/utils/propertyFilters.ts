@@ -939,6 +939,490 @@ export function getFilterSummaryBadges(
   return badges;
 }
 
+export type QuickFilterSectionId =
+  | 'price'
+  | 'rooms'
+  | 'propTypes'
+  | 'furnishing'
+  | 'rentPrefs'
+  | 'salePrefs'
+  | 'amenities'
+  | 'details'
+  | 'media'
+  | 'keyword';
+
+export interface ActiveFilterChipItem {
+  id: string;
+  label: string;
+  section: QuickFilterSectionId;
+  sheetTitle: string;
+  /** False for single boolean toggles (renders compact `[ ⊗ Label ]` without trailing chevron). */
+  expandable: boolean;
+  clearKeys: Array<keyof MobileFilterState>;
+}
+
+const AMENITY_CHIP_LABELS: Record<AmenityFilterKey, string> = {
+  AC: 'AC',
+  PARKING: 'Parking',
+  POWER_BACKUP: 'Power Backup',
+  POOL: 'Pool',
+  GYM: 'Gym',
+  SECURITY: 'Security',
+  LIFT: 'Lift',
+  CLUBHOUSE: 'Clubhouse',
+  EV_CHARGING: 'EV Charging',
+  LAUNDRY: 'Laundry',
+  DECK: 'Deck',
+  VAASTU: 'Vaastu',
+};
+
+const QUICK_FILTER_SECTION_KEYS: Record<QuickFilterSectionId, Array<keyof MobileFilterState>> = {
+  price: ['minPrice', 'maxPrice', 'priceRange'],
+  rooms: ['bedroomValues', 'bedrooms', 'bathrooms'],
+  propTypes: ['propTypes', 'prop_type'],
+  furnishing: ['furnishing'],
+  rentPrefs: ['spaceType', 'moveInWindow', 'petPolicy', 'shortTermLease', 'dealsOnly', 'zeroBrokerage'],
+  salePrefs: ['possessionStatus', 'maxMaintenance', 'reraOnly', 'zeroBrokerage'],
+  amenities: ['amenities'],
+  details: ['minAreaSqft', 'maxAreaSqft', 'facing', 'minParking', 'floorPreference', 'maxPropertyAgeYears'],
+  media: ['hasVideoTour', 'has3DTour', 'hasFloorPlan', 'isVerified', 'maxDaysListed'],
+  keyword: ['keyword'],
+};
+
+function formatCompactPriceRange(
+  filters: MobileFilterState,
+  mode: FilterListingMode
+): string {
+  if (filters.minPrice !== undefined || filters.maxPrice !== undefined) {
+    const minStr = formatFilterPriceChip(filters.minPrice, mode, 'min');
+    const maxStr = formatFilterPriceChip(filters.maxPrice, mode, 'max');
+    if (filters.minPrice && filters.maxPrice) {
+      const cleanMin = minStr.replace(/\/mo$/i, '');
+      return `${cleanMin} to ${maxStr}`;
+    }
+    if (filters.minPrice) {
+      return `${minStr}+`;
+    }
+    return `Up to ${maxStr}`;
+  }
+  const legacyLabels: Record<string, string> = {
+    under_50l: 'Under ₹50L',
+    '50l_1cr': '₹50L to ₹1Cr',
+    '1cr_3cr': '₹1Cr to ₹3Cr',
+    above_3cr: '₹3Cr+',
+  };
+  return (filters.priceRange && legacyLabels[filters.priceRange]) || filters.priceRange || 'Price';
+}
+
+function formatSqftCompact(sqft: number): string {
+  return sqft.toLocaleString('en-IN');
+}
+
+/**
+ * Generates interactive horizontal filter chips with 1-to-1 parity with `countActiveFilters()`.
+ */
+export function buildActiveFilterChips(
+  filters: MobileFilterState | undefined,
+  fallbackMode?: FilterListingMode
+): ActiveFilterChipItem[] {
+  const chips: ActiveFilterChipItem[] = [];
+  if (!filters) return chips;
+
+  const mode: FilterListingMode =
+    filters.list_type || (fallbackMode === 'SALE' ? 'SALE' : 'RENT');
+
+  // 1. Price
+  if (filters.minPrice !== undefined || filters.maxPrice !== undefined || filters.priceRange) {
+    chips.push({
+      id: 'price',
+      label: formatCompactPriceRange(filters, mode),
+      section: 'price',
+      sheetTitle: mode === 'RENT' ? 'Monthly rent' : 'Price range',
+      expandable: true,
+      clearKeys: ['minPrice', 'maxPrice', 'priceRange'],
+    });
+  }
+
+  // 2. Bedrooms
+  if (filters.bedroomValues && filters.bedroomValues.length > 0) {
+    const sorted = [...filters.bedroomValues].sort((a, b) => a - b);
+    const label =
+      sorted.length === 1 && sorted[0] === 0
+        ? 'Studio'
+        : `${sorted.map((b) => (b === 0 ? 'Studio' : b >= 5 ? '5+' : String(b))).join(', ')} BHK`;
+    chips.push({
+      id: 'bedrooms',
+      label,
+      section: 'rooms',
+      sheetTitle: 'Beds & Baths',
+      expandable: true,
+      clearKeys: ['bedroomValues', 'bedrooms'],
+    });
+  } else if (filters.bedrooms) {
+    chips.push({
+      id: 'bedrooms',
+      label: `${filters.bedrooms}+ BHK`,
+      section: 'rooms',
+      sheetTitle: 'Beds & Baths',
+      expandable: true,
+      clearKeys: ['bedroomValues', 'bedrooms'],
+    });
+  }
+
+  // 3. Bathrooms
+  if (filters.bathrooms) {
+    chips.push({
+      id: 'bathrooms',
+      label: `${filters.bathrooms}+ Baths`,
+      section: 'rooms',
+      sheetTitle: 'Beds & Baths',
+      expandable: true,
+      clearKeys: ['bathrooms'],
+    });
+  }
+
+  // 4. Home type
+  if (filters.propTypes && filters.propTypes.length > 0) {
+    const label =
+      filters.propTypes.length === 1
+        ? PROP_TYPE_LABELS[filters.propTypes[0]] || filters.propTypes[0]
+        : `Home type (${filters.propTypes.length})`;
+    chips.push({
+      id: 'propTypes',
+      label,
+      section: 'propTypes',
+      sheetTitle: 'Home type',
+      expandable: true,
+      clearKeys: ['propTypes', 'prop_type'],
+    });
+  } else if (filters.prop_type) {
+    chips.push({
+      id: 'propTypes',
+      label: PROP_TYPE_LABELS[filters.prop_type] || filters.prop_type,
+      section: 'propTypes',
+      sheetTitle: 'Home type',
+      expandable: true,
+      clearKeys: ['propTypes', 'prop_type'],
+    });
+  }
+
+  // 5. Furnishing
+  if (filters.furnishing && filters.furnishing.length > 0) {
+    const label =
+      filters.furnishing.length === 1
+        ? FURNISHING_LABELS[filters.furnishing[0]]
+        : `Furnishing (${filters.furnishing.length})`;
+    chips.push({
+      id: 'furnishing',
+      label,
+      section: 'furnishing',
+      sheetTitle: 'Furnishing',
+      expandable: true,
+      clearKeys: ['furnishing'],
+    });
+  }
+
+  // 6–10. Rent preferences
+  if (filters.spaceType) {
+    chips.push({
+      id: 'spaceType',
+      label: filters.spaceType === 'PRIVATE_ROOM' ? 'Private room' : 'Entire home',
+      section: 'rentPrefs',
+      sheetTitle: 'Rent preferences',
+      expandable: true,
+      clearKeys: ['spaceType'],
+    });
+  }
+  if (filters.moveInWindow) {
+    const moveLabel =
+      filters.moveInWindow === 'IMMEDIATE'
+        ? 'Immediate move-in'
+        : filters.moveInWindow === '15_DAYS'
+          ? 'Within 15d'
+          : 'Within 30d';
+    chips.push({
+      id: 'moveInWindow',
+      label: moveLabel,
+      section: 'rentPrefs',
+      sheetTitle: 'Rent preferences',
+      expandable: true,
+      clearKeys: ['moveInWindow'],
+    });
+  }
+  if (filters.petPolicy) {
+    chips.push({
+      id: 'petPolicy',
+      label: filters.petPolicy === 'ALLOWED' ? 'Pet friendly' : 'No pets',
+      section: 'rentPrefs',
+      sheetTitle: 'Rent preferences',
+      expandable: true,
+      clearKeys: ['petPolicy'],
+    });
+  }
+  if (filters.shortTermLease) {
+    chips.push({
+      id: 'shortTermLease',
+      label: 'Short-term',
+      section: 'rentPrefs',
+      sheetTitle: 'Rent preferences',
+      expandable: false,
+      clearKeys: ['shortTermLease'],
+    });
+  }
+  if (filters.dealsOnly) {
+    chips.push({
+      id: 'dealsOnly',
+      label: 'Special deals',
+      section: 'rentPrefs',
+      sheetTitle: 'Rent preferences',
+      expandable: false,
+      clearKeys: ['dealsOnly'],
+    });
+  }
+
+  // 11–12. Sale preferences
+  if (filters.possessionStatus) {
+    chips.push({
+      id: 'possessionStatus',
+      label:
+        filters.possessionStatus === 'READY_TO_MOVE'
+          ? 'Ready to move'
+          : 'Under construction',
+      section: 'salePrefs',
+      sheetTitle: 'Sale preferences',
+      expandable: true,
+      clearKeys: ['possessionStatus'],
+    });
+  }
+  if (filters.maxMaintenance) {
+    chips.push({
+      id: 'maxMaintenance',
+      label: `Maint. ≤ ₹${filters.maxMaintenance.toLocaleString('en-IN')}`,
+      section: 'salePrefs',
+      sheetTitle: 'Sale preferences',
+      expandable: true,
+      clearKeys: ['maxMaintenance'],
+    });
+  }
+
+  // 13. Amenities
+  if (filters.amenities && filters.amenities.length > 0) {
+    const label =
+      filters.amenities.length === 1
+        ? AMENITY_CHIP_LABELS[filters.amenities[0]] || filters.amenities[0].replace(/_/g, ' ')
+        : `Amenities (${filters.amenities.length})`;
+    chips.push({
+      id: 'amenities',
+      label,
+      section: 'amenities',
+      sheetTitle: 'Amenities',
+      expandable: true,
+      clearKeys: ['amenities'],
+    });
+  }
+
+  // 14–18. Property details
+  if (filters.minAreaSqft || filters.maxAreaSqft) {
+    let label = 'Area';
+    if (filters.minAreaSqft && filters.maxAreaSqft) {
+      label = `${formatSqftCompact(filters.minAreaSqft)}–${formatSqftCompact(filters.maxAreaSqft)} sqft`;
+    } else if (filters.minAreaSqft) {
+      label = `${formatSqftCompact(filters.minAreaSqft)}+ sqft`;
+    } else if (filters.maxAreaSqft) {
+      label = `Up to ${formatSqftCompact(filters.maxAreaSqft)} sqft`;
+    }
+    chips.push({
+      id: 'area',
+      label,
+      section: 'details',
+      sheetTitle: 'Property details',
+      expandable: true,
+      clearKeys: ['minAreaSqft', 'maxAreaSqft'],
+    });
+  }
+  if (filters.facing && filters.facing.length > 0) {
+    chips.push({
+      id: 'facing',
+      label:
+        filters.facing.length === 1
+          ? `${filters.facing[0]} facing`
+          : `Facing (${filters.facing.length})`,
+      section: 'details',
+      sheetTitle: 'Property details',
+      expandable: true,
+      clearKeys: ['facing'],
+    });
+  }
+  if (filters.minParking) {
+    chips.push({
+      id: 'minParking',
+      label: `${filters.minParking}+ Parking`,
+      section: 'details',
+      sheetTitle: 'Property details',
+      expandable: true,
+      clearKeys: ['minParking'],
+    });
+  }
+  if (filters.floorPreference) {
+    const floorLabel =
+      filters.floorPreference === 'SINGLE_STORY'
+        ? 'Single story'
+        : filters.floorPreference === 'MID_FLOOR'
+          ? 'Mid floor'
+          : 'High-rise';
+    chips.push({
+      id: 'floorPreference',
+      label: floorLabel,
+      section: 'details',
+      sheetTitle: 'Property details',
+      expandable: true,
+      clearKeys: ['floorPreference'],
+    });
+  }
+  if (filters.maxPropertyAgeYears) {
+    chips.push({
+      id: 'maxPropertyAgeYears',
+      label: `≤ ${filters.maxPropertyAgeYears} yrs old`,
+      section: 'details',
+      sheetTitle: 'Property details',
+      expandable: true,
+      clearKeys: ['maxPropertyAgeYears'],
+    });
+  }
+
+  // 19–25. Media, Trust & Freshness
+  if (filters.hasVideoTour) {
+    chips.push({
+      id: 'hasVideoTour',
+      label: 'Video tour',
+      section: 'media',
+      sheetTitle: 'Media & listing',
+      expandable: false,
+      clearKeys: ['hasVideoTour'],
+    });
+  }
+  if (filters.has3DTour) {
+    chips.push({
+      id: 'has3DTour',
+      label: '3D tour',
+      section: 'media',
+      sheetTitle: 'Media & listing',
+      expandable: false,
+      clearKeys: ['has3DTour'],
+    });
+  }
+  if (filters.hasFloorPlan) {
+    chips.push({
+      id: 'hasFloorPlan',
+      label: 'Floor plan',
+      section: 'media',
+      sheetTitle: 'Media & listing',
+      expandable: false,
+      clearKeys: ['hasFloorPlan'],
+    });
+  }
+  if (filters.isVerified) {
+    chips.push({
+      id: 'isVerified',
+      label: 'Verified',
+      section: 'media',
+      sheetTitle: 'Media & listing',
+      expandable: false,
+      clearKeys: ['isVerified'],
+    });
+  }
+  if (filters.reraOnly) {
+    chips.push({
+      id: 'reraOnly',
+      label: 'RERA Verified',
+      section: 'salePrefs',
+      sheetTitle: 'Sale preferences',
+      expandable: false,
+      clearKeys: ['reraOnly'],
+    });
+  }
+  if (filters.zeroBrokerage) {
+    chips.push({
+      id: 'zeroBrokerage',
+      label: 'Zero brokerage',
+      section: mode === 'RENT' ? 'rentPrefs' : 'salePrefs',
+      sheetTitle: mode === 'RENT' ? 'Rent preferences' : 'Sale preferences',
+      expandable: false,
+      clearKeys: ['zeroBrokerage'],
+    });
+  }
+  if (filters.maxDaysListed) {
+    chips.push({
+      id: 'maxDaysListed',
+      label: `Listed ≤ ${filters.maxDaysListed}d`,
+      section: 'media',
+      sheetTitle: 'Media & listing',
+      expandable: true,
+      clearKeys: ['maxDaysListed'],
+    });
+  }
+
+  // 26. Keyword
+  if (filters.keyword && filters.keyword.trim()) {
+    chips.push({
+      id: 'keyword',
+      label: `“${filters.keyword.trim()}”`,
+      section: 'keyword',
+      sheetTitle: 'Keywords',
+      expandable: true,
+      clearKeys: ['keyword'],
+    });
+  }
+
+  return chips;
+}
+
+/**
+ * Clears specific keys from a filter object while preserving `list_type` and all other criteria.
+ */
+export function clearFilterKeys(
+  filters: MobileFilterState,
+  keys: Array<keyof MobileFilterState>
+): MobileFilterState {
+  const next: MobileFilterState = { ...filters };
+  for (const key of keys) {
+    if (key === 'list_type') continue;
+    next[key] = undefined;
+  }
+  return next;
+}
+
+/**
+ * Clears only the filter keys belonging to a specific quick-edit sheet section.
+ */
+export function clearQuickFilterSection(
+  filters: MobileFilterState,
+  section: QuickFilterSectionId
+): MobileFilterState {
+  return clearFilterKeys(filters, QUICK_FILTER_SECTION_KEYS[section]);
+}
+
+/**
+ * Returns true if any filter criterion within a quick-edit section is currently active.
+ */
+export function hasActiveFiltersInSection(
+  filters: MobileFilterState | undefined,
+  section: QuickFilterSectionId
+): boolean {
+  if (!filters) return false;
+  for (const key of QUICK_FILTER_SECTION_KEYS[section]) {
+    const val = filters[key];
+    if (Array.isArray(val)) {
+      if (val.length > 0) return true;
+    } else if (typeof val === 'string') {
+      if (val.trim().length > 0) return true;
+    } else if (val !== undefined && val !== null && val !== false) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Generates a concise, filter-aware default name for a saved search (≤ 44 chars).
  */

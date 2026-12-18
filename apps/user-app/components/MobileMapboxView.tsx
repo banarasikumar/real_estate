@@ -74,6 +74,7 @@ export interface MobileMapboxViewRef {
   flyToRegion: (center: [number, number], zoom: number) => void;
   fitPolygon: (coords: Array<{ latitude: number; longitude: number }>, bottomPadding?: number) => void;
   zoomInStep: (delta?: number) => void;
+  zoomOutStep: (delta?: number) => void;
   easeToPin: (lng: number, lat: number) => void;
 }
 
@@ -187,6 +188,9 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       },
       zoomInStep: (delta = 2.4) => {
         inject(`if (window.zoomInStep) { window.zoomInStep(${delta}); }`);
+      },
+      zoomOutStep: (delta = 1.8) => {
+        inject(`if (window.zoomOutStep) { window.zoomOutStep(${delta}); }`);
       },
       easeToPin: (lng: number, lat: number) => {
         inject(`if (window.easeToPin) { window.easeToPin(${lng}, ${lat}); }`);
@@ -1294,6 +1298,30 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         var nextZoom = Math.min(16, map.getZoom() + (typeof delta === 'number' ? delta : 2.4));
         window.__isUserGesture = true;
         map.easeTo({ zoom: nextZoom, duration: 450, essential: true });
+      };
+
+      window.zoomOutStep = function(delta) {
+        var currentZoom = map.getZoom();
+        var nextZoom = Math.max(9.0, currentZoom - (typeof delta === 'number' ? delta : 1.8));
+        window.__isUserGesture = true;
+        if (Math.abs(nextZoom - currentZoom) < 0.05) {
+          var b = map.getBounds();
+          if (b) {
+            postRN({
+              type: 'REGION_CHANGE',
+              isUserGesture: true,
+              zoom: currentZoom,
+              bounds: {
+                north: b.getNorth(),
+                south: b.getSouth(),
+                east: b.getEast(),
+                west: b.getWest()
+              }
+            });
+          }
+          return;
+        }
+        map.easeTo({ zoom: nextZoom, duration: 480, essential: true });
       };
 
       window.recenter = function() {
