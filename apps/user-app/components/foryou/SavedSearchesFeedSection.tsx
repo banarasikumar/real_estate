@@ -6,8 +6,14 @@ import type { SavedSearchItem } from '../../services/savedSearchesStore';
 import { RecommendationEditorialCard } from '../RecommendationEditorialCard';
 import { MobileSaveSearchModal } from '../MobileSaveSearchModal';
 import { TactilePressable } from '../ui/TactilePressable';
-import { ALL_DEMO_PROPERTIES, type DemoProperty } from '../../data/mockProperties';
+import { ALL_DEMO_PROPERTIES, getPropertiesForMode, type DemoProperty } from '../../data/mockProperties';
 import { isPointInPolygon } from '../../utils/mapGeometry';
+import {
+  FilterListingMode,
+  MobileFilterState,
+  getFilterSummaryBadges,
+  matchesPropertyFilters,
+} from '../../utils/propertyFilters';
 import {
   getSavedSearchesViewedAt,
   setSavedSearchesViewedAt,
@@ -44,50 +50,17 @@ function normalizePolygonRing(rawPolygon: any): Array<[number, number]> | null {
   return ring.length >= 3 ? ring : null;
 }
 
-function matchesPriceRange(price: number, priceRange?: string): boolean {
-  if (!priceRange || priceRange === 'all') return true;
-  if (priceRange === 'under_1cr') return price < 10_000_000;
-  if (priceRange === '1cr_3cr') return price >= 10_000_000 && price <= 30_000_000;
-  if (priceRange === 'above_3cr') return price > 30_000_000;
-  return true;
-}
-
-function formatPriceRangeLabel(range?: string): string {
-  switch (range) {
-    case 'above_3cr':
-      return '₹3 Cr+';
-    case '1cr_3cr':
-      return '₹1–3 Cr';
-    case 'under_1cr':
-      return 'Under ₹1 Cr';
-    default:
-      return 'Custom Price';
-  }
-}
-
 function getMatchesForSavedSearch(search: SavedSearchItem): DemoProperty[] {
-  const filters = search.filters || {};
+  const filters = (search.filters || {}) as MobileFilterState;
   const query = String(search.query || search.search_query || '').trim().toLowerCase();
   const ring = normalizePolygonRing(search.polygon || search.boundary);
+  const mode: FilterListingMode =
+    String(filters.list_type || '').toUpperCase() === 'SALE' ? 'SALE' : 'RENT';
 
-  let pool = ALL_DEMO_PROPERTIES.filter((prop) => {
-    if (filters.list_type && filters.list_type !== 'ALL') {
-      if (String(prop.list_type).toUpperCase() !== String(filters.list_type).toUpperCase()) {
-        return false;
-      }
-    }
-    if (filters.prop_type && filters.prop_type !== 'ALL') {
-      if (String(prop.prop_type).toUpperCase() !== String(filters.prop_type).toUpperCase()) {
-        return false;
-      }
-    }
-    if (filters.bedrooms) {
-      const minBeds = Number(filters.bedrooms);
-      if (Number.isFinite(minBeds) && (prop.bedrooms ?? 0) < minBeds) {
-        return false;
-      }
-    }
-    if (!matchesPriceRange(prop.price, filters.priceRange)) {
+  const adapted = getPropertiesForMode(ALL_DEMO_PROPERTIES, mode);
+
+  let pool = adapted.filter((prop) => {
+    if (!matchesPropertyFilters(prop, filters, mode)) {
       return false;
     }
     if (query) {
@@ -104,12 +77,12 @@ function getMatchesForSavedSearch(search: SavedSearchItem): DemoProperty[] {
 
   // Fallback gracefully if a tight drawn polygon yields few demo points
   if (pool.length === 0 && query) {
-    pool = ALL_DEMO_PROPERTIES.filter((prop) =>
+    pool = adapted.filter((prop) =>
       `${prop.city || ''} ${prop.address || ''}`.toLowerCase().includes(query)
     );
   }
   if (pool.length === 0) {
-    pool = ALL_DEMO_PROPERTIES.slice(0, 6);
+    pool = adapted.slice(0, 6);
   }
   return pool.slice(0, 10);
 }
@@ -279,30 +252,14 @@ export const SavedSearchesFeedSection = React.memo<SavedSearchesFeedSectionProps
                     <Text style={styles.polygonChipText}>Custom Area</Text>
                   </View>
                 ) : null}
-                {filters.list_type ? (
-                  <View style={styles.filterChip}>
-                    <Text style={styles.filterChipText}>
-                      {filters.list_type === 'RENT' ? 'For Rent' : 'For Sale'}
-                    </Text>
+                {getFilterSummaryBadges(
+                  filters as MobileFilterState,
+                  String(filters.list_type || '').toUpperCase() === 'SALE' ? 'SALE' : 'RENT'
+                ).map((badge, idx) => (
+                  <View key={`${search.id}-badge-${idx}`} style={styles.filterChip}>
+                    <Text style={styles.filterChipText}>{badge.label}</Text>
                   </View>
-                ) : null}
-                {filters.prop_type ? (
-                  <View style={styles.filterChip}>
-                    <Text style={styles.filterChipText}>{filters.prop_type}</Text>
-                  </View>
-                ) : null}
-                {filters.bedrooms ? (
-                  <View style={styles.filterChip}>
-                    <Text style={styles.filterChipText}>{filters.bedrooms}+ Beds</Text>
-                  </View>
-                ) : null}
-                {filters.priceRange ? (
-                  <View style={styles.filterChip}>
-                    <Text style={styles.filterChipText}>
-                      {formatPriceRangeLabel(filters.priceRange)}
-                    </Text>
-                  </View>
-                ) : null}
+                ))}
               </View>
 
               {/* Live Horizontal Matching Carousel */}
@@ -340,15 +297,22 @@ export const SavedSearchesFeedSection = React.memo<SavedSearchesFeedSectionProps
           );
         })}
 
-        {editingSearchId ? (
-          <MobileSaveSearchModal
-            visible={Boolean(editingSearchId)}
-            onClose={() => setEditingSearchId(null)}
-            existingSearchId={editingSearchId}
-            onSaved={() => setEditingSearchId(null)}
-            onDeleted={() => setEditingSearchId(null)}
-          />
-        ) : null}
+        {editingSearchId ? (() => {
+          const editingSearch = searches.find((s) => s.id === editingSearchId);
+          return (
+            <MobileSaveSearchModal
+              visible={Boolean(editingSearchId)}
+              onClose={() => setEditingSearchId(null)}
+              existingSearchId={editingSearchId}
+              modalFilters={(editingSearch?.filters as MobileFilterState) || {}}
+              searchQuery={editingSearch?.query || editingSearch?.search_query || ''}
+              drawnPolygon={editingSearch?.polygon || editingSearch?.boundary || null}
+              matchCount={editingSearch ? getMatchesForSavedSearch(editingSearch).length : undefined}
+              onSaved={() => setEditingSearchId(null)}
+              onDeleted={() => setEditingSearchId(null)}
+            />
+          );
+        })() : null}
       </View>
     );
   }

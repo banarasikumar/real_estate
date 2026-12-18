@@ -11,6 +11,7 @@ const APP_PREFS_FILE = 'app-ui-prefs.json';
 const USER_PROFILE_CACHE_FILE = 'user-profile-cache.json';
 const SAVED_COLLECTIONS_FILE = 'saved-collections.json';
 const SAVED_PROPERTIES_FILE = 'saved-properties.json';
+const SAVED_SEARCHES_FILE = 'saved-searches.json';
 const RECENTLY_VIEWED_FILE = 'recently-viewed-properties.json';
 const MAX_RECENTLY_VIEWED = 12;
 const CHAT_CACHE_DIR = 'chat-cache';
@@ -824,4 +825,25 @@ export function setCollectionCoverPreference(
       [key]: nextScope,
     },
   });
+}
+
+export function getPersistedSavedSearches<T>(): T[] | null {
+  const store = readJsonStore(SAVED_SEARCHES_FILE);
+  if (Array.isArray(store.items)) {
+    return store.items as T[];
+  }
+  return null;
+}
+
+export function setPersistedSavedSearches(items: unknown[]): void {
+  const payload = {
+    items: Array.isArray(items) ? items : [],
+    updatedAt: Date.now(),
+  };
+  memoryCache.set(SAVED_SEARCHES_FILE, payload);
+  if (Platform.OS === 'web') {
+    writeJsonStore(SAVED_SEARCHES_FILE, payload);
+    return;
+  }
+  scheduleAsyncJsonWrite(SAVED_SEARCHES_FILE, payload);
 }

@@ -24,11 +24,25 @@ export interface SearchPropertiesParams {
   min_price?: number;
   max_price?: number;
   bedrooms?: number | string;
+  bedroomValues?: number[];
   bathrooms?: number | string;
-  propType?: 'APARTMENT' | 'HOUSE' | 'VILLA' | 'COMMERCIAL' | 'ALL' | string;
+  propType?: 'APARTMENT' | 'HOUSE' | 'VILLA' | 'COMMERCIAL' | 'PENTHOUSE' | 'ALL' | string;
   prop_type?: string;
+  propTypes?: string[];
   listType?: 'SALE' | 'RENT' | 'ALL' | string;
   list_type?: string;
+  furnishing?: string[];
+  minAreaSqft?: number;
+  maxAreaSqft?: number;
+  facing?: string[];
+  possessionStatus?: string;
+  maxHoaMonthly?: number;
+  isVerified?: boolean;
+  reraOnly?: boolean;
+  has3DTour?: boolean;
+  hasFloorPlan?: boolean;
+  maxDaysListed?: number;
+  keyword?: string;
   status?: string;
   sortBy?: 'newest' | 'price_asc' | 'price_desc' | 'area_desc' | string;
   bounds?: SearchBounds;
@@ -173,73 +187,163 @@ export const searchProperties = async (params: SearchPropertiesParams = {}): Pro
   try {
     const listType = params.listType || params.list_type;
     const propType = params.propType || params.prop_type;
+    const propTypes = Array.isArray(params.propTypes)
+      ? params.propTypes.filter((t) => Boolean(t) && t !== 'ALL')
+      : [];
     const minPrice = params.minPrice ?? params.min_price;
     const maxPrice = params.maxPrice ?? params.max_price;
     const bedrooms = params.bedrooms;
+    const bedroomValues = Array.isArray(params.bedroomValues) ? params.bedroomValues : [];
     const bathrooms = params.bathrooms;
     const queryStr = params.query;
+    const keyword = params.keyword;
     const status = params.status || 'PUBLISHED';
 
-    let queryBuilder = supabase
-      .from('properties')
-      .select('*, property_media(url)')
-      .eq('status', status)
-      .is('deleted_at', null);
+    const buildQuery = (includeExtendedColumns: boolean) => {
+      let queryBuilder = supabase
+        .from('properties')
+        .select('*, property_media(*)')
+        .eq('status', status)
+        .is('deleted_at', null);
 
-    if (params.bounds) {
-      queryBuilder = queryBuilder
-        .gte('latitude', params.bounds.south)
-        .lte('latitude', params.bounds.north)
-        .gte('longitude', params.bounds.west)
-        .lte('longitude', params.bounds.east);
-    }
-
-    if (minPrice !== undefined && minPrice !== null && minPrice > 0) {
-      queryBuilder = queryBuilder.gte('price', minPrice);
-    }
-
-    if (maxPrice !== undefined && maxPrice !== null && maxPrice > 0) {
-      queryBuilder = queryBuilder.lte('price', maxPrice);
-    }
-
-    if (bedrooms !== undefined && bedrooms !== null && bedrooms !== '' && bedrooms !== 'any') {
-      const minBeds = typeof bedrooms === 'string' ? parseInt(bedrooms, 10) : bedrooms;
-      if (!isNaN(minBeds) && minBeds > 0) {
-        queryBuilder = queryBuilder.gte('bedrooms', minBeds);
+      if (params.bounds) {
+        queryBuilder = queryBuilder
+          .gte('latitude', params.bounds.south)
+          .lte('latitude', params.bounds.north)
+          .gte('longitude', params.bounds.west)
+          .lte('longitude', params.bounds.east);
       }
-    }
 
-    if (bathrooms !== undefined && bathrooms !== null && bathrooms !== '' && bathrooms !== 'any') {
-      const minBaths = typeof bathrooms === 'string' ? parseInt(bathrooms, 10) : bathrooms;
-      if (!isNaN(minBaths) && minBaths > 0) {
-        queryBuilder = queryBuilder.gte('bathrooms', minBaths);
+      if (minPrice !== undefined && minPrice !== null && minPrice > 0) {
+        queryBuilder = queryBuilder.gte('price', minPrice);
       }
-    }
 
-    if (propType && propType !== 'ALL') {
-      queryBuilder = queryBuilder.eq('prop_type', propType);
-    }
+      if (maxPrice !== undefined && maxPrice !== null && maxPrice > 0) {
+        queryBuilder = queryBuilder.lte('price', maxPrice);
+      }
 
-    if (listType && listType !== 'ALL') {
-      queryBuilder = queryBuilder.eq('list_type', listType);
-    }
+      if (bedroomValues.length > 0) {
+        const cleanVals = Array.from(
+          new Set(bedroomValues.filter((n) => typeof n === 'number' && !Number.isNaN(n) && n >= 0))
+        );
+        if (cleanVals.length > 0) {
+          const hasFivePlus = cleanVals.includes(5);
+          const exactVals = cleanVals.filter((n) => n < 5);
+          if (hasFivePlus && exactVals.length > 0) {
+            queryBuilder = queryBuilder.or(`bedrooms.in.(${exactVals.join(',')}),bedrooms.gte.5`);
+          } else if (hasFivePlus) {
+            queryBuilder = queryBuilder.gte('bedrooms', 5);
+          } else {
+            queryBuilder = queryBuilder.in('bedrooms', exactVals);
+          }
+        }
+      } else if (bedrooms !== undefined && bedrooms !== null && bedrooms !== '' && bedrooms !== 'any') {
+        const minBeds = typeof bedrooms === 'string' ? parseInt(bedrooms, 10) : bedrooms;
+        if (!isNaN(minBeds) && minBeds > 0) {
+          queryBuilder = queryBuilder.gte('bedrooms', minBeds);
+        }
+      }
 
-    if (queryStr && queryStr.trim()) {
-      const q = queryStr.trim();
-      queryBuilder = queryBuilder.or(`title.ilike.%${q}%,address.ilike.%${q}%`);
-    }
+      if (bathrooms !== undefined && bathrooms !== null && bathrooms !== '' && bathrooms !== 'any') {
+        const minBaths = typeof bathrooms === 'string' ? parseInt(bathrooms, 10) : bathrooms;
+        if (!isNaN(minBaths) && minBaths > 0) {
+          queryBuilder = queryBuilder.gte('bathrooms', minBaths);
+        }
+      }
 
-    if (params.sortBy === 'price_asc') {
-      queryBuilder = queryBuilder.order('price', { ascending: true });
-    } else if (params.sortBy === 'price_desc') {
-      queryBuilder = queryBuilder.order('price', { ascending: false });
-    } else if (params.sortBy === 'area_desc') {
-      queryBuilder = queryBuilder.order('area_sqft', { ascending: false, nullsFirst: false });
-    } else {
-      queryBuilder = queryBuilder.order('created_at', { ascending: false });
-    }
+      if (propTypes.length > 0) {
+        queryBuilder = queryBuilder.in('prop_type', propTypes);
+      } else if (propType && propType !== 'ALL') {
+        queryBuilder = queryBuilder.eq('prop_type', propType);
+      }
 
-    const { data, error } = await queryBuilder;
+      if (listType && listType !== 'ALL') {
+        queryBuilder = queryBuilder.eq('list_type', listType);
+      }
+
+      if (Array.isArray(params.furnishing) && params.furnishing.length > 0) {
+        queryBuilder = queryBuilder.in('furnishing', params.furnishing);
+      }
+
+      if (params.minAreaSqft !== undefined && params.minAreaSqft > 0) {
+        queryBuilder = queryBuilder.gte('area_sqft', params.minAreaSqft);
+      }
+
+      if (params.maxAreaSqft !== undefined && params.maxAreaSqft > 0) {
+        queryBuilder = queryBuilder.lte('area_sqft', params.maxAreaSqft);
+      }
+
+      if (queryStr && queryStr.trim()) {
+        const q = queryStr.trim();
+        queryBuilder = queryBuilder.or(`title.ilike.%${q}%,address.ilike.%${q}%`);
+      }
+
+      if (keyword && keyword.trim()) {
+        const kw = keyword.trim();
+        queryBuilder = queryBuilder.or(
+          `title.ilike.%${kw}%,address.ilike.%${kw}%,description.ilike.%${kw}%`
+        );
+      }
+
+      if (includeExtendedColumns) {
+        if (params.isVerified) {
+          queryBuilder = queryBuilder.eq('is_verified', true);
+        }
+        if (params.reraOnly) {
+          queryBuilder = queryBuilder.not('rera_id', 'is', null);
+        }
+        if (params.has3DTour) {
+          queryBuilder = queryBuilder.not('virtual_tour_url', 'is', null);
+        }
+        if (params.hasFloorPlan) {
+          queryBuilder = queryBuilder.not('floor_plan_url', 'is', null);
+        }
+        if (Array.isArray(params.facing) && params.facing.length > 0) {
+          queryBuilder = queryBuilder.in('facing', params.facing);
+        }
+        if (params.maxHoaMonthly !== undefined && params.maxHoaMonthly > 0) {
+          queryBuilder = queryBuilder.lte('hoa_monthly', params.maxHoaMonthly);
+        }
+        if (params.possessionStatus) {
+          const normalizedPos =
+            params.possessionStatus === 'READY_TO_MOVE'
+              ? 'Ready'
+              : params.possessionStatus === 'UNDER_CONSTRUCTION'
+                ? 'Construction'
+                : params.possessionStatus;
+          queryBuilder = queryBuilder.ilike('possession_status', `%${normalizedPos}%`);
+        }
+        if (params.maxDaysListed !== undefined && params.maxDaysListed > 0) {
+          const cutoffIso = new Date(
+            Date.now() - params.maxDaysListed * 24 * 60 * 60 * 1000
+          ).toISOString();
+          queryBuilder = queryBuilder.gte('created_at', cutoffIso);
+        }
+      }
+
+      if (params.sortBy === 'price_asc') {
+        queryBuilder = queryBuilder.order('price', { ascending: true });
+      } else if (params.sortBy === 'price_desc') {
+        queryBuilder = queryBuilder.order('price', { ascending: false });
+      } else if (params.sortBy === 'area_desc') {
+        queryBuilder = queryBuilder.order('area_sqft', { ascending: false, nullsFirst: false });
+      } else {
+        queryBuilder = queryBuilder.order('created_at', { ascending: false });
+      }
+
+      return queryBuilder;
+    };
+
+    let { data, error } = await buildQuery(true);
+
+    if (
+      error &&
+      (error.code === '42703' || (error.message && error.message.toLowerCase().includes('column')))
+    ) {
+      const retryRes = await buildQuery(false);
+      data = retryRes.data;
+      error = retryRes.error;
+    }
 
     if (error) {
       console.error('Error searching properties:', error);

@@ -1,28 +1,46 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Modal,
-  TouchableOpacity,
+  Pressable,
   TextInput,
   ScrollView,
   Switch,
-  Animated,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Dimensions,
-  Pressable,
+  StatusBar,
+  LayoutChangeEvent,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurView } from 'expo-blur';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Polygon, Path } from 'react-native-svg';
+import Svg, { Polygon } from 'react-native-svg';
 import { useAuth } from '@repo/api';
 import { savedSearchesStore, SavedSearchItem } from '../services/savedSearchesStore';
-import { MobileFilterState } from './MobileFilterModal';
+import { SPRINGS } from '../theme/tokens';
 import { useAppTheme } from '../theme/ThemeProvider';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
+import {
+  FilterListingMode,
+  MobileFilterState,
+  generateSmartSearchName,
+  getFilterSummaryBadges,
+} from '../utils/propertyFilters';
+import {
+  SaveSearchHeartLensIcon,
+  SearchClearCircleIcon,
+} from './map/MapActionIcons';
 
 export interface MobileSaveSearchModalProps {
   visible: boolean;
@@ -30,22 +48,32 @@ export interface MobileSaveSearchModalProps {
   searchQuery?: string;
   regionName?: string;
   modalFilters?: MobileFilterState;
-  activeQuickFilter?: string; // 'rent' | 'sale' | 'price' etc.
+  activeQuickFilter?: string;
   drawnPolygon?: Array<{ latitude: number; longitude: number }> | null;
   existingSearchId?: string | null;
+  matchCount?: number;
   onSaved?: (savedItem: SavedSearchItem) => void;
   onDeleted?: (deletedId: string) => void;
 }
 
 type NotificationFreq = 'INSTANT' | 'DAILY' | 'NEVER';
 
-const NAME_SUGGESTIONS = [
-  'Dream Villa',
-  'High ROI Investments',
+const FREQ_OPTIONS: ReadonlyArray<{
+  id: NotificationFreq;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}> = [
+  { id: 'INSTANT', label: 'Instant', icon: 'flash-outline' },
+  { id: 'DAILY', label: 'Daily', icon: 'calendar-outline' },
+  { id: 'NEVER', label: 'Off', icon: 'notifications-off-outline' },
+];
+
+const CURATED_NAME_SUGGESTIONS = [
+  'Dream Residence',
   'Family Home',
+  'High ROI Pick',
   'Waterfront Luxury',
   'City Penthouse',
-  'Modern Retreat',
 ];
 
 export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
@@ -54,168 +82,172 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
   searchQuery = '',
   regionName = '',
   modalFilters = {},
-  activeQuickFilter = 'sale',
+  activeQuickFilter = 'rent',
   drawnPolygon = null,
   existingSearchId = null,
+  matchCount,
   onSaved,
   onDeleted,
 }) => {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { colors, isDark, shadows } = useAppTheme();
 
-  // Smart initial name derivation
-  const getSmartInitialName = () => {
-    if (drawnPolygon && drawnPolygon.length > 0) {
-      return regionName ? `${regionName} Custom Area` : 'Custom Boundary Area';
-    }
-    if (regionName) {
-      return `${regionName} Homes`;
-    }
-    if (searchQuery && searchQuery.trim().length > 0) {
-      // Capitalize first letters of words
-      return searchQuery
-        .split(' ')
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-        .join(' ');
-    }
-    return 'Saved Search';
-  };
+  const existingSearch = useMemo(
+    () =>
+      existingSearchId
+        ? savedSearchesStore.getSearches().find((s) => s.id === existingSearchId) || null
+        : null,
+    [existingSearchId, visible]
+  );
 
-  const [searchName, setSearchName] = useState(getSmartInitialName);
-  const [notificationFrequency, setNotificationFrequency] = useState<NotificationFreq>('INSTANT');
+  const effectiveFilters: MobileFilterState = useMemo(
+    () =>
+      ((existingSearch?.filters as MobileFilterState | undefined) || modalFilters || {}),
+    [existingSearch, modalFilters]
+  );
+
+  const effectiveQuery =
+    existingSearch?.query ?? existingSearch?.search_query ?? searchQuery ?? '';
+
+  const effectivePolygon =
+    (existingSearch?.polygon as Array<{ latitude: number; longitude: number }> | null | undefined) ??
+    (existingSearch?.boundary as Array<{ latitude: number; longitude: number }> | null | undefined) ??
+    drawnPolygon ??
+    null;
+
+  const effectiveMode: FilterListingMode = useMemo(() => {
+    const raw =
+      effectiveFilters.list_type ||
+      (activeQuickFilter?.toLowerCase() === 'sale' ? 'SALE' : 'RENT');
+    return raw === 'SALE' ? 'SALE' : 'RENT';
+  }, [effectiveFilters.list_type, activeQuickFilter]);
+
+  const smartDefaultName = useMemo(
+    () =>
+      generateSmartSearchName(
+        { ...effectiveFilters, list_type: effectiveMode },
+        regionName,
+        effectiveQuery,
+        Boolean(effectivePolygon && effectivePolygon.length > 0)
+      ),
+    [effectiveFilters, effectiveMode, regionName, effectiveQuery, effectivePolygon]
+  );
+
+  const nameSuggestions = useMemo(() => {
+    const list = [smartDefaultName, ...CURATED_NAME_SUGGESTIONS];
+    return Array.from(new Set(list.filter(Boolean)));
+  }, [smartDefaultName]);
+
+  const [searchName, setSearchName] = useState(smartDefaultName);
+  const [notificationFrequency, setNotificationFrequency] =
+    useState<NotificationFreq>('INSTANT');
   const [alertNewMatches, setAlertNewMatches] = useState(true);
   const [alertPriceDrop, setAlertPriceDrop] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  // Animation values for Apple-grade fluid touch feedback
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const sheetTranslateY = useRef(new Animated.Value(300)).current;
+  const scrollY = useSharedValue(0);
+  const sheetTranslateY = useSharedValue(360);
+
+  // iOS 27 Full-Pill frequency segmented switcher animation
+  const [freqTrackWidth, setFreqTrackWidth] = useState(328);
+  const freqIndex = FREQ_OPTIONS.findIndex((o) => o.id === notificationFrequency);
+  const freqIndexSV = useSharedValue(Math.max(0, freqIndex));
 
   useEffect(() => {
-    if (visible) {
-      setSaveSuccess(false);
-      setSaving(false);
-      // If editing existing, load its values
-      if (existingSearchId) {
-        const found = savedSearchesStore.getSearches().find((s) => s.id === existingSearchId);
-        if (found) {
-          setSearchName(found.name);
-          setNotificationFrequency(
-            (found.notification_frequency as NotificationFreq) || 'INSTANT'
-          );
-          setAlertNewMatches(found.alert_new_matches ?? true);
-          setAlertPriceDrop(found.alert_price_drop ?? true);
-        }
-      } else {
-        setSearchName(getSmartInitialName());
-        setNotificationFrequency('INSTANT');
-        setAlertNewMatches(true);
-        setAlertPriceDrop(true);
-      }
+    const idx = Math.max(0, FREQ_OPTIONS.findIndex((o) => o.id === notificationFrequency));
+    freqIndexSV.value = withSpring(idx, {
+      ...SPRINGS.snappy,
+      damping: 22,
+      stiffness: 280,
+    });
+  }, [notificationFrequency, freqIndexSV]);
 
-      Animated.spring(sheetTranslateY, {
-        toValue: 0,
-        damping: 24,
-        mass: 0.8,
-        stiffness: 220,
-        useNativeDriver: true,
-      }).start();
-    } else {
-      sheetTranslateY.setValue(300);
+  const handleFreqLayout = useCallback((e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (w > 60) setFreqTrackWidth(w);
+  }, []);
+
+  const freqCapsuleWidth = Math.max(70, (freqTrackWidth - 8) / FREQ_OPTIONS.length);
+  const freqCapsuleStyle = useAnimatedStyle(() => ({
+    width: freqCapsuleWidth,
+    transform: [{ translateX: freqIndexSV.value * freqCapsuleWidth }],
+  }));
+
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+
+  const headerHairlineStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.value, [0, 14], [0, 1], Extrapolation.CLAMP),
+  }));
+
+  useEffect(() => {
+    if (!visible) {
+      sheetTranslateY.value = 360;
+      return;
     }
-  }, [visible, existingSearchId, regionName, searchQuery, drawnPolygon]);
+    scrollY.value = 0;
+    sheetTranslateY.value = 360;
+    sheetTranslateY.value = withSpring(0, SPRINGS.gentle);
+    setSaving(false);
+    setSaveSuccess(false);
 
-  // Context subtitle description
-  const getContextSubtitle = () => {
+    if (existingSearch) {
+      setSearchName(existingSearch.name);
+      setNotificationFrequency(
+        ((existingSearch.notification_frequency as NotificationFreq) || 'INSTANT')
+      );
+      setAlertNewMatches(existingSearch.alert_new_matches ?? true);
+      setAlertPriceDrop(existingSearch.alert_price_drop ?? true);
+    } else {
+      setSearchName(smartDefaultName);
+      setNotificationFrequency('INSTANT');
+      setAlertNewMatches(true);
+      setAlertPriceDrop(true);
+    }
+  }, [visible, existingSearch, smartDefaultName, scrollY, sheetTranslateY]);
+
+  const sheetAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetTranslateY.value }],
+  }));
+
+  const contextSubtitle = useMemo(() => {
     const parts: string[] = [];
     if (regionName) {
       parts.push(regionName);
-    } else if (searchQuery) {
-      parts.push(searchQuery);
+    } else if (effectiveQuery) {
+      parts.push(effectiveQuery);
     }
-
-    const isRent =
-      modalFilters.list_type === 'RENT' || activeQuickFilter?.toLowerCase() === 'rent';
-    parts.push(isRent ? 'For Rent' : 'For Sale');
-
-    if (drawnPolygon && drawnPolygon.length > 0) {
-      parts.push(`${drawnPolygon.length} boundary points`);
+    parts.push(effectiveMode === 'RENT' ? 'For Rent' : 'For Sale');
+    if (effectivePolygon && effectivePolygon.length > 0) {
+      parts.push('Custom boundary');
     }
+    return parts.join(' · ');
+  }, [regionName, effectiveQuery, effectiveMode, effectivePolygon]);
 
-    return parts.join(' • ');
-  };
+  const filterBadges = useMemo(
+    () =>
+      getFilterSummaryBadges(effectiveFilters, effectiveMode) as Array<{
+        label: string;
+        icon: keyof typeof Ionicons.glyphMap;
+      }>,
+    [effectiveFilters, effectiveMode]
+  );
 
-  // Filter badges list for the HUD summary
-  const getActiveFilterBadges = () => {
-    const badges: Array<{ label: string; icon: keyof typeof Ionicons.glyphMap }> = [];
-
-    const isRent =
-      modalFilters.list_type === 'RENT' || activeQuickFilter?.toLowerCase() === 'rent';
-    badges.push({
-      label: isRent ? 'For Rent' : 'For Sale',
-      icon: isRent ? 'key-outline' : 'home-outline',
-    });
-
-    if (modalFilters.prop_type) {
-      badges.push({
-        label: modalFilters.prop_type.charAt(0) + modalFilters.prop_type.slice(1).toLowerCase(),
-        icon: 'business-outline',
-      });
-    }
-
-    if (modalFilters.bedrooms) {
-      badges.push({
-        label: `${modalFilters.bedrooms}+ Beds`,
-        icon: 'bed-outline',
-      });
-    }
-
-    if (modalFilters.bathrooms) {
-      badges.push({
-        label: `${modalFilters.bathrooms}+ Baths`,
-        icon: 'water-outline',
-      });
-    }
-
-    if (modalFilters.priceRange) {
-      const priceLabels: Record<string, string> = {
-        under_50l: 'Under ₹50L',
-        '50l_1cr': '₹50L - ₹1Cr',
-        '1cr_3cr': '₹1Cr - ₹3Cr',
-        above_3cr: '₹3Cr+',
-      };
-      badges.push({
-        label: priceLabels[modalFilters.priceRange] || modalFilters.priceRange,
-        icon: 'pricetag-outline',
-      });
-    }
-
-    return badges;
-  };
-
-  const handlePressIn = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 0.97,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const handlePressOut = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 1,
-      damping: 15,
-      stiffness: 300,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const handleSave = async () => {
-    if (!searchName.trim()) return;
-
+  const handleSave = useCallback(async () => {
+    if (!searchName.trim() || saving || saveSuccess) return;
+    triggerSelectionHaptic();
     setSaving(true);
 
     try {
+      const normalizedFilters: MobileFilterState = {
+        ...effectiveFilters,
+        list_type: effectiveMode,
+      };
       let savedItem: SavedSearchItem;
 
       if (existingSearchId) {
@@ -223,6 +255,7 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
           existingSearchId,
           {
             name: searchName.trim(),
+            filters: normalizedFilters,
             notification_frequency: notificationFrequency,
             alert_new_matches: alertNewMatches,
             alert_price_drop: alertPriceDrop,
@@ -233,58 +266,81 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
         savedItem = updated || {
           id: existingSearchId,
           name: searchName.trim(),
+          filters: normalizedFilters,
           notification_frequency: notificationFrequency,
           created_at: new Date().toISOString(),
         };
       } else {
         savedItem = await savedSearchesStore.saveSearch({
           name: searchName.trim(),
-          query: searchQuery || regionName || '',
-          filters: {
-            ...modalFilters,
-            list_type:
-              modalFilters.list_type || (activeQuickFilter?.toLowerCase() === 'rent' ? 'RENT' : 'SALE'),
-          },
-          polygon: drawnPolygon,
+          query: effectiveQuery,
+          filters: normalizedFilters,
+          polygon: effectivePolygon,
           notificationFrequency,
           alertNewMatches,
           alertPriceDrop,
+          matchCount,
           userId: user?.id || null,
         });
       }
 
       setSaving(false);
       setSaveSuccess(true);
+      triggerSuccessHaptic();
 
       setTimeout(() => {
         onSaved?.(savedItem);
         onClose();
-      }, 650);
+      }, 480);
     } catch (err) {
       console.error('Error saving search:', err);
       setSaving(false);
     }
-  };
+  }, [
+    searchName,
+    saving,
+    saveSuccess,
+    effectiveFilters,
+    effectiveMode,
+    existingSearchId,
+    notificationFrequency,
+    alertNewMatches,
+    alertPriceDrop,
+    user?.id,
+    effectiveQuery,
+    effectivePolygon,
+    matchCount,
+    onSaved,
+    onClose,
+  ]);
 
-  const handleDelete = async () => {
+  const handleDelete = useCallback(async () => {
     if (!existingSearchId) return;
+    triggerSelectionHaptic();
     await savedSearchesStore.removeSearch(existingSearchId, user?.id);
     onDeleted?.(existingSearchId);
     onClose();
-  };
+  }, [existingSearchId, user?.id, onDeleted, onClose]);
 
-  const filterBadges = getActiveFilterBadges();
+  const canvasBg = isDark ? '#0E161A' : '#F2F4F6';
+  const cardBg = isDark ? '#151E22' : '#FFFFFF';
+  const cardBorder = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.04)';
+  const subtlePillBg = isDark ? 'rgba(255,255,255,0.06)' : '#F2F4F6';
+  const insetDivider = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.07)';
+  const chromeBg = isDark ? 'rgba(14, 22, 26, 0.92)' : 'rgba(242, 244, 246, 0.92)';
+  const pillWellBg = isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(118, 128, 134, 0.13)';
+  const pillCapsuleBg = isDark ? '#233036' : '#FFFFFF';
 
   return (
     <Modal
       visible={visible}
       animationType="fade"
       transparent={true}
-      onRequestClose={onClose}
       statusBarTranslucent
+      onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        <Pressable style={styles.dismissOverlay} onPress={onClose} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -292,372 +348,496 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
         >
           <Animated.View
             style={[
-              styles.sheetContainer,
+              styles.sheetCard,
               {
-                backgroundColor: colors.surface,
-                borderTopColor: colors.borderHairline,
-                transform: [{ translateY: sheetTranslateY }],
+                backgroundColor: canvasBg,
+                borderTopColor: isDark
+                  ? 'rgba(255, 255, 255, 0.16)'
+                  : 'rgba(255, 255, 255, 0.85)',
               },
               shadows.floating,
+              sheetAnimStyle,
             ]}
           >
-            {/* Pull-down Grabber */}
-            <View style={styles.grabberContainer}>
-              <View style={[styles.grabber, { backgroundColor: colors.borderHairline }]} />
-            </View>
+            {/* 1. Frosted iOS 27 Grabber + Header */}
+            <View style={styles.navBarOuter}>
+              {Platform.OS === 'ios' ? (
+                <BlurView
+                  intensity={85}
+                  tint={isDark ? 'dark' : 'light'}
+                  style={StyleSheet.absoluteFill}
+                  pointerEvents="none"
+                />
+              ) : (
+                <View
+                  style={[StyleSheet.absoluteFill, { backgroundColor: chromeBg }]}
+                  pointerEvents="none"
+                />
+              )}
 
-            {/* Header with Title & Circular Close Button */}
-            <View style={[styles.header, { borderBottomColor: colors.borderHairline }]}>
-              <View style={styles.titleWrap}>
-                <Text style={[styles.headerTitle, { color: colors.inkPrimary }]}>
-                  {existingSearchId ? 'Edit Saved Search' : 'Save Search'}
-                </Text>
-                <Text style={[styles.headerSubtitle, { color: colors.inkSecondary }]} numberOfLines={1}>
-                  {getContextSubtitle()}
-                </Text>
+              <View style={styles.grabberRow}>
+                <View
+                  style={[
+                    styles.grabberPill,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(255,255,255,0.22)'
+                        : 'rgba(15,23,42,0.16)',
+                    },
+                  ]}
+                />
               </View>
 
-              <TouchableOpacity
-                onPress={onClose}
-                activeOpacity={0.7}
-                style={[styles.closeIconButton, { backgroundColor: colors.surfaceSubtle }]}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons name="close" size={19} color={colors.inkPrimary} />
-              </TouchableOpacity>
+              <View style={styles.navBarContent}>
+                {existingSearchId ? (
+                  <Pressable
+                    onPress={handleDelete}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete saved search"
+                    style={({ pressed }) => [
+                      styles.navActionCircle,
+                      {
+                        backgroundColor: isDark
+                          ? 'rgba(232, 106, 84, 0.16)'
+                          : 'rgba(220, 38, 38, 0.09)',
+                      },
+                      pressed && styles.pressedItem,
+                    ]}
+                  >
+                    <Ionicons name="trash-outline" size={17} color={colors.danger} />
+                  </Pressable>
+                ) : (
+                  <View style={{ width: 32 }} />
+                )}
+
+                <View style={styles.navCenterWrap} pointerEvents="none">
+                  <Text style={[styles.navTitle, { color: colors.inkPrimary }]}>
+                    {existingSearchId ? 'Edit Saved Search' : 'Save Search'}
+                  </Text>
+                  <Text style={[styles.navSubtitle, { color: colors.inkSecondary }]} numberOfLines={1}>
+                    {contextSubtitle}
+                  </Text>
+                </View>
+
+                <Pressable
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    onClose();
+                  }}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close save search"
+                  style={({ pressed }) => [pressed && styles.pressedItem]}
+                >
+                  <SearchClearCircleIcon
+                    size={30}
+                    backgroundColor={isDark ? '#324147' : '#D9DFE2'}
+                    iconColor={isDark ? '#F2F6F7' : '#3E484B'}
+                  />
+                </Pressable>
+              </View>
+
+              <Animated.View
+                style={[
+                  styles.navHairline,
+                  { backgroundColor: insetDivider },
+                  headerHairlineStyle,
+                ]}
+              />
             </View>
 
-            <ScrollView
+            {/* 2. Scrollable iOS 27 Grouped Cards */}
+            <Animated.ScrollView
               style={styles.scrollBody}
-              contentContainerStyle={styles.scrollContent}
+              contentContainerStyle={styles.scrollContentContainer}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
+              onScroll={scrollHandler}
+              scrollEventThrottle={16}
             >
-              {/* Section 1: Search Name Input */}
-              <View style={styles.section}>
-                <Text style={[styles.inputLabel, { color: colors.inkMuted }]}>SEARCH NAME</Text>
-                <View
-                  style={[
-                    styles.inputContainer,
-                    {
-                      backgroundColor: colors.surfaceSubtle,
-                      borderColor: colors.borderHairline,
-                    },
-                  ]}
-                >
-                  <Ionicons name="search" size={17} color={colors.inkMuted} style={styles.inputSearchIcon} />
-                  <TextInput
-                    style={[styles.textInput, { color: colors.inkPrimary }]}
-                    value={searchName}
-                    onChangeText={setSearchName}
-                    placeholder="e.g. Worli Luxury Residences"
-                    placeholderTextColor={colors.inkMuted}
-                    selectionColor={colors.brandPrimary}
-                    autoCorrect={false}
-                    returnKeyType="done"
-                  />
-                  {searchName.length > 0 && (
-                    <TouchableOpacity
-                      onPress={() => setSearchName('')}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Ionicons name="close-circle" size={18} color={colors.inkMuted} />
-                    </TouchableOpacity>
-                  )}
-                </View>
-
-                {/* Quick Name Suggestions Pills */}
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.suggestionsScroll}
-                >
-                  {NAME_SUGGESTIONS.map((suggestion) => {
-                    const isCurrent = searchName.trim().toLowerCase() === suggestion.toLowerCase();
-                    return (
-                      <TouchableOpacity
-                        key={suggestion}
-                        style={[
-                          styles.suggestionPill,
-                          {
-                            backgroundColor: isCurrent ? colors.brandPrimary : colors.surfaceSubtle,
-                            borderColor: isCurrent ? colors.brandPrimary : colors.borderHairline,
-                          },
-                        ]}
-                        activeOpacity={0.75}
-                        onPress={() => setSearchName(suggestion)}
-                      >
-                        <Ionicons
-                          name="sparkles"
-                          size={12}
-                          color={isCurrent ? colors.brandForeground : colors.inkSecondary}
-                          style={{ marginRight: 5 }}
-                        />
-                        <Text
-                          style={[
-                            styles.suggestionPillText,
-                            { color: isCurrent ? colors.brandForeground : colors.inkSecondary },
-                            isCurrent && styles.suggestionPillTextActive,
-                          ]}
-                        >
-                          {suggestion}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
+            {/* Card 1: Search Name */}
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: cardBg, borderColor: cardBorder },
+                shadows.card,
+              ]}
+            >
+              <View style={styles.cardHeaderRow}>
+                <Text style={[styles.cardTitle, { color: colors.inkPrimary }]}>Search Name</Text>
+                <SaveSearchHeartLensIcon
+                  size={18}
+                  color={colors.brandPrimary}
+                  saved={Boolean(existingSearchId)}
+                  heartColor="#E86A54"
+                />
               </View>
 
-              {/* Section 2: Search Summary HUD */}
-              <View style={styles.section}>
-                <Text style={[styles.inputLabel, { color: colors.inkMuted }]}>SEARCH CRITERIA</Text>
-                <View
-                  style={[
-                    styles.hudCard,
-                    {
-                      backgroundColor: colors.surfaceSubtle,
-                      borderColor: colors.borderHairline,
-                    },
-                  ]}
-                >
-                  {/* Custom Polygon Boundary Badge if drawn */}
-                  {drawnPolygon && drawnPolygon.length > 0 && (
-                    <View
-                      style={[
-                        styles.polygonBadge,
-                        {
-                          backgroundColor: colors.brandSoft,
-                          borderColor: colors.brandBorder,
-                        },
-                      ]}
-                    >
-                      <View style={[styles.polygonIconWrap, { backgroundColor: colors.surface }]}>
-                        <Svg width={18} height={18} viewBox="0 0 24 24">
-                          <Polygon
-                            points="4,6 18,3 21,17 12,21 3,15"
-                            fill={isDark ? 'rgba(56, 186, 200, 0.22)' : 'rgba(13, 110, 122, 0.16)'}
-                            stroke={colors.brandPrimary}
-                            strokeWidth="2"
-                            strokeLinejoin="round"
-                          />
-                        </Svg>
-                      </View>
-                      <View style={styles.polygonTextWrap}>
-                        <Text style={[styles.polygonTitle, { color: colors.inkPrimary }]}>
-                          Custom Drawn Boundary
-                        </Text>
-                        <Text style={[styles.polygonSubtitle, { color: colors.brandPrimary }]}>
-                          Alerts locked to your {drawnPolygon.length}-point freehand zone
-                        </Text>
-                      </View>
-                      <View style={[styles.activePillDot, { backgroundColor: colors.brandPrimary }]} />
-                    </View>
-                  )}
-
-                  {/* Active Filter Pills HUD */}
-                  <View style={styles.filterPillsRow}>
-                    {filterBadges.map((badge, idx) => (
-                      <View
-                        key={idx}
-                        style={[
-                          styles.criteriaPill,
-                          {
-                            backgroundColor: colors.surface,
-                            borderColor: colors.borderHairline,
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name={badge.icon}
-                          size={13}
-                          color={colors.brandPrimary}
-                          style={{ marginRight: 5 }}
-                        />
-                        <Text style={[styles.criteriaPillText, { color: colors.inkPrimary }]}>
-                          {badge.label}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              </View>
-
-              {/* Section 3: Notification Frequency Segmented Control */}
-              <View style={styles.section}>
-                <Text style={[styles.inputLabel, { color: colors.inkMuted }]}>
-                  NOTIFICATION FREQUENCY
-                </Text>
-                <View style={[styles.segmentedContainer, { backgroundColor: colors.surfaceSubtle }]}>
-                  {(
-                    [
-                      { id: 'INSTANT', label: '⚡ Instant' },
-                      { id: 'DAILY', label: '📅 Daily Digest' },
-                      { id: 'NEVER', label: '🔕 Never' },
-                    ] as const
-                  ).map((option) => {
-                    const isSelected = notificationFrequency === option.id;
-                    return (
-                      <TouchableOpacity
-                        key={option.id}
-                        style={[
-                          styles.segmentButton,
-                          isSelected && [
-                            styles.segmentButtonActive,
-                            { backgroundColor: colors.surface },
-                            shadows.card,
-                          ],
-                        ]}
-                        activeOpacity={0.8}
-                        onPress={() => setNotificationFrequency(option.id)}
-                      >
-                        <Text
-                          style={[
-                            styles.segmentText,
-                            { color: isSelected ? colors.inkPrimary : colors.inkSecondary },
-                            isSelected && styles.segmentTextActive,
-                          ]}
-                        >
-                          {option.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Section 4: Alert Trigger Toggles */}
-              <View style={styles.section}>
-                <Text style={[styles.inputLabel, { color: colors.inkMuted }]}>ALERT TRIGGERS</Text>
-                <View
-                  style={[
-                    styles.togglesCard,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.borderHairline,
-                    },
-                  ]}
-                >
-                  {/* Row 1: New Matching Homes */}
-                  <View style={styles.toggleRow}>
-                    <View
-                      style={[styles.toggleIconContainer, { backgroundColor: colors.surfaceSubtle }]}
-                    >
-                      <Ionicons name="notifications-outline" size={20} color={colors.brandPrimary} />
-                    </View>
-                    <View style={styles.toggleTextContainer}>
-                      <Text style={[styles.toggleTitle, { color: colors.inkPrimary }]}>
-                        New matching homes
-                      </Text>
-                      <Text style={[styles.toggleSubtitle, { color: colors.inkSecondary }]}>
-                        Instant alert when a home meets your criteria
-                      </Text>
-                    </View>
-                    <Switch
-                      value={alertNewMatches}
-                      onValueChange={setAlertNewMatches}
-                      trackColor={{ false: colors.borderHairline, true: colors.brandPrimary }}
-                      thumbColor="#FFFFFF"
-                      ios_backgroundColor={colors.borderHairline}
-                    />
-                  </View>
-
-                  <View style={[styles.toggleDivider, { backgroundColor: colors.borderHairline }]} />
-
-                  {/* Row 2: Price Reductions */}
-                  <View style={styles.toggleRow}>
-                    <View
-                      style={[styles.toggleIconContainer, { backgroundColor: colors.surfaceSubtle }]}
-                    >
-                      <Ionicons name="pricetag-outline" size={20} color={colors.luxuryAccent} />
-                    </View>
-                    <View style={styles.toggleTextContainer}>
-                      <Text style={[styles.toggleTitle, { color: colors.inkPrimary }]}>
-                        Price reductions
-                      </Text>
-                      <Text style={[styles.toggleSubtitle, { color: colors.inkSecondary }]}>
-                        Notify if any matching home drops in price
-                      </Text>
-                    </View>
-                    <Switch
-                      value={alertPriceDrop}
-                      onValueChange={setAlertPriceDrop}
-                      trackColor={{ false: colors.borderHairline, true: colors.brandPrimary }}
-                      thumbColor="#FFFFFF"
-                      ios_backgroundColor={colors.borderHairline}
-                    />
-                  </View>
-                </View>
-              </View>
-
-              {/* Section 5: Action Buttons */}
-              <View style={styles.actionSection}>
-                <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-                  <TouchableOpacity
-                    style={[
-                      styles.primarySaveButton,
-                      { backgroundColor: saveSuccess ? colors.success : colors.brandPrimary },
-                      shadows.floating,
-                    ]}
-                    activeOpacity={0.9}
-                    onPressIn={handlePressIn}
-                    onPressOut={handlePressOut}
-                    onPress={handleSave}
-                    disabled={saving || saveSuccess || !searchName.trim()}
+              <View style={[styles.inputBox, { backgroundColor: subtlePillBg }]}>
+                <Ionicons
+                  name="search-outline"
+                  size={17}
+                  color={colors.inkSecondary}
+                  style={{ marginRight: 8 }}
+                />
+                <TextInput
+                  style={[styles.textInput, { color: colors.inkPrimary }]}
+                  value={searchName}
+                  onChangeText={setSearchName}
+                  placeholder="e.g. 2–3 BHK Furnished Rentals · Mumbai"
+                  placeholderTextColor={colors.inkSecondary}
+                  selectionColor={colors.brandPrimary}
+                  autoCorrect={false}
+                  returnKeyType="done"
+                />
+                {searchName.length > 0 && (
+                  <Pressable
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setSearchName('');
+                    }}
+                    hitSlop={8}
+                    style={({ pressed }) => [pressed && styles.pressedItem]}
                   >
-                    {saving ? (
-                      <ActivityIndicator size="small" color={colors.brandForeground} />
-                    ) : saveSuccess ? (
-                      <View style={styles.btnInnerRow}>
-                        <Ionicons
-                          name="checkmark-circle"
-                          size={20}
-                          color={colors.brandForeground}
-                          style={{ marginRight: 6 }}
-                        />
-                        <Text
-                          style={[styles.primarySaveButtonText, { color: colors.brandForeground }]}
-                        >
-                          Search Saved
-                        </Text>
-                      </View>
-                    ) : (
-                      <View style={styles.btnInnerRow}>
-                        <Ionicons
-                          name="bookmark"
-                          size={18}
-                          color={colors.brandForeground}
-                          style={{ marginRight: 6 }}
-                        />
-                        <Text
-                          style={[styles.primarySaveButtonText, { color: colors.brandForeground }]}
-                        >
-                          {existingSearchId ? 'Update Saved Search' : 'Save Search'}
-                        </Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                </Animated.View>
-
-                {/* Destructive Delete Button if editing */}
-                {existingSearchId && (
-                  <TouchableOpacity
-                    style={styles.deleteButton}
-                    onPress={handleDelete}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={16}
-                      color={colors.danger}
-                      style={{ marginRight: 6 }}
+                    <SearchClearCircleIcon
+                      size={20}
+                      backgroundColor={isDark ? '#55666D' : '#768287'}
+                      iconColor={isDark ? '#F2F6F7' : '#FFFFFF'}
                     />
-                    <Text style={[styles.deleteButtonText, { color: colors.danger }]}>
-                      Delete Saved Search
-                    </Text>
-                  </TouchableOpacity>
+                  </Pressable>
                 )}
               </View>
-            </ScrollView>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.suggestionsRow}
+              >
+                {nameSuggestions.map((suggestion) => {
+                  const isCurrent =
+                    searchName.trim().toLowerCase() === suggestion.toLowerCase();
+                  return (
+                    <Pressable
+                      key={suggestion}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        setSearchName(suggestion);
+                      }}
+                      style={({ pressed }) => [
+                        styles.suggestionPill,
+                        {
+                          backgroundColor: isCurrent ? colors.brandSoft : subtlePillBg,
+                          borderColor: isCurrent ? colors.brandPrimary : 'transparent',
+                        },
+                        pressed && styles.pressedItem,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.suggestionText,
+                          {
+                            color: isCurrent ? colors.brandPrimary : colors.inkSecondary,
+                            fontWeight: isCurrent ? '700' : '600',
+                          },
+                        ]}
+                      >
+                        {suggestion}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* Card 2: Active Filters & Boundary Summary */}
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: cardBg, borderColor: cardBorder },
+                shadows.card,
+              ]}
+            >
+              <View style={styles.cardHeaderRow}>
+                <Text style={[styles.cardTitle, { color: colors.inkPrimary }]}>
+                  Saved Criteria
+                </Text>
+                {typeof matchCount === 'number' && (
+                  <View style={[styles.matchCountPill, { backgroundColor: colors.brandSoft }]}>
+                    <Text style={[styles.matchCountText, { color: colors.brandPrimary }]}>
+                      {matchCount}{' '}
+                      {effectiveMode === 'RENT'
+                        ? matchCount === 1
+                          ? 'rental'
+                          : 'rentals'
+                        : matchCount === 1
+                          ? 'home'
+                          : 'homes'}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {effectivePolygon && effectivePolygon.length > 0 && (
+                <View
+                  style={[
+                    styles.polygonBox,
+                    {
+                      backgroundColor: colors.brandSoft,
+                      borderColor: colors.brandBorder,
+                    },
+                  ]}
+                >
+                  <View style={[styles.polygonIconWrap, { backgroundColor: cardBg }]}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24">
+                      <Polygon
+                        points="4,6 18,3 21,17 12,21 3,15"
+                        fill={
+                          isDark
+                            ? 'rgba(56, 186, 200, 0.22)'
+                            : 'rgba(13, 110, 122, 0.16)'
+                        }
+                        stroke={colors.brandPrimary}
+                        strokeWidth="2"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.polygonTitle, { color: colors.inkPrimary }]}>
+                      Custom Drawn Boundary
+                    </Text>
+                    <Text style={[styles.polygonSub, { color: colors.brandPrimary }]}>
+                      Alerts locked to your {effectivePolygon.length}-point freehand zone
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              <View style={styles.badgesWrap}>
+                {filterBadges.map((badge, idx) => (
+                  <View
+                    key={`${badge.label}-${idx}`}
+                    style={[styles.criteriaPill, { backgroundColor: subtlePillBg }]}
+                  >
+                    <Ionicons
+                      name={badge.icon}
+                      size={13.5}
+                      color={colors.brandPrimary}
+                      style={{ marginRight: 5 }}
+                    />
+                    <Text style={[styles.criteriaText, { color: colors.inkPrimary }]}>
+                      {badge.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {/* Card 3: Notification Frequency (iOS 27 Full-Pill Switcher) */}
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: cardBg, borderColor: cardBorder },
+                shadows.card,
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: colors.inkPrimary, marginBottom: 12 }]}>
+                Alert Frequency
+              </Text>
+
+              <View
+                onLayout={handleFreqLayout}
+                style={[styles.iosPillWell, { backgroundColor: pillWellBg }]}
+              >
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.iosPillCapsule,
+                    { backgroundColor: pillCapsuleBg },
+                    shadows.card,
+                    freqCapsuleStyle,
+                  ]}
+                />
+
+                {FREQ_OPTIONS.map((opt) => {
+                  const selected = notificationFrequency === opt.id;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        setNotificationFrequency(opt.id);
+                      }}
+                      style={({ pressed }) => [
+                        styles.iosPillTabBtn,
+                        pressed && { opacity: 0.78 },
+                      ]}
+                    >
+                      <Ionicons
+                        name={opt.icon}
+                        size={14}
+                        color={selected ? colors.brandPrimary : colors.inkSecondary}
+                        style={{ marginRight: 5 }}
+                      />
+                      <Text
+                        style={[
+                          styles.iosPillTabText,
+                          {
+                            color: selected ? colors.inkPrimary : colors.inkSecondary,
+                            fontWeight: selected ? '700' : '600',
+                          },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Card 4: Alert Triggers */}
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: cardBg, borderColor: cardBorder },
+                shadows.card,
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: colors.inkPrimary, marginBottom: 6 }]}>
+                Alert Triggers
+              </Text>
+
+              <View style={styles.switchRow}>
+                <View style={[styles.switchIconCircle, { backgroundColor: subtlePillBg }]}>
+                  <Ionicons name="notifications-outline" size={18} color={colors.brandPrimary} />
+                </View>
+                <View style={styles.switchTextWrap}>
+                  <Text style={[styles.switchLabel, { color: colors.inkPrimary }]}>
+                    New matching {effectiveMode === 'RENT' ? 'rentals' : 'homes'}
+                  </Text>
+                  <Text style={[styles.switchSub, { color: colors.inkSecondary }]}>
+                    Alert when a listing matches these filters
+                  </Text>
+                </View>
+                <Switch
+                  value={alertNewMatches}
+                  onValueChange={(v) => {
+                    triggerSelectionHaptic();
+                    setAlertNewMatches(v);
+                  }}
+                  trackColor={{ false: colors.borderHairline, true: colors.brandPrimary }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              <View style={[styles.insetDividerLine, { backgroundColor: insetDivider }]} />
+
+              <View style={styles.switchRow}>
+                <View style={[styles.switchIconCircle, { backgroundColor: subtlePillBg }]}>
+                  <Ionicons name="pricetag-outline" size={18} color={colors.luxuryAccent} />
+                </View>
+                <View style={styles.switchTextWrap}>
+                  <Text style={[styles.switchLabel, { color: colors.inkPrimary }]}>
+                    Price reductions
+                  </Text>
+                  <Text style={[styles.switchSub, { color: colors.inkSecondary }]}>
+                    Notify if a matching home drops in price
+                  </Text>
+                </View>
+                <Switch
+                  value={alertPriceDrop}
+                  onValueChange={(v) => {
+                    triggerSelectionHaptic();
+                    setAlertPriceDrop(v);
+                  }}
+                  trackColor={{ false: colors.borderHairline, true: colors.brandPrimary }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+            </View>
+
+            {/* Card 5: Delete Action (Edit Mode Only) */}
+            {existingSearchId && (
+              <Pressable
+                onPress={handleDelete}
+                style={({ pressed }) => [
+                  styles.deleteCard,
+                  { backgroundColor: cardBg, borderColor: cardBorder },
+                  shadows.card,
+                  pressed && styles.pressedItem,
+                ]}
+              >
+                <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                <Text style={[styles.deleteCardText, { color: colors.danger }]}>
+                  Delete Saved Search
+                </Text>
+              </Pressable>
+            )}
+          </Animated.ScrollView>
+
+          {/* 3. Frosted Sticky Bottom CTA Dock */}
+          <View
+            style={[
+              styles.footerDock,
+              {
+                borderTopColor: insetDivider,
+                paddingBottom: Math.max(insets.bottom, 14),
+              },
+            ]}
+          >
+            {Platform.OS === 'ios' ? (
+              <BlurView
+                intensity={88}
+                tint={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+            ) : (
+              <View
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(16, 23, 27, 0.96)'
+                      : 'rgba(255, 255, 255, 0.96)',
+                  },
+                ]}
+                pointerEvents="none"
+              />
+            )}
+
+            <Pressable
+              onPress={handleSave}
+              disabled={saving || saveSuccess || !searchName.trim()}
+              style={({ pressed }) => [
+                styles.ctaButton,
+                {
+                  backgroundColor: saveSuccess ? colors.success : colors.brandPrimary,
+                  opacity: !searchName.trim() ? 0.5 : 1,
+                },
+                shadows.floating,
+                pressed && styles.pressedCta,
+              ]}
+            >
+              {saving ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : saveSuccess ? (
+                <View style={styles.ctaInner}>
+                  <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
+                  <Text style={styles.ctaText}>Search Saved</Text>
+                </View>
+              ) : (
+                <View style={styles.ctaInner}>
+                  <SaveSearchHeartLensIcon size={18} color="#FFFFFF" saved={false} />
+                  <Text style={styles.ctaText}>
+                    {existingSearchId ? 'Update Saved Search' : 'Save Search'}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
+          </View>
           </Animated.View>
         </KeyboardAvoidingView>
       </View>
@@ -668,88 +848,104 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(18, 17, 16, 0.48)',
+    backgroundColor: 'rgba(11, 17, 20, 0.52)',
     justifyContent: 'flex-end',
-  },
-  dismissOverlay: {
-    ...StyleSheet.absoluteFill,
   },
   keyboardAvoid: {
     width: '100%',
-    justifyContent: 'flex-end',
+    maxHeight: '88%',
   },
-  sheetContainer: {
+  sheetCard: {
+    width: '100%',
+    maxHeight: '100%',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
-    maxHeight: '92%',
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    overflow: 'hidden',
+    flexDirection: 'column',
   },
-  grabberContainer: {
+  navBarOuter: {
+    position: 'relative',
+    zIndex: 10,
+  },
+  grabberRow: {
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingTop: 10,
+    paddingBottom: 2,
   },
-  grabber: {
+  grabberPill: {
     width: 38,
-    height: 5,
-    borderRadius: 2.5,
+    height: 4.5,
+    borderRadius: 3,
   },
-  header: {
+  navBarContent: {
+    height: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 22,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
+    paddingHorizontal: 16,
   },
-  titleWrap: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  headerTitle: {
-    fontSize: 21,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  closeIconButton: {
+  navActionCircle: {
     width: 32,
     height: 32,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  navCenterWrap: {
+    position: 'absolute',
+    left: 56,
+    right: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  navSubtitle: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  navHairline: {
+    height: StyleSheet.hairlineWidth,
+    width: '100%',
+  },
   scrollBody: {
-    maxHeight: 520,
+    flexGrow: 0,
+    flexShrink: 1,
   },
-  scrollContent: {
-    paddingHorizontal: 22,
-    paddingTop: 18,
-    paddingBottom: 16,
+  scrollContentContainer: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 28,
+    gap: 14,
   },
-  section: {
-    marginBottom: 20,
+  card: {
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
   },
-  inputLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    marginBottom: 8,
-  },
-  inputContainer: {
+  cardHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 48,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    paddingHorizontal: 14,
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
-  inputSearchIcon: {
-    marginRight: 10,
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: -0.25,
+  },
+  inputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    height: 46,
   },
   textInput: {
     flex: 1,
@@ -757,66 +953,54 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     paddingVertical: 0,
   },
-  suggestionsScroll: {
-    flexDirection: 'row',
-    paddingTop: 10,
+  suggestionsRow: {
     gap: 8,
+    paddingTop: 12,
   },
   suggestionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
-    borderWidth: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 7.5,
+    borderRadius: 999,
+    borderWidth: 1.2,
   },
-  suggestionPillText: {
+  suggestionText: {
+    fontSize: 12.5,
+  },
+  matchCountPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  matchCountText: {
     fontSize: 12,
-    fontWeight: '600',
-  },
-  suggestionPillTextActive: {
     fontWeight: '700',
   },
-  hudCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 14,
-  },
-  polygonBadge: {
+  polygonBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 12,
+    gap: 10,
+    padding: 11,
+    borderRadius: 14,
     borderWidth: 1,
-    padding: 10,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   polygonIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
-  },
-  polygonTextWrap: {
-    flex: 1,
   },
   polygonTitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
   },
-  polygonSubtitle: {
-    fontSize: 11,
+  polygonSub: {
+    fontSize: 11.5,
     fontWeight: '500',
     marginTop: 1,
   },
-  activePillDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginLeft: 6,
-  },
-  filterPillsRow: {
+  badgesWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
@@ -824,98 +1008,113 @@ const styles = StyleSheet.create({
   criteriaPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
   },
-  criteriaPillText: {
-    fontSize: 12,
+  criteriaText: {
+    fontSize: 12.5,
     fontWeight: '600',
   },
-  segmentedContainer: {
+  iosPillWell: {
     flexDirection: 'row',
-    borderRadius: 14,
-    padding: 3,
-  },
-  segmentButton: {
-    flex: 1,
-    paddingVertical: 9,
+    height: 44,
+    borderRadius: 999,
+    padding: 4,
+    position: 'relative',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 11,
   },
-  segmentButtonActive: {},
-  segmentText: {
-    fontSize: 12,
-    fontWeight: '600',
+  iosPillCapsule: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 999,
   },
-  segmentTextActive: {
-    fontWeight: '800',
-  },
-  togglesCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-  },
-  toggleRow: {
+  iosPillTabBtn: {
+    flex: 1,
+    height: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
-  },
-  toggleIconContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    zIndex: 1,
   },
-  toggleTextContainer: {
-    flex: 1,
-    paddingRight: 10,
+  iosPillTabText: {
+    fontSize: 13.5,
+    letterSpacing: -0.1,
   },
-  toggleTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  toggleSubtitle: {
-    fontSize: 12,
-    marginTop: 2,
-    fontWeight: '400',
-  },
-  toggleDivider: {
-    height: 1,
-    marginLeft: 48,
-  },
-  actionSection: {
-    marginTop: 8,
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
     gap: 12,
   },
-  primarySaveButton: {
-    height: 52,
-    borderRadius: 14,
+  switchIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  btnInnerRow: {
+  switchTextWrap: {
+    flex: 1,
+  },
+  switchLabel: {
+    fontSize: 14.5,
+    fontWeight: '600',
+  },
+  switchSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  insetDividerLine: {
+    height: StyleSheet.hairlineWidth,
+    marginVertical: 4,
+  },
+  deleteCard: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 15,
   },
-  primarySaveButtonText: {
+  deleteCardText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  footerDock: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    position: 'relative',
+  },
+  ctaButton: {
+    height: 52,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctaInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  ctaText: {
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
-  deleteButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
+  pressedItem: {
+    opacity: 0.72,
+    transform: [{ scale: 0.96 }],
   },
-  deleteButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
+  pressedCta: {
+    opacity: 0.88,
+    transform: [{ scale: 0.985 }],
   },
 });
+
+export default MobileSaveSearchModal;

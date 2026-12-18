@@ -29,6 +29,24 @@ interface PropertyRecord {
   longitude: number | null;
   status: string;
   is_approved?: boolean | null;
+  is_verified?: boolean | null;
+  rera_id?: string | null;
+  virtual_tour_url?: string | null;
+  floor_plan_url?: string | null;
+  facing?: string | null;
+  possession_status?: string | null;
+  hoa_monthly?: number | null;
+  total_floors?: number | null;
+  floor_number?: number | null;
+  amenities?: string[] | null;
+  pet_policy?: string | null;
+  space_type?: string | null;
+  available_from?: string | null;
+  parking_spaces?: number | null;
+  year_built?: number | null;
+  zero_brokerage?: boolean | null;
+  short_term_lease?: boolean | null;
+  special_offer?: string | null;
   deleted_at?: string | null;
   created_at: string;
   updated_at: string;
@@ -176,9 +194,11 @@ function matchesSearch(record: PropertyRecord, search: SavedSearchRecord): boole
     if (price > Number(maxPrice)) return false;
   }
 
-  // Handle priceRange preset strings
-  if (filters.priceRange) {
+  // Handle legacy priceRange preset strings when numeric min/max aren't set
+  if (filters.priceRange && minPrice === undefined && maxPrice === undefined) {
     const range = String(filters.priceRange).toLowerCase();
+    if (range === 'under_50l' && price > 5000000) return false;
+    if (range === '50l_1cr' && (price < 5000000 || price > 10000000)) return false;
     if (range === 'under_1cr' && price > 10000000) return false;
     if (range === '1cr_3cr' && (price < 10000000 || price > 30000000)) return false;
     if (range === 'above_3cr' && price < 30000000) return false;
@@ -187,12 +207,19 @@ function matchesSearch(record: PropertyRecord, search: SavedSearchRecord): boole
     if (range === 'above_5m' && price < 5000000) return false;
   }
 
-  // 2. Bedrooms criteria
-  const bedrooms = filters.bedrooms ?? filters.minBedrooms ?? filters.min_bedrooms;
-  if (bedrooms !== undefined && bedrooms !== null && bedrooms !== '' && bedrooms !== 'any') {
-    const minBeds = Number(bedrooms);
-    if (!isNaN(minBeds) && minBeds > 0) {
-      if ((record.bedrooms ?? 0) < minBeds) return false;
+  // 2. Bedrooms criteria (supports multi-select bedroomValues & legacy min bedrooms)
+  const recordBeds = Number(record.bedrooms ?? 0);
+  if (Array.isArray(filters.bedroomValues) && filters.bedroomValues.length > 0) {
+    const matchedBed = filters.bedroomValues.some((val: any) => {
+      const target = Number(val);
+      return target >= 5 ? recordBeds >= 5 : recordBeds === target;
+    });
+    if (!matchedBed) return false;
+  } else {
+    const bedrooms = filters.bedrooms ?? filters.minBedrooms ?? filters.min_bedrooms;
+    if (bedrooms !== undefined && bedrooms !== null && bedrooms !== '' && bedrooms !== 'any') {
+      const minBeds = Number(bedrooms);
+      if (!isNaN(minBeds) && minBeds > 0 && recordBeds < minBeds) return false;
     }
   }
 
@@ -205,11 +232,15 @@ function matchesSearch(record: PropertyRecord, search: SavedSearchRecord): boole
     }
   }
 
-  // 4. Property Type
-  const propType = filters.propType ?? filters.prop_type;
-  if (propType && propType !== 'ALL' && propType !== 'all' && propType !== 'any') {
-    if (String(propType).toUpperCase() !== String(record.prop_type).toUpperCase()) {
-      return false;
+  // 4. Property Type (supports multi-select propTypes & legacy prop_type)
+  const recordPropType = String(record.prop_type || '').toUpperCase();
+  if (Array.isArray(filters.propTypes) && filters.propTypes.length > 0) {
+    const allowed = filters.propTypes.map((t: any) => String(t).toUpperCase());
+    if (!allowed.includes(recordPropType)) return false;
+  } else {
+    const propType = filters.propType ?? filters.prop_type;
+    if (propType && propType !== 'ALL' && propType !== 'all' && propType !== 'any') {
+      if (String(propType).toUpperCase() !== recordPropType) return false;
     }
   }
 
@@ -219,6 +250,97 @@ function matchesSearch(record: PropertyRecord, search: SavedSearchRecord): boole
     if (String(listType).toUpperCase() !== String(record.list_type).toUpperCase()) {
       return false;
     }
+  }
+
+  // 5b. Extended Structured Filters (Area, Furnishing, Rent/Sale preferences, Amenities, Details)
+  const recordArea = Number(record.area_sqft ?? 0);
+  if (filters.minAreaSqft && Number(filters.minAreaSqft) > 0 && recordArea < Number(filters.minAreaSqft)) {
+    return false;
+  }
+  if (filters.maxAreaSqft && Number(filters.maxAreaSqft) > 0 && recordArea > Number(filters.maxAreaSqft)) {
+    return false;
+  }
+
+  if (Array.isArray(filters.furnishing) && filters.furnishing.length > 0) {
+    const allowedFurn = filters.furnishing.map((f: any) => String(f).toUpperCase());
+    if (!record.furnishing || !allowedFurn.includes(String(record.furnishing).toUpperCase())) {
+      return false;
+    }
+  }
+
+  if (Array.isArray(filters.facing) && filters.facing.length > 0) {
+    const recFacing = String(record.facing || '').toLowerCase();
+    const matchedFacing = filters.facing.some((f: any) => {
+      const target = String(f).toLowerCase();
+      return recFacing === target || recFacing.includes(target);
+    });
+    if (!matchedFacing) return false;
+  }
+
+  if (filters.possessionStatus && record.possession_status) {
+    const norm = String(record.possession_status).toUpperCase().replace(/[\s-]+/g, '_');
+    if (filters.possessionStatus === 'READY_TO_MOVE' && !norm.includes('READY') && !norm.includes('IMMEDIATE')) {
+      return false;
+    }
+    if (filters.possessionStatus === 'UNDER_CONSTRUCTION' && !norm.includes('CONSTRUCTION')) {
+      return false;
+    }
+  }
+
+  if (filters.maxMaintenance && typeof record.hoa_monthly === 'number') {
+    if (record.hoa_monthly > Number(filters.maxMaintenance)) return false;
+  }
+
+  if (Array.isArray(filters.amenities) && filters.amenities.length > 0) {
+    const recAmenities = Array.isArray(record.amenities)
+      ? record.amenities.map((a) => String(a).toUpperCase())
+      : [];
+    for (const reqAmenity of filters.amenities) {
+      if (!recAmenities.includes(String(reqAmenity).toUpperCase())) return false;
+    }
+  }
+
+  if (filters.petPolicy && record.pet_policy && record.pet_policy !== filters.petPolicy) {
+    return false;
+  }
+  if (filters.spaceType && record.space_type && record.space_type !== filters.spaceType) {
+    return false;
+  }
+  if (filters.shortTermLease && record.short_term_lease === false) {
+    return false;
+  }
+  if (filters.dealsOnly && !record.special_offer) {
+    return false;
+  }
+  if (filters.moveInWindow && record.available_from) {
+    const daysOut = Math.ceil(
+      (new Date(record.available_from).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+    );
+    if (filters.moveInWindow === 'IMMEDIATE' && daysOut > 3) return false;
+    if (filters.moveInWindow === '15_DAYS' && daysOut > 15) return false;
+    if (filters.moveInWindow === '30_DAYS' && daysOut > 30) return false;
+  }
+  if (filters.minParking && typeof record.parking_spaces === 'number' && record.parking_spaces < Number(filters.minParking)) {
+    return false;
+  }
+  if (filters.floorPreference && typeof record.total_floors === 'number') {
+    if (filters.floorPreference === 'SINGLE_STORY' && record.total_floors > 2) return false;
+    if (filters.floorPreference === 'HIGH_RISE' && (record.floor_number ?? 0) < 10) return false;
+  }
+  if (filters.maxPropertyAgeYears && typeof record.year_built === 'number') {
+    const age = new Date().getFullYear() - record.year_built;
+    if (age > Number(filters.maxPropertyAgeYears)) return false;
+  }
+  if (filters.has3DTour && !record.virtual_tour_url) return false;
+  if (filters.hasFloorPlan && !record.floor_plan_url) return false;
+  if (filters.isVerified && !record.is_verified) return false;
+  if (filters.reraOnly && !record.rera_id) return false;
+  if (filters.zeroBrokerage && record.zero_brokerage === false) return false;
+
+  if (filters.keyword && String(filters.keyword).trim().length > 0) {
+    const kwTokens = String(filters.keyword).trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const haystack = `${record.title || ''} ${record.description || ''} ${record.address || ''} ${record.city || ''} ${record.state || ''} ${(record.amenities || []).join(' ')}`.toLowerCase();
+    if (!kwTokens.every((tok) => haystack.includes(tok))) return false;
   }
 
   // 6. Search Query keyword check

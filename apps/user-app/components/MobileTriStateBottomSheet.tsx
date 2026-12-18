@@ -38,7 +38,8 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { ZillowDrawIcon } from './ZillowIcons';
+import { MapBottomHudBar } from './map/MapFloatingControls';
+import { SaveSearchHeartLensIcon } from './map/MapActionIcons';
 import { CardPhotoDotsOverlay } from './ui/CardPhotoDotsOverlay';
 import { LazyShimmerImage } from './ui/LazyShimmerImage';
 import { COLORS, SPRINGS } from '../theme/tokens';
@@ -49,6 +50,7 @@ import {
   isPropertyReraVerified,
 } from '../types/propertyDetails';
 import { triggerSelectionHaptic } from '../utils/haptics';
+import { setExploreTabBarBorderHidden } from '../services/tabBarVisibilityStore';
 
 const AnimatedFlatList = Animated.FlatList;
 
@@ -93,6 +95,7 @@ export interface MobileTriStateBottomSheetProps {
   mapType?: 'standard' | 'satellite';
   onToggleMapType?: () => void;
   isDrawingMode?: boolean;
+  hasCustomBoundary?: boolean;
   onStartDraw?: () => void;
   onRecenter?: () => void;
   isSearchSaved?: boolean;
@@ -708,6 +711,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   mapType,
   onToggleMapType,
   isDrawingMode = false,
+  hasCustomBoundary = false,
   onStartDraw,
   onRecenter,
   isSearchSaved: isSearchSavedProp,
@@ -721,7 +725,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   hideHud = false,
 }) => {
   const insets = useSafeAreaInsets();
-  const { colors, shadows } = useAppTheme();
+  const { colors } = useAppTheme();
   const [sortOption, setSortOption] = useState<'Recommended' | 'Price: Low' | 'Price: High'>('Recommended');
   const [localSearchSaved, setLocalSearchSaved] = useState(false);
   const isSearchSaved = isSearchSavedProp !== undefined ? isSearchSavedProp : localSearchSaved;
@@ -738,6 +742,9 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   const statusBarHeight = Platform.OS === 'android' ? (StatusBar.currentHeight || 24) : insets.top;
   const headerPaddingTop = statusBarHeight + 8;
   const computedSearchRowTotalHeight = searchRowTotalHeight || (headerPaddingTop + 56);
+  // Bottom of the 48px search pill is at computedSearchRowTotalHeight - 8;
+  // dock FULL mode 2px beneath the pill for a tight Zillow-style header transition.
+  const fullDockY = Math.max(0, computedSearchRowTotalHeight - 6);
 
   // Calibrated Heights & Snap Point Geometry
   const fullHeight = availableHeight || (SCREEN_HEIGHT - 60);
@@ -1015,12 +1022,12 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     ),
   }));
 
-  // Docked Content Translation: stays docked at computedSearchRowTotalHeight as container moves from 0 to computedSearchRowTotalHeight
+  // Docked Content Translation: stays docked at fullDockY as container moves from 0 to fullDockY
   const contentDockingStyle = useAnimatedStyle(() => {
     const translateY = interpolate(
       translateYAnim.value,
-      [0, computedSearchRowTotalHeight],
-      [computedSearchRowTotalHeight, 0],
+      [0, fullDockY],
+      [fullDockY, 0],
       Extrapolation.CLAMP
     );
     return {
@@ -1137,6 +1144,32 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     };
   });
 
+  // Smoothly glides the divider + feed up by 10px in FULL mode so the Sort/Save row
+  // sits at a compact 38px height while keeping PEEK/DUAL at a spacious 48px around the grab bar.
+  const fullCompactBodyStyle = useAnimatedStyle(() => {
+    const translateY = interpolate(
+      translateYAnim.value,
+      [fullDockY, fullDockY + 40, dualY],
+      [-10, -5, 0],
+      Extrapolation.CLAMP
+    );
+    return {
+      transform: [{ translateY }],
+    };
+  });
+
+  // Crisp hairline below Sort/Save row: always visible in FULL mode (at rest & scrolling), hidden in DUAL and PEEK.
+  const headerDividerAnimatedStyle = useAnimatedStyle(() => {
+    return {
+      opacity: interpolate(
+        translateYAnim.value,
+        [fullDockY, fullDockY + 40, dualY],
+        [1, 0.5, 0],
+        Extrapolation.CLAMP
+      ),
+    };
+  });
+
   // Zero-bleed PEEK mode: list opacity is 0 at peekY/miniPeekY so no card image bleeds through
   const listContentAnimatedStyle = useAnimatedStyle(() => {
     return {
@@ -1234,6 +1267,27 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
     },
     [fullY, onSnapFinishedJS]
   );
+
+  const syncTabBarBorderHidden = useCallback((hidden: boolean) => {
+    setExploreTabBarBorderHidden(hidden);
+  }, []);
+
+  useAnimatedReaction(
+    () => translateYAnim.value >= (dualY + peekY) / 2,
+    (isPeekZone, prevIsPeekZone) => {
+      'worklet';
+      if (prevIsPeekZone === null || isPeekZone !== prevIsPeekZone) {
+        runOnJS(syncTabBarBorderHidden)(isPeekZone);
+      }
+    },
+    [dualY, peekY, syncTabBarBorderHidden]
+  );
+
+  useEffect(() => {
+    return () => {
+      setExploreTabBarBorderHidden(false);
+    };
+  }, []);
 
   const handleHeaderPress = useCallback(() => {
     const nextState: SheetSnapState | null =
@@ -1923,97 +1977,16 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
         ]}
         pointerEvents={isFullSettled ? 'none' : 'box-none'}
       >
-        {/* Left circular HUD buttons */}
-        <View style={styles.hudLeftGroup}>
-          {/* Map Layer (Satellite / Standard) */}
-          {onToggleMapType && (
-            <TouchableOpacity
-              style={[
-                styles.hudCircle,
-                {
-                  backgroundColor: mapType === 'satellite' ? colors.brandPrimary : colors.surface,
-                  borderColor: mapType === 'satellite' ? colors.brandPrimary : colors.borderHairline,
-                },
-                shadows.floating,
-              ]}
-              onPress={onToggleMapType}
-              activeOpacity={0.85}
-            >
-              <Ionicons
-                name={mapType === 'satellite' ? 'earth' : 'earth-outline'}
-                size={20}
-                color={mapType === 'satellite' ? colors.brandForeground : colors.inkPrimary}
-              />
-            </TouchableOpacity>
-          )}
-
-          {/* Touch Draw Button with ZillowDrawIcon */}
-          {onStartDraw && (
-            <TouchableOpacity
-              style={[
-                styles.hudCircle,
-                {
-                  backgroundColor: isDrawingMode ? colors.brandPrimary : colors.surface,
-                  borderColor: isDrawingMode ? colors.brandPrimary : colors.borderHairline,
-                },
-                shadows.floating,
-              ]}
-              onPress={onStartDraw}
-              activeOpacity={0.85}
-            >
-              <ZillowDrawIcon
-                size={22}
-                color={isDrawingMode ? colors.brandForeground : colors.inkPrimary}
-              />
-            </TouchableOpacity>
-          )}
-
-          {/* Recenter / My Location */}
-          {onRecenter && (
-            <TouchableOpacity
-              style={[
-                styles.hudCircle,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.borderHairline,
-                },
-                shadows.floating,
-              ]}
-              onPress={onRecenter}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="locate" size={20} color={colors.inkPrimary} />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Right Save Search Pill */}
-        <TouchableOpacity
-          style={[
-            styles.anchoredSaveSearchPill,
-            {
-              backgroundColor: isSearchSaved ? colors.executiveBg : colors.brandPrimary,
-            },
-            shadows.floating,
-          ]}
-          onPress={handleToggleSaveSearch}
-          activeOpacity={0.88}
-        >
-          <Ionicons
-            name={isSearchSaved ? 'checkmark-circle' : 'search'}
-            size={14}
-            color={isSearchSaved ? colors.executiveText : colors.brandForeground}
-            style={{ marginRight: 6 }}
-          />
-          <Text
-            style={[
-              styles.anchoredSaveSearchText,
-              { color: isSearchSaved ? colors.executiveText : colors.brandForeground },
-            ]}
-          >
-            {isSearchSaved ? 'Saved' : 'Save search'}
-          </Text>
-        </TouchableOpacity>
+        <MapBottomHudBar
+          mapType={mapType}
+          onToggleMapType={onToggleMapType}
+          isDrawingMode={isDrawingMode}
+          hasCustomBoundary={hasCustomBoundary}
+          onStartDraw={onStartDraw}
+          onRecenter={onRecenter}
+          isSearchSaved={isSearchSaved}
+          onToggleSaveSearch={handleToggleSaveSearch}
+        />
       </Animated.View>
       )}
 
@@ -2021,7 +1994,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
       <Animated.View
         style={[
           styles.mainContentContainer,
-          { height: Math.max(200, fullHeight - computedSearchRowTotalHeight) },
+          { height: Math.max(200, fullHeight - fullDockY) },
           contentDockingStyle,
         ]}
       >
@@ -2113,12 +2086,14 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
                   onPress={handleToggleSaveSearch}
                   activeOpacity={0.7}
                 >
-                  <Ionicons
-                    name={isSearchSaved ? 'checkmark-circle' : 'search'}
-                    size={14}
-                    color={colors.brandPrimary}
-                    style={{ marginRight: 5 }}
-                  />
+                  <View style={styles.zillowSaveIconWrap}>
+                    <SaveSearchHeartLensIcon
+                      saved={isSearchSaved}
+                      size={17}
+                      color={colors.brandPrimary}
+                      heartColor={colors.heartActive}
+                    />
+                  </View>
                   <Text style={[styles.zillowSaveText, { color: colors.brandPrimary }]}>
                     {isSearchSaved ? 'Saved' : 'Save search'}
                   </Text>
@@ -2128,17 +2103,26 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
           </View>
         </GestureDetector>
 
-        {/* Thin Divider Border below the subheader */}
-        <View style={[styles.headerDivider, { backgroundColor: colors.borderHairline }]} />
+        {/* Compact Body: divider + feed shift up 10px smoothly in FULL mode */}
+        <Animated.View style={[styles.compactBodyWrap, fullCompactBodyStyle]}>
+          {/* Crisp hairline below Sort/Save row (visible throughout FULL mode, hidden in PEEK & DUAL) */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.headerDivider,
+              { backgroundColor: colors.borderHairline },
+              headerDividerAnimatedStyle,
+            ]}
+          />
 
-        {/* Property Cards Feed */}
-        <Animated.View
-          style={[
-            styles.listWrapper,
-            listContentAnimatedStyle,
-            { overflow: 'hidden' },
-          ]}
-        >
+          {/* Property Cards Feed */}
+          <Animated.View
+            style={[
+              styles.listWrapper,
+              listContentAnimatedStyle,
+              { overflow: 'hidden' },
+            ]}
+          >
           <GestureDetector gesture={composedListGesture}>
             <AnimatedFlatList
               ref={flatListRef}
@@ -2226,6 +2210,7 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
               }
             />
           </GestureDetector>
+          </Animated.View>
         </Animated.View>
       </Animated.View>
     </Animated.View>
@@ -2315,6 +2300,11 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
   },
+  compactBodyWrap: {
+    flex: 1,
+    width: '100%',
+    marginBottom: -10,
+  },
   listWrapper: {
     flex: 1,
     width: '100%',
@@ -2331,7 +2321,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 20,
+    height: 18,
     zIndex: 2,
     overflow: 'hidden',
     alignItems: 'center',
@@ -2341,12 +2331,12 @@ const styles = StyleSheet.create({
   },
   grabHandleArea: {
     width: '100%',
-    height: 20,
+    height: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerContentWrapper: {
-    height: 54,
+    height: 48,
     position: 'relative',
     width: '100%',
     justifyContent: 'center',
@@ -2357,8 +2347,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: 54,
-    paddingTop: 10,
+    height: 48,
+    paddingTop: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2367,23 +2357,22 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    bottom: 0,
-    height: 54,
+    height: 38,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
   },
   headerDivider: {
-    height: 1,
+    height: StyleSheet.hairlineWidth,
     width: '100%',
   },
   zillowSortButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 40,
-    paddingVertical: 6,
+    height: 36,
+    paddingVertical: 4,
     paddingHorizontal: 4,
   },
   zillowSortText: {
@@ -2396,9 +2385,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 40,
-    paddingVertical: 6,
+    height: 36,
+    paddingVertical: 4,
     paddingHorizontal: 4,
+  },
+  zillowSaveIconWrap: {
+    marginRight: 5,
   },
   zillowSaveText: {
     fontSize: 14,
@@ -2412,34 +2404,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     left: 16,
     right: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     zIndex: 45,
-  },
-  hudLeftGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  hudCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  anchoredSaveSearchPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    height: 44,
-    borderRadius: 22,
-  },
-  anchoredSaveSearchText: {
-    fontSize: 13,
-    fontWeight: '700',
+    overflow: 'visible',
   },
   grabHandle: {
     width: 36,
@@ -2463,7 +2429,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   listContent: {
-    paddingTop: 12,
+    paddingTop: 10,
     paddingHorizontal: 16,
   },
   loadingContainer: {

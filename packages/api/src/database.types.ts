@@ -1,5 +1,5 @@
 export type UserRole = 'USER' | 'OWNER' | 'ADMIN' | 'SUPER_ADMIN';
-export type PropertyType = 'APARTMENT' | 'HOUSE' | 'VILLA' | 'COMMERCIAL';
+export type PropertyType = 'APARTMENT' | 'HOUSE' | 'VILLA' | 'COMMERCIAL' | 'PENTHOUSE';
 export type ListingType = 'SALE' | 'RENT';
 export type FurnishingStatus = 'FURNISHED' | 'SEMI_FURNISHED' | 'UNFURNISHED';
 export type PropertyStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'PUBLISHED' | 'PAUSED' | 'UNPUBLISHED' | 'REJECTED' | 'SOLD_RENTED';
@@ -61,6 +61,15 @@ export interface Property {
   total_floors?: number | null;
   ownership_type?: string | null;
   hoa_monthly?: number | null;
+  amenities?: string[] | null;
+  pet_policy?: 'ALLOWED' | 'NO_PETS' | string | null;
+  space_type?: 'ENTIRE_HOME' | 'PRIVATE_ROOM' | string | null;
+  available_from?: string | null;
+  parking_spaces?: number | null;
+  year_built?: number | null;
+  zero_brokerage?: boolean | null;
+  short_term_lease?: boolean | null;
+  special_offer?: string | null;
   units?: (Property | ComplexUnit)[];
   property_media?: (PropertyMedia | any)[];
   created_at: string;

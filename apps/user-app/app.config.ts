@@ -29,6 +29,16 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       [
+        'expo-speech-recognition',
+        {
+          microphonePermission:
+            'Allow $(PRODUCT_NAME) to use the microphone for voice property search.',
+          speechRecognitionPermission:
+            'Allow $(PRODUCT_NAME) to convert your voice into property search queries.',
+          androidSpeechServicePackages: ['com.google.android.googlequicksearchbox'],
+        },
+      ],
+      [
         'expo-image-picker',
         {
           photosPermission:

@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import Animated, {
   Easing,
+  cancelAnimation,
   runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
@@ -27,6 +28,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { isDevUiTestBypassActive, useAuth } from '@repo/api';
 import { useNotification } from '../../context/NotificationContext';
 import { getEffectiveProfileUserId, useUserProfile } from '../../services/userProfileStore';
+import { useIsExploreTabBarBorderHidden } from '../../services/tabBarVisibilityStore';
 import { useAppTheme } from '../../theme/ThemeProvider';
 
 const INDICATOR_HEIGHT = 3;
@@ -435,6 +437,27 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
   const activeRouteNameRef = useRef(activeRouteName);
   activeRouteNameRef.current = activeRouteName;
 
+  const isExploreTopBorderHidden = useIsExploreTabBarBorderHidden();
+  const showTopBorder = activeRouteName !== 'index' || !isExploreTopBorderHidden;
+  const topBorderOpacity = useSharedValue(showTopBorder ? 1 : 0);
+
+  useEffect(() => {
+    topBorderOpacity.value = withTiming(showTopBorder ? 1 : 0, {
+      duration: 180,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [showTopBorder, topBorderOpacity]);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(topBorderOpacity);
+    };
+  }, [topBorderOpacity]);
+
+  const topBorderAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: topBorderOpacity.value,
+  }));
+
   const activeVisibleIndex = useMemo(
     () => VISIBLE_TABS.findIndex((t) => t.name === activeRouteName),
     [activeRouteName]
@@ -558,8 +581,6 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
                 ? 'rgba(14, 20, 23, 0.80)'
                 : 'rgba(255, 255, 255, 0.80)'
               : colors.surface,
-          borderTopColor: colors.borderHairline,
-          shadowColor: isDark ? '#000000' : '#1C1917',
         },
       ]}
     >
@@ -584,6 +605,15 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
           />
         </>
       )}
+
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.topHairline,
+          { backgroundColor: colors.borderHairline },
+          topBorderAnimatedStyle,
+        ]}
+      />
 
       <View style={[styles.innerInset, { paddingHorizontal: horizontalPadding }]}>
         <View
@@ -647,11 +677,15 @@ export function PremiumTabBar({ activeRouteName, onSelectTab }: PremiumTabBarPro
 const styles = StyleSheet.create({
   outerContainer: {
     width: '100%',
-    borderTopWidth: Platform.OS === 'ios' ? StyleSheet.hairlineWidth : 1,
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.07,
-    shadowRadius: 12,
-    elevation: 14,
+    position: 'relative',
+  },
+  topHairline: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: StyleSheet.hairlineWidth,
+    zIndex: 1,
   },
   innerInset: {
     width: '100%',
@@ -671,6 +705,7 @@ const styles = StyleSheet.create({
     height: INDICATOR_HEIGHT,
     borderBottomLeftRadius: 2,
     borderBottomRightRadius: 2,
+    zIndex: 2,
   },
   tabButton: {
     flex: 1,

@@ -21,6 +21,8 @@ import {
   getRegionById,
 } from '../data/searchRegions';
 import { useAppTheme } from '../theme/ThemeProvider';
+import { triggerSelectionHaptic } from '../utils/haptics';
+import { SearchClearCircleIcon } from './map/MapActionIcons';
 
 export interface MobileSearchModalProps {
   visible: boolean;
@@ -30,6 +32,7 @@ export interface MobileSearchModalProps {
   onSelectRegion: (region: SearchRegion, listType: string) => void;
   onSelectQuery: (query: string, listType: string) => void;
   onListTypeChange?: (listType: 'SALE' | 'RENT') => void;
+  onOpenVoiceSearch?: () => void;
 }
 
 type TabType = 'SALE' | 'RENT' | 'SOLD';
@@ -42,8 +45,9 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
   onSelectRegion,
   onSelectQuery,
   onListTypeChange,
+  onOpenVoiceSearch,
 }) => {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const [query, setQuery] = useState(initialQuery);
   const [activeTab, setActiveTab] = useState<TabType>(
     initialListType === 'RENT' ? 'RENT' : 'SALE'
@@ -164,11 +168,20 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
                   accessibilityLabel="Clear search text"
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
-                  <Ionicons name="close" size={20} color={colors.inkPrimary} />
+                  <SearchClearCircleIcon
+                    size={24}
+                    backgroundColor={isDark ? '#55666D' : '#768287'}
+                    iconColor={isDark ? '#F2F6F7' : '#FFFFFF'}
+                  />
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity
                   style={styles.actionButton}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    onClose();
+                    onOpenVoiceSearch?.();
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel="Voice search"
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

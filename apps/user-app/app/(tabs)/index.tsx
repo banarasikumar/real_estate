@@ -67,7 +67,16 @@ import {
 } from '../../components/MobileTriStateBottomSheet';
 import { markImageUriLoaded } from '../../components/ui/LazyShimmerImage';
 import { ZillowFilterIcon } from '../../components/ZillowIcons';
+import {
+  Map3DFloatingButton,
+} from '../../components/map/MapFloatingControls';
+import {
+  SearchBarMagnifierIcon,
+  SearchClearCircleIcon,
+} from '../../components/map/MapActionIcons';
 import { MobileSearchModal } from '../../components/MobileSearchModal';
+import { MobileVoiceSearchModal } from '../../components/MobileVoiceSearchModal';
+import { triggerSelectionHaptic } from '../../utils/haptics';
 import { SearchRegion, SEARCH_REGIONS } from '../../data/searchRegions';
 import {
   ALL_DEMO_PROPERTIES,
@@ -77,9 +86,13 @@ import {
 import { ContactAgentModal } from '../../components/property';
 import {
   getEnrichedPropertyDetails,
-  hasPropertyVideoTour,
-  isPropertyReraVerified,
 } from '../../types/propertyDetails';
+import {
+  FilterListingMode,
+  countActiveFilters,
+  matchesPropertyFilters,
+  switchListingModeFilters,
+} from '../../utils/propertyFilters';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { formatINRFull } from '../../utils/currency';
 import { primePropertyPreview } from '../../services/propertyPreviewCache';
@@ -208,36 +221,9 @@ function getFallbackProperties(
 
   // Apply quick & advanced filters consistently on fallback results
   if (filters) {
-    if (filters.prop_type && filters.prop_type !== 'ALL') {
-      adapted = adapted.filter(
-        (p) => String(p.prop_type || '').toUpperCase() === String(filters.prop_type).toUpperCase()
-      );
-    }
-    const minBeds = filters.bedrooms ?? filters.minBeds;
-    if (minBeds && minBeds > 0) {
-      adapted = adapted.filter((p) => (p.bedrooms ?? 0) >= minBeds);
-    }
-    if (filters.bathrooms && filters.bathrooms > 0) {
-      adapted = adapted.filter((p) => (p.bathrooms ?? 0) >= filters.bathrooms!);
-    }
-    if (filters.isVerified) {
-      adapted = adapted.filter((p) => Boolean(p.isVerified));
-    }
-    if (filters.hasVideoTour) {
-      adapted = adapted.filter((p) => hasPropertyVideoTour(p));
-    }
-    if (filters.reraOnly) {
-      adapted = adapted.filter((p) => isPropertyReraVerified(p));
-    }
-    if (filters.priceRange === 'under_50l') {
-      adapted = adapted.filter((p) => (p.price || 0) <= 5000000);
-    } else if (filters.priceRange === '50l_1cr') {
-      adapted = adapted.filter((p) => (p.price || 0) >= 5000000 && (p.price || 0) <= 10000000);
-    } else if (filters.priceRange === '1cr_3cr') {
-      adapted = adapted.filter((p) => (p.price || 0) >= 10000000 && (p.price || 0) <= 30000000);
-    } else if (filters.priceRange === 'above_3cr') {
-      adapted = adapted.filter((p) => (p.price || 0) >= 30000000);
-    }
+    adapted = adapted.filter((p) =>
+      matchesPropertyFilters(p, filters, listType === 'SALE' ? 'SALE' : 'RENT')
+    );
   }
 
   return adapted;
@@ -277,6 +263,10 @@ function UserAppHomeScreen() {
 
   // Properties State
   const [properties, setProperties] = useState<PropertyItem[]>([]);
+  const [rawAreaProperties, setRawAreaProperties] = useState<PropertyItem[]>(() => {
+    const initialRegion = SEARCH_REGIONS.find((r) => r.id === 'mumbai') || SEARCH_REGIONS[0] || null;
+    return getFallbackProperties('Mumbai Luxury Homes', null, 'RENT', initialRegion, undefined, false);
+  });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -288,20 +278,21 @@ function UserAppHomeScreen() {
     () => (contactProperty ? getEnrichedPropertyDetails(contactProperty) : null),
     [contactProperty]
   );
-  const [isSearchSaved, setIsSearchSaved] = useState(false);
+  const [savedSearchesVersion, setSavedSearchesVersion] = useState(0);
   const [viewedPropertyIds, setViewedPropertyIds] = useState<Set<string>>(new Set());
   const { idSet: savedPropertyIds } = useSavedProperties(effectiveUserId);
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('Mumbai Luxury Homes');
   const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
+  const [isVoiceSearchVisible, setIsVoiceSearchVisible] = useState(false);
   const [activeRegion, setActiveRegion] = useState<SearchRegion | null>(() => {
     return SEARCH_REGIONS.find((r) => r.id === 'mumbai') || SEARCH_REGIONS[0] || null;
   });
   const [preferredMode, setPreferredMode] = useState<'DUAL' | 'PEEK'>('DUAL');
   const [activeQuickFilter, setActiveQuickFilter] = useState('rent');
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
-  const [modalFilters, setModalFilters] = useState<MobileFilterState>({});
+  const [modalFilters, setModalFilters] = useState<MobileFilterState>({ list_type: 'RENT' });
 
   // Map Controls State
   const [mapType, setMapType] = useState<'standard' | 'satellite'>('standard');
@@ -338,6 +329,8 @@ function UserAppHomeScreen() {
 
   // Save Search Modal / Toast State
   const [isSaveSearchModalVisible, setIsSaveSearchModalVisible] = useState(false);
+  const [saveSearchEditId, setSaveSearchEditId] = useState<string | null>(null);
+  const [saveSearchMatchCount, setSaveSearchMatchCount] = useState<number | undefined>(undefined);
   const [savedSearchToast, setSavedSearchToast] = useState<{
     name: string;
     frequency: string;
@@ -399,10 +392,12 @@ function UserAppHomeScreen() {
           setSearchQuery(search.query);
         }
         if (search.filters) {
-          setModalFilters(search.filters as MobileFilterState);
-          if (search.filters.list_type) {
-            setActiveQuickFilter(search.filters.list_type.toLowerCase() === 'rent' ? 'rent' : 'sale');
+          const parsedFilters = { ...(search.filters as MobileFilterState) };
+          if (!parsedFilters.list_type) {
+            parsedFilters.list_type = 'RENT';
           }
+          setModalFilters(parsedFilters);
+          setActiveQuickFilter(parsedFilters.list_type === 'SALE' ? 'sale' : 'rent');
         }
         if (search.polygon && search.polygon.length > 0) {
           setDrawnPolygon(search.polygon);
@@ -438,7 +433,6 @@ function UserAppHomeScreen() {
             { regionOverride: matched || null, customBoundaryActive: false }
           );
         }
-        setIsSearchSaved(true);
         const freqLabel =
           search.notification_frequency === 'DAILY'
             ? 'Daily digest active'
@@ -463,7 +457,12 @@ function UserAppHomeScreen() {
     };
   }, [showSavedSearchToast]);
 
-  // Saved Properties are synced automatically via useSavedProperties(effectiveUserId)
+  useEffect(() => {
+    const unsubStore = savedSearchesStore.subscribe(() => {
+      setSavedSearchesVersion((v) => v + 1);
+    });
+    return unsubStore;
+  }, []);
 
   // Data Fetching with Query, Viewport Bounds & Zillow Map Loading Spinner
   const fetchHomes = useCallback(
@@ -491,39 +490,99 @@ function UserAppHomeScreen() {
         setLoading(true);
       }
       let finalList: PropertyItem[] = [];
+      let areaCandidatePool: PropertyItem[] | null = null;
+
+      const quick = QUICK_FILTERS.find((f) => f.id === quickFilterId);
+      const listType: FilterListingMode =
+        advancedFilters.list_type ||
+        (quick?.list_type === 'SALE' || quickFilterId === 'sale' ? 'SALE' : 'RENT');
+
+      const mergedFilters: MobileFilterState = {
+        ...advancedFilters,
+        list_type: listType,
+        prop_type: advancedFilters.prop_type || quick?.prop_type,
+        bedrooms: advancedFilters.bedrooms || quick?.minBeds,
+        hasVideoTour: Boolean(advancedFilters.hasVideoTour || quick?.hasVideoTour) || undefined,
+        reraOnly: Boolean(advancedFilters.reraOnly || quick?.reraOnly) || undefined,
+      };
 
       try {
-        const quick = QUICK_FILTERS.find((f) => f.id === quickFilterId);
-        const params: SearchPropertiesParams = {};
+        const params: SearchPropertiesParams = {
+          list_type: listType,
+        };
 
-        // Merge quick filters and advanced modal filters
-        const listType =
-          advancedFilters.list_type ||
-          quick?.list_type ||
-          (quickFilterId === 'rent' ? 'RENT' : 'SALE');
-        if (listType) params.list_type = listType;
-
-        const propType = advancedFilters.prop_type || quick?.prop_type;
-        if (propType) params.prop_type = propType;
-
-        const beds = advancedFilters.bedrooms || quick?.minBeds;
-        if (beds) params.bedrooms = beds;
-
-        if (advancedFilters.bathrooms) {
-          params.bathrooms = advancedFilters.bathrooms;
+        if (mergedFilters.propTypes && mergedFilters.propTypes.length > 0) {
+          params.propTypes = mergedFilters.propTypes;
+        } else if (mergedFilters.prop_type) {
+          params.prop_type = mergedFilters.prop_type;
         }
 
-        // Price Presets
-        if (advancedFilters.priceRange === 'under_50l') {
-          params.maxPrice = 5000000;
-        } else if (advancedFilters.priceRange === '50l_1cr') {
-          params.minPrice = 5000000;
-          params.maxPrice = 10000000;
-        } else if (advancedFilters.priceRange === '1cr_3cr') {
-          params.minPrice = 10000000;
-          params.maxPrice = 30000000;
-        } else if (advancedFilters.priceRange === 'above_3cr') {
-          params.minPrice = 30000000;
+        if (mergedFilters.bedroomValues && mergedFilters.bedroomValues.length > 0) {
+          params.bedroomValues = mergedFilters.bedroomValues;
+        } else if (mergedFilters.bedrooms) {
+          params.bedrooms = mergedFilters.bedrooms;
+        }
+
+        if (mergedFilters.bathrooms) {
+          params.bathrooms = mergedFilters.bathrooms;
+        }
+
+        // Price bounds (INR) or legacy presets
+        if (mergedFilters.minPrice !== undefined) {
+          params.minPrice = mergedFilters.minPrice;
+        }
+        if (mergedFilters.maxPrice !== undefined) {
+          params.maxPrice = mergedFilters.maxPrice;
+        }
+        if (mergedFilters.minPrice === undefined && mergedFilters.maxPrice === undefined) {
+          if (mergedFilters.priceRange === 'under_50l') {
+            params.maxPrice = 5000000;
+          } else if (mergedFilters.priceRange === '50l_1cr') {
+            params.minPrice = 5000000;
+            params.maxPrice = 10000000;
+          } else if (mergedFilters.priceRange === '1cr_3cr') {
+            params.minPrice = 10000000;
+            params.maxPrice = 30000000;
+          } else if (mergedFilters.priceRange === 'above_3cr') {
+            params.minPrice = 30000000;
+          }
+        }
+
+        if (mergedFilters.furnishing && mergedFilters.furnishing.length > 0) {
+          params.furnishing = mergedFilters.furnishing;
+        }
+        if (mergedFilters.minAreaSqft) {
+          params.minAreaSqft = mergedFilters.minAreaSqft;
+        }
+        if (mergedFilters.maxAreaSqft) {
+          params.maxAreaSqft = mergedFilters.maxAreaSqft;
+        }
+        if (mergedFilters.facing && mergedFilters.facing.length > 0) {
+          params.facing = mergedFilters.facing;
+        }
+        if (mergedFilters.possessionStatus) {
+          params.possessionStatus = mergedFilters.possessionStatus;
+        }
+        if (mergedFilters.maxMaintenance) {
+          params.maxHoaMonthly = mergedFilters.maxMaintenance;
+        }
+        if (mergedFilters.isVerified) {
+          params.isVerified = true;
+        }
+        if (mergedFilters.reraOnly) {
+          params.reraOnly = true;
+        }
+        if (mergedFilters.has3DTour) {
+          params.has3DTour = true;
+        }
+        if (mergedFilters.hasFloorPlan) {
+          params.hasFloorPlan = true;
+        }
+        if (mergedFilters.maxDaysListed) {
+          params.maxDaysListed = mergedFilters.maxDaysListed;
+        }
+        if (mergedFilters.keyword && mergedFilters.keyword.trim()) {
+          params.keyword = mergedFilters.keyword.trim();
         }
 
         const shouldUseBounds = Boolean(
@@ -567,13 +626,18 @@ function UserAppHomeScreen() {
         let data = await searchWithTimeout(searchProperties(params));
 
         if (!data || data.length === 0) {
-          if (!bounds && !queryText.trim() && quickFilterId === 'all' && !isCustomArea) {
+          if (
+            !bounds &&
+            !queryText.trim() &&
+            quickFilterId === 'all' &&
+            !isCustomArea &&
+            countActiveFilters(mergedFilters) === 0
+          ) {
             data = await searchWithTimeout(getPublishedProperties());
           }
         }
 
         if (data && data.length > 0) {
-          // Normalize coordinates strictly to finite numbers; drop rows lacking real coords during bounded viewport queries
           const normalized = data
             .map((item: any, idx: number) => {
               let lat = Number(item.latitude);
@@ -593,71 +657,68 @@ function UserAppHomeScreen() {
             })
             .filter(Boolean) as PropertyItem[];
 
-          let validMatches =
+          const boundedMatches =
             shouldUseBounds && bounds
               ? normalized.filter((p) => isPointInBounds(p.latitude!, p.longitude!, bounds, 0.06))
               : normalized;
 
-          const needVideo = Boolean(advancedFilters.hasVideoTour || quick?.hasVideoTour);
-          const needRera = Boolean(advancedFilters.reraOnly || quick?.reraOnly);
-          if (needVideo) {
-            validMatches = validMatches.filter((p) => hasPropertyVideoTour(p));
-          }
-          if (needRera) {
-            validMatches = validMatches.filter((p) => isPropertyReraVerified(p));
-          }
+          const validMatches = boundedMatches.filter((p) =>
+            matchesPropertyFilters(p, mergedFilters, listType)
+          );
 
-          if (validMatches.length > 0) {
+          if (boundedMatches.length > 0) {
+            areaCandidatePool = boundedMatches;
             finalList = validMatches;
           } else {
-            finalList = getFallbackProperties(
+            const fallbackBase = getFallbackProperties(
               isCustomArea || isViewportRefresh ? '' : queryText,
               bounds,
               listType,
               isCustomArea || isViewportRefresh ? null : effectiveRegion,
-              {
-                ...advancedFilters,
-                prop_type: propType,
-                minBeds: beds,
-                hasVideoTour: needVideo || undefined,
-                reraOnly: needRera || undefined,
-              },
+              undefined,
               shouldUseBounds
+            );
+            areaCandidatePool = fallbackBase;
+            finalList = fallbackBase.filter((p) =>
+              matchesPropertyFilters(p, mergedFilters, listType)
             );
           }
         } else {
-          // Client-side fallback filtered by viewport bounds / region & calibrated to listType + filters
-          finalList = getFallbackProperties(
+          const fallbackBase = getFallbackProperties(
             isCustomArea || isViewportRefresh ? '' : queryText,
             bounds,
             listType,
             isCustomArea || isViewportRefresh ? null : effectiveRegion,
-            {
-              ...advancedFilters,
-              prop_type: propType,
-              minBeds: beds,
-              hasVideoTour: Boolean(advancedFilters.hasVideoTour || quick?.hasVideoTour) || undefined,
-              reraOnly: Boolean(advancedFilters.reraOnly || quick?.reraOnly) || undefined,
-            },
+            undefined,
             shouldUseBounds
+          );
+          areaCandidatePool = fallbackBase;
+          finalList = fallbackBase.filter((p) =>
+            matchesPropertyFilters(p, mergedFilters, listType)
           );
         }
       } catch (err) {
         console.warn('[UserApp] searchProperties fallback:', err);
-        const fallbackListType =
-          advancedFilters.list_type || (quickFilterId === 'rent' ? 'RENT' : 'SALE');
-        finalList = getFallbackProperties(
+        const fallbackBase = getFallbackProperties(
           isCustomArea || isViewportRefresh ? '' : queryText,
           bounds,
-          fallbackListType,
+          listType,
           isCustomArea || isViewportRefresh ? null : effectiveRegion,
-          advancedFilters,
+          undefined,
           Boolean(bounds && (isCustomArea || isViewportRefresh || !effectiveRegion))
+        );
+        areaCandidatePool = fallbackBase;
+        finalList = fallbackBase.filter((p) =>
+          matchesPropertyFilters(p, mergedFilters, listType)
         );
       }
 
       if (!isMountedRef.current || requestSeq !== latestFetchSeqRef.current) {
         return;
+      }
+
+      if (areaCandidatePool) {
+        setRawAreaProperties(areaCandidatePool);
       }
 
       // Smooth Zillow spinner pulse on viewport pan/swipe so the spinner feels intentional, never a 10ms flash
@@ -745,7 +806,13 @@ function UserAppHomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Filter properties strictly to: (1) valid search zoom, (2) custom boundary polygon if active, AND (3) current map viewport bounds once user moves map or applies boundary
+  const currentListMode: FilterListingMode = modalFilters.list_type
+    ? modalFilters.list_type
+    : activeQuickFilter === 'rent'
+      ? 'RENT'
+      : 'SALE';
+
+  // Filter properties strictly to: (1) valid search zoom, (2) custom boundary polygon if active, (3) current map viewport bounds, AND (4) all modal filters
   const displayedProperties = useMemo(() => {
     if (isZoomedOutTooFar) {
       return [];
@@ -778,12 +845,9 @@ function UserAppHomeScreen() {
       });
     }
 
-    if (modalFilters.hasVideoTour) {
-      list = list.filter((prop) => hasPropertyVideoTour(prop));
-    }
-    if (modalFilters.reraOnly) {
-      list = list.filter((prop) => isPropertyReraVerified(prop));
-    }
+    list = list.filter((prop) =>
+      matchesPropertyFilters(prop, modalFilters, currentListMode)
+    );
 
     return list;
   }, [
@@ -792,9 +856,24 @@ function UserAppHomeScreen() {
     viewportBounds,
     hasUserMovedMap,
     isZoomedOutTooFar,
-    modalFilters.hasVideoTour,
-    modalFilters.reraOnly,
+    modalFilters,
+    currentListMode,
   ]);
+
+  // Scoped unfiltered candidate pool for Filter modal live count + price histogram
+  const filterCandidatePool = useMemo(() => {
+    const base = rawAreaProperties.length > 0 ? rawAreaProperties : properties;
+    if (drawnPolygon && drawnPolygon.length >= 3) {
+      const polygonLngLats: [number, number][] = drawnPolygon.map((p) => [p.longitude, p.latitude]);
+      return base.filter((prop) => {
+        const lat = Number(prop.latitude);
+        const lng = Number(prop.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+        return isPointInPolygon([lng, lat], polygonLngLats);
+      });
+    }
+    return base;
+  }, [rawAreaProperties, properties, drawnPolygon]);
 
   // Clustered Markers with Screen-Space Thumbnail Collision Detection (split so marker/carousel selection never re-runs DSU clustering)
   const rawClusteredMarkers = useMemo(
@@ -1114,8 +1193,69 @@ function UserAppHomeScreen() {
     () => setMapType((prev) => (prev === 'standard' ? 'satellite' : 'standard')),
     []
   );
-  const handleToggleSaveSearch = useCallback(() => setIsSaveSearchModalVisible(true), []);
+  const matchedSavedSearch = useMemo(() => {
+    void savedSearchesVersion;
+    return savedSearchesStore.findMatchingSavedSearch(
+      searchQuery || activeRegion?.name || '',
+      modalFilters,
+      drawnPolygon
+    );
+  }, [savedSearchesVersion, searchQuery, activeRegion?.name, modalFilters, drawnPolygon]);
+
+  const isSearchSaved = Boolean(matchedSavedSearch);
+
+  const handleToggleSaveSearch = useCallback(() => {
+    setSaveSearchEditId(matchedSavedSearch?.id ?? null);
+    setSaveSearchMatchCount(displayedProperties.length);
+    setIsSaveSearchModalVisible(true);
+  }, [matchedSavedSearch?.id, displayedProperties.length]);
   const handleOpenSearchModal = useCallback(() => setIsSearchModalVisible(true), []);
+  const handleApplySearchQuery = useCallback(
+    (queryText: string, listType?: string) => {
+      const cleaned = queryText.trim();
+      if (!cleaned) return;
+      const lower = cleaned.toLowerCase();
+      const effectiveMode: FilterListingMode =
+        listType === 'SALE' || listType === 'RENT'
+          ? listType
+          : activeQuickFilter === 'rent' || modalFilters.list_type === 'RENT'
+            ? 'RENT'
+            : 'SALE';
+      setDrawnPolygon(null);
+      setViewportBounds(null);
+      setHasUserMovedMap(false);
+      const matched =
+        SEARCH_REGIONS.find(
+          (r) => r.name.toLowerCase() === lower || r.city.toLowerCase() === lower
+        ) ||
+        SEARCH_REGIONS.find(
+          (r) => lower.includes(r.name.toLowerCase()) || lower.includes(r.city.toLowerCase())
+        ) ||
+        null;
+      setActiveRegion(matched);
+      setSearchQuery(cleaned);
+      const filterId = effectiveMode === 'RENT' ? 'rent' : 'sale';
+      setActiveQuickFilter(filterId);
+      const nextFilters =
+        modalFilters.list_type && modalFilters.list_type !== effectiveMode
+          ? switchListingModeFilters(modalFilters, effectiveMode)
+          : { ...modalFilters, list_type: effectiveMode };
+      setModalFilters(nextFilters);
+      if (matched?.center) {
+        mapboxRef.current?.flyToRegion(matched.center, matched.zoom || 11);
+      }
+      fetchHomes(cleaned, filterId, nextFilters, null, {
+        regionOverride: matched,
+        customBoundaryActive: false,
+      });
+      setSheetSnapState(preferredMode);
+    },
+    [activeQuickFilter, modalFilters, fetchHomes, preferredMode]
+  );
+  const handleOpenVoiceSearch = useCallback(() => {
+    triggerSelectionHaptic();
+    setIsVoiceSearchVisible(true);
+  }, []);
   const handleClearSearch = useCallback(() => {
     if (hasCustomBoundary) {
       handleClearCustomBoundary();
@@ -1131,22 +1271,16 @@ function UserAppHomeScreen() {
   }, [hasCustomBoundary, handleClearCustomBoundary, fetchHomes, activeQuickFilter, modalFilters]);
 
   // Unified Imperial Emerald brand accent
-  const isRent = activeQuickFilter === 'rent' || modalFilters.list_type === 'RENT';
+  const isRent = modalFilters.list_type
+    ? modalFilters.list_type === 'RENT'
+    : activeQuickFilter === 'rent';
   const themeColor = colors.brandPrimary;
 
-  // Active filter count for badge
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    if (modalFilters.list_type) count++;
-    if (modalFilters.prop_type) count++;
-    if (modalFilters.bedrooms) count++;
-    if (modalFilters.bathrooms) count++;
-    if (modalFilters.priceRange) count++;
-    if (modalFilters.isVerified) count++;
-    if (modalFilters.hasVideoTour) count++;
-    if (modalFilters.reraOnly) count++;
-    return count;
-  }, [modalFilters]);
+  // Active filter count for badge (excludes listing mode itself)
+  const activeFilterCount = useMemo(
+    () => countActiveFilters(modalFilters),
+    [modalFilters]
+  );
 
   // Status Bar and Safe Area Insets for Stationary Header
   const insets = useSafeAreaInsets();
@@ -1355,6 +1489,7 @@ function UserAppHomeScreen() {
             mapType={mapType}
             onToggleMapType={handleToggleMapType}
             isDrawingMode={isDrawingMode}
+            hasCustomBoundary={hasCustomBoundary}
             onStartDraw={handleStartDraw}
             onRecenter={handleRecenter}
             isSearchSaved={isSearchSaved}
@@ -1412,7 +1547,9 @@ function UserAppHomeScreen() {
               activeOpacity={0.88}
               onPress={() => setIsSearchModalVisible(true)}
             >
-              <Ionicons name="search" size={19} color={colors.inkPrimary} style={{ marginRight: 8 }} />
+              <View style={styles.searchIconWrap}>
+                <SearchBarMagnifierIcon size={21} color={colors.inkSecondary} />
+              </View>
               <Text
                 style={[
                   styles.searchInputText,
@@ -1438,10 +1575,25 @@ function UserAppHomeScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={hasCustomBoundary ? 'Clear custom boundary' : 'Clear search'}
                 >
-                  <Ionicons name="close-circle" size={20} color={colors.inkSecondary} />
+                  <SearchClearCircleIcon
+                    size={24}
+                    backgroundColor={isDark ? '#55666D' : '#768287'}
+                    iconColor={isDark ? '#F2F6F7' : '#FFFFFF'}
+                  />
                 </TouchableOpacity>
               ) : (
-                <Ionicons name="mic-outline" size={19} color={colors.inkMuted} />
+                <TouchableOpacity
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    handleOpenVoiceSearch();
+                  }}
+                  style={styles.clearSearchBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Voice search"
+                >
+                  <Ionicons name="mic-outline" size={20} color={colors.inkSecondary} />
+                </TouchableOpacity>
               )}
             </TouchableOpacity>
 
@@ -1538,27 +1690,7 @@ function UserAppHomeScreen() {
             floating3DStyle,
           ]}
         >
-          <TouchableOpacity
-            style={[
-              styles.floating3DCircle,
-              {
-                backgroundColor: is3D ? colors.brandPrimary : colors.surface,
-                borderColor: is3D ? colors.brandPrimary : colors.borderHairline,
-              },
-              shadows.floating,
-            ]}
-            onPress={handleToggle3D}
-            activeOpacity={0.85}
-          >
-            <Text
-              style={[
-                styles.floating3DText,
-                { color: is3D ? colors.brandForeground : colors.inkPrimary },
-              ]}
-            >
-              3D
-            </Text>
-          </TouchableOpacity>
+          <Map3DFloatingButton is3D={is3D} onPress={handleToggle3D} />
         </Animated.View>
       )}
 
@@ -1590,12 +1722,13 @@ function UserAppHomeScreen() {
             setHasUserMovedMap(false);
             setActiveRegion(region);
             setSearchQuery(region.name);
-            const effectiveMode = listType === 'RENT' ? 'RENT' : 'SALE';
-            if (listType === 'RENT') {
-              setActiveQuickFilter('rent');
-            } else if (listType === 'SALE') {
-              setActiveQuickFilter('sale');
-            }
+            const effectiveMode: FilterListingMode = listType === 'RENT' ? 'RENT' : 'SALE';
+            setActiveQuickFilter(effectiveMode === 'RENT' ? 'rent' : 'sale');
+            const nextFilters =
+              modalFilters.list_type && modalFilters.list_type !== effectiveMode
+                ? switchListingModeFilters(modalFilters, effectiveMode)
+                : { ...modalFilters, list_type: effectiveMode };
+            setModalFilters(nextFilters);
             if (region.center) {
               mapboxRef.current?.flyToRegion(region.center, region.zoom || 11);
             }
@@ -1603,13 +1736,17 @@ function UserAppHomeScreen() {
               latestFetchSeqRef.current += 1;
               hasCompletedInitialRevealRef.current = true;
               const adapted = getPropertiesForMode(region.sampleProperties, effectiveMode) as PropertyItem[];
-              setProperties(adapted);
+              setRawAreaProperties(adapted);
+              const filteredAdapted = adapted.filter((p) =>
+                matchesPropertyFilters(p, nextFilters, effectiveMode)
+              );
+              setProperties(filteredAdapted);
               setIsInitialLaunchLoading(false);
               setLoading(false);
               setIsMapLoading(false);
               setRefreshing(false);
             } else {
-              fetchHomes(region.name, effectiveMode === 'RENT' ? 'rent' : 'sale', modalFilters, null, {
+              fetchHomes(region.name, effectiveMode === 'RENT' ? 'rent' : 'sale', nextFilters, null, {
                 regionOverride: region,
                 customBoundaryActive: false,
               });
@@ -1618,36 +1755,26 @@ function UserAppHomeScreen() {
             setSheetSnapState(preferredMode);
           }}
           onSelectQuery={(queryText, listType) => {
-            setDrawnPolygon(null);
-            setViewportBounds(null);
-            setHasUserMovedMap(false);
-            const matched = SEARCH_REGIONS.find(
-              (r) => r.name.toLowerCase() === queryText.toLowerCase() || r.city.toLowerCase() === queryText.toLowerCase()
-            ) || null;
-            setActiveRegion(matched);
-            setSearchQuery(queryText);
-            const filterId = listType === 'RENT' ? 'rent' : 'sale';
-            if (listType === 'RENT') {
-              setActiveQuickFilter('rent');
-            } else if (listType === 'SALE') {
-              setActiveQuickFilter('sale');
-            }
-            if (matched?.center) {
-              mapboxRef.current?.flyToRegion(matched.center, matched.zoom || 11);
-            }
-            fetchHomes(queryText, filterId, modalFilters, null, {
-              regionOverride: matched,
-              customBoundaryActive: false,
-            });
-            setSheetSnapState(preferredMode);
+            handleApplySearchQuery(queryText, listType);
           }}
+          onOpenVoiceSearch={handleOpenVoiceSearch}
           onListTypeChange={(listType) => {
-            if (listType === 'RENT') {
-              setActiveQuickFilter('rent');
-            } else {
-              setActiveQuickFilter('sale');
-            }
-            setProperties((prev) => getPropertiesForMode(prev, listType) as PropertyItem[]);
+            const effectiveMode: FilterListingMode = listType === 'RENT' ? 'RENT' : 'SALE';
+            setActiveQuickFilter(effectiveMode === 'RENT' ? 'rent' : 'sale');
+            setModalFilters((prev) => switchListingModeFilters(prev, effectiveMode));
+            setRawAreaProperties((prev) => getPropertiesForMode(prev, effectiveMode) as PropertyItem[]);
+            setProperties((prev) => getPropertiesForMode(prev, effectiveMode) as PropertyItem[]);
+          }}
+        />
+      )}
+
+      {/* 7B. Fluid iOS Liquid-Glass Voice Search Modal */}
+      {isVoiceSearchVisible && (
+        <MobileVoiceSearchModal
+          visible={true}
+          onClose={() => setIsVoiceSearchVisible(false)}
+          onSearchResult={(spokenText) => {
+            handleApplySearchQuery(spokenText, isRent ? 'RENT' : 'SALE');
           }}
         />
       )}
@@ -1753,28 +1880,74 @@ function UserAppHomeScreen() {
         </View>
       )}
 
-      {/* 7. Comprehensive Filter Modal Bottom Sheet (mounted only while open) */}
+      {/* 7. Comprehensive Filter Modal Full-Screen Sheet (mounted only while open) */}
       {isFilterModalVisible && (
         <MobileFilterModal
           visible={true}
           onClose={() => setIsFilterModalVisible(false)}
           filters={modalFilters}
+          activeMode={isRent ? 'RENT' : 'SALE'}
+          candidateProperties={filterCandidatePool}
+          searchQuery={searchQuery}
+          regionName={activeRegion?.name}
+          drawnPolygon={drawnPolygon}
           totalMatches={displayedProperties.length}
           onApply={(newFilters) => {
-            setModalFilters(newFilters);
-            if (newFilters.list_type === 'RENT') setActiveQuickFilter('rent');
-            else if (newFilters.list_type === 'SALE') setActiveQuickFilter('sale');
-            fetchHomes(searchQuery, newFilters.list_type === 'SALE' ? 'sale' : newFilters.list_type === 'RENT' ? 'rent' : activeQuickFilter, newFilters, mapBoundsRef.current, {
-              isMapViewport: hasCustomBoundary || !activeRegion,
-              customBoundaryActive: hasCustomBoundary,
-            });
+            const nextMode: FilterListingMode = newFilters.list_type || (isRent ? 'RENT' : 'SALE');
+            const normalizedFilters: MobileFilterState = {
+              ...newFilters,
+              list_type: nextMode,
+            };
+            setModalFilters(normalizedFilters);
+            setActiveQuickFilter(nextMode === 'RENT' ? 'rent' : 'sale');
+            fetchHomes(
+              searchQuery,
+              nextMode === 'RENT' ? 'rent' : 'sale',
+              normalizedFilters,
+              mapBoundsRef.current,
+              {
+                isMapViewport: hasCustomBoundary || !activeRegion,
+                customBoundaryActive: hasCustomBoundary,
+              }
+            );
           }}
           onReset={() => {
-            setModalFilters({});
-            fetchHomes(searchQuery, activeQuickFilter, {}, mapBoundsRef.current, {
-              isMapViewport: hasCustomBoundary || !activeRegion,
-              customBoundaryActive: hasCustomBoundary,
-            });
+            const preservedMode: FilterListingMode = isRent ? 'RENT' : 'SALE';
+            const resetFilters: MobileFilterState = { list_type: preservedMode };
+            setModalFilters(resetFilters);
+            fetchHomes(
+              searchQuery,
+              preservedMode === 'RENT' ? 'rent' : 'sale',
+              resetFilters,
+              mapBoundsRef.current,
+              {
+                isMapViewport: hasCustomBoundary || !activeRegion,
+                customBoundaryActive: hasCustomBoundary,
+              }
+            );
+          }}
+          onSaveSearch={(draftFilters, existingSavedId, liveCount) => {
+            const nextMode: FilterListingMode = draftFilters.list_type || (isRent ? 'RENT' : 'SALE');
+            const normalizedDraft: MobileFilterState = {
+              ...draftFilters,
+              list_type: nextMode,
+            };
+            setModalFilters(normalizedDraft);
+            setActiveQuickFilter(nextMode === 'RENT' ? 'rent' : 'sale');
+            setSaveSearchEditId(existingSavedId);
+            setSaveSearchMatchCount(liveCount);
+            setIsFilterModalVisible(false);
+            fetchHomes(
+              searchQuery,
+              nextMode === 'RENT' ? 'rent' : 'sale',
+              normalizedDraft,
+              mapBoundsRef.current,
+              {
+                isMapViewport: hasCustomBoundary || !activeRegion,
+                customBoundaryActive: hasCustomBoundary,
+              }
+            );
+            setIsSaveSearchModalVisible(true);
           }}
         />
       )}
@@ -1783,14 +1956,19 @@ function UserAppHomeScreen() {
       {isSaveSearchModalVisible && (
         <MobileSaveSearchModal
           visible={true}
-          onClose={() => setIsSaveSearchModalVisible(false)}
+          onClose={() => {
+            setIsSaveSearchModalVisible(false);
+            setSaveSearchEditId(null);
+            setSaveSearchMatchCount(undefined);
+          }}
           searchQuery={searchQuery}
           regionName={activeRegion?.name}
           modalFilters={modalFilters}
           activeQuickFilter={activeQuickFilter}
           drawnPolygon={drawnPolygon}
+          existingSearchId={saveSearchEditId}
+          matchCount={saveSearchMatchCount ?? displayedProperties.length}
           onSaved={(savedItem) => {
-            setIsSearchSaved(true);
             const freqLabel =
               savedItem.notification_frequency === 'DAILY'
                 ? 'Daily digest active'
@@ -1800,7 +1978,7 @@ function UserAppHomeScreen() {
             showSavedSearchToast(savedItem.name, freqLabel);
           }}
           onDeleted={() => {
-            setIsSearchSaved(false);
+            setSaveSearchEditId(null);
           }}
         />
       )}
@@ -1897,13 +2075,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderWidth: 1,
   },
+  searchIconWrap: {
+    marginRight: 10,
+  },
   searchInputText: {
     flex: 1,
     fontSize: 14,
     fontWeight: '600',
   },
   clearSearchBtn: {
-    padding: 4,
+    padding: 2,
+    marginLeft: 6,
   },
   filterCircleButton: {
     width: 48,
@@ -1935,18 +2117,7 @@ const styles = StyleSheet.create({
     top: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 66 : 70,
     right: 16,
     zIndex: 35,
-  },
-  floating3DCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  floating3DText: {
-    fontSize: 13,
-    fontWeight: '900',
+    overflow: 'visible',
   },
   carouselAbsoluteWrap: {
     position: 'absolute',

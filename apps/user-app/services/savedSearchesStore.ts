@@ -1,4 +1,15 @@
-import { SavedSearch, createSavedSearch, getSavedSearches as apiGetSavedSearches, deleteSavedSearch as apiDeleteSavedSearch } from '@repo/api';
+import {
+  SavedSearch,
+  createSavedSearch,
+  updateSavedSearch as apiUpdateSavedSearch,
+  getSavedSearches as apiGetSavedSearches,
+  deleteSavedSearch as apiDeleteSavedSearch,
+} from '@repo/api';
+import {
+  getPersistedSavedSearches,
+  setPersistedSavedSearches,
+} from '../utils/localPersistence';
+import { buildSavedSearchFingerprint } from '../utils/propertyFilters';
 
 export interface SavedSearchItem extends SavedSearch {
   subtitle?: string;
@@ -72,7 +83,12 @@ class SavedSearchesStore {
   private pendingSearchToRun: SavedSearchItem | null = null;
   private onRunListeners: Set<(search: SavedSearchItem) => void> = new Set();
 
-  constructor() {}
+  constructor() {
+    const persisted = getPersistedSavedSearches<SavedSearchItem>();
+    if (persisted !== null) {
+      this.searches = persisted;
+    }
+  }
 
   public getSearches(): SavedSearchItem[] {
     return this.searches;
@@ -86,6 +102,7 @@ class SavedSearchesStore {
   }
 
   private notify() {
+    setPersistedSavedSearches(this.searches);
     const copy = [...this.searches];
     this.listeners.forEach((listener) => {
       try {
@@ -94,6 +111,25 @@ class SavedSearchesStore {
         console.warn('[SavedSearchesStore] Listener error:', e);
       }
     });
+  }
+
+  public findMatchingSavedSearch(
+    query?: string | null,
+    filters?: Record<string, any> | null,
+    polygon?: any
+  ): SavedSearchItem | null {
+    const targetFp = buildSavedSearchFingerprint(query, filters, polygon);
+    for (const item of this.searches) {
+      const itemFp = buildSavedSearchFingerprint(
+        item.query ?? item.search_query,
+        item.filters,
+        item.polygon ?? item.boundary
+      );
+      if (itemFp === targetFp) {
+        return item;
+      }
+    }
+    return null;
   }
 
   public async saveSearch(
@@ -105,9 +141,11 @@ class SavedSearchesStore {
       notificationFrequency?: 'INSTANT' | 'DAILY' | 'NEVER' | string;
       alertNewMatches?: boolean;
       alertPriceDrop?: boolean;
+      matchCount?: number;
       userId?: string | null;
     }
   ): Promise<SavedSearchItem> {
+    const resolvedMatches = data.matchCount ?? 0;
     const newItem: SavedSearchItem = {
       id: `saved_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       user_id: data.userId || null,
@@ -118,7 +156,8 @@ class SavedSearchesStore {
       notification_frequency: data.notificationFrequency || 'INSTANT',
       alert_new_matches: data.alertNewMatches ?? true,
       alert_price_drop: data.alertPriceDrop ?? true,
-      match_count: 0,
+      match_count: resolvedMatches,
+      new_matches_count: resolvedMatches,
       isCustomBoundary: !!(data.polygon && data.polygon.length > 0),
       created_at: new Date().toISOString(),
     };
@@ -138,6 +177,7 @@ class SavedSearchesStore {
         notificationFrequency: newItem.notification_frequency,
         alertNewMatches: newItem.alert_new_matches,
         alertPriceDrop: newItem.alert_price_drop,
+        new_matches_count: resolvedMatches,
       }).then((res) => {
         if (res?.data?.id && res.data.id !== newItem.id) {
           // Update id to remote id
@@ -171,6 +211,12 @@ class SavedSearchesStore {
       return item;
     });
     this.notify();
+
+    if (userId && !id.startsWith('saved_') && !id.startsWith('search-')) {
+      apiUpdateSavedSearch(id, updates, userId).catch((err) => {
+        console.warn('[SavedSearchesStore] Update sync error:', err);
+      });
+    }
   }
 
   public async syncWithRemote(userId?: string | null) {
