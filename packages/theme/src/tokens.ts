@@ -23,6 +23,7 @@ export const TIMINGS = {
   fast: 120,
   dissolve: 140,
   swipeHoldDelay: 80,
+  chromeFade: 210,
 } as const;
 
 export const SPRINGS = {
@@ -33,6 +34,20 @@ export const SPRINGS = {
     mass: 1,
     stiffness: 460,
     damping: 44,
+    overshootClamping: true,
+    energyThreshold: 2e-5,
+  },
+  iosPhotoZoom: {
+    mass: 1,
+    stiffness: 280,
+    damping: 34,
+    overshootClamping: true,
+    energyThreshold: 2e-5,
+  },
+  iosPhotoDismiss: {
+    mass: 1,
+    stiffness: 440,
+    damping: 42,
     overshootClamping: true,
     energyThreshold: 2e-5,
   },

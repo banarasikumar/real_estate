@@ -13,20 +13,20 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { GestureDetector, Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   useSharedValue,
   useAnimatedStyle,
-  withSpring,
   withTiming,
   interpolate,
   Extrapolation,
-  runOnJS,
-  SharedValue,
 } from 'react-native-reanimated';
 import { CategorizedMediaItem, MediaCategory } from '../../types/propertyDetails';
+import { TIMINGS } from '../../theme/tokens';
 import { triggerSelectionHaptic } from '../../utils/haptics';
 import { useAppTheme } from '../../theme/ThemeProvider';
+import { IOSZoomableImage } from '../ui/IOSZoomableImage';
 
 const ALL_CATEGORIES: MediaCategory[] = [
   'All',
@@ -45,193 +45,6 @@ export interface FullScreenPhotoGalleryModalProps {
   initialIndex?: number;
 }
 
-interface ZoomableSlideProps {
-  item: CategorizedMediaItem;
-  isActive: boolean;
-  isZoomed: boolean;
-  screenWidth: number;
-  screenHeight: number;
-  onZoomChange: (zoomed: boolean) => void;
-  onDismiss: () => void;
-  dismissY: SharedValue<number>;
-}
-
-function ZoomableSlide({
-  item,
-  isActive,
-  isZoomed,
-  screenWidth,
-  screenHeight,
-  onZoomChange,
-  onDismiss,
-  dismissY,
-}: ZoomableSlideProps) {
-  const scale = useSharedValue(1);
-  const savedScale = useSharedValue(1);
-  const translateX = useSharedValue(0);
-  const translateY = useSharedValue(0);
-  const savedTranslateX = useSharedValue(0);
-  const savedTranslateY = useSharedValue(0);
-
-  // Reset zoom when slide becomes inactive
-  useEffect(() => {
-    if (!isActive) {
-      scale.value = 1;
-      savedScale.value = 1;
-      translateX.value = 0;
-      translateY.value = 0;
-      savedTranslateX.value = 0;
-      savedTranslateY.value = 0;
-    }
-  }, [isActive, scale, savedScale, translateX, translateY, savedTranslateX, savedTranslateY]);
-
-  // Double tap to toggle zoom 1x <-> 2.5x
-  const doubleTapGesture = useMemo(
-    () =>
-      Gesture.Tap()
-        .numberOfTaps(2)
-        .maxDistance(20)
-        .onEnd(() => {
-          'worklet';
-          if (scale.value > 1.15) {
-            scale.value = withSpring(1, { damping: 16, stiffness: 260 });
-            savedScale.value = 1;
-            translateX.value = withSpring(0, { damping: 16, stiffness: 260 });
-            translateY.value = withSpring(0, { damping: 16, stiffness: 260 });
-            savedTranslateX.value = 0;
-            savedTranslateY.value = 0;
-            runOnJS(onZoomChange)(false);
-          } else {
-            scale.value = withSpring(2.5, { damping: 16, stiffness: 260 });
-            savedScale.value = 2.5;
-            runOnJS(onZoomChange)(true);
-          }
-        }),
-    [onZoomChange, scale, savedScale, translateX, translateY, savedTranslateX, savedTranslateY]
-  );
-
-  // Pinch to zoom (up to 3.5x)
-  const pinchGesture = useMemo(
-    () =>
-      Gesture.Pinch()
-        .onUpdate((e) => {
-          'worklet';
-          const target = savedScale.value * e.scale;
-          scale.value = Math.min(Math.max(target, 0.9), 3.5);
-        })
-        .onEnd(() => {
-          'worklet';
-          if (scale.value <= 1.05) {
-            scale.value = withSpring(1, { damping: 16, stiffness: 260 });
-            savedScale.value = 1;
-            translateX.value = withSpring(0, { damping: 16, stiffness: 260 });
-            translateY.value = withSpring(0, { damping: 16, stiffness: 260 });
-            savedTranslateX.value = 0;
-            savedTranslateY.value = 0;
-            runOnJS(onZoomChange)(false);
-          } else if (scale.value > 3) {
-            scale.value = withSpring(3, { damping: 16, stiffness: 260 });
-            savedScale.value = 3;
-            runOnJS(onZoomChange)(true);
-          } else {
-            savedScale.value = scale.value;
-            runOnJS(onZoomChange)(true);
-          }
-        }),
-    [onZoomChange, scale, savedScale, translateX, translateY, savedTranslateX, savedTranslateY]
-  );
-
-  // Pan while zoomed: locked out when at 1x so horizontal FlatList paging works effortlessly
-  const zoomedPan = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(isZoomed)
-        .onUpdate((e) => {
-          'worklet';
-          const currentScale = scale.value;
-          if (currentScale <= 1.05) return;
-          const maxOffsetX = (screenWidth * (currentScale - 1)) / 2;
-          const maxOffsetY = (screenHeight * 0.5 * (currentScale - 1)) / 2;
-          translateX.value = Math.min(
-            Math.max(savedTranslateX.value + e.translationX, -maxOffsetX),
-            maxOffsetX
-          );
-          translateY.value = Math.min(
-            Math.max(savedTranslateY.value + e.translationY, -maxOffsetY),
-            maxOffsetY
-          );
-        })
-        .onEnd(() => {
-          'worklet';
-          savedTranslateX.value = translateX.value;
-          savedTranslateY.value = translateY.value;
-        }),
-    [
-      isZoomed,
-      scale,
-      screenWidth,
-      screenHeight,
-      translateX,
-      translateY,
-      savedTranslateX,
-      savedTranslateY,
-    ]
-  );
-
-  // Pull down to dismiss when unzoomed: strictly vertical so horizontal swipes never fight it
-  const dismissPan = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(!isZoomed)
-        .activeOffsetY(16)
-        .failOffsetX([-14, 14])
-        .onUpdate((e) => {
-          'worklet';
-          if (e.translationY > 0) {
-            dismissY.value = e.translationY;
-          }
-        })
-        .onEnd((e) => {
-          'worklet';
-          if (e.translationY > 110 || e.velocityY > 750) {
-            dismissY.value = withTiming(screenHeight, { duration: 220 }, () => {
-              runOnJS(onDismiss)();
-            });
-          } else {
-            dismissY.value = withSpring(0, { damping: 18, stiffness: 260 });
-          }
-        }),
-    [isZoomed, dismissY, screenHeight, onDismiss]
-  );
-
-  const composedGesture = useMemo(
-    () => Gesture.Simultaneous(pinchGesture, zoomedPan, dismissPan, doubleTapGesture),
-    [pinchGesture, zoomedPan, dismissPan, doubleTapGesture]
-  );
-
-  const animatedImageStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: translateX.value },
-      { translateY: translateY.value },
-      { scale: scale.value },
-    ],
-  }));
-
-  return (
-    <View style={[styles.slideContainer, { width: screenWidth }]}>
-      <GestureDetector gesture={composedGesture}>
-        <Animated.View style={[styles.imageWrapper, { width: screenWidth }, animatedImageStyle]}>
-          <Image
-            source={{ uri: item.url }}
-            style={{ width: screenWidth, height: screenHeight * 0.65 }}
-            resizeMode="contain"
-          />
-        </Animated.View>
-      </GestureDetector>
-    </View>
-  );
-}
-
 export function FullScreenPhotoGalleryModal({
   visible,
   onClose,
@@ -245,11 +58,13 @@ export function FullScreenPhotoGalleryModal({
   const [selectedCategory, setSelectedCategory] = useState<MediaCategory>('All');
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [isZoomed, setIsZoomed] = useState(false);
+  const [chromeVisible, setChromeVisible] = useState(true);
 
   const mainPagerRef = useRef<FlatList<CategorizedMediaItem>>(null);
   const thumbnailListRef = useRef<FlatList<CategorizedMediaItem>>(null);
 
   const dismissY = useSharedValue(0);
+  const chromeOpacity = useSharedValue(1);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { All: media.length };
@@ -274,7 +89,9 @@ export function FullScreenPhotoGalleryModal({
   useEffect(() => {
     if (visible) {
       dismissY.value = 0;
+      chromeOpacity.value = 1;
       setIsZoomed(false);
+      setChromeVisible(true);
       setSelectedCategory('All');
       const safeIndex = Math.min(Math.max(initialIndex, 0), Math.max(media.length - 1, 0));
       setCurrentIndex(safeIndex);
@@ -297,7 +114,23 @@ export function FullScreenPhotoGalleryModal({
       }, 60);
       return () => clearTimeout(timer);
     }
-  }, [visible, initialIndex, media.length, dismissY]);
+  }, [visible, initialIndex, media.length, dismissY, chromeOpacity]);
+
+  useEffect(() => {
+    chromeOpacity.value = withTiming(chromeVisible ? 1 : 0, {
+      duration: TIMINGS.chromeFade,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [chromeVisible, chromeOpacity]);
+
+  const handleZoomChange = useCallback((zoomed: boolean) => {
+    setIsZoomed(zoomed);
+    setChromeVisible(!zoomed);
+  }, []);
+
+  const handleToggleChrome = useCallback(() => {
+    setChromeVisible((prev) => !prev);
+  }, []);
 
   const handleSelectCategory = useCallback((category: MediaCategory) => {
     triggerSelectionHaptic();
@@ -351,8 +184,13 @@ export function FullScreenPhotoGalleryModal({
   const handleClose = useCallback(() => {
     dismissY.value = 0;
     setIsZoomed(false);
+    setChromeVisible(true);
     onClose();
   }, [dismissY, onClose]);
+
+  const animatedChromeStyle = useAnimatedStyle(() => ({
+    opacity: chromeOpacity.value,
+  }));
 
   const animatedModalContainerStyle = useAnimatedStyle(() => {
     const dy = dismissY.value;
@@ -380,8 +218,60 @@ export function FullScreenPhotoGalleryModal({
 
         <View style={styles.modalBackground}>
           <Animated.View style={[styles.modalInner, animatedModalContainerStyle]}>
-            {/* Top Bar: Close Button & Category Pills */}
-            <View style={[styles.topHeader, { paddingTop: insets.top > 0 ? insets.top + 8 : 20 }]}>
+            {/* Main Fullscreen Horizontal Pager (edge-to-edge under translucent chrome) */}
+            <View style={styles.pagerContainer}>
+              {filteredMedia.length > 0 ? (
+                <FlatList
+                  ref={mainPagerRef}
+                  data={filteredMedia}
+                  keyExtractor={(item, index) => item.id || `fullscreen-photo-${index}`}
+                  horizontal
+                  pagingEnabled
+                  scrollEnabled={!isZoomed}
+                  showsHorizontalScrollIndicator={false}
+                  decelerationRate="fast"
+                  onMomentumScrollEnd={onMomentumScrollEnd}
+                  getItemLayout={(_, index) => ({
+                    length: screenWidth,
+                    offset: screenWidth * index,
+                    index,
+                  })}
+                  onScrollToIndexFailed={(info) => {
+                    setTimeout(() => {
+                      mainPagerRef.current?.scrollToIndex({ index: info.index, animated: false });
+                    }, 50);
+                  }}
+                  renderItem={({ item, index }) => (
+                    <IOSZoomableImage
+                      uri={item.url}
+                      width={screenWidth}
+                      height={screenHeight}
+                      isActive={index === currentIndex}
+                      isZoomed={isZoomed}
+                      onZoomChange={handleZoomChange}
+                      onSingleTap={handleToggleChrome}
+                      onDismiss={handleClose}
+                      dismissY={dismissY}
+                    />
+                  )}
+                />
+              ) : (
+                <View style={styles.emptyContainer}>
+                  <Ionicons name="images-outline" size={48} color="#475569" />
+                  <Text style={styles.emptyText}>No photos found in this category</Text>
+                </View>
+              )}
+            </View>
+
+            {/* Top Bar Overlay: Close Button & Category Pills */}
+            <Animated.View
+              pointerEvents={chromeVisible ? 'box-none' : 'none'}
+              style={[
+                styles.topHeader,
+                { paddingTop: insets.top > 0 ? insets.top + 8 : 20 },
+                animatedChromeStyle,
+              ]}
+            >
               <View style={styles.topActionRow}>
                 <TouchableOpacity
                   onPress={() => {
@@ -461,57 +351,15 @@ export function FullScreenPhotoGalleryModal({
                   );
                 })}
               </ScrollView>
-            </View>
+            </Animated.View>
 
-            {/* Main Fullscreen Horizontal Pager */}
-            <View style={styles.pagerContainer}>
-              {filteredMedia.length > 0 ? (
-                <FlatList
-                  ref={mainPagerRef}
-                  data={filteredMedia}
-                  keyExtractor={(item, index) => item.id || `fullscreen-photo-${index}`}
-                  horizontal
-                  pagingEnabled
-                  scrollEnabled={!isZoomed}
-                  showsHorizontalScrollIndicator={false}
-                  decelerationRate="fast"
-                  onMomentumScrollEnd={onMomentumScrollEnd}
-                  getItemLayout={(_, index) => ({
-                    length: screenWidth,
-                    offset: screenWidth * index,
-                    index,
-                  })}
-                  onScrollToIndexFailed={(info) => {
-                    setTimeout(() => {
-                      mainPagerRef.current?.scrollToIndex({ index: info.index, animated: false });
-                    }, 50);
-                  }}
-                  renderItem={({ item, index }) => (
-                    <ZoomableSlide
-                      item={item}
-                      isActive={index === currentIndex}
-                      isZoomed={isZoomed}
-                      screenWidth={screenWidth}
-                      screenHeight={screenHeight}
-                      onZoomChange={setIsZoomed}
-                      onDismiss={handleClose}
-                      dismissY={dismissY}
-                    />
-                  )}
-                />
-              ) : (
-                <View style={styles.emptyContainer}>
-                  <Ionicons name="images-outline" size={48} color="#475569" />
-                  <Text style={styles.emptyText}>No photos found in this category</Text>
-                </View>
-              )}
-            </View>
-
-            {/* Bottom Area: Photo Caption Overlay + Thumbnail Strip */}
-            <View
+            {/* Bottom Overlay: Photo Caption Overlay + Thumbnail Strip */}
+            <Animated.View
+              pointerEvents={chromeVisible ? 'box-none' : 'none'}
               style={[
                 styles.bottomContainer,
                 { paddingBottom: insets.bottom > 0 ? insets.bottom + 8 : 20 },
+                animatedChromeStyle,
               ]}
             >
               {currentItem && (
@@ -569,7 +417,7 @@ export function FullScreenPhotoGalleryModal({
                   }}
                 />
               )}
-            </View>
+            </Animated.View>
           </Animated.View>
         </View>
       </GestureHandlerRootView>
@@ -588,11 +436,14 @@ const styles = StyleSheet.create({
   modalInner: {
     flex: 1,
     backgroundColor: '#000000',
-    justifyContent: 'space-between',
   },
   topHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     zIndex: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    backgroundColor: 'rgba(0, 0, 0, 0.68)',
   },
   topActionRow: {
     flexDirection: 'row',
@@ -691,16 +542,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  slideContainer: {
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  imageWrapper: {
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   emptyContainer: {
     justifyContent: 'center',
     alignItems: 'center',
@@ -711,8 +552,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   bottomContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
     zIndex: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.82)',
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
     paddingTop: 12,
   },
   captionOverlay: {

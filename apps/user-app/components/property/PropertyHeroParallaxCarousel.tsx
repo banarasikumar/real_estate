@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -15,13 +15,19 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Animated, {
+  Easing,
+  cancelAnimation,
   useSharedValue,
   useAnimatedStyle,
+  useAnimatedReaction,
+  useReducedMotion,
   interpolate,
   Extrapolation,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
+  runOnJS,
   SharedValue,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -36,6 +42,16 @@ import { triggerSelectionHaptic } from '../../utils/haptics';
 
 export const HERO_HEIGHT = 376;
 const MAX_PAGINATION_DOTS = 7;
+const AUTO_PAN_DWELL_MS = 8500;
+const PAN_TOTAL_DURATION_MS = 10500;
+const CROSSFADE_DURATION_MS = 1200;
+const SINGLE_SLIDE_PAN_MS = 11000;
+const DWELL_TO_PAN_RATIO = AUTO_PAN_DWELL_MS / PAN_TOTAL_DURATION_MS;
+const MANUAL_RESUME_DELAY_MS = 4500;
+const OVERSCAN_SCALE_MIN = 1.17;
+const OVERSCAN_SCALE_MAX = 1.2;
+const PAN_TRAVEL_RATIO = 0.06;
+const ACTIVE_PROGRESS_PILL_WIDTH = 24;
 
 export interface PropertyStickyNavBarProps {
   scrollY?: SharedValue<number>;
@@ -356,6 +372,7 @@ export interface PropertyHeroParallaxCarouselProps {
   heroHeight?: number;
   showStickyNav?: boolean;
   pinToTop?: boolean;
+  autoPlayPaused?: boolean;
 }
 
 const DEFAULT_HERO_SLIDES: CategorizedMediaItem[] = [
@@ -371,25 +388,140 @@ interface HeroSlideImageProps {
   width: number;
   height: number;
   isFirst: boolean;
+  isActive: boolean;
+  isPlaying: boolean;
+  isSingleSlide: boolean;
+  reducedMotion: boolean;
+  progressRef: React.MutableRefObject<number>;
   onPress: () => void;
 }
 
-const HeroSlideImage = React.memo<HeroSlideImageProps>(({ url, width, height, isFirst, onPress }) => {
-  return (
-    <TouchableOpacity
-      activeOpacity={0.96}
-      onPress={onPress}
-      style={{ width, height, backgroundColor: '#1C1917' }}
-    >
-      <Image
-        source={{ uri: url }}
-        fadeDuration={isFirst ? 0 : 140}
-        style={{ width, height }}
-        resizeMode="cover"
-      />
-    </TouchableOpacity>
-  );
-});
+const HeroSlideImage = React.memo<HeroSlideImageProps>(
+  ({
+    url,
+    width,
+    height,
+    isFirst,
+    isActive,
+    isPlaying,
+    isSingleSlide,
+    reducedMotion,
+    progressRef,
+    onPress,
+  }) => {
+    const panProgress = useSharedValue(0);
+    const wasActiveRef = useRef(isActive);
+
+    const maxPanPx = Math.max(14, width * PAN_TRAVEL_RATIO);
+    // Consistent Right -> Left camera orbit (+maxPanPx -> -maxPanPx) across every slide
+    const startX = maxPanPx;
+    const endX = -maxPanPx;
+
+    useEffect(() => {
+      if (reducedMotion) {
+        cancelAnimation(panProgress);
+        panProgress.value = 0;
+        wasActiveRef.current = isActive;
+        return;
+      }
+
+      if (!isActive) {
+        cancelAnimation(panProgress);
+        wasActiveRef.current = false;
+        const resetTimer = setTimeout(() => {
+          panProgress.value = 0;
+        }, 380);
+        return () => clearTimeout(resetTimer);
+      }
+
+      const newlyActivated = !wasActiveRef.current;
+      wasActiveRef.current = true;
+
+      if (newlyActivated) {
+        panProgress.value = 0;
+      }
+
+      if (!isPlaying) {
+        cancelAnimation(panProgress);
+        return;
+      }
+
+      if (isSingleSlide) {
+        const current = panProgress.value;
+        const toEndMs = Math.max(500, Math.round((1 - current) * SINGLE_SLIDE_PAN_MS));
+        panProgress.value = withSequence(
+          withTiming(1, { duration: toEndMs, easing: Easing.inOut(Easing.sin) }),
+          withRepeat(
+            withSequence(
+              withTiming(0, {
+                duration: SINGLE_SLIDE_PAN_MS,
+                easing: Easing.inOut(Easing.sin),
+              }),
+              withTiming(1, {
+                duration: SINGLE_SLIDE_PAN_MS,
+                easing: Easing.inOut(Easing.sin),
+              })
+            ),
+            -1,
+            false
+          )
+        );
+        return () => {
+          cancelAnimation(panProgress);
+        };
+      }
+
+      const currentDwell = newlyActivated ? 0 : Math.min(0.98, Math.max(0, progressRef.current));
+      const startPan = currentDwell * DWELL_TO_PAN_RATIO;
+      panProgress.value = startPan;
+      const remainingMs = Math.max(320, Math.round((1 - currentDwell) * AUTO_PAN_DWELL_MS));
+      panProgress.value = withTiming(DWELL_TO_PAN_RATIO, {
+        duration: remainingMs,
+        easing: Easing.linear,
+      });
+
+      return () => {
+        cancelAnimation(panProgress);
+      };
+    }, [isActive, isPlaying, isSingleSlide, reducedMotion, panProgress, progressRef]);
+
+    const animatedPanStyle = useAnimatedStyle(() => {
+      if (reducedMotion) {
+        return {
+          transform: [{ translateX: 0 }, { scale: 1 }],
+        };
+      }
+      const p = panProgress.value;
+      const translateX = interpolate(p, [0, 1], [startX, endX], Extrapolation.CLAMP);
+      const scale = interpolate(
+        p,
+        [0, 1],
+        [OVERSCAN_SCALE_MIN, OVERSCAN_SCALE_MAX],
+        Extrapolation.CLAMP
+      );
+      return {
+        transform: [{ translateX }, { scale }],
+      };
+    }, [reducedMotion, startX, endX]);
+
+    return (
+      <TouchableOpacity
+        activeOpacity={0.96}
+        onPress={onPress}
+        style={{ width, height, backgroundColor: '#1C1917', overflow: 'hidden' }}
+      >
+        <Animated.View style={[{ width, height }, animatedPanStyle]}>
+          <Image
+            source={{ uri: url }}
+            fadeDuration={isFirst ? 0 : 140}
+            style={{ width, height }}
+            resizeMode="cover"
+          />
+        </Animated.View>
+      </TouchableOpacity>
+    );
+  }
+);
 
 HeroSlideImage.displayName = 'HeroSlideImage';
 
@@ -502,28 +634,333 @@ export function PropertyHeroParallaxCarousel({
   heroHeight = HERO_HEIGHT,
   showStickyNav = false,
   pinToTop = false,
+  autoPlayPaused = false,
 }: PropertyHeroParallaxCarouselProps) {
   const { width: screenWidth } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
   const internalScrollY = useSharedValue(0);
   const activeScrollY = scrollY ?? internalScrollY;
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const [userPaused, setUserPaused] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isInIdleCooldown, setIsInIdleCooldown] = useState(false);
+  const [isHeroVisible, setIsHeroVisible] = useState(true);
+  const [outgoingSlide, setOutgoingSlide] = useState<{
+    id: number;
+    url: string;
+    targetIndex: number;
+  } | null>(null);
+
   const carouselRef = useRef<FlatList<any>>(null);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const outgoingSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const outgoingHandledIdRef = useRef<number | null>(null);
+  const dissolveCounterRef = useRef(0);
+  const didUserDragRef = useRef(false);
+  const progressRef = useRef(0);
+  const activeIndexRef = useRef(0);
+
+  const slideProgressSV = useSharedValue(0);
+  const outgoingOpacitySV = useSharedValue(0);
+  const outgoingPanSV = useSharedValue(DWELL_TO_PAN_RATIO);
+  const isHeroVisibleSV = useSharedValue(true);
 
   const mediaList = media && media.length > 0 ? media : DEFAULT_HERO_SLIDES;
   const totalPhotos = mediaList.length;
+  const isSingleSlide = totalPhotos <= 1;
+
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
+
+  useEffect(() => {
+    if (activeIndex >= totalPhotos) {
+      setActiveIndex(0);
+      progressRef.current = 0;
+      slideProgressSV.value = 0;
+    }
+  }, [activeIndex, totalPhotos, slideProgressSV]);
+
+  // Prefetch the next image so cross-dissolves never flash unloaded frames
+  useEffect(() => {
+    if (totalPhotos <= 1) return;
+    const nextUrl = mediaList[(activeIndex + 1) % totalPhotos]?.url;
+    if (nextUrl) {
+      Image.prefetch(nextUrl).catch(() => {});
+    }
+  }, [activeIndex, totalPhotos, mediaList]);
+
+  // Pause when user scrolls down past the hero image without causing per-frame JS work
+  useAnimatedReaction(
+    () => activeScrollY.value < heroHeight * 0.72,
+    (visible, prevVisible) => {
+      if (visible !== prevVisible && visible !== isHeroVisibleSV.value) {
+        isHeroVisibleSV.value = visible;
+        runOnJS(setIsHeroVisible)(visible);
+      }
+    },
+    [activeScrollY, heroHeight, isHeroVisibleSV]
+  );
+
+  const clearResumeTimer = useCallback(() => {
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+  }, []);
+
+  const clearOutgoingSafetyTimer = useCallback(() => {
+    if (outgoingSafetyTimerRef.current) {
+      clearTimeout(outgoingSafetyTimerRef.current);
+      outgoingSafetyTimerRef.current = null;
+    }
+  }, []);
+
+  const cancelOutgoingDissolve = useCallback(() => {
+    clearOutgoingSafetyTimer();
+    outgoingHandledIdRef.current = null;
+    cancelAnimation(outgoingOpacitySV);
+    cancelAnimation(outgoingPanSV);
+    outgoingOpacitySV.value = 0;
+    setOutgoingSlide(null);
+  }, [clearOutgoingSafetyTimer, outgoingOpacitySV, outgoingPanSV]);
+
+  useEffect(() => {
+    return () => {
+      clearResumeTimer();
+      clearOutgoingSafetyTimer();
+      cancelAnimation(slideProgressSV);
+      cancelAnimation(outgoingOpacitySV);
+      cancelAnimation(outgoingPanSV);
+    };
+  }, [clearResumeTimer, clearOutgoingSafetyTimer, slideProgressSV, outgoingOpacitySV, outgoingPanSV]);
+
+  const shouldPlay =
+    !reducedMotion &&
+    !userPaused &&
+    !autoPlayPaused &&
+    !isDragging &&
+    !isInIdleCooldown &&
+    isHeroVisible;
+
+  const finishOutgoingDissolve = useCallback(
+    (dissolveId: number) => {
+      setOutgoingSlide((prev) => (prev && prev.id === dissolveId ? null : prev));
+    },
+    []
+  );
+
+  const commitSlideHandoff = useCallback(
+    (dissolveId: number, targetIndex: number) => {
+      if (outgoingHandledIdRef.current === dissolveId) return;
+      outgoingHandledIdRef.current = dissolveId;
+      clearOutgoingSafetyTimer();
+
+      // Jump FlatList invisibly beneath the live-gliding opaque outgoing slide
+      activeIndexRef.current = targetIndex;
+      progressRef.current = 0;
+      slideProgressSV.value = 0;
+      setActiveIndex(targetIndex);
+      if (screenWidth > 0) {
+        carouselRef.current?.scrollToOffset({
+          offset: targetIndex * screenWidth,
+          animated: false,
+        });
+      } else {
+        carouselRef.current?.scrollToIndex({ index: targetIndex, animated: false });
+      }
+
+      // Smoothly dissolve the still-gliding outgoing slide to reveal the incoming glide
+      outgoingOpacitySV.value = withTiming(
+        0,
+        { duration: CROSSFADE_DURATION_MS, easing: Easing.inOut(Easing.ease) },
+        (finished) => {
+          'worklet';
+          if (finished) {
+            runOnJS(finishOutgoingDissolve)(dissolveId);
+          }
+        }
+      );
+    },
+    [clearOutgoingSafetyTimer, finishOutgoingDissolve, outgoingOpacitySV, screenWidth, slideProgressSV]
+  );
+
+  const advanceToNextSlide = useCallback(() => {
+    if (totalPhotos <= 1) return;
+    const current = activeIndexRef.current;
+    const next = (current + 1) % totalPhotos;
+    const leavingItem = mediaList[current];
+    if (!leavingItem?.url) return;
+
+    dissolveCounterRef.current += 1;
+    const dissolveId = dissolveCounterRef.current;
+    outgoingHandledIdRef.current = null;
+    clearOutgoingSafetyTimer();
+
+    const remainingTailMs = PAN_TOTAL_DURATION_MS - AUTO_PAN_DWELL_MS;
+    outgoingOpacitySV.value = 1;
+    outgoingPanSV.value = DWELL_TO_PAN_RATIO;
+    outgoingPanSV.value = withTiming(1, {
+      duration: remainingTailMs,
+      easing: Easing.linear,
+    });
+
+    setOutgoingSlide({ id: dissolveId, url: leavingItem.url, targetIndex: next });
+    outgoingSafetyTimerRef.current = setTimeout(() => {
+      commitSlideHandoff(dissolveId, next);
+    }, 80);
+  }, [
+    clearOutgoingSafetyTimer,
+    commitSlideHandoff,
+    mediaList,
+    outgoingOpacitySV,
+    outgoingPanSV,
+    totalPhotos,
+  ]);
+
+  // Keep current progress snapshot in JS ref so pause/resume continues smoothly from exact stop point
+  useAnimatedReaction(
+    () => slideProgressSV.value,
+    (val) => {
+      progressRef.current = val;
+    },
+    [slideProgressSV]
+  );
+
+  // Orchestrate the active slide's progress pill + auto-advance timer on the UI thread
+  useEffect(() => {
+    if (!shouldPlay) {
+      cancelAnimation(slideProgressSV);
+      cancelAnimation(outgoingPanSV);
+      return;
+    }
+
+    if (isSingleSlide) {
+      const start = Math.min(0.99, Math.max(0, progressRef.current));
+      const remaining = Math.max(400, Math.round((1 - start) * SINGLE_SLIDE_PAN_MS));
+      slideProgressSV.value = withSequence(
+        withTiming(1, { duration: remaining, easing: Easing.linear }),
+        withRepeat(
+          withSequence(
+            withTiming(0, { duration: SINGLE_SLIDE_PAN_MS, easing: Easing.linear }),
+            withTiming(1, { duration: SINGLE_SLIDE_PAN_MS, easing: Easing.linear })
+          ),
+          -1,
+          false
+        )
+      );
+      return () => {
+        cancelAnimation(slideProgressSV);
+      };
+    }
+
+    const start = Math.min(0.98, Math.max(0, progressRef.current));
+    const remainingMs = Math.max(320, Math.round((1 - start) * AUTO_PAN_DWELL_MS));
+    slideProgressSV.value = start;
+    slideProgressSV.value = withTiming(
+      1,
+      { duration: remainingMs, easing: Easing.linear },
+      (finished) => {
+        'worklet';
+        if (finished) {
+          runOnJS(advanceToNextSlide)();
+        }
+      }
+    );
+
+    return () => {
+      cancelAnimation(slideProgressSV);
+    };
+  }, [shouldPlay, activeIndex, isSingleSlide, slideProgressSV, outgoingPanSV, advanceToNextSlide]);
+
+  const scheduleIdleResume = useCallback(() => {
+    clearResumeTimer();
+    setIsInIdleCooldown(true);
+    resumeTimerRef.current = setTimeout(() => {
+      resumeTimerRef.current = null;
+      setIsInIdleCooldown(false);
+    }, MANUAL_RESUME_DELAY_MS);
+  }, [clearResumeTimer]);
+
+  const handleScrollBeginDrag = useCallback(() => {
+    didUserDragRef.current = true;
+    clearResumeTimer();
+    cancelOutgoingDissolve();
+    setIsDragging(true);
+  }, [cancelOutgoingDissolve, clearResumeTimer]);
+
+  const handleScrollEndDrag = useCallback(() => {
+    setIsDragging(false);
+    if (didUserDragRef.current) {
+      scheduleIdleResume();
+    }
+  }, [scheduleIdleResume]);
 
   const handleCarouselScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       if (screenWidth <= 0) return;
       const offsetX = event.nativeEvent.contentOffset.x;
       const page = Math.max(0, Math.min(totalPhotos - 1, Math.round(offsetX / screenWidth)));
-      if (page !== activeIndex) {
+
+      if (page !== activeIndexRef.current) {
+        progressRef.current = 0;
+        slideProgressSV.value = 0;
         setActiveIndex(page);
       }
     },
-    [activeIndex, screenWidth, totalPhotos]
+    [screenWidth, totalPhotos, slideProgressSV]
   );
+
+  const handleMomentumScrollEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      handleCarouselScroll(event);
+      if (didUserDragRef.current && !isDragging) {
+        didUserDragRef.current = false;
+        scheduleIdleResume();
+      }
+    },
+    [handleCarouselScroll, isDragging, scheduleIdleResume]
+  );
+
+  const handleTogglePlayPause = useCallback(() => {
+    triggerSelectionHaptic();
+    clearResumeTimer();
+    setIsInIdleCooldown(false);
+    setUserPaused((prev) => !prev);
+  }, [clearResumeTimer]);
+
+  const maxPanPx = Math.max(14, screenWidth * PAN_TRAVEL_RATIO);
+  const animatedOutgoingOverlayStyle = useAnimatedStyle(() => ({
+    opacity: outgoingOpacitySV.value,
+  }));
+
+  const animatedOutgoingPanStyle = useAnimatedStyle(() => {
+    const p = outgoingPanSV.value;
+    const translateX = interpolate(p, [0, 1], [maxPanPx, -maxPanPx], Extrapolation.CLAMP);
+    const scale = interpolate(
+      p,
+      [0, 1],
+      [OVERSCAN_SCALE_MIN, OVERSCAN_SCALE_MAX],
+      Extrapolation.CLAMP
+    );
+    return {
+      transform: [{ translateX }, { scale }],
+    };
+  }, [maxPanPx]);
+
+  const animatedActiveDotFillStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateX: interpolate(
+          slideProgressSV.value,
+          [0, 1],
+          [-ACTIVE_PROGRESS_PILL_WIDTH, 0],
+          Extrapolation.CLAMP
+        ),
+      },
+    ],
+  }));
 
   const animatedHeroContainerStyle = useAnimatedStyle(() => {
     const y = activeScrollY.value;
@@ -582,11 +1019,13 @@ export function PropertyHeroParallaxCarousel({
           scrollEventThrottle={16}
           decelerationRate="fast"
           bounces={false}
-          initialNumToRender={1}
-          maxToRenderPerBatch={2}
-          windowSize={2}
+          initialNumToRender={3}
+          maxToRenderPerBatch={3}
+          windowSize={3}
           onScroll={handleCarouselScroll}
-          onMomentumScrollEnd={handleCarouselScroll}
+          onScrollBeginDrag={handleScrollBeginDrag}
+          onScrollEndDrag={handleScrollEndDrag}
+          onMomentumScrollEnd={handleMomentumScrollEnd}
           getItemLayout={(_, index) => ({
             length: screenWidth,
             offset: screenWidth * index,
@@ -598,6 +1037,11 @@ export function PropertyHeroParallaxCarousel({
               width={screenWidth}
               height={heroHeight}
               isFirst={index === 0}
+              isActive={index === activeIndex}
+              isPlaying={shouldPlay}
+              isSingleSlide={isSingleSlide}
+              reducedMotion={reducedMotion}
+              progressRef={progressRef}
               onPress={() => {
                 triggerSelectionHaptic();
                 onOpenGallery?.(index);
@@ -605,6 +1049,30 @@ export function PropertyHeroParallaxCarousel({
             />
           )}
         />
+
+        {/* Overlapping Right -> Left gliding outgoing slide during smooth cross-dissolve */}
+        {outgoingSlide && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { overflow: 'hidden' },
+              animatedOutgoingOverlayStyle,
+            ]}
+          >
+            <Animated.View
+              style={[{ width: screenWidth, height: heroHeight }, animatedOutgoingPanStyle]}
+            >
+              <Image
+                source={{ uri: outgoingSlide.url }}
+                fadeDuration={0}
+                onLoad={() => commitSlideHandoff(outgoingSlide.id, outgoingSlide.targetIndex)}
+                style={{ width: screenWidth, height: heroHeight }}
+                resizeMode="cover"
+              />
+            </Animated.View>
+          </Animated.View>
+        )}
 
         {/* Subtle Scrims */}
         <LinearGradient
@@ -625,6 +1093,18 @@ export function PropertyHeroParallaxCarousel({
           <View style={styles.paginationDotsWrap} pointerEvents="none">
             {Array.from({ length: dotCount }).map((_, idx) => {
               const isActive = idx === activeDotIndex;
+              if (isActive && !reducedMotion) {
+                return (
+                  <View
+                    key={`hero-dot-${idx}`}
+                    style={[styles.paginationDot, styles.paginationDotProgressTrack]}
+                  >
+                    <Animated.View
+                      style={[styles.paginationDotProgressFill, animatedActiveDotFillStyle]}
+                    />
+                  </View>
+                );
+              }
               return (
                 <View
                   key={`hero-dot-${idx}`}
@@ -689,23 +1169,43 @@ export function PropertyHeroParallaxCarousel({
             />
           </ScrollView>
 
-          <TouchableOpacity
-            activeOpacity={0.82}
-            style={styles.counterPill}
-            onPress={handleOpenActiveGallery}
-            accessibilityRole="button"
-            accessibilityLabel={`View all ${totalPhotos} photos`}
-          >
-            <Ionicons
-              name="images-outline"
-              size={12}
-              color="#FFFFFF"
-              style={{ marginRight: 5 }}
-            />
-            <Text style={styles.counterText}>
-              {activeIndex + 1} / {totalPhotos}
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.rightOverlayGroup}>
+            {!reducedMotion && (
+              <TouchableOpacity
+                activeOpacity={0.82}
+                style={styles.playPauseBtn}
+                onPress={handleTogglePlayPause}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityRole="button"
+                accessibilityLabel={userPaused ? 'Play photo slideshow' : 'Pause photo slideshow'}
+              >
+                <Ionicons
+                  name={userPaused ? 'play' : 'pause'}
+                  size={11.5}
+                  color="#FFFFFF"
+                  style={userPaused ? { marginLeft: 1.5 } : undefined}
+                />
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              activeOpacity={0.82}
+              style={styles.counterPill}
+              onPress={handleOpenActiveGallery}
+              accessibilityRole="button"
+              accessibilityLabel={`View all ${totalPhotos} photos`}
+            >
+              <Ionicons
+                name="images-outline"
+                size={12}
+                color="#FFFFFF"
+                style={{ marginRight: 5 }}
+              />
+              <Text style={styles.counterText}>
+                {activeIndex + 1} / {totalPhotos}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </Animated.View>
 
@@ -773,6 +1273,17 @@ const styles = StyleSheet.create({
     width: 16,
     backgroundColor: '#FFFFFF',
   },
+  paginationDotProgressTrack: {
+    width: ACTIVE_PROGRESS_PILL_WIDTH,
+    backgroundColor: 'rgba(255, 255, 255, 0.34)',
+    overflow: 'hidden',
+  },
+  paginationDotProgressFill: {
+    width: ACTIVE_PROGRESS_PILL_WIDTH,
+    height: '100%',
+    borderRadius: 2.5,
+    backgroundColor: '#FFFFFF',
+  },
   paginationDotInactive: {
     width: 5,
     backgroundColor: 'rgba(255, 255, 255, 0.50)',
@@ -820,6 +1331,22 @@ const styles = StyleSheet.create({
   },
   mediaGlassTextDisabled: {
     color: 'rgba(255, 255, 255, 0.50)',
+  },
+  rightOverlayGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  playPauseBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(28, 25, 23, 0.78)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.30)',
   },
   counterPill: {
     flexDirection: 'row',

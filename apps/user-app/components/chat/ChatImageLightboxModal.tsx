@@ -1,20 +1,29 @@
-import React, { useEffect, useRef, useState, type ComponentRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Modal,
   View,
   Text,
-  Image,
   TouchableOpacity,
   ScrollView,
   StyleSheet,
-  Dimensions,
   ActivityIndicator,
   Platform,
-  Pressable,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  useWindowDimensions,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, {
+  Easing,
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
+import { TIMINGS } from '../../theme/tokens';
+import { IOSZoomableImage } from '../ui/IOSZoomableImage';
 import { saveOrShareChatImage } from './chatMediaUtils';
 import type { LightboxImage } from './ChatMediaBubble';
 
@@ -31,24 +40,67 @@ export const ChatImageLightboxModal: React.FC<ChatImageLightboxModalProps> = ({
   initialIndex = 0,
   onClose,
 }) => {
-  const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const pagerRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const lastTapRef = useRef<number>(0);
 
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
-  const [zoomedIndex, setZoomedIndex] = useState<number | null>(null);
+  const [isZoomed, setIsZoomed] = useState(false);
+  const [chromeVisible, setChromeVisible] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  const dismissY = useSharedValue(0);
+  const chromeOpacity = useSharedValue(1);
 
   useEffect(() => {
     if (visible && images.length > 0) {
       const clamped = Math.min(Math.max(0, initialIndex), images.length - 1);
+      dismissY.value = 0;
+      chromeOpacity.value = 1;
       setCurrentIndex(clamped);
-      setZoomedIndex(null);
+      setIsZoomed(false);
+      setChromeVisible(true);
       setTimeout(() => {
         pagerRef.current?.scrollTo({ x: clamped * screenWidth, animated: false });
       }, 30);
     }
-  }, [visible, initialIndex, images.length, screenWidth]);
+  }, [visible, initialIndex, images.length, screenWidth, dismissY, chromeOpacity]);
+
+  useEffect(() => {
+    chromeOpacity.value = withTiming(chromeVisible ? 1 : 0, {
+      duration: TIMINGS.chromeFade,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [chromeVisible, chromeOpacity]);
+
+  const handleClose = useCallback(() => {
+    dismissY.value = 0;
+    setIsZoomed(false);
+    setChromeVisible(true);
+    onClose();
+  }, [dismissY, onClose]);
+
+  const handleZoomChange = useCallback((zoomed: boolean) => {
+    setIsZoomed(zoomed);
+    setChromeVisible(!zoomed);
+  }, []);
+
+  const handleToggleChrome = useCallback(() => {
+    setChromeVisible((prev) => !prev);
+  }, []);
+
+  const animatedModalContainerStyle = useAnimatedStyle(() => {
+    const dy = dismissY.value;
+    const modalScale = interpolate(dy, [0, 320], [1.0, 0.86], Extrapolation.CLAMP);
+    const modalOpacity = interpolate(dy, [0, 320], [1.0, 0.35], Extrapolation.CLAMP);
+    return {
+      transform: [{ translateY: dy }, { scale: modalScale }],
+      opacity: modalOpacity,
+    };
+  });
+
+  const animatedChromeStyle = useAnimatedStyle(() => ({
+    opacity: chromeOpacity.value,
+  }));
 
   if (!visible || images.length === 0) return null;
 
@@ -56,16 +108,10 @@ export const ChatImageLightboxModal: React.FC<ChatImageLightboxModalProps> = ({
 
   const handleMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const idx = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, screenWidth));
-    setCurrentIndex(idx);
-    setZoomedIndex(null);
-  };
-
-  const handleTapImage = (idx: number) => {
-    const now = Date.now();
-    if (now - lastTapRef.current < 280) {
-      setZoomedIndex((prev) => (prev === idx ? null : idx));
+    if (idx !== currentIndex) {
+      setCurrentIndex(idx);
+      setIsZoomed(false);
     }
-    lastTapRef.current = now;
   };
 
   const handleShareSave = async () => {
@@ -81,86 +127,85 @@ export const ChatImageLightboxModal: React.FC<ChatImageLightboxModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
-      <View style={styles.root}>
-        <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.iconButton}
-            onPress={onClose}
-            activeOpacity={0.7}
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={handleClose}
+    >
+      <GestureHandlerRootView style={styles.gestureRoot}>
+        <Animated.View style={[styles.root, animatedModalContainerStyle]}>
+          <ScrollView
+            ref={pagerRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={handleMomentumEnd}
+            scrollEnabled={!isZoomed}
+            style={styles.pager}
           >
-            <Ionicons name="close" size={24} color="#ffffff" />
-          </TouchableOpacity>
-
-          <View style={styles.headerCenter}>
-            <Text style={styles.counterText}>
-              {currentIndex + 1} / {images.length}
-            </Text>
-            <Text style={styles.fileNameText} numberOfLines={1}>
-              {current.fileName}
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.iconButton}
-            onPress={handleShareSave}
-            disabled={saving}
-            activeOpacity={0.7}
-          >
-            {saving ? (
-              <ActivityIndicator size="small" color="#ffffff" />
-            ) : (
-              <Ionicons name="share-outline" size={22} color="#ffffff" />
-            )}
-          </TouchableOpacity>
-        </View>
-
-        <ScrollView
-          ref={pagerRef}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onMomentumScrollEnd={handleMomentumEnd}
-          scrollEnabled={zoomedIndex === null}
-          style={styles.pager}
-        >
-          {images.map((item, idx) => {
-            const isDoubleTapped = zoomedIndex === idx;
-            return (
-              <ScrollView
+            {images.map((item, idx) => (
+              <IOSZoomableImage
                 key={`${item.url}-${idx}`}
-                style={{ width: screenWidth, height: screenHeight }}
-                contentContainerStyle={styles.zoomContent}
-                maximumZoomScale={4}
-                minimumZoomScale={1}
-                showsHorizontalScrollIndicator={false}
-                showsVerticalScrollIndicator={false}
-                centerContent
-              >
-                <Pressable onPress={() => handleTapImage(idx)}>
-                  <Image
-                    source={{ uri: item.url }}
-                    style={[
-                      {
-                        width: screenWidth,
-                        height: screenHeight * 0.74,
-                      },
-                      isDoubleTapped && { transform: [{ scale: 1.85 }] },
-                    ]}
-                    resizeMode="contain"
-                  />
-                </Pressable>
-              </ScrollView>
-            );
-          })}
-        </ScrollView>
+                uri={item.url}
+                width={screenWidth}
+                height={screenHeight}
+                isActive={idx === currentIndex}
+                isZoomed={isZoomed}
+                onZoomChange={handleZoomChange}
+                onSingleTap={handleToggleChrome}
+                onDismiss={handleClose}
+                dismissY={dismissY}
+              />
+            ))}
+          </ScrollView>
 
-        {Boolean(current.caption) && (
-          <View style={styles.captionBar}>
-            <Text style={styles.captionText}>{current.caption}</Text>
-          </View>
-        )}
-      </View>
+          <Animated.View
+            pointerEvents={chromeVisible ? 'box-none' : 'none'}
+            style={[styles.header, animatedChromeStyle]}
+          >
+            <TouchableOpacity
+              style={styles.iconButton}
+              onPress={handleClose}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="close" size={24} color="#ffffff" />
+            </TouchableOpacity>
+
+            <View style={styles.headerCenter}>
+              <Text style={styles.counterText}>
+                {currentIndex + 1} / {images.length}
+              </Text>
+              <Text style={styles.fileNameText} numberOfLines={1}>
+                {current.fileName}
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              style={styles.iconButton}
+              onPress={handleShareSave}
+              disabled={saving}
+              activeOpacity={0.7}
+            >
+              {saving ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Ionicons name="share-outline" size={22} color="#ffffff" />
+              )}
+            </TouchableOpacity>
+          </Animated.View>
+
+          {Boolean(current.caption) && (
+            <Animated.View
+              pointerEvents={chromeVisible ? 'box-none' : 'none'}
+              style={[styles.captionBar, animatedChromeStyle]}
+            >
+              <Text style={styles.captionText}>{current.caption}</Text>
+            </Animated.View>
+          )}
+        </Animated.View>
+      </GestureHandlerRootView>
     </Modal>
   );
 };
@@ -168,6 +213,10 @@ export const ChatImageLightboxModal: React.FC<ChatImageLightboxModalProps> = ({
 export default ChatImageLightboxModal;
 
 const styles = StyleSheet.create({
+  gestureRoot: {
+    flex: 1,
+    backgroundColor: '#000000',
+  },
   root: {
     flex: 1,
     backgroundColor: '#000000',
@@ -212,16 +261,12 @@ const styles = StyleSheet.create({
   pager: {
     flex: 1,
   },
-  zoomContent: {
-    flexGrow: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   captionBar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
+    zIndex: 20,
     backgroundColor: 'rgba(0, 0, 0, 0.65)',
     paddingHorizontal: 20,
     paddingTop: 14,

@@ -20,6 +20,7 @@ import {
   Layers,
   Sparkles,
   Play,
+  Pause,
   Glasses,
   CheckCircle2,
   Award,
@@ -30,6 +31,7 @@ import {
   Grid3X3,
 } from 'lucide-react';
 import { DisplayCurrency, formatPriceInCurrency, parsePriceNumber } from '../../utils/formatters';
+import IOSZoomableWebStage, { type ExternalZoomCommand } from '../ui/IOSZoomableWebStage';
 
 export interface VideoMediaEntry {
   url: string;
@@ -137,6 +139,124 @@ function sanitizeVirtualTourUrl(rawUrl?: string): string | null {
   }
 }
 
+const AUTO_PAN_DWELL_MS = 8500;
+const MANUAL_RESUME_DELAY_MS = 4500;
+
+interface KenBurnsSlotState {
+  index: number;
+  gen: number;
+  mode: 'auto' | 'manual';
+}
+
+interface KenBurnsHeroStageProps {
+  mediaList: MediaItem[];
+  activeSlot: 0 | 1;
+  slots: [KenBurnsSlotState, KenBurnsSlotState];
+  isPlaying: boolean;
+  isSingleSlide: boolean;
+  reducedMotion: boolean;
+  progressGen: number;
+  onMouseEnter: () => void;
+  onMouseLeave: () => void;
+  onActivate: () => void;
+  ariaLabel?: string;
+  className?: string;
+  children?: React.ReactNode;
+}
+
+function KenBurnsHeroStage({
+  mediaList,
+  activeSlot,
+  slots,
+  isPlaying,
+  isSingleSlide,
+  reducedMotion,
+  progressGen,
+  onMouseEnter,
+  onMouseLeave,
+  onActivate,
+  ariaLabel = 'Open property photo gallery',
+  className = '',
+  children,
+}: KenBurnsHeroStageProps) {
+  const hasTransitioned = slots[0].gen > 0 || slots[1].gen > 0;
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={ariaLabel}
+      onClick={onActivate}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onActivate();
+        }
+      }}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      className={`relative overflow-hidden bg-[#161A1B] cursor-pointer focus:outline-none ${className}`}
+    >
+      {([0, 1] as const).map((slotIdx) => {
+        const isFront = slotIdx === activeSlot;
+        if (!isFront && !hasTransitioned) return null;
+
+        const slot = slots[slotIdx];
+        const item = mediaList[slot.index] || mediaList[0];
+        if (!item) return null;
+
+        const panAnimClass = reducedMotion
+          ? ''
+          : isSingleSlide
+          ? 'animate-pdp-kenburns-pingpong'
+          : 'animate-pdp-kenburns-rtl';
+
+        const crossFadeClass =
+          isFront && slot.gen > 0 && !reducedMotion
+            ? slot.mode === 'manual'
+              ? 'animate-pdp-crossfade-manual'
+              : 'animate-pdp-crossfade-in'
+            : '';
+
+        return (
+          <div
+            key={`kb-slot-${slotIdx}-${slot.gen}`}
+            aria-hidden={!isFront}
+            className={`absolute inset-0 overflow-hidden pointer-events-none ${crossFadeClass}`}
+            style={{ zIndex: isFront ? 2 : 1 }}
+          >
+            <img
+              src={item.url}
+              alt={isFront ? item.label : ''}
+              draggable={false}
+              className={`w-full h-full object-cover ${panAnimClass}`}
+              style={{
+                animationPlayState: isPlaying ? 'running' : 'paused',
+              }}
+              loading={slotIdx === 0 && slot.gen === 0 ? 'eager' : 'lazy'}
+            />
+          </div>
+        );
+      })}
+
+      {!reducedMotion && !isSingleSlide && (
+        <div
+          aria-hidden="true"
+          className="absolute bottom-0 inset-x-0 h-[2.5px] bg-white/15 pointer-events-none z-20"
+        >
+          <div
+            key={`kb-progress-${progressGen}`}
+            className="h-full w-full bg-[#38BAC8] animate-pdp-progress"
+            style={{ animationPlayState: isPlaying ? 'running' : 'paused' }}
+          />
+        </div>
+      )}
+
+      {children}
+    </div>
+  );
+}
+
 export default function TabbedMediaViewer({
   images,
   videoUrls = [],
@@ -153,6 +273,18 @@ export default function TabbedMediaViewer({
     'photos' | 'video' | 'panorama' | 'floorplan' | 'virtualtour'
   >('photos');
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [activeSlot, setActiveSlot] = useState<0 | 1>(0);
+  const [slots, setSlots] = useState<[KenBurnsSlotState, KenBurnsSlotState]>([
+    { index: 0, gen: 0, mode: 'auto' },
+    { index: 0, gen: 0, mode: 'auto' },
+  ]);
+  const [userPaused, setUserPaused] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isInIdleCooldown, setIsInIdleCooldown] = useState(false);
+  const [isTabHidden, setIsTabHidden] = useState(false);
+  const [isHeroInView, setIsHeroInView] = useState(true);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
   const [activeVideoIdx, setActiveVideoIdx] = useState(0);
   const [activePanoIdx, setActivePanoIdx] = useState(0);
   const [panoOffset, setPanoOffset] = useState(50);
@@ -160,10 +292,24 @@ export default function TabbedMediaViewer({
   const panoDraggingRef = useRef(false);
   const panoLastXRef = useRef(0);
 
+  const heroObserverRef = useRef<HTMLDivElement>(null);
+  const thumbStripRef = useRef<HTMLDivElement>(null);
+  const thumbBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const genCounterRef = useRef(0);
+  const currentIndexRef = useRef(0);
+  const activeSlotRef = useRef<0 | 1>(0);
+  const elapsedBeforePauseRef = useRef(0);
+  const playStartedAtRef = useRef<number | null>(null);
+  const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const idleResumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [lightboxCategory, setLightboxCategory] = useState<RoomCategory>('All');
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [lightboxZoom, setLightboxZoom] = useState(false);
+  const [lightboxChromeVisible, setLightboxChromeVisible] = useState(true);
+  const [lightboxZoomCmd, setLightboxZoomCmd] = useState<ExternalZoomCommand | null>(null);
+  const zoomCmdCounterRef = useRef(0);
   const [floorPlanZoom, setFloorPlanZoom] = useState(false);
   const [is3DWalkthroughOpen, setIs3DWalkthroughOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -172,6 +318,48 @@ export default function TabbedMediaViewer({
   useEffect(() => {
     setIsMounted(true);
   }, []);
+
+  useEffect(() => {
+    currentIndexRef.current = currentIndex;
+  }, [currentIndex]);
+
+  useEffect(() => {
+    activeSlotRef.current = activeSlot;
+  }, [activeSlot]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVisChange = () => {
+      setIsTabHidden(document.visibilityState === 'hidden');
+    };
+    onVisChange();
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => document.removeEventListener('visibilitychange', onVisChange);
+  }, []);
+
+  useEffect(() => {
+    const el = heroObserverRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setIsHeroInView(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.15 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeTab]);
 
   const safeTourUrl = useMemo(() => sanitizeVirtualTourUrl(virtualTourUrl), [virtualTourUrl]);
 
@@ -208,20 +396,149 @@ export default function TabbedMediaViewer({
     return mediaList.filter((item) => item.category === lightboxCategory);
   }, [mediaList, lightboxCategory]);
 
+  const isSingleSlide = mediaList.length <= 1;
+  const isPlaying =
+    !prefersReducedMotion &&
+    !userPaused &&
+    !isHovered &&
+    !isInIdleCooldown &&
+    !isTabHidden &&
+    isHeroInView &&
+    activeTab === 'photos' &&
+    !isLightboxOpen &&
+    !is3DWalkthroughOpen;
+
+  const goToPhotoIndex = useCallback(
+    (rawIndex: number, mode: 'auto' | 'manual' = 'manual') => {
+      if (mediaList.length === 0) return;
+      const normalized = ((rawIndex % mediaList.length) + mediaList.length) % mediaList.length;
+      if (normalized === currentIndexRef.current) return;
+
+      genCounterRef.current += 1;
+      const nextGen = genCounterRef.current;
+      const nextSlot: 0 | 1 = activeSlotRef.current === 0 ? 1 : 0;
+
+      elapsedBeforePauseRef.current = 0;
+      playStartedAtRef.current = null;
+      currentIndexRef.current = normalized;
+      activeSlotRef.current = nextSlot;
+
+      setSlots((prev) => {
+        const updated: [KenBurnsSlotState, KenBurnsSlotState] = [prev[0], prev[1]];
+        updated[nextSlot] = { index: normalized, gen: nextGen, mode };
+        return updated;
+      });
+      setActiveSlot(nextSlot);
+      setCurrentIndex(normalized);
+    },
+    [mediaList.length]
+  );
+
+  // Keep currentIndex bounded if mediaList changes
+  useEffect(() => {
+    if (currentIndex >= mediaList.length) {
+      goToPhotoIndex(0, 'manual');
+    }
+  }, [currentIndex, mediaList.length, goToPhotoIndex]);
+
+  // Preload upcoming slide photo so cross-dissolves never flash unloaded frames
+  useEffect(() => {
+    if (typeof window === 'undefined' || activeTab !== 'photos' || mediaList.length <= 1) return;
+    const nextUrl = mediaList[(currentIndex + 1) % mediaList.length]?.url;
+    if (!nextUrl) return;
+    const preload = new window.Image();
+    preload.src = nextUrl;
+  }, [activeTab, currentIndex, mediaList]);
+
+  // Keep active thumbnail smoothly centered horizontally without scrolling page vertically
+  useEffect(() => {
+    const strip = thumbStripRef.current;
+    const btn = thumbBtnRefs.current[currentIndex];
+    if (!strip || !btn) return;
+    const targetLeft = btn.offsetLeft - strip.clientWidth / 2 + btn.clientWidth / 2;
+    strip.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+  }, [currentIndex]);
+
+  // Synchronize Option A auto-advance timer with CSS animation play/pause state
+  useEffect(() => {
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+
+    if (!isPlaying || isSingleSlide) {
+      if (playStartedAtRef.current !== null) {
+        elapsedBeforePauseRef.current = Math.min(
+          AUTO_PAN_DWELL_MS,
+          elapsedBeforePauseRef.current + (Date.now() - playStartedAtRef.current)
+        );
+        playStartedAtRef.current = null;
+      }
+      return;
+    }
+
+    const remainingMs = Math.max(250, AUTO_PAN_DWELL_MS - elapsedBeforePauseRef.current);
+    playStartedAtRef.current = Date.now();
+    autoAdvanceTimerRef.current = setTimeout(() => {
+      autoAdvanceTimerRef.current = null;
+      elapsedBeforePauseRef.current = 0;
+      playStartedAtRef.current = null;
+      goToPhotoIndex(currentIndexRef.current + 1, 'auto');
+    }, remainingMs);
+
+    return () => {
+      if (autoAdvanceTimerRef.current) {
+        clearTimeout(autoAdvanceTimerRef.current);
+        autoAdvanceTimerRef.current = null;
+      }
+    };
+  }, [isPlaying, isSingleSlide, currentIndex, goToPhotoIndex]);
+
+  useEffect(() => {
+    return () => {
+      if (idleResumeTimerRef.current) {
+        clearTimeout(idleResumeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerManualIdleCooldown = useCallback(() => {
+    if (idleResumeTimerRef.current) {
+      clearTimeout(idleResumeTimerRef.current);
+    }
+    setIsInIdleCooldown(true);
+    idleResumeTimerRef.current = setTimeout(() => {
+      idleResumeTimerRef.current = null;
+      setIsInIdleCooldown(false);
+    }, MANUAL_RESUME_DELAY_MS);
+  }, []);
+
+  const handleTogglePlayPause = useCallback((e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (idleResumeTimerRef.current) {
+      clearTimeout(idleResumeTimerRef.current);
+      idleResumeTimerRef.current = null;
+    }
+    setIsInIdleCooldown(false);
+    setUserPaused((prev) => !prev);
+  }, []);
+
   const handlePrevPhoto = useCallback(
     (e?: React.MouseEvent) => {
       e?.stopPropagation();
-      setCurrentIndex((prev) => (prev === 0 ? mediaList.length - 1 : prev - 1));
+      triggerManualIdleCooldown();
+      goToPhotoIndex(currentIndexRef.current - 1, 'manual');
     },
-    [mediaList.length]
+    [goToPhotoIndex, triggerManualIdleCooldown]
   );
 
   const handleNextPhoto = useCallback(
     (e?: React.MouseEvent) => {
       e?.stopPropagation();
-      setCurrentIndex((prev) => (prev === mediaList.length - 1 ? 0 : prev + 1));
+      triggerManualIdleCooldown();
+      goToPhotoIndex(currentIndexRef.current + 1, 'manual');
     },
-    [mediaList.length]
+    [goToPhotoIndex, triggerManualIdleCooldown]
   );
 
   const openLightbox = useCallback(
@@ -236,6 +553,8 @@ export default function TabbedMediaViewer({
         setLightboxIndex(foundIdx >= 0 ? foundIdx : 0);
       }
       setLightboxZoom(false);
+      setLightboxChromeVisible(true);
+      setLightboxZoomCmd(null);
       setIsLightboxOpen(true);
     },
     [currentIndex, mediaList]
@@ -244,13 +563,29 @@ export default function TabbedMediaViewer({
   const closeLightbox = useCallback(() => {
     setIsLightboxOpen(false);
     setLightboxZoom(false);
+    setLightboxChromeVisible(true);
+    setLightboxZoomCmd(null);
   }, []);
+
+  const handleLightboxZoomChange = useCallback((zoomed: boolean) => {
+    setLightboxZoom(zoomed);
+    setLightboxChromeVisible(!zoomed);
+  }, []);
+
+  const handleToggleLightboxZoomBtn = useCallback(() => {
+    zoomCmdCounterRef.current += 1;
+    setLightboxZoomCmd({
+      id: zoomCmdCounterRef.current,
+      targetScale: lightboxZoom ? 1 : 2.5,
+    });
+  }, [lightboxZoom]);
 
   const handleLightboxPrev = useCallback(
     (e?: React.MouseEvent) => {
       e?.stopPropagation();
       setLightboxIndex((prev) => (prev === 0 ? lightboxMediaList.length - 1 : prev - 1));
       setLightboxZoom(false);
+      setLightboxChromeVisible(true);
     },
     [lightboxMediaList.length]
   );
@@ -260,6 +595,7 @@ export default function TabbedMediaViewer({
       e?.stopPropagation();
       setLightboxIndex((prev) => (prev === lightboxMediaList.length - 1 ? 0 : prev + 1));
       setLightboxZoom(false);
+      setLightboxChromeVisible(true);
     },
     [lightboxMediaList.length]
   );
@@ -404,46 +740,73 @@ export default function TabbedMediaViewer({
 
       {/* 2. TAB CONTENT: PHOTOS — 5-Photo Editorial Mosaic on Desktop, Carousel on Mobile */}
       {activeTab === 'photos' && (
-        <div className="flex flex-col gap-3">
-          {/* Desktop 5-Photo Editorial Mosaic (Airbnb Grade) */}
+        <div ref={heroObserverRef} className="flex flex-col gap-3">
+          {/* Desktop 5-Photo Editorial Mosaic (Airbnb Grade + Ken Burns Hero Stage) */}
           {mosaicPhotos.length >= 3 ? (
             <div className="hidden lg:block relative rounded-2xl overflow-hidden border border-[#E4DDD2] dark:border-[#2A393F] bg-[#161A1B] shadow-lg">
               <div className="grid grid-cols-4 grid-rows-2 gap-2 h-[470px]">
                 {/* Left 2x2 Hero Frame */}
-                <button
-                  type="button"
-                  onClick={() => openLightbox(0)}
-                  className="col-span-2 row-span-2 relative overflow-hidden group cursor-pointer focus:outline-none"
+                <KenBurnsHeroStage
+                  mediaList={mediaList}
+                  activeSlot={activeSlot}
+                  slots={slots}
+                  isPlaying={isPlaying}
+                  isSingleSlide={isSingleSlide}
+                  reducedMotion={prefersReducedMotion}
+                  progressGen={slots[activeSlot].gen}
+                  onMouseEnter={() => setIsHovered(true)}
+                  onMouseLeave={() => setIsHovered(false)}
+                  onActivate={() => openLightbox(currentIndex)}
+                  ariaLabel={`Open photo gallery — ${currentPhoto.label}`}
+                  className="col-span-2 row-span-2 group"
                 >
-                  <img
-                    src={mosaicPhotos[0].url}
-                    alt={mosaicPhotos[0].label}
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/20 pointer-events-none" />
-                  <div className="absolute top-4 left-4 flex items-center gap-2">
-                    <span className="backdrop-blur-md bg-[#161A1B]/75 text-white text-xs font-semibold px-3 py-1.5 rounded-full border border-white/15 flex items-center gap-1.5">
-                      <Camera className="w-3.5 h-3.5" />
-                      {mediaList.length} Photos
-                    </span>
-                    {verified && (
-                      <span className="backdrop-blur-md bg-[#1F6B52]/90 text-white text-xs font-bold px-3 py-1.5 rounded-full border border-[#3AC494]/40 flex items-center gap-1.5">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#3AC494]" />
-                        Verified Luxury
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/25 pointer-events-none z-10" />
+                  <div className="absolute top-4 left-4 right-4 flex items-center justify-between gap-2 z-20 pointer-events-none">
+                    <div className="flex items-center gap-2">
+                      <span className="backdrop-blur-md bg-[#161A1B]/75 text-white text-xs font-semibold px-3 py-1.5 rounded-full border border-white/15 flex items-center gap-1.5">
+                        <Camera className="w-3.5 h-3.5" />
+                        {mediaList.length} Photos
                       </span>
-                    )}
+                      {verified && (
+                        <span className="backdrop-blur-md bg-[#1F6B52]/90 text-white text-xs font-bold px-3 py-1.5 rounded-full border border-[#3AC494]/40 flex items-center gap-1.5">
+                          <ShieldCheck className="w-3.5 h-3.5 text-[#3AC494]" />
+                          Verified Luxury
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pointer-events-auto">
+                      {!prefersReducedMotion && (
+                        <button
+                          type="button"
+                          onClick={handleTogglePlayPause}
+                          aria-label={userPaused ? 'Play photo slideshow' : 'Pause photo slideshow'}
+                          className="w-8 h-8 rounded-full backdrop-blur-md bg-[#161A1B]/75 hover:bg-[#161A1B]/95 text-white border border-white/20 flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                        >
+                          {userPaused ? (
+                            <Play className="w-3.5 h-3.5 translate-x-[1px]" />
+                          ) : (
+                            <Pause className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
+                      <span className="backdrop-blur-md bg-[#161A1B]/75 text-white text-xs font-semibold px-3 py-1.5 rounded-full border border-white/15 tabular-nums">
+                        {currentIndex + 1} / {mediaList.length}
+                      </span>
+                    </div>
                   </div>
-                  <div className="absolute bottom-4 left-4 text-left">
+                  <div className="absolute bottom-4 left-4 right-4 text-left z-20 pointer-events-none">
                     <span className="text-[10px] font-bold uppercase tracking-widest text-[#D9A760]">
-                      {mosaicPhotos[0].category}
+                      {currentPhoto.category}
                     </span>
-                    <p className="text-sm font-semibold text-white">{mosaicPhotos[0].label}</p>
+                    <p className="text-sm font-semibold text-white truncate">{currentPhoto.label}</p>
                   </div>
-                </button>
+                </KenBurnsHeroStage>
 
                 {/* Right 4 Mosaic Tiles (or 2 tall if 3 photos) */}
                 {mosaicPhotos.slice(1, 5).map((item, idx) => {
                   const actualIdx = idx + 1;
+                  const isActiveTile = actualIdx === currentIndex;
                   const spanClass =
                     mosaicPhotos.length === 3
                       ? 'col-span-2 row-span-1'
@@ -456,14 +819,20 @@ export default function TabbedMediaViewer({
                       key={`${item.url}-${actualIdx}`}
                       type="button"
                       onClick={() => openLightbox(actualIdx)}
-                      className={`${spanClass} relative overflow-hidden group cursor-pointer focus:outline-none`}
+                      className={`${spanClass} relative overflow-hidden group cursor-pointer focus:outline-none ${
+                        isActiveTile ? 'ring-2 ring-inset ring-[#38BAC8]' : ''
+                      }`}
                     >
                       <img
                         src={item.url}
                         alt={item.label}
                         className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                       />
-                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors" />
+                      <div
+                        className={`absolute inset-0 transition-colors ${
+                          isActiveTile ? 'bg-black/0' : 'bg-black/0 group-hover:bg-black/20'
+                        }`}
+                      />
                     </button>
                   );
                 })}
@@ -483,21 +852,25 @@ export default function TabbedMediaViewer({
 
           {/* Mobile / Tablet Carousel (also Desktop fallback when < 3 photos) */}
           <div className={mosaicPhotos.length >= 3 ? 'lg:hidden flex flex-col gap-3' : 'flex flex-col gap-3'}>
-            <div
-              onClick={() => openLightbox(currentIndex)}
-              className="group relative w-full aspect-[16/10] md:aspect-[21/9] min-h-[320px] sm:min-h-[420px] max-h-[540px] rounded-2xl overflow-hidden bg-[#161A1B] shadow-xl border border-[#E4DDD2] dark:border-[#2A393F] cursor-pointer select-none"
+            <KenBurnsHeroStage
+              mediaList={mediaList}
+              activeSlot={activeSlot}
+              slots={slots}
+              isPlaying={isPlaying}
+              isSingleSlide={isSingleSlide}
+              reducedMotion={prefersReducedMotion}
+              progressGen={slots[activeSlot].gen}
+              onMouseEnter={() => setIsHovered(true)}
+              onMouseLeave={() => setIsHovered(false)}
+              onActivate={() => openLightbox(currentIndex)}
+              ariaLabel={`Open photo gallery — ${currentPhoto.label}`}
+              className="group w-full aspect-[16/10] md:aspect-[21/9] min-h-[320px] sm:min-h-[420px] max-h-[540px] rounded-2xl shadow-xl border border-[#E4DDD2] dark:border-[#2A393F] select-none"
             >
-              <img
-                src={currentPhoto.url}
-                alt={currentPhoto.label}
-                className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.015]"
-                loading="eager"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/35 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/35 pointer-events-none z-10" />
 
-              <div className="absolute top-4 inset-x-4 flex items-center justify-between pointer-events-none z-10">
+              <div className="absolute top-4 inset-x-4 flex items-center justify-between pointer-events-none z-20">
                 <div className="flex items-center gap-2 pointer-events-auto">
-                  <div className="backdrop-blur-xl bg-black/50 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full border border-white/20 shadow-lg flex items-center gap-2">
+                  <div className="backdrop-blur-xl bg-black/50 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full border border-white/20 shadow-lg flex items-center gap-2 tabular-nums">
                     <Camera className="w-3.5 h-3.5" />
                     <span>
                       {currentIndex + 1} / {mediaList.length}
@@ -511,17 +884,35 @@ export default function TabbedMediaViewer({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openLightbox(currentIndex);
-                  }}
-                  className="pointer-events-auto backdrop-blur-xl bg-black/50 hover:bg-black/75 active:scale-95 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full border border-white/20 shadow-lg flex items-center gap-2 transition-all cursor-pointer"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Fullscreen</span>
-                </button>
+                <div className="flex items-center gap-2 pointer-events-auto">
+                  {!prefersReducedMotion && (
+                    <button
+                      type="button"
+                      onClick={handleTogglePlayPause}
+                      aria-label={userPaused ? 'Play photo slideshow' : 'Pause photo slideshow'}
+                      className="w-8 h-8 rounded-full backdrop-blur-xl bg-black/50 hover:bg-black/75 active:scale-95 text-white flex items-center justify-center border border-white/20 shadow-lg transition-all cursor-pointer"
+                    >
+                      {userPaused ? (
+                        <Play className="w-3.5 h-3.5 translate-x-[1px]" />
+                      ) : (
+                        <Pause className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    aria-label="Open fullscreen gallery"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openLightbox(currentIndex);
+                    }}
+                    className="backdrop-blur-xl bg-black/50 hover:bg-black/75 active:scale-95 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full border border-white/20 shadow-lg flex items-center gap-2 transition-all cursor-pointer"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Fullscreen</span>
+                  </button>
+                </div>
               </div>
 
               {mediaList.length > 1 && (
@@ -530,7 +921,7 @@ export default function TabbedMediaViewer({
                     type="button"
                     onClick={handlePrevPhoto}
                     aria-label="Previous photo"
-                    className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full backdrop-blur-xl bg-black/45 hover:bg-black/80 text-white flex items-center justify-center border border-white/25 shadow-xl transition-all z-10 cursor-pointer"
+                    className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full backdrop-blur-xl bg-black/45 hover:bg-black/80 text-white flex items-center justify-center border border-white/25 shadow-xl transition-all z-20 cursor-pointer"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -538,14 +929,14 @@ export default function TabbedMediaViewer({
                     type="button"
                     onClick={handleNextPhoto}
                     aria-label="Next photo"
-                    className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full backdrop-blur-xl bg-black/45 hover:bg-black/80 text-white flex items-center justify-center border border-white/25 shadow-xl transition-all z-10 cursor-pointer"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full backdrop-blur-xl bg-black/45 hover:bg-black/80 text-white flex items-center justify-center border border-white/25 shadow-xl transition-all z-20 cursor-pointer"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
                 </>
               )}
 
-              <div className="absolute bottom-4 inset-x-4 flex items-center justify-between pointer-events-none z-10">
+              <div className="absolute bottom-4 inset-x-4 flex items-center justify-between pointer-events-none z-20">
                 <div className="backdrop-blur-xl bg-black/55 text-white px-4 py-2 rounded-xl border border-white/15 max-w-md">
                   <p className="text-[10px] uppercase tracking-wider font-bold text-[#D9A760]">
                     {currentPhoto.category}
@@ -553,17 +944,26 @@ export default function TabbedMediaViewer({
                   <p className="text-sm font-semibold truncate">{currentPhoto.label}</p>
                 </div>
               </div>
-            </div>
+            </KenBurnsHeroStage>
 
             {mediaList.length > 1 && (
-              <div className="flex items-center gap-2.5 overflow-x-auto py-1 px-0.5 no-scrollbar">
+              <div
+                ref={thumbStripRef}
+                className="flex items-center gap-2.5 overflow-x-auto py-1 px-0.5 no-scrollbar"
+              >
                 {mediaList.map((item, idx) => {
                   const isActive = idx === currentIndex;
                   return (
                     <button
                       key={`${item.url}-${idx}`}
+                      ref={(el) => {
+                        thumbBtnRefs.current[idx] = el;
+                      }}
                       type="button"
-                      onClick={() => setCurrentIndex(idx)}
+                      onClick={() => {
+                        triggerManualIdleCooldown();
+                        goToPhotoIndex(idx);
+                      }}
                       className={`relative flex-shrink-0 w-24 h-16 rounded-xl overflow-hidden cursor-pointer transition-all ${
                         isActive
                           ? 'ring-2 ring-[#0D6E7A] dark:ring-[#38BAC8] ring-offset-2 ring-offset-[#FAF7F2] dark:ring-offset-[#0E1417] scale-105'
@@ -1079,12 +1479,29 @@ export default function TabbedMediaViewer({
         isMounted &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 bg-black/95 backdrop-blur-2xl flex flex-col justify-between select-none text-white"
+            className="fixed inset-0 z-50 bg-black/95 backdrop-blur-2xl select-none text-white"
             role="dialog"
             aria-modal="true"
             aria-label="High Resolution OLED Lightbox"
           >
-            <div className="w-full px-4 sm:px-8 py-4 flex items-center justify-between gap-4 border-b border-white/10 bg-black/50 backdrop-blur-xl z-20">
+            {/* Full-bleed edge-to-edge iOS zoom stage */}
+            <div className="absolute inset-0">
+              <IOSZoomableWebStage
+                src={activeLightboxPhoto?.url || ''}
+                alt={activeLightboxPhoto?.label || 'High-res property media'}
+                resetKey={`${lightboxCategory}-${lightboxIndex}-${activeLightboxPhoto?.url || ''}`}
+                externalZoomCommand={lightboxZoomCmd}
+                onZoomChange={handleLightboxZoomChange}
+                onSingleClick={() => setLightboxChromeVisible((v) => !v)}
+              />
+            </div>
+
+            {/* Translucent Top Chrome */}
+            <div
+              className={`absolute top-0 inset-x-0 px-4 sm:px-8 py-4 flex items-center justify-between gap-4 border-b border-white/10 bg-black/55 backdrop-blur-xl z-20 transition-opacity duration-200 ${
+                lightboxChromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              }`}
+            >
               <div className="flex items-center gap-3">
                 <div className="backdrop-blur-md bg-white/10 px-3 py-1 rounded-full text-xs font-semibold border border-white/15 tabular-nums">
                   {lightboxIndex + 1} / {lightboxMediaList.length}
@@ -1110,6 +1527,7 @@ export default function TabbedMediaViewer({
                         setLightboxCategory(cat);
                         setLightboxIndex(0);
                         setLightboxZoom(false);
+                        setLightboxChromeVisible(true);
                       }}
                       className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 flex-shrink-0 cursor-pointer ${
                         isActive
@@ -1126,7 +1544,7 @@ export default function TabbedMediaViewer({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setLightboxZoom(!lightboxZoom)}
+                  onClick={handleToggleLightboxZoomBtn}
                   aria-label="Toggle zoom"
                   className="w-10 h-10 rounded-full backdrop-blur-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border border-white/20 transition-all cursor-pointer"
                 >
@@ -1147,40 +1565,35 @@ export default function TabbedMediaViewer({
               </div>
             </div>
 
-            <div className="relative flex-1 w-full flex items-center justify-center p-4 sm:p-8 overflow-hidden">
-              <button
-                type="button"
-                onClick={handleLightboxPrev}
-                aria-label="Previous photo in lightbox"
-                className="absolute left-4 sm:left-8 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full backdrop-blur-2xl bg-white/10 hover:bg-white/25 text-white flex items-center justify-center border border-white/20 shadow-2xl transition-all z-20 cursor-pointer"
-              >
-                <ChevronLeft className="w-7 h-7" />
-              </button>
+            {/* Prev / Next Navigation Arrows */}
+            <button
+              type="button"
+              onClick={handleLightboxPrev}
+              aria-label="Previous photo in lightbox"
+              className={`absolute left-4 sm:left-8 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full backdrop-blur-2xl bg-white/10 hover:bg-white/25 text-white flex items-center justify-center border border-white/20 shadow-2xl transition-all duration-200 z-20 cursor-pointer ${
+                lightboxChromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              }`}
+            >
+              <ChevronLeft className="w-7 h-7" />
+            </button>
 
-              <div
-                className={`relative max-w-[92vw] max-h-[72vh] transition-transform duration-300 ease-out cursor-pointer ${
-                  lightboxZoom ? 'scale-150 sm:scale-175' : 'scale-100'
-                }`}
-                onClick={() => setLightboxZoom(!lightboxZoom)}
-              >
-                <img
-                  src={activeLightboxPhoto?.url}
-                  alt={activeLightboxPhoto?.label || 'High-res property media'}
-                  className="max-w-full max-h-[72vh] object-contain rounded-xl shadow-[0_0_80px_rgba(0,0,0,0.9)] border border-white/10"
-                />
-              </div>
+            <button
+              type="button"
+              onClick={handleLightboxNext}
+              aria-label="Next photo in lightbox"
+              className={`absolute right-4 sm:right-8 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full backdrop-blur-2xl bg-white/10 hover:bg-white/25 text-white flex items-center justify-center border border-white/20 shadow-2xl transition-all duration-200 z-20 cursor-pointer ${
+                lightboxChromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              }`}
+            >
+              <ChevronRight className="w-7 h-7" />
+            </button>
 
-              <button
-                type="button"
-                onClick={handleLightboxNext}
-                aria-label="Next photo in lightbox"
-                className="absolute right-4 sm:right-8 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full backdrop-blur-2xl bg-white/10 hover:bg-white/25 text-white flex items-center justify-center border border-white/20 shadow-2xl transition-all z-20 cursor-pointer"
-              >
-                <ChevronRight className="w-7 h-7" />
-              </button>
-            </div>
-
-            <div className="w-full px-4 sm:px-8 py-3 border-t border-white/10 bg-black/60 backdrop-blur-xl z-20">
+            {/* Translucent Bottom Thumbnail Strip */}
+            <div
+              className={`absolute bottom-0 inset-x-0 px-4 sm:px-8 py-3 border-t border-white/10 bg-black/60 backdrop-blur-xl z-20 transition-opacity duration-200 ${
+                lightboxChromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              }`}
+            >
               <div className="flex items-center justify-center gap-2 overflow-x-auto no-scrollbar py-1">
                 {lightboxMediaList.map((item, idx) => {
                   const isActive = idx === lightboxIndex;
@@ -1191,6 +1604,7 @@ export default function TabbedMediaViewer({
                       onClick={() => {
                         setLightboxIndex(idx);
                         setLightboxZoom(false);
+                        setLightboxChromeVisible(true);
                       }}
                       className={`relative flex-shrink-0 w-16 h-11 sm:w-20 sm:h-14 rounded-lg overflow-hidden transition-all duration-200 cursor-pointer ${
                         isActive

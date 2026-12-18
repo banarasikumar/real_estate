@@ -17,10 +17,11 @@ import {
   Linking,
   Modal,
   StatusBar,
+  AppState,
   type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Animated, {
   Easing,
@@ -225,6 +226,36 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
   const [floorPlanInspectUrl, setFloorPlanInspectUrl] = useState<string | null>(null);
   const [unavailableToast, setUnavailableToast] = useState<MediaUnavailableToastState | null>(null);
   const toastCounterRef = useRef(0);
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+  const [isAppActive, setIsAppActive] = useState(() => AppState.currentState === 'active');
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      return () => setIsScreenFocused(false);
+    }, [])
+  );
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      setIsAppActive(nextState === 'active');
+    });
+    return () => sub.remove();
+  }, []);
+
+  const isHeroAutoPlayPaused =
+    !isRevealed ||
+    !isScreenFocused ||
+    !isAppActive ||
+    galleryVisible ||
+    videoModalVisible ||
+    panoramaModalVisible ||
+    virtualTourVisible ||
+    reraModalVisible ||
+    amenitiesModalVisible ||
+    tourBookingVisible ||
+    contactModalVisible ||
+    floorPlanModalVisible;
 
   // Scroll & Anchor Measurements
   const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
@@ -704,6 +735,7 @@ const PropertyDetailContent = React.memo<PropertyDetailContentProps>(function Pr
           onUnavailablePress={handleUnavailableMediaPress}
           scrollY={scrollY}
           showStickyNav={false}
+          autoPlayPaused={isHeroAutoPlayPaused}
         />
 
         {/* 2. Rounded Overlap Overview Header + NRI Currency Switcher + Monochrome Specs */}
