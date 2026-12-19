@@ -1,6 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, Ellipse, Line, Path } from 'react-native-svg';
+import Svg, { Circle, Ellipse, Line, Path, Polygon } from 'react-native-svg';
 
 export interface MapIconProps {
   size?: number;
@@ -144,6 +144,29 @@ export const LocateCrosshairIcon: React.FC<MapIconProps & { filled?: boolean }> 
 LocateCrosshairIcon.displayName = 'LocateCrosshairIcon';
 
 /**
+ * Google Maps-style two-tone diamond compass needle (North = terracotta-crimson, South = slate).
+ */
+export const MapCompassIcon: React.FC<
+  MapIconProps & { northColor?: string; southColor?: string; pivotColor?: string }
+> = React.memo(
+  ({
+    size = 24,
+    northColor = '#D93829',
+    southColor = '#9AA6AB',
+    pivotColor = '#FFFFFF',
+  }) => {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Polygon points="12,2.5 16.1,12 12,11.1 7.9,12" fill={northColor} />
+        <Polygon points="12,21.5 16.1,12 12,12.9 7.9,12" fill={southColor} />
+        <Circle cx={12} cy={12} r={1.45} fill={pivotColor} />
+      </Svg>
+    );
+  }
+);
+MapCompassIcon.displayName = 'MapCompassIcon';
+
+/**
  * Bespoke Search Lens (Magnifying Glass) with a centered Heart inside.
  * Outlined heart when unsaved; solid coral-red heart when saved.
  */
@@ -212,8 +235,8 @@ export interface SearchClearCircleIconProps {
  * Soft iOS-style translucent circular clear (×) button for search bars.
  */
 export const SearchClearCircleIcon: React.FC<SearchClearCircleIconProps> = React.memo(
-  ({ size = 24, backgroundColor, iconColor }) => {
-    const glyphSize = Math.round(size * 0.5);
+  ({ size = 20, backgroundColor, iconColor }) => {
+    const glyphSize = Math.round(size * 0.55);
     return (
       <View
         style={{
@@ -227,21 +250,21 @@ export const SearchClearCircleIcon: React.FC<SearchClearCircleIconProps> = React
       >
         <Svg width={glyphSize} height={glyphSize} viewBox="0 0 12 12" fill="none">
           <Line
-            x1={3.2}
-            y1={3.2}
-            x2={8.8}
-            y2={8.8}
+            x1={3}
+            y1={3}
+            x2={9}
+            y2={9}
             stroke={iconColor}
-            strokeWidth={1.75}
+            strokeWidth={1.65}
             strokeLinecap="round"
           />
           <Line
-            x1={8.8}
-            y1={3.2}
-            x2={3.2}
-            y2={8.8}
+            x1={9}
+            y1={3}
+            x2={3}
+            y2={9}
             stroke={iconColor}
-            strokeWidth={1.75}
+            strokeWidth={1.65}
             strokeLinecap="round"
           />
         </Svg>

@@ -31,6 +31,7 @@ export interface MobileSearchModalProps {
   onClose: () => void;
   onSelectRegion: (region: SearchRegion, listType: string) => void;
   onSelectQuery: (query: string, listType: string) => void;
+  onSelectCurrentLocation?: (listType: string) => void;
   onListTypeChange?: (listType: 'SALE' | 'RENT') => void;
   onOpenVoiceSearch?: () => void;
 }
@@ -44,6 +45,7 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
   onClose,
   onSelectRegion,
   onSelectQuery,
+  onSelectCurrentLocation,
   onListTypeChange,
   onOpenVoiceSearch,
 }) => {
@@ -110,8 +112,13 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
   };
 
   const handleCurrentLocation = () => {
-    onSelectQuery('Current location', activeTab);
+    triggerSelectionHaptic();
     onClose();
+    if (onSelectCurrentLocation) {
+      onSelectCurrentLocation(activeTab);
+    } else {
+      onSelectQuery('Current location', activeTab);
+    }
   };
 
   const liveSuggestions = useMemo(() => {
@@ -166,12 +173,14 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
                   onPress={() => setQuery('')}
                   accessibilityRole="button"
                   accessibilityLabel="Clear search text"
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                 >
                   <SearchClearCircleIcon
-                    size={24}
-                    backgroundColor={isDark ? '#55666D' : '#768287'}
-                    iconColor={isDark ? '#F2F6F7' : '#FFFFFF'}
+                    size={20}
+                    backgroundColor={
+                      isDark ? 'rgba(151, 168, 174, 0.2)' : 'rgba(62, 72, 75, 0.12)'
+                    }
+                    iconColor={isDark ? '#C5D1D5' : colors.inkMuted}
                   />
                 </TouchableOpacity>
               ) : (

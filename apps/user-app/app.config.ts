@@ -48,6 +48,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       'expo-document-picker',
+      [
+        'expo-location',
+        {
+          locationWhenInUsePermission:
+            'Allow $(PRODUCT_NAME) to display your current location and directional heading on the map.',
+        },
+      ],
     ],
     ios: {
       bundleIdentifier: 'com.realestate.seeker',
@@ -55,11 +62,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       infoPlist: {
         CADisableMinimumFrameDurationOnPhone: true,
         LSApplicationQueriesSchemes: ['ownerapp'],
+        NSLocationWhenInUseUsageDescription:
+          'Allow $(PRODUCT_NAME) to display your current location and directional heading on the map.',
       },
     },
     android: {
       package: 'com.realestate.seeker',
-      permissions: ['RECORD_AUDIO'],
+      permissions: ['RECORD_AUDIO', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION'],
       ...(googleMapsApiKey
         ? {
             config: {

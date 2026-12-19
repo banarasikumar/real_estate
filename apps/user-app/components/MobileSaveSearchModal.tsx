@@ -497,13 +497,15 @@ export const MobileSaveSearchModal: React.FC<MobileSaveSearchModalProps> = ({
                       triggerSelectionHaptic();
                       setSearchName('');
                     }}
-                    hitSlop={8}
+                    hitSlop={12}
                     style={({ pressed }) => [pressed && styles.pressedItem]}
                   >
                     <SearchClearCircleIcon
                       size={20}
-                      backgroundColor={isDark ? '#55666D' : '#768287'}
-                      iconColor={isDark ? '#F2F6F7' : '#FFFFFF'}
+                      backgroundColor={
+                        isDark ? 'rgba(151, 168, 174, 0.2)' : 'rgba(62, 72, 75, 0.12)'
+                      }
+                      iconColor={isDark ? '#C5D1D5' : colors.inkMuted}
                     />
                   </Pressable>
                 )}

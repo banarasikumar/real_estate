@@ -10,6 +10,45 @@ import {
 } from './database.types';
 import { deletePropertyStorageFolder } from './storage';
 
+function extractErrorText(err: unknown): string {
+  if (!err) return '';
+  if (typeof err === 'string') return err;
+  if (typeof err === 'object') {
+    const record = err as { message?: unknown; details?: unknown; cause?: unknown };
+    return [record.message, record.details, record.cause]
+      .filter((part): part is string => typeof part === 'string' && part.length > 0)
+      .join(' ');
+  }
+  return String(err);
+}
+
+function isTransientNetworkError(err: unknown): boolean {
+  const normalized = extractErrorText(err).toLowerCase();
+  if (!normalized) return false;
+  return (
+    normalized.includes('unknownhostexception') ||
+    normalized.includes('unable to resolve host') ||
+    normalized.includes('no address associated with hostname') ||
+    normalized.includes('network request failed') ||
+    normalized.includes('failed to fetch') ||
+    normalized.includes('fetch failed') ||
+    normalized.includes('enotfound') ||
+    normalized.includes('econnrefused') ||
+    normalized.includes('etimedout') ||
+    normalized.includes('network error') ||
+    normalized.includes('offline')
+  );
+}
+
+function logPropertyQueryFailure(context: string, err: unknown): void {
+  if (isTransientNetworkError(err)) {
+    // Use console.warn for offline/DNS failures so Expo Go LogBox does not raise a blocking RedBox/Console Error.
+    console.warn(`${context} (network/DNS unavailable):`, extractErrorText(err));
+    return;
+  }
+  console.error(context, err);
+}
+
 export interface SearchBounds {
   north: number;
   south: number;
@@ -346,7 +385,7 @@ export const searchProperties = async (params: SearchPropertiesParams = {}): Pro
     }
 
     if (error) {
-      console.error('Error searching properties:', error);
+      logPropertyQueryFailure('Error searching properties:', error);
       return [];
     }
 
@@ -370,7 +409,7 @@ export const searchProperties = async (params: SearchPropertiesParams = {}): Pro
 
     return results;
   } catch (err) {
-    console.error('Unexpected error searching properties:', err);
+    logPropertyQueryFailure('Unexpected error searching properties:', err);
     return [];
   }
 };
@@ -385,13 +424,13 @@ export const getPublishedProperties = async () => {
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('Error fetching published properties:', error);
+      logPropertyQueryFailure('Error fetching published properties:', error);
       return [];
     }
 
     return data;
   } catch (err) {
-    console.error('Unexpected error fetching published properties:', err);
+    logPropertyQueryFailure('Unexpected error fetching published properties:', err);
     return [];
   }
 };

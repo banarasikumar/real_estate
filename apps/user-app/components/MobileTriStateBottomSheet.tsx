@@ -38,7 +38,11 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { MapBottomHudBar } from './map/MapFloatingControls';
+import {
+  MapBottomHudBar,
+  type MapLocateFeedback,
+  type MapLocateMode,
+} from './map/MapFloatingControls';
 import { SaveSearchHeartLensIcon } from './map/MapActionIcons';
 import {
   EmptyPropertyListState,
@@ -102,6 +106,8 @@ export interface MobileTriStateBottomSheetProps {
   hasCustomBoundary?: boolean;
   onStartDraw?: () => void;
   onRecenter?: () => void;
+  locateMode?: MapLocateMode;
+  locateFeedback?: MapLocateFeedback | null;
   isSearchSaved?: boolean;
   onToggleSaveSearch?: () => void;
   searchQuery?: string;
@@ -719,6 +725,8 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
   hasCustomBoundary = false,
   onStartDraw,
   onRecenter,
+  locateMode = 'idle',
+  locateFeedback = null,
   isSearchSaved: isSearchSavedProp,
   onToggleSaveSearch,
   searchQuery = '',
@@ -2054,6 +2062,8 @@ const MobileTriStateBottomSheetComponent: React.FC<MobileTriStateBottomSheetProp
           hasCustomBoundary={hasCustomBoundary}
           onStartDraw={onStartDraw}
           onRecenter={onRecenter}
+          locateMode={locateMode}
+          locateFeedback={locateFeedback}
           isSearchSaved={isSearchSaved}
           onToggleSaveSearch={handleToggleSaveSearch}
         />

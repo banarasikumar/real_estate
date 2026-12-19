@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
+  type SharedValue,
   cancelAnimation,
+  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -17,10 +19,19 @@ import { triggerSelectionHaptic } from '../../utils/haptics';
 import {
   DrawLassoIcon,
   LocateCrosshairIcon,
+  MapCompassIcon,
   MapLayersIcon,
   SaveSearchBookmarkIcon,
 } from './MapActionIcons';
 import { MapFloatingActionButton } from './MapFloatingActionButton';
+
+export type MapLocateMode = 'idle' | 'centered';
+
+export interface MapLocateFeedback {
+  label: string;
+  key: number;
+  accentColor?: string;
+}
 
 interface MapModeFeedbackChipProps {
   label: string | null;
@@ -259,6 +270,8 @@ export interface MapBottomHudBarProps {
   hasCustomBoundary?: boolean;
   onStartDraw?: () => void;
   onRecenter?: () => void;
+  locateMode?: MapLocateMode;
+  locateFeedback?: MapLocateFeedback | null;
   isSearchSaved?: boolean;
   onToggleSaveSearch?: () => void;
 }
@@ -276,10 +289,12 @@ export const MapBottomHudBar: React.FC<MapBottomHudBarProps> = React.memo(
     hasCustomBoundary = false,
     onStartDraw,
     onRecenter,
+    locateMode = 'idle',
+    locateFeedback = null,
     isSearchSaved = false,
     onToggleSaveSearch,
   }) => {
-    const { colors } = useAppTheme();
+    const { colors, isDark } = useAppTheme();
 
     // Map Type state & micro-animations
     const [layerRipple, setLayerRipple] = useState(0);
@@ -432,19 +447,40 @@ export const MapBottomHudBar: React.FC<MapBottomHudBarProps> = React.memo(
           )}
 
           {onRecenter && (
-            <MapFloatingActionButton
-              onPress={handleRecenterPress}
-              active={false}
-              rippleTrigger={locateRipple}
-              accessibilityLabel="Recenter map"
-            >
-              <Animated.View style={locateIconStyle}>
-                <LocateCrosshairIcon
-                  size={25}
-                  color={colors.inkPrimary}
-                />
-              </Animated.View>
-            </MapFloatingActionButton>
+            <View style={styles.buttonChipAnchor} pointerEvents="box-none">
+              <MapModeFeedbackChip
+                label={locateFeedback?.label ?? null}
+                triggerKey={locateFeedback?.key ?? 0}
+                placement="above"
+                accentColor={
+                  locateFeedback?.accentColor ||
+                  (locateMode !== 'idle' ? colors.executiveAccent : '#E8B86D')
+                }
+              />
+              <MapFloatingActionButton
+                onPress={handleRecenterPress}
+                active={locateMode === 'centered'}
+                rippleTrigger={locateRipple}
+                accessibilityLabel={
+                  locateMode === 'centered'
+                    ? 'Fit all property listings'
+                    : 'Center on my location'
+                }
+              >
+                <Animated.View style={locateIconStyle}>
+                  <LocateCrosshairIcon
+                    size={25}
+                    color={
+                      locateMode === 'centered'
+                        ? isDark
+                          ? colors.executiveAccent
+                          : colors.brandPrimary
+                        : colors.inkPrimary
+                    }
+                  />
+                </Animated.View>
+              </MapFloatingActionButton>
+            </View>
           )}
         </View>
 
@@ -531,6 +567,123 @@ export const Map3DFloatingButton: React.FC<Map3DFloatingButtonProps> = React.mem
   }
 );
 Map3DFloatingButton.displayName = 'Map3DFloatingButton';
+
+export interface MapCompassFloatingButtonProps {
+  bearingShared: SharedValue<number>;
+  visible: boolean;
+  onPress: () => void;
+}
+
+/**
+ * Google Maps-style top-right direction indicator (compass) stacked directly below 3D.
+ * Auto-hides smoothly when the map is aligned North-up and resets bearing to 0 deg on tap.
+ */
+export const MapCompassFloatingButton: React.FC<MapCompassFloatingButtonProps> = React.memo(
+  ({ bearingShared, visible, onPress }) => {
+    const { isDark } = useAppTheme();
+    const [compassRipple, setCompassRipple] = useState(0);
+    const opacity = useSharedValue(visible ? 1 : 0);
+    const presence = useSharedValue(visible ? 1 : 0);
+    const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const isInitialMountRef = useRef(true);
+
+    useEffect(() => {
+      if (hideTimerRef.current) {
+        clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+
+      if (isInitialMountRef.current) {
+        isInitialMountRef.current = false;
+        if (!visible) return;
+      }
+
+      if (visible) {
+        cancelAnimation(opacity);
+        cancelAnimation(presence);
+        opacity.value = withTiming(1, {
+          duration: 220,
+          easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+        });
+        presence.value = withSpring(1, {
+          damping: 20,
+          stiffness: 320,
+          mass: 0.85,
+        });
+      } else {
+        // Brief iOS-style North-lock dwell so the needle settles & tap ripple finishes
+        // before softly dissolving in place with a subtle shrink.
+        hideTimerRef.current = setTimeout(() => {
+          hideTimerRef.current = null;
+          cancelAnimation(opacity);
+          cancelAnimation(presence);
+          opacity.value = withTiming(0, {
+            duration: 420,
+            easing: Easing.bezier(0.4, 0.0, 0.2, 1),
+          });
+          presence.value = withTiming(0, {
+            duration: 420,
+            easing: Easing.bezier(0.4, 0.0, 0.2, 1),
+          });
+        }, 450);
+      }
+    }, [visible, opacity, presence]);
+
+    useEffect(() => {
+      return () => {
+        if (hideTimerRef.current) {
+          clearTimeout(hideTimerRef.current);
+          hideTimerRef.current = null;
+        }
+        cancelAnimation(opacity);
+        cancelAnimation(presence);
+      };
+    }, [opacity, presence]);
+
+    const handlePress = useCallback(() => {
+      if (!visible) return;
+      setCompassRipple((prev) => prev + 1);
+      onPress();
+    }, [visible, onPress]);
+
+    const containerAnimatedStyle = useAnimatedStyle(() => ({
+      opacity: opacity.value,
+      transform: [{ scale: interpolate(presence.value, [0, 1], [0.92, 1]) }],
+    }));
+
+    const needleAnimatedStyle = useAnimatedStyle(() => ({
+      transform: [{ rotate: `${-bearingShared.value}deg` }],
+    }));
+
+    return (
+      <Animated.View
+        pointerEvents={visible ? 'auto' : 'none'}
+        accessibilityElementsHidden={!visible}
+        importantForAccessibility={visible ? 'yes' : 'no-hide-descendants'}
+        needsOffscreenAlphaCompositing={true}
+        style={[styles.buttonChipAnchor, containerAnimatedStyle]}
+      >
+        <MapFloatingActionButton
+          onPress={handlePress}
+          active={false}
+          rippleTrigger={compassRipple}
+          rippleColor="#D93829"
+          accessibilityLabel="Reset map direction to north"
+        >
+          <Animated.View style={needleAnimatedStyle}>
+            <MapCompassIcon
+              size={25}
+              northColor="#D93829"
+              southColor={isDark ? '#8EA0A7' : '#9AA6AB'}
+              pivotColor={isDark ? '#1B252A' : '#FFFFFF'}
+            />
+          </Animated.View>
+        </MapFloatingActionButton>
+      </Animated.View>
+    );
+  }
+);
+MapCompassFloatingButton.displayName = 'MapCompassFloatingButton';
 
 const styles = StyleSheet.create({
   hudRow: {

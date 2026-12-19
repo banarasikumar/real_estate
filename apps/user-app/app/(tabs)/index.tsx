@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import {
+  Alert,
   View,
   Text,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
   RefreshControl,
   ActivityIndicator,
   Dimensions,
+  Linking,
   StatusBar,
   Platform,
   Animated as RNAnimated,
@@ -69,7 +71,14 @@ import { markImageUriLoaded } from '../../components/ui/LazyShimmerImage';
 import { ZillowFilterIcon } from '../../components/ZillowIcons';
 import {
   Map3DFloatingButton,
+  MapCompassFloatingButton,
+  type MapLocateFeedback,
+  type MapLocateMode,
 } from '../../components/map/MapFloatingControls';
+import {
+  useUserLocationHeading,
+  type UserLocationSnapshot,
+} from '../../hooks/useUserLocationHeading';
 import {
   SearchBarMagnifierIcon,
   SearchClearCircleIcon,
@@ -306,6 +315,11 @@ function UserAppHomeScreen() {
   // Map Controls State
   const [mapType, setMapType] = useState<'standard' | 'satellite'>('standard');
   const [is3D, setIs3D] = useState(false);
+  const [isMapRotated, setIsMapRotated] = useState(false);
+  const bearingShared = useSharedValue(0);
+  const [locateMode, setLocateMode] = useState<MapLocateMode>('idle');
+  const locateModeRef = useRef<MapLocateMode>('idle');
+  const [locateFeedback, setLocateFeedback] = useState<MapLocateFeedback | null>(null);
   const [searchAsMove, setSearchAsMove] = useState(true);
 
   // Freehand Touch Drawing State
@@ -335,6 +349,32 @@ function UserAppHomeScreen() {
   const [sheetSnapState, setSheetSnapState] = useState<SheetSnapState>('PEEK');
   const [isInitialLaunchLoading, setIsInitialLaunchLoading] = useState(true);
   const [containerHeight, setContainerHeight] = useState(SCREEN_HEIGHT - 60);
+
+  const handleLiveHeadingChange = useCallback(
+    (heading: number | null, headingAccuracy?: number | null) => {
+      mapboxRef.current?.updateHeading(heading, headingAccuracy);
+    },
+    []
+  );
+
+  // Passive GPS + 60Hz gyro-fused compass heading (never prompts on launch)
+  const { userLocation, requestAndLocate } = useUserLocationHeading({
+    enabled: viewMode === 'map' && sheetSnapState !== 'FULL',
+    onHeadingChange: handleLiveHeadingChange,
+  });
+
+  const setLocateModeSynced = useCallback((nextMode: MapLocateMode) => {
+    locateModeRef.current = nextMode;
+    setLocateMode(nextMode);
+  }, []);
+
+  const pushLocateFeedback = useCallback((label: string, accentColor?: string) => {
+    setLocateFeedback((prev) => ({
+      label,
+      key: (prev?.key ?? 0) + 1,
+      accentColor,
+    }));
+  }, []);
 
   // Save Search Modal / Toast State
   const [isSaveSearchModalVisible, setIsSaveSearchModalVisible] = useState(false);
@@ -958,11 +998,27 @@ function UserAppHomeScreen() {
   );
 
   const handleCameraMoveStart = useCallback(() => {
+    if (locateModeRef.current !== 'idle') {
+      setLocateModeSynced('idle');
+    }
     if (debounceRegionTimerRef.current) {
       clearTimeout(debounceRegionTimerRef.current);
       debounceRegionTimerRef.current = null;
       setIsMapLoading(false);
     }
+  }, [setLocateModeSynced]);
+
+  const handleBearingChange = useCallback(
+    (bearing: number) => {
+      bearingShared.value = bearing;
+      const rotated = Math.abs(bearing) > 1.5;
+      setIsMapRotated((prev) => (prev === rotated ? prev : rotated));
+    },
+    [bearingShared]
+  );
+
+  const handleResetNorth = useCallback(() => {
+    mapboxRef.current?.resetNorth();
   }, []);
 
   const handleZoomChange = useCallback((zoom: number) => {
@@ -1058,10 +1114,133 @@ function UserAppHomeScreen() {
     setIs3D((prev) => !prev);
   }, []);
 
-  // Recenter Map
-  const handleRecenter = useCallback(() => {
-    mapboxRef.current?.recenter();
-  }, []);
+  const flyAndFetchAroundLocation = useCallback(
+    (loc: UserLocationSnapshot, listTypeOverride?: string) => {
+      const effectiveMode: FilterListingMode =
+        listTypeOverride === 'SALE' || listTypeOverride === 'RENT'
+          ? listTypeOverride
+          : activeQuickFilter === 'rent' || modalFilters.list_type === 'RENT'
+            ? 'RENT'
+            : 'SALE';
+      const filterId = effectiveMode === 'RENT' ? 'rent' : 'sale';
+      const nextFilters =
+        modalFilters.list_type && modalFilters.list_type !== effectiveMode
+          ? switchListingModeFilters(modalFilters, effectiveMode)
+          : { ...modalFilters, list_type: effectiveMode };
+
+      if (modalFilters.list_type !== effectiveMode || activeQuickFilter !== filterId) {
+        setActiveQuickFilter(filterId);
+        setModalFilters(nextFilters);
+      }
+
+      setDrawnPolygon(null);
+      setActiveRegion(null);
+      setSelectedMarkerId(null);
+      setBuildingDrawerTarget(null);
+      setSearchQuery('Current location');
+      setHasUserMovedMap(true);
+
+      const gpsBounds: MapBounds = {
+        north: loc.latitude + 0.025,
+        south: loc.latitude - 0.025,
+        east: loc.longitude + 0.025,
+        west: loc.longitude - 0.025,
+      };
+      mapBoundsRef.current = gpsBounds;
+      setViewportBounds(gpsBounds);
+
+      mapboxRef.current?.flyToUserLocation(loc.longitude, loc.latitude, {
+        zoom: 15,
+      });
+
+      fetchHomes('', filterId, nextFilters, gpsBounds, {
+        isMapViewport: true,
+        regionOverride: null,
+        customBoundaryActive: false,
+      });
+    },
+    [activeQuickFilter, modalFilters, fetchHomes]
+  );
+
+  const locateUserAndApply = useCallback(
+    async (options?: {
+      listType?: string;
+      expandSheet?: boolean;
+      fallbackRecenter?: boolean;
+      settingsMessage?: string;
+    }) => {
+      const res = await requestAndLocate();
+      if (!isMountedRef.current) return;
+
+      if (res.status === 'granted') {
+        setLocateModeSynced('centered');
+        flyAndFetchAroundLocation(res.location, options?.listType);
+        if (options?.expandSheet) {
+          setSheetSnapState(preferredMode);
+        }
+        pushLocateFeedback('My Location');
+        return;
+      }
+
+      if (res.status === 'blocked') {
+        pushLocateFeedback('Location Off', '#CA452E');
+        Alert.alert(
+          'Location Access Needed',
+          options?.settingsMessage ||
+            'Enable location access in Settings to show your live position and direction on the map.',
+          [
+            { text: 'Not Now', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => {
+                void Linking.openSettings();
+              },
+            },
+          ]
+        );
+      } else {
+        pushLocateFeedback(
+          res.status === 'services_disabled' ? 'GPS Off' : 'Location Off',
+          '#CA452E'
+        );
+      }
+
+      if (options?.fallbackRecenter) {
+        mapboxRef.current?.recenter();
+      }
+    },
+    [
+      requestAndLocate,
+      setLocateModeSynced,
+      flyAndFetchAroundLocation,
+      preferredMode,
+      pushLocateFeedback,
+    ]
+  );
+
+  // Smart Locate Toggle: My Location <-> Fit All Listings
+  const handleRecenter = useCallback(async () => {
+    if (locateModeRef.current === 'centered') {
+      setLocateModeSynced('idle');
+      mapboxRef.current?.recenter();
+      pushLocateFeedback('All Listings');
+      return;
+    }
+
+    await locateUserAndApply({ fallbackRecenter: true });
+  }, [locateUserAndApply, setLocateModeSynced, pushLocateFeedback]);
+
+  const handleSelectCurrentLocationSearch = useCallback(
+    async (listType?: string) => {
+      await locateUserAndApply({
+        listType,
+        expandSheet: true,
+        settingsMessage:
+          'Enable location access in Settings to search properties around your current location.',
+      });
+    },
+    [locateUserAndApply]
+  );
 
   // Zillow Draw Mode: Apply simplified polygon -> convert to geo coords -> frame & search
   const handleApplyDraw = useCallback((screenPoints: ScreenPoint[]) => {
@@ -1109,14 +1288,20 @@ function UserAppHomeScreen() {
   );
 
   const handleStartDraw = useCallback(() => {
-    // Level camera to 2D for accurate drawing, keeping any prior boundary intact in case user taps Back
+    // Level camera to 2D & North-up for accurate drawing, keeping any prior boundary intact in case user taps Back
     if (is3D) {
       setIs3D(false);
+    }
+    if (locateModeRef.current !== 'idle') {
+      setLocateModeSynced('idle');
+    }
+    if (Math.abs(bearingShared.value) > 0.5) {
+      mapboxRef.current?.resetNorth();
     }
     setSelectedMarkerId(null);
     setBuildingDrawerTarget(null);
     setIsDrawingMode(true);
-  }, [is3D]);
+  }, [is3D, bearingShared, setLocateModeSynced]);
 
   const handleClearCustomBoundary = useCallback(() => {
     setDrawnPolygon(null);
@@ -1233,6 +1418,7 @@ function UserAppHomeScreen() {
       setDrawnPolygon(null);
       setViewportBounds(null);
       setHasUserMovedMap(false);
+      setLocateModeSynced('idle');
       const matched =
         SEARCH_REGIONS.find(
           (r) => r.name.toLowerCase() === lower || r.city.toLowerCase() === lower
@@ -1546,6 +1732,7 @@ function UserAppHomeScreen() {
         listType={isRent ? 'RENT' : 'SALE'}
         drawnPolygon={drawnPolygon}
         regionBoundary={hasCustomBoundary ? null : (activeRegion?.boundaryPolygon || null)}
+        userLocation={userLocation}
         hideMarkers={isDrawingMode || isZoomedOutTooFar}
         hideBoundaries={isDrawingMode}
         interactive={!isDrawingMode}
@@ -1553,6 +1740,7 @@ function UserAppHomeScreen() {
         onRegionChange={handleRegionChangeComplete}
         onCameraMoveStart={handleCameraMoveStart}
         onZoomChange={handleZoomChange}
+        onBearingChange={handleBearingChange}
         onPolygonCreated={handlePolygonCreated}
         onMapTouch={handleMapTouch}
         isOccluded={sheetSnapState === 'FULL'}
@@ -1596,6 +1784,8 @@ function UserAppHomeScreen() {
             hasCustomBoundary={hasCustomBoundary}
             onStartDraw={handleStartDraw}
             onRecenter={handleRecenter}
+            locateMode={locateMode}
+            locateFeedback={locateFeedback}
             isSearchSaved={isSearchSaved}
             onToggleSaveSearch={handleToggleSaveSearch}
             searchQuery={hasCustomBoundary ? 'Custom boundary' : searchQuery}
@@ -1676,14 +1866,16 @@ function UserAppHomeScreen() {
                     handleClearSearch();
                   }}
                   style={styles.clearSearchBtn}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                   accessibilityRole="button"
                   accessibilityLabel={hasCustomBoundary ? 'Clear custom boundary' : 'Clear search'}
                 >
                   <SearchClearCircleIcon
-                    size={24}
-                    backgroundColor={isDark ? '#55666D' : '#768287'}
-                    iconColor={isDark ? '#F2F6F7' : '#FFFFFF'}
+                    size={20}
+                    backgroundColor={
+                      isDark ? 'rgba(151, 168, 174, 0.2)' : 'rgba(62, 72, 75, 0.12)'
+                    }
+                    iconColor={isDark ? '#C5D1D5' : colors.inkMuted}
                   />
                 </TouchableOpacity>
               ) : (
@@ -1799,17 +1991,24 @@ function UserAppHomeScreen() {
           </Animated.View>
         )}
 
-      {/* 4. Floating 3D Perspective Tilt Button */}
-      {!isDrawingMode && (
+      {/* 4. Floating Top-Right Camera Stack: 3D Tilt + Auto-Hiding Google Maps Compass */}
+      {viewMode === 'map' && !isDrawingMode && (
         <Animated.View
-          pointerEvents={sheetSnapState === 'FULL' ? 'none' : 'auto'}
+          pointerEvents={sheetSnapState === 'FULL' ? 'none' : 'box-none'}
           style={[
             styles.floating3DWrap,
             { top: effectiveHeaderTotalHeight + 8 },
             floating3DStyle,
           ]}
         >
-          <Map3DFloatingButton is3D={is3D} onPress={handleToggle3D} />
+          <View style={styles.floatingTopRightStack} pointerEvents="box-none">
+            <Map3DFloatingButton is3D={is3D} onPress={handleToggle3D} />
+            <MapCompassFloatingButton
+              bearingShared={bearingShared}
+              visible={isMapRotated}
+              onPress={handleResetNorth}
+            />
+          </View>
         </Animated.View>
       )}
 
@@ -1836,6 +2035,7 @@ function UserAppHomeScreen() {
           initialListType={isRent ? 'RENT' : 'SALE'}
           onClose={() => setIsSearchModalVisible(false)}
           onSelectRegion={(region, listType) => {
+            setLocateModeSynced('idle');
             setDrawnPolygon(null);
             setViewportBounds(null);
             setHasUserMovedMap(false);
@@ -1875,6 +2075,9 @@ function UserAppHomeScreen() {
           }}
           onSelectQuery={(queryText, listType) => {
             handleApplySearchQuery(queryText, listType);
+          }}
+          onSelectCurrentLocation={(listType) => {
+            void handleSelectCurrentLocationSearch(listType);
           }}
           onOpenVoiceSearch={handleOpenVoiceSearch}
           onListTypeChange={(listType) => {
@@ -2240,6 +2443,11 @@ const styles = StyleSheet.create({
     top: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 66 : 70,
     right: 16,
     zIndex: 35,
+    overflow: 'visible',
+  },
+  floatingTopRightStack: {
+    alignItems: 'center',
+    gap: 10,
     overflow: 'visible',
   },
   carouselAbsoluteWrap: {

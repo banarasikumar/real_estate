@@ -70,12 +70,27 @@ export interface MapCameraPayload {
 
 export interface MobileMapboxViewRef {
   recenter: () => void;
+  resetNorth: () => void;
+  flyToUserLocation: (
+    lng: number,
+    lat: number,
+    options?: { zoom?: number; bearing?: number; pitch?: number }
+  ) => void;
+  updateHeading: (heading: number | null, headingAccuracy?: number | null) => void;
   convertPointsToCoords: (points: Array<{ x: number; y: number }>) => void;
   flyToRegion: (center: [number, number], zoom: number) => void;
   fitPolygon: (coords: Array<{ latitude: number; longitude: number }>, bottomPadding?: number) => void;
   zoomInStep: (delta?: number) => void;
   zoomOutStep: (delta?: number) => void;
   easeToPin: (lng: number, lat: number) => void;
+}
+
+export interface MobileUserLocationPayload {
+  latitude: number;
+  longitude: number;
+  accuracy?: number | null;
+  heading?: number | null;
+  headingAccuracy?: number | null;
 }
 
 export interface MobileMapboxViewProps {
@@ -87,6 +102,7 @@ export interface MobileMapboxViewProps {
   listType?: 'SALE' | 'RENT' | string;
   drawnPolygon?: Array<{ latitude: number; longitude: number }> | null;
   regionBoundary?: Array<[number, number]> | null;
+  userLocation?: MobileUserLocationPayload | null;
   /** Hide all pins & boundaries cleanly (e.g. during Draw mode or when zoomed out past search threshold). */
   hideMarkers?: boolean;
   /** Hide existing boundaries while drawing a fresh custom area. */
@@ -97,6 +113,7 @@ export interface MobileMapboxViewProps {
   onRegionChange?: (bounds: { north: number; south: number; east: number; west: number }, zoom?: number, isUserGesture?: boolean) => void;
   onCameraMoveStart?: () => void;
   onZoomChange?: (zoom: number) => void;
+  onBearingChange?: (bearing: number) => void;
   onPolygonCreated?: (coords: Array<{ latitude: number; longitude: number }>) => void;
   onMapTouch?: () => void;
   /** When true (e.g. bottom sheet covers 100% of screen in FULL mode), pauses camera motion & defers marker JS injections until visible again. */
@@ -131,6 +148,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       listType = 'SALE',
       drawnPolygon,
       regionBoundary,
+      userLocation = null,
       hideMarkers = false,
       hideBoundaries = false,
       interactive = true,
@@ -138,6 +156,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       onRegionChange,
       onCameraMoveStart,
       onZoomChange,
+      onBearingChange,
       onPolygonCreated,
       onMapTouch,
       isOccluded = false,
@@ -170,6 +189,28 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
     useImperativeHandle(ref, () => ({
       recenter: () => {
         inject(`if (window.recenter) { window.recenter(); }`);
+      },
+      resetNorth: () => {
+        inject(`if (window.resetNorth) { window.resetNorth(); }`);
+      },
+      flyToUserLocation: (
+        lng: number,
+        lat: number,
+        options?: { zoom?: number; bearing?: number; pitch?: number }
+      ) => {
+        inject(
+          `if (window.flyToUserLocation) { window.flyToUserLocation(${lng}, ${lat}, ${JSON.stringify(options || {})}); }`
+        );
+      },
+      updateHeading: (heading: number | null, headingAccuracy?: number | null) => {
+        if (!isMapReadyRef.current) return;
+        const headingArg =
+          typeof heading === 'number' && Number.isFinite(heading) ? heading.toFixed(2) : 'null';
+        const accArg =
+          typeof headingAccuracy === 'number' && Number.isFinite(headingAccuracy)
+            ? headingAccuracy
+            : 'null';
+        inject(`if (window.updateUserHeading) { window.updateUserHeading(${headingArg}, ${accArg}); }`);
       },
       convertPointsToCoords: (points: Array<{ x: number; y: number }>) => {
         inject(
@@ -275,6 +316,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       is3D,
       drawnPolygon,
       regionBoundary,
+      userLocation,
       hideBoundaries,
       interactive,
     });
@@ -286,6 +328,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       is3D,
       drawnPolygon,
       regionBoundary,
+      userLocation,
       hideBoundaries,
       interactive,
     };
@@ -304,6 +347,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         if (window.updateMarkers) window.updateMarkers(${JSON.stringify(s.markersPayload)});
         if (window.updatePolygon) window.updatePolygon(${JSON.stringify(s.hideBoundaries ? null : (s.drawnPolygon || null))});
         if (window.updateRegionBoundary) window.updateRegionBoundary(${JSON.stringify(s.hideBoundaries ? null : (s.regionBoundary || null))});
+        if (window.updateUserLocation) window.updateUserLocation(${JSON.stringify(s.userLocation || null)});
         if (window.toggle3D) window.toggle3D(${Boolean(s.is3D)});
       `);
     }, [inject]);
@@ -337,6 +381,10 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
             if (typeof data.zoom === 'number') {
               onZoomChange?.(data.zoom);
             }
+          } else if (data.type === 'BEARING_CHANGE') {
+            if (typeof data.bearing === 'number') {
+              onBearingChange?.(data.bearing);
+            }
           } else if (data.type === 'POLYGON_CREATED') {
             onPolygonCreated?.(data.coordinates);
           } else if (data.type === 'MAP_TOUCH') {
@@ -355,6 +403,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         onRegionChange,
         onCameraMoveStart,
         onZoomChange,
+        onBearingChange,
         onPolygonCreated,
         onMapTouch,
       ]
@@ -449,6 +498,12 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       inject(`if (window.updateRegionBoundary) { window.updateRegionBoundary(${JSON.stringify(boundary)}); }`);
     }, [regionBoundary, hideBoundaries, inject]);
 
+    // Live Google Maps-Style User Location & Heading Marker
+    useEffect(() => {
+      if (!isMapReadyRef.current || isOccluded) return;
+      inject(`if (window.updateUserLocation) { window.updateUserLocation(${JSON.stringify(userLocation || null)}); }`);
+    }, [userLocation, isOccluded, inject]);
+
     // Static HTML document memoized ONLY on [token] so WebView NEVER reloads on filter/mode/theme changes
     const htmlContent = useMemo(() => {
       const {
@@ -483,6 +538,53 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       display: none !important;
       visibility: hidden !important;
       pointer-events: none !important;
+    }
+    .user-location-marker {
+      position: relative;
+      width: 128px;
+      height: 128px;
+      pointer-events: none;
+      will-change: transform;
+    }
+    .gmap-fov-canvas {
+      position: absolute;
+      inset: 0;
+      width: 128px;
+      height: 128px;
+      display: block;
+      pointer-events: none;
+    }
+    .gmap-dot-shell {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 16px;
+      height: 16px;
+      margin-left: -8px;
+      margin-top: -8px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      box-shadow: 0 1.5px 5px rgba(0, 24, 72, 0.38);
+      pointer-events: none;
+    }
+    .gmap-dot-core {
+      position: absolute;
+      inset: 1.5px;
+      border-radius: 50%;
+      pointer-events: none;
+      will-change: transform;
+      animation: gmapCoreBreathe 2.4s ease-in-out infinite;
+    }
+    .user-location-marker.paused .gmap-dot-core {
+      animation-play-state: paused;
+    }
+    @keyframes gmapCoreBreathe {
+      0%, 100% {
+        transform: scale(1);
+      }
+      50% {
+        transform: scale(0.88);
+      }
     }
   </style>
 </head>
@@ -541,6 +643,18 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       window.__mapStyleType = ${JSON.stringify(initMapType)};
       window.__isDark = ${JSON.stringify(initIsDark)};
       window.__markersData = [];
+      window.__userLocationData = null;
+      window.__userTargetHeading = null;
+      window.__userDisplayHeading = null;
+      window.__userHeadingAccuracy = null;
+      window.__userHeadingRaf = null;
+      window.__userHeadingLastTs = 0;
+      window.__userMarker = null;
+      window.__userMarkerEl = null;
+      window.__userFovCanvas = null;
+      window.__userCoreDotEl = null;
+      window.__userMarkerVisualKey = null;
+      window.__targetPitch = 0;
       window.__pendingPolygon = null;
       window.__pendingRegionBoundary = null;
       window.__lastBounds = null;
@@ -915,6 +1029,107 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         });
       }
 
+      // 5. Extreme Electric Google Blue Palette + Dynamic Compass-Accuracy 2D-Feathered FOV Beam
+      function getUserLocationColors() {
+        var useDarkAzure = Boolean(window.__isDark && window.__mapStyleType !== 'satellite');
+        return useDarkAzure
+          ? {
+              core: '#3D8BFF',
+              rgb: [61, 139, 255],
+              maxAlpha: 0.62,
+              acc: '#3D8BFF'
+            }
+          : {
+              core: '#0066FF',
+              rgb: [0, 102, 255],
+              maxAlpha: 0.58,
+              acc: '#0066FF'
+            };
+      }
+
+      function resolveBeamTier(acc) {
+        if (typeof acc !== 'number' || !Number.isFinite(acc)) return 'medium';
+        if (acc >= 3) return 'narrow';
+        if (acc <= 1) return 'wide';
+        return 'medium';
+      }
+
+      function drawUserFovCanvas(canvas, tier, cols, hasHeading) {
+        var size = 256;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        if (!hasHeading) {
+          ctx.clearRect(0, 0, size, size);
+          return;
+        }
+
+        // Google-Maps-style wide FOV (~84deg narrow, ~96deg medium, ~112deg wide incl. soft 4deg feather),
+        // compact 38px forward reach (slightly smaller than Google Maps' ~43px) with apex behind dot center
+        // so flanks wrap smoothly around the 16px white border.
+        var outerHalfDeg = tier === 'narrow' ? 46 : (tier === 'wide' ? 60 : 52);
+        var outerHalfRad = (outerHalfDeg * Math.PI) / 180;
+        var scale = 2;
+        var apexOffsetCss = 11.5;
+        var minDistCss = 15.0;
+        var maxDistCss = 49.5; // 38px forward reach from dot center
+        var distSpanCss = maxDistCss - minDistCss;
+
+        var imgData = ctx.createImageData(size, size);
+        var data = imgData.data;
+        var rC = cols.rgb[0];
+        var gC = cols.rgb[1];
+        var bC = cols.rgb[2];
+        var maxAlpha = cols.maxAlpha;
+
+        for (var py = 0; py < size; py++) {
+          var yCss = (py + 0.5) / scale - 64;
+          var vy = -(yCss - apexOffsetCss);
+          if (vy <= 0) continue;
+
+          // Taper glow behind the back rim of the 16px white dot so no tail protrudes behind 6 o'clock
+          var backMask = 1;
+          if (yCss > 1.0) {
+            if (yCss >= 6.0) continue;
+            var bt = (yCss - 1.0) / 5.0;
+            backMask = 1 - bt * bt * (3 - 2 * bt);
+          }
+
+          var rowOffset = py * size * 4;
+          for (var px = 0; px < size; px++) {
+            var xCss = (px + 0.5) / scale - 64;
+            var theta = Math.atan2(Math.abs(xCss), vy);
+            if (theta >= outerHalfRad) continue;
+
+            var distCss = Math.sqrt(xCss * xCss + vy * vy);
+            if (distCss >= maxDistCss) continue;
+
+            var rVis = distCss <= minDistCss ? 0 : (distCss - minDistCss) / distSpanCss;
+            var radAlpha = Math.pow(1 - rVis, 1.45);
+
+            var u = theta / outerHalfRad;
+            var angAlpha;
+            if (u <= 0.72) {
+              var uc = u / 0.72;
+              angAlpha = 1 - 0.16 * uc * uc;
+            } else {
+              var ue = (u - 0.72) / 0.28;
+              angAlpha = 0.84 * (1 - ue * ue * (3 - 2 * ue));
+            }
+
+            var alpha = maxAlpha * radAlpha * angAlpha * backMask;
+            if (alpha <= 0.002) continue;
+
+            var idx = rowOffset + px * 4;
+            data[idx] = rC;
+            data[idx + 1] = gC;
+            data[idx + 2] = bC;
+            data[idx + 3] = Math.min(255, Math.round(alpha * 255));
+          }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+      }
+
       var map = new mapboxgl.Map({
         container: 'map',
         style: 'mapbox://styles/mapbox/standard',
@@ -922,8 +1137,9 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         zoom: 11,
         pitch: 0,
         attributionControl: false,
-        dragRotate: false,
-        touchPitch: false
+        dragRotate: true,
+        touchPitch: false,
+        pitchWithRotate: false
       });
 
       // Ensure 1:1 touch projection accuracy whenever the container resizes (e.g. tab bar hiding in Draw mode)
@@ -936,16 +1152,25 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         ro.observe(document.getElementById('map'));
       }
 
-      function safeAddLayer(layerDef) {
+      function safeAddLayer(layerDef, beforeId) {
         if (map.getLayer(layerDef.id)) return;
+        var resolvedBefore = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
         try {
-          map.addLayer(layerDef);
+          if (resolvedBefore) {
+            map.addLayer(layerDef, resolvedBefore);
+          } else {
+            map.addLayer(layerDef);
+          }
         } catch (err) {
           if (layerDef.slot) {
             var fallbackDef = Object.assign({}, layerDef);
             delete fallbackDef.slot;
             try {
-              map.addLayer(fallbackDef);
+              if (resolvedBefore) {
+                map.addLayer(fallbackDef, resolvedBefore);
+              } else {
+                map.addLayer(fallbackDef);
+              }
             } catch (err2) {
               postRN({ type: 'MAP_ERROR', message: 'addLayer(' + layerDef.id + '): ' + (err2 && err2.message ? err2.message : String(err2)) });
             }
@@ -1118,9 +1343,225 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         });
       }
 
+      function buildAccuracyRingGeoJSON(lng, lat, accuracyMeters) {
+        var acc = typeof accuracyMeters === 'number' && Number.isFinite(accuracyMeters) && accuracyMeters > 35
+          ? Math.min(accuracyMeters, 250)
+          : 0;
+        if (acc <= 0) {
+          return { type: 'FeatureCollection', features: [] };
+        }
+        var steps = 32;
+        var ring = [];
+        var latRad = (lat * Math.PI) / 180;
+        var dLat = acc / 111320;
+        var dLng = acc / (111320 * Math.max(0.2, Math.cos(latRad)));
+        for (var i = 0; i <= steps; i++) {
+          var theta = (i / steps) * Math.PI * 2;
+          ring.push([lng + dLng * Math.cos(theta), lat + dLat * Math.sin(theta)]);
+        }
+        return {
+          type: 'Feature',
+          geometry: {
+            type: 'Polygon',
+            coordinates: [ring]
+          }
+        };
+      }
+
+      function ensureUserLocationLayers() {
+        if (!window.__styleReady) return;
+        var beforeLayer = map.getLayer('props-far-single') ? 'props-far-single' : undefined;
+        var cols = getUserLocationColors();
+
+        if (!map.getSource('user-location-accuracy-source')) {
+          map.addSource('user-location-accuracy-source', {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] }
+          });
+        }
+        safeAddLayer({
+          id: 'user-location-accuracy-fill',
+          type: 'fill',
+          source: 'user-location-accuracy-source',
+          slot: 'top',
+          paint: {
+            'fill-color': cols.acc,
+            'fill-opacity': 0.06
+          }
+        }, beforeLayer);
+      }
+
+      function cancelUserHeadingRaf() {
+        if (window.__userHeadingRaf !== null) {
+          cancelAnimationFrame(window.__userHeadingRaf);
+          window.__userHeadingRaf = null;
+        }
+        window.__userHeadingLastTs = 0;
+      }
+
+      function stepUserHeadingRaf(now) {
+        window.__userHeadingRaf = null;
+        if (!window.__userMarker || window.__userTargetHeading === null) {
+          window.__userHeadingLastTs = 0;
+          return;
+        }
+
+        var target = window.__userTargetHeading;
+        var current = window.__userDisplayHeading;
+        if (current === null) {
+          window.__userDisplayHeading = target;
+          window.__userMarker.setRotation(target);
+          window.__userHeadingLastTs = 0;
+          return;
+        }
+
+        var delta = ((target - current + 540) % 360) - 180;
+        if (Math.abs(delta) < 0.08) {
+          window.__userDisplayHeading = target;
+          window.__userMarker.setRotation(target);
+          window.__userHeadingLastTs = 0;
+          return;
+        }
+
+        var dt = window.__userHeadingLastTs > 0
+          ? Math.min((now - window.__userHeadingLastTs) / 1000, 0.05)
+          : 0.016;
+        window.__userHeadingLastTs = now;
+
+        var alpha = 1 - Math.exp(-dt * 18);
+        var next = (current + delta * alpha + 360) % 360;
+        window.__userDisplayHeading = next;
+        window.__userMarker.setRotation(next);
+
+        window.__userHeadingRaf = requestAnimationFrame(stepUserHeadingRaf);
+      }
+
+      function ensureUserHeadingRaf() {
+        if (window.__userHeadingRaf === null && window.__userMarker && window.__userTargetHeading !== null) {
+          window.__userHeadingLastTs = 0;
+          window.__userHeadingRaf = requestAnimationFrame(stepUserHeadingRaf);
+        }
+      }
+
+      function syncUserLocationAppearance(hasHeading) {
+        if (!window.__userMarkerEl) return;
+        var cols = getUserLocationColors();
+        var tier = hasHeading ? resolveBeamTier(window.__userHeadingAccuracy) : 'dot';
+        var isDarkPalette = Boolean(window.__isDark && window.__mapStyleType !== 'satellite');
+        var visualKey = (isDarkPalette ? 'dark' : 'light') + ':' + tier;
+
+        if (window.__userCoreDotEl) {
+          window.__userCoreDotEl.style.background = cols.core;
+        }
+
+        if (window.__userMarkerVisualKey !== visualKey && window.__userFovCanvas) {
+          window.__userMarkerVisualKey = visualKey;
+          drawUserFovCanvas(window.__userFovCanvas, tier, cols, hasHeading);
+        }
+
+        if (window.__styleReady && map.getLayer('user-location-accuracy-fill')) {
+          try {
+            map.setPaintProperty('user-location-accuracy-fill', 'fill-color', cols.acc);
+          } catch (e) {}
+        }
+      }
+
+      function ensureUserMarkerMounted(lng, lat, hasHeading) {
+        if (!window.__userMarkerEl) {
+          var el = document.createElement('div');
+          el.className = 'user-location-marker';
+
+          var canvas = document.createElement('canvas');
+          canvas.className = 'gmap-fov-canvas';
+          canvas.width = 256;
+          canvas.height = 256;
+
+          var shell = document.createElement('div');
+          shell.className = 'gmap-dot-shell';
+
+          var core = document.createElement('div');
+          core.className = 'gmap-dot-core';
+          shell.appendChild(core);
+
+          el.appendChild(canvas);
+          el.appendChild(shell);
+
+          window.__userMarkerEl = el;
+          window.__userFovCanvas = canvas;
+          window.__userCoreDotEl = core;
+        }
+
+        window.__userMarkerEl.classList.remove('paused');
+        syncUserLocationAppearance(hasHeading);
+
+        if (!window.__userMarker) {
+          window.__userMarker = new mapboxgl.Marker({
+            element: window.__userMarkerEl,
+            anchor: 'center',
+            rotationAlignment: 'map',
+            pitchAlignment: 'map'
+          })
+            .setLngLat([lng, lat])
+            .addTo(map);
+        } else {
+          window.__userMarker.setLngLat([lng, lat]);
+        }
+      }
+
+      function syncUserLocationToSource() {
+        if (!window.__styleReady) return;
+        try {
+          ensureUserLocationLayers();
+          var accSrc = map.getSource('user-location-accuracy-source');
+          var loc = window.__userLocationData;
+          if (!accSrc) return;
+
+          if (!loc || !Number.isFinite(Number(loc.latitude)) || !Number.isFinite(Number(loc.longitude))) {
+            accSrc.setData({ type: 'FeatureCollection', features: [] });
+            cancelUserHeadingRaf();
+            if (window.__userMarker) {
+              window.__userMarker.remove();
+              window.__userMarker = null;
+              window.__userMarkerVisualKey = null;
+            }
+            return;
+          }
+
+          var lat = Number(loc.latitude);
+          var lng = Number(loc.longitude);
+          if (window.__userTargetHeading === null && typeof loc.heading === 'number' && Number.isFinite(loc.heading)) {
+            window.__userTargetHeading = ((loc.heading % 360) + 360) % 360;
+          }
+          if (window.__userHeadingAccuracy === null && typeof loc.headingAccuracy === 'number' && Number.isFinite(loc.headingAccuracy)) {
+            window.__userHeadingAccuracy = loc.headingAccuracy;
+          }
+
+          var hasHeading = typeof window.__userTargetHeading === 'number' && Number.isFinite(window.__userTargetHeading);
+          accSrc.setData(buildAccuracyRingGeoJSON(lng, lat, loc.accuracy));
+          ensureUserMarkerMounted(lng, lat, hasHeading);
+
+          if (hasHeading) {
+            if (window.__userDisplayHeading === null) {
+              window.__userDisplayHeading = window.__userTargetHeading;
+              window.__userMarker.setRotation(window.__userDisplayHeading);
+            } else {
+              window.__userMarker.setRotation(window.__userDisplayHeading);
+              ensureUserHeadingRaf();
+            }
+          } else {
+            cancelUserHeadingRaf();
+            window.__userDisplayHeading = null;
+            window.__userMarker.setRotation(0);
+          }
+        } catch (err) {
+          postRN({ type: 'MAP_ERROR', message: 'syncUserLocationToSource: ' + (err && err.message ? err.message : String(err)) });
+        }
+      }
+
       function syncMarkersToSource() {
         if (!window.__styleReady) return;
         try {
+          ensureUserLocationLayers();
           ensurePropertyLayers();
           var src = map.getSource('properties-source');
           if (!src) return;
@@ -1158,6 +1599,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
             map.setConfigProperty('basemap', 'show3dObjects', true);
           } catch (e) {}
         }
+        ensureUserLocationLayers();
         ensurePropertyLayers();
         if (window.__pendingRegionBoundary !== null) {
           window.updateRegionBoundary(window.__pendingRegionBoundary);
@@ -1166,6 +1608,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           window.updatePolygon(window.__pendingPolygon);
         }
         syncMarkersToSource();
+        syncUserLocationToSource();
         emitReadyIfNeeded();
       });
 
@@ -1196,9 +1639,18 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
           }
         } catch (e) {}
         syncMarkersToSource();
+        syncUserLocationAppearance(typeof window.__userTargetHeading === 'number' && Number.isFinite(window.__userTargetHeading));
       };
 
       window.pauseMapMotion = function() {
+        cancelUserHeadingRaf();
+        if (window.__userMarkerEl) {
+          window.__userMarkerEl.classList.add('paused');
+        }
+        if (window.__userTargetHeading !== null && window.__userMarker) {
+          window.__userDisplayHeading = window.__userTargetHeading;
+          window.__userMarker.setRotation(window.__userDisplayHeading);
+        }
         if (map && map.stop) {
           map.stop();
         }
@@ -1206,7 +1658,7 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
       window.setInteractive = function(enabled) {
         var on = Boolean(enabled);
-        var handlers = ['dragPan', 'scrollZoom', 'boxZoom', 'doubleClickZoom', 'touchZoomRotate', 'keyboard'];
+        var handlers = ['dragPan', 'scrollZoom', 'boxZoom', 'doubleClickZoom', 'touchZoomRotate', 'dragRotate', 'keyboard'];
         for (var i = 0; i < handlers.length; i++) {
           var h = map[handlers[i]];
           if (h) {
@@ -1214,6 +1666,73 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
             else h.disable();
           }
         }
+      };
+
+      window.updateUserLocation = function(loc) {
+        window.__userLocationData = loc || null;
+        syncUserLocationToSource();
+      };
+
+      window.updateUserHeading = function(heading, headingAccuracy) {
+        if (typeof headingAccuracy === 'number' && Number.isFinite(headingAccuracy)) {
+          window.__userHeadingAccuracy = headingAccuracy;
+        }
+        if (typeof heading !== 'number' || !Number.isFinite(heading)) {
+          cancelUserHeadingRaf();
+          window.__userTargetHeading = null;
+          window.__userDisplayHeading = null;
+          if (window.__userLocationData && window.__userMarker) {
+            ensureUserMarkerMounted(
+              Number(window.__userLocationData.longitude),
+              Number(window.__userLocationData.latitude),
+              false
+            );
+            window.__userMarker.setRotation(0);
+          }
+          return;
+        }
+
+        var normalized = ((heading % 360) + 360) % 360;
+        window.__userTargetHeading = normalized;
+
+        if (!window.__styleReady || !window.__userLocationData) {
+          return;
+        }
+
+        var lat = Number(window.__userLocationData.latitude);
+        var lng = Number(window.__userLocationData.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        ensureUserMarkerMounted(lng, lat, true);
+        if (window.__userDisplayHeading === null) {
+          window.__userDisplayHeading = normalized;
+          window.__userMarker.setRotation(normalized);
+        } else {
+          ensureUserHeadingRaf();
+        }
+      };
+
+      window.resetNorth = function() {
+        window.__isUserGesture = false;
+        map.easeTo({ bearing: 0, pitch: window.__targetPitch, duration: 420, essential: true });
+      };
+
+      window.flyToUserLocation = function(lng, lat, opts) {
+        if (!Number.isFinite(Number(lng)) || !Number.isFinite(Number(lat))) return;
+        var o = opts || {};
+        var targetZoom = typeof o.zoom === 'number' ? o.zoom : Math.max(map.getZoom(), 15);
+        var flyParams = {
+          center: [Number(lng), Number(lat)],
+          zoom: targetZoom,
+          pitch: typeof o.pitch === 'number' ? o.pitch : window.__targetPitch,
+          duration: 650,
+          essential: true
+        };
+        if (typeof o.bearing === 'number' && Number.isFinite(o.bearing)) {
+          flyParams.bearing = o.bearing;
+        }
+        window.__isUserGesture = false;
+        map.flyTo(flyParams);
       };
 
       window.setListType = function(type) {
@@ -1244,7 +1763,8 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
       window.updateProperties = window.updateMarkers;
 
       window.toggle3D = function(is3d) {
-        map.easeTo({ pitch: is3d ? 50 : 0, duration: 500 });
+        window.__targetPitch = is3d ? 50 : 0;
+        map.easeTo({ pitch: window.__targetPitch, duration: 500 });
       };
 
       window.setMapStyle = function(type) {
@@ -1514,7 +2034,30 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
         }
       });
 
+      var lastNotifiedBearing = 0;
+      function emitBearingIfNeeded(forceExact) {
+        var raw = map.getBearing();
+        if (!Number.isFinite(raw)) raw = 0;
+        var normalized = ((raw + 180) % 360 + 360) % 360 - 180;
+        if (forceExact && Math.abs(normalized) < 0.8) {
+          normalized = 0;
+        }
+        if (forceExact || Math.abs(normalized - lastNotifiedBearing) >= 0.4) {
+          lastNotifiedBearing = normalized;
+          postRN({ type: 'BEARING_CHANGE', bearing: normalized });
+        }
+      }
+
+      map.on('rotate', function() {
+        emitBearingIfNeeded(false);
+      });
+
+      map.on('rotateend', function() {
+        emitBearingIfNeeded(true);
+      });
+
       map.on('moveend', function() {
+        emitBearingIfNeeded(true);
         var b = map.getBounds();
         var wasUser = window.__isUserGesture;
         window.__isUserGesture = false;
@@ -1584,8 +2127,10 @@ const MobileMapboxViewComponent = forwardRef<MobileMapboxViewRef, MobileMapboxVi
 
       map.on('load', function() {
         window.__styleReady = true;
+        ensureUserLocationLayers();
         ensurePropertyLayers();
         syncMarkersToSource();
+        syncUserLocationToSource();
         emitReadyIfNeeded();
       });
 
