@@ -33,8 +33,8 @@ export interface LivingHeroController {
   touchStageTopY: SharedValue<number>;
   /** Active step index (0=Welcome, 1=Phone, 2=OTP, 3=Name). */
   activeStepIndex: number;
-  /** Live OTP digit count (0..6) for bay-by-bay architectural illumination on Step 3. */
-  otpDigitCount: number;
+  /** UI-thread OTP digit count (0..6) so typing OTP triggers ZERO React Canvas re-renders. */
+  otpDigitCountSV: SharedValue<number>;
   /** Smoothly animated Act progression in [0, 3]. */
   actProgress: SharedValue<number>;
   /** Smoothly animated OTP completion ratio in [0, 1]. */
@@ -45,10 +45,16 @@ export interface LivingHeroController {
   traceProgress: SharedValue<number>;
   /** Continuous 0..1 gentle window breathing loop (5.2s). */
   breathCycle: SharedValue<number>;
+  /** Continuous 0..1 slow ambient coastal life cycle (18s: swaying trees, gliding birds, fireflies). */
+  ambientCycle: SharedValue<number>;
   /** Smooth 0..1 compact progress when keyboard opens (gently frames pavilion above dock). */
   keyboardCompactProgress: DerivedValue<number>;
   /** Exact UI-thread vertical lift offset (px) for iOS / adjustPan keyboard positioning. */
   residualFormLiftY: DerivedValue<number>;
+  /** Screen-space [x, y, width, height] of the active LiquidGlassDock for GPU optical glass refraction. */
+  dockRectSV: DerivedValue<readonly [number, number, number, number]>;
+  /** Smooth 0..1 visibility of the GPU Liquid Glass lens (dips cleanly during horizontal step slides). */
+  dockGlassOpacitySV: DerivedValue<number>;
   /** Full 2D spatial drag parallax tilt in [-1, 1] with spring return. */
   panX: SharedValue<number>;
   panY: SharedValue<number>;
@@ -64,6 +70,8 @@ export interface LivingHeroController {
   triggerStepGlint: () => void;
   /** Updates exact screen Y origin of the open touch viewport for 1:1 fingertip ripple accuracy. */
   setTouchStageTopY: (topY: number) => void;
+  /** Updates active LiquidGlassDock root screen bounds on UI thread (zero React Canvas re-renders). */
+  setDockRect: (x: number, y: number, width: number, height: number) => void;
 }
 
 export function computeHeroMetrics(
@@ -73,9 +81,9 @@ export function computeHeroMetrics(
 ): HeroSceneMetrics {
   const safeW = Math.max(width, 320);
   const safeH = Math.max(pinnedHeight, 568);
-  // Horizon sits at ~44% of screen height so the pavilion + its mirror reflection shine cleanly
-  // in the open upper viewport above the floating LiquidGlassDock
-  const horizonRatio = 0.445;
+  // Horizon sits at ~45.5% of screen height so the full-width coastal villa + exposed
+  // infinity-pool mirror shine cleanly in the open viewport above LiquidGlassDock
+  const horizonRatio = 0.455;
   return {
     width: safeW,
     pinnedHeight: safeH,

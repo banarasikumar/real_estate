@@ -235,37 +235,37 @@ const CrystalGlassControl = React.memo(function CrystalGlassControl({
         : '#0C8E9F'
       : isInner
         ? isDark
-          ? 'rgba(255, 255, 255, 0.32)'
-          : 'rgba(13, 108, 122, 0.20)'
+          ? 'rgba(255, 255, 255, 0.30)'
+          : 'rgba(12, 96, 112, 0.22)'
         : isDark
-          ? 'rgba(255, 255, 255, 0.36)'
-          : 'rgba(13, 108, 122, 0.18)';
+          ? 'rgba(255, 255, 255, 0.34)'
+          : 'rgba(255, 255, 255, 0.88)';
 
   const fillColor = error
     ? isDark
-      ? 'rgba(156, 27, 27, 0.56)'
-      : 'rgba(254, 226, 226, 0.92)'
+      ? 'rgba(156, 27, 27, 0.62)'
+      : 'rgba(254, 226, 226, 0.94)'
     : active
       ? isInner
         ? isDark
-          ? 'rgba(26, 172, 192, 0.36)'
-          : 'rgba(14, 152, 170, 0.12)'
+          ? 'rgba(16, 148, 168, 0.38)'
+          : 'rgba(224, 250, 252, 0.92)'
         : isDark
           ? Platform.OS === 'ios'
-            ? 'rgba(26, 166, 184, 0.34)'
-            : 'rgba(16, 128, 146, 0.62)'
-          : 'rgba(224, 247, 250, 0.94)'
+            ? 'rgba(24, 164, 182, 0.36)'
+            : 'rgba(16, 134, 152, 0.54)'
+          : 'rgba(224, 248, 252, 0.86)'
       : isInner
         ? isDark
-          ? 'rgba(255, 255, 255, 0.11)'
-          : 'rgba(13, 110, 122, 0.055)'
+          ? 'rgba(4, 14, 24, 0.58)'
+          : 'rgba(255, 255, 255, 0.82)'
         : isDark
           ? Platform.OS === 'ios'
-            ? 'rgba(8, 20, 30, 0.46)'
-            : 'rgba(8, 20, 31, 0.78)'
+            ? 'rgba(8, 20, 32, 0.36)'
+            : 'rgba(8, 22, 34, 0.44)'
           : Platform.OS === 'ios'
-            ? 'rgba(255, 255, 255, 0.72)'
-            : 'rgba(255, 255, 255, 0.90)';
+            ? 'rgba(255, 255, 255, 0.54)'
+            : 'rgba(255, 255, 255, 0.62)';
 
   const sheenColors: readonly [string, string, string] = isDark
     ? active
@@ -338,125 +338,128 @@ interface LiquidDockTheme {
 
 const DARK_LIQUID_DOCK_THEMES: Record<LoginStep, LiquidDockTheme> = {
   welcome: {
-    iosTint: 'rgba(5, 18, 28, 0.58)',
-    androidTint: 'rgba(7, 20, 31, 0.90)',
-    borderColor: 'rgba(136, 240, 252, 0.38)',
+    iosTint: 'rgba(6, 18, 30, 0.38)',
+    androidTint: 'rgba(7, 19, 30, 0.46)',
+    borderColor: 'rgba(164, 244, 255, 0.34)',
     topGlowColors: [
-      'rgba(216, 252, 255, 0.22)',
-      'rgba(124, 236, 250, 0.08)',
-      'rgba(4, 14, 22, 0.04)',
-      'rgba(148, 238, 252, 0.10)',
+      'rgba(220, 252, 255, 0.20)',
+      'rgba(124, 236, 250, 0.06)',
+      'rgba(4, 14, 22, 0.06)',
+      'rgba(148, 238, 252, 0.12)',
     ],
-    topRimColor: 'rgba(228, 253, 255, 0.74)',
+    topRimColor: 'rgba(232, 253, 255, 0.82)',
   },
   phone: {
-    iosTint: 'rgba(15, 13, 24, 0.60)',
-    androidTint: 'rgba(16, 13, 26, 0.91)',
-    borderColor: 'rgba(255, 214, 194, 0.38)',
+    iosTint: 'rgba(15, 12, 24, 0.40)',
+    androidTint: 'rgba(16, 13, 26, 0.48)',
+    borderColor: 'rgba(255, 220, 202, 0.34)',
     topGlowColors: [
-      'rgba(255, 236, 224, 0.20)',
-      'rgba(248, 178, 152, 0.08)',
-      'rgba(10, 10, 20, 0.04)',
-      'rgba(148, 236, 250, 0.09)',
+      'rgba(255, 238, 226, 0.19)',
+      'rgba(248, 178, 152, 0.06)',
+      'rgba(10, 10, 20, 0.06)',
+      'rgba(255, 206, 184, 0.11)',
     ],
-    topRimColor: 'rgba(255, 240, 230, 0.72)',
+    topRimColor: 'rgba(255, 242, 232, 0.80)',
   },
   otp: {
-    iosTint: 'rgba(6, 20, 28, 0.60)',
-    androidTint: 'rgba(6, 21, 30, 0.91)',
-    borderColor: 'rgba(124, 246, 234, 0.40)',
+    iosTint: 'rgba(5, 20, 28, 0.40)',
+    androidTint: 'rgba(6, 21, 30, 0.48)',
+    borderColor: 'rgba(136, 250, 238, 0.36)',
     topGlowColors: [
-      'rgba(196, 253, 248, 0.22)',
-      'rgba(88, 238, 224, 0.09)',
-      'rgba(4, 14, 22, 0.04)',
-      'rgba(255, 226, 156, 0.09)',
+      'rgba(202, 254, 248, 0.21)',
+      'rgba(88, 238, 224, 0.07)',
+      'rgba(4, 14, 22, 0.06)',
+      'rgba(156, 252, 236, 0.12)',
     ],
-    topRimColor: 'rgba(214, 255, 250, 0.74)',
+    topRimColor: 'rgba(220, 255, 250, 0.82)',
   },
   name: {
-    iosTint: 'rgba(14, 16, 25, 0.58)',
-    androidTint: 'rgba(14, 16, 26, 0.91)',
-    borderColor: 'rgba(255, 228, 174, 0.42)',
+    iosTint: 'rgba(14, 15, 24, 0.38)',
+    androidTint: 'rgba(14, 16, 26, 0.46)',
+    borderColor: 'rgba(255, 230, 178, 0.38)',
     topGlowColors: [
-      'rgba(255, 244, 216, 0.22)',
-      'rgba(248, 208, 132, 0.09)',
-      'rgba(10, 12, 20, 0.04)',
-      'rgba(176, 244, 255, 0.09)',
+      'rgba(255, 245, 218, 0.21)',
+      'rgba(248, 208, 132, 0.07)',
+      'rgba(10, 12, 20, 0.06)',
+      'rgba(255, 228, 162, 0.12)',
     ],
-    topRimColor: 'rgba(255, 246, 220, 0.76)',
+    topRimColor: 'rgba(255, 248, 224, 0.84)',
   },
 };
 
 const LIGHT_LIQUID_DOCK_THEMES: Record<LoginStep, LiquidDockTheme> = {
   welcome: {
-    iosTint: 'rgba(255, 255, 255, 0.76)',
-    androidTint: 'rgba(255, 255, 255, 0.92)',
-    borderColor: 'rgba(16, 146, 164, 0.22)',
+    iosTint: 'rgba(255, 255, 255, 0.44)',
+    androidTint: 'rgba(255, 255, 255, 0.52)',
+    borderColor: 'rgba(255, 255, 255, 0.88)',
     topGlowColors: [
-      'rgba(255, 255, 255, 0.92)',
-      'rgba(232, 250, 252, 0.36)',
-      'rgba(255, 255, 255, 0.12)',
-      'rgba(18, 162, 180, 0.06)',
+      'rgba(255, 255, 255, 0.68)',
+      'rgba(232, 250, 254, 0.20)',
+      'rgba(255, 255, 255, 0.06)',
+      'rgba(18, 162, 180, 0.08)',
     ],
     topRimColor: 'rgba(255, 255, 255, 1)',
   },
   phone: {
-    iosTint: 'rgba(255, 255, 255, 0.78)',
-    androidTint: 'rgba(255, 255, 255, 0.93)',
-    borderColor: 'rgba(218, 118, 104, 0.22)',
+    iosTint: 'rgba(255, 255, 255, 0.46)',
+    androidTint: 'rgba(255, 255, 255, 0.52)',
+    borderColor: 'rgba(255, 255, 255, 0.88)',
     topGlowColors: [
-      'rgba(255, 255, 255, 0.92)',
-      'rgba(255, 242, 238, 0.36)',
-      'rgba(255, 255, 255, 0.12)',
-      'rgba(236, 134, 114, 0.05)',
+      'rgba(255, 255, 255, 0.68)',
+      'rgba(255, 242, 238, 0.22)',
+      'rgba(255, 255, 255, 0.06)',
+      'rgba(236, 134, 114, 0.08)',
     ],
     topRimColor: 'rgba(255, 255, 255, 1)',
   },
   otp: {
-    iosTint: 'rgba(255, 255, 255, 0.78)',
-    androidTint: 'rgba(255, 255, 255, 0.93)',
-    borderColor: 'rgba(18, 164, 148, 0.24)',
+    iosTint: 'rgba(255, 255, 255, 0.46)',
+    androidTint: 'rgba(255, 255, 255, 0.52)',
+    borderColor: 'rgba(255, 255, 255, 0.88)',
     topGlowColors: [
-      'rgba(255, 255, 255, 0.92)',
-      'rgba(232, 252, 248, 0.38)',
-      'rgba(255, 255, 255, 0.12)',
-      'rgba(24, 184, 162, 0.05)',
+      'rgba(255, 255, 255, 0.68)',
+      'rgba(232, 252, 248, 0.22)',
+      'rgba(255, 255, 255, 0.06)',
+      'rgba(24, 184, 162, 0.08)',
     ],
     topRimColor: 'rgba(255, 255, 255, 1)',
   },
   name: {
-    iosTint: 'rgba(255, 255, 255, 0.78)',
-    androidTint: 'rgba(255, 255, 255, 0.93)',
-    borderColor: 'rgba(208, 152, 54, 0.24)',
+    iosTint: 'rgba(255, 255, 255, 0.46)',
+    androidTint: 'rgba(255, 255, 255, 0.52)',
+    borderColor: 'rgba(255, 255, 255, 0.88)',
     topGlowColors: [
-      'rgba(255, 255, 255, 0.92)',
-      'rgba(255, 248, 232, 0.38)',
-      'rgba(255, 255, 255, 0.12)',
-      'rgba(232, 178, 72, 0.05)',
+      'rgba(255, 255, 255, 0.68)',
+      'rgba(255, 248, 232, 0.22)',
+      'rgba(255, 255, 255, 0.06)',
+      'rgba(232, 178, 72, 0.08)',
     ],
     topRimColor: 'rgba(255, 255, 255, 1)',
   },
 };
 
 /**
- * Authentic adaptive Light & Dark iOS 27 Liquid Glass floating dock.
- * Light Mode harmonizes seamlessly with the white system keyboard;
- * Dark Mode harmonizes seamlessly with the dark system keyboard.
+ * Balanced Crystal iOS 27 Liquid Glass floating dock.
+ * Syncs its exact layout bounds into the single-pass 120Hz Skia GPU Liquid Glass lens
+ * (convex curved bezel refraction + chromatic rim + silky frosted water bokeh on Android & iOS!).
  */
 const LiquidGlassDock = React.memo(function LiquidGlassDock({
   actStep,
   isDark,
+  onLayout,
   style,
   children,
 }: {
   actStep: LoginStep;
   isDark: boolean;
+  onLayout?: (event: import('react-native').LayoutChangeEvent) => void;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }) {
   const palette = (isDark ? DARK_LIQUID_DOCK_THEMES : LIGHT_LIQUID_DOCK_THEMES)[actStep];
   return (
     <View
+      onLayout={onLayout}
       style={[
         {
           marginHorizontal: 14,
@@ -470,11 +473,11 @@ const LiquidGlassDock = React.memo(function LiquidGlassDock({
           ...(Platform.OS === 'ios'
             ? {
                 shadowColor: isDark ? '#000000' : '#0B3948',
-                shadowOpacity: isDark ? 0.38 : 0.10,
+                shadowOpacity: isDark ? 0.36 : 0.12,
                 shadowRadius: 22,
                 shadowOffset: { width: 0, height: 10 },
               }
-            : { elevation: isDark ? 3 : 4 }),
+            : { elevation: 0 }),
         },
         style,
       ]}
@@ -564,17 +567,25 @@ const ActProgressPip = React.memo(function ActProgressPip({
   }, [isActive, activeProg]);
 
   const pipStyle = useAnimatedStyle(() => ({
-    width: interpolate(activeProg.value, [0, 1], [6, 22]),
-    opacity: interpolate(activeProg.value, [0, 1], [isCompleted ? 0.66 : 0.28, 1]),
+    width: interpolate(activeProg.value, [0, 1], [5, 18]),
+    opacity: interpolate(activeProg.value, [0, 1], [isCompleted ? 0.62 : 0.34, 0.96]),
   }));
 
   return (
     <Animated.View
       style={[
         {
-          height: 5,
-          borderRadius: 3,
-          backgroundColor: isDark ? '#FFFFFF' : '#0C7F91',
+          height: 3.5,
+          borderRadius: 2,
+          backgroundColor: '#FFFFFF',
+          ...(Platform.OS === 'ios'
+            ? {
+                shadowColor: isDark ? '#000000' : '#0A3B4C',
+                shadowOpacity: isDark ? 0.38 : 0.24,
+                shadowRadius: 3,
+                shadowOffset: { width: 0, height: 1 },
+              }
+            : null),
         },
         pipStyle,
       ]}
@@ -592,7 +603,12 @@ const ActProgressPips = React.memo(function ActProgressPips({
   return (
     <View
       pointerEvents="none"
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+      accessible={false}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5.5,
+      }}
     >
       {[0, 1, 2, 3].map((idx) => (
         <ActProgressPip
@@ -1314,16 +1330,41 @@ export default function UserLoginScreen() {
     syncAndroidKeyboardResidualLift,
   ]);
 
+  const headerBottomInRootRef = useRef(safeTopInset + 54);
+  const stepDockLayoutsRef = useRef<
+    Partial<Record<LoginStep, { x: number; y: number; width: number; height: number }>>
+  >({});
+
   const heroController = useLivingHeroController({
     width: windowWidth,
     pinnedHeight: heroBgHeight,
     topInset: safeTopInset,
     stepIndex: STEP_INDEX[step],
-    otpDigitCount: otpCode.length,
+    otpDigitCount: step === 'otp' ? otpCode.length : 0,
     manualKeyboardLift: manualKeyboardLiftSV,
     keyboardScrimProgress: keyboardScrimProgressSV,
+    stepTransitionProgress: transitionProgress,
+    dockShakeX: shakeX,
     isAppActive,
   });
+
+  const syncActiveDockRect = useCallback(
+    (target: LoginStep) => {
+      const rect = stepDockLayoutsRef.current[target];
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      heroController.setDockRect(
+        rect.x,
+        headerBottomInRootRef.current + rect.y,
+        rect.width,
+        rect.height
+      );
+    },
+    [heroController]
+  );
+
+  useEffect(() => {
+    syncActiveDockRect(step);
+  }, [step, syncActiveDockRect]);
 
   const clearVoiceTimer = useCallback(() => {
     if (voiceTimerRef.current) {
@@ -2072,8 +2113,18 @@ export default function UserLoginScreen() {
             />
           </GestureDetector>
 
-          {/* iOS 27 Liquid Glass Floating Dock Inside Full-Bleed Riviera Dawn World */}
-          <LiquidGlassDock actStep="welcome" isDark={isLoginDark}>
+          {/* iOS 27 Liquid Glass Floating Dock Inside Full-Bleed Living Luxury Riviera World */}
+          <LiquidGlassDock
+            actStep="welcome"
+            isDark={isLoginDark}
+            onLayout={(e) => {
+              const { x, y, width, height } = e.nativeEvent.layout;
+              stepDockLayoutsRef.current.welcome = { x, y, width, height };
+              if (step === 'welcome') {
+                heroController.setDockRect(x, headerBottomInRootRef.current + y, width, height);
+              }
+            }}
+          >
             <Text style={styles.welcomeTitle}>{copy.welcomeStep.title}</Text>
 
             <Text style={styles.welcomeLegalCaption}>
@@ -2186,8 +2237,18 @@ export default function UserLoginScreen() {
           />
         </GestureDetector>
 
-        {/* iOS 27 Liquid Glass Floating Dock — Guarantees Crystal-Clear Readability Over Bright Villa */}
-        <LiquidGlassDock actStep={targetStep} isDark={isLoginDark}>
+        {/* iOS 27 Liquid Glass Floating Dock — Balanced Crystal Glass + High-Contrast Inputs */}
+        <LiquidGlassDock
+          actStep={targetStep}
+          isDark={isLoginDark}
+          onLayout={(e) => {
+            const { x, y, width, height } = e.nativeEvent.layout;
+            stepDockLayoutsRef.current[targetStep] = { x, y, width, height };
+            if (step === targetStep) {
+              heroController.setDockRect(x, headerBottomInRootRef.current + y, width, height);
+            }
+          }}
+        >
           <View style={styles.heroHeaderBlock}>
             <Text style={styles.heroHeadline}>
               {targetStep === 'phone'
@@ -2608,7 +2669,9 @@ export default function UserLoginScreen() {
           style={styles.topHeader}
           onLayout={(e) => {
             const headerBottomInRoot = safeTopInset + e.nativeEvent.layout.height;
+            headerBottomInRootRef.current = headerBottomInRoot;
             heroController.setTouchStageTopY(headerBottomInRoot);
+            syncActiveDockRect(step);
           }}
         >
           <View style={styles.headerLeftSlot}>
@@ -2698,7 +2761,15 @@ export default function UserLoginScreen() {
           </View>
         </View>
 
-        <View style={styles.stageViewport}>
+        <View
+          style={styles.stageViewport}
+          onLayout={(e) => {
+            const stageTopY = e.nativeEvent.layout.y;
+            headerBottomInRootRef.current = stageTopY;
+            heroController.setTouchStageTopY(stageTopY);
+            syncActiveDockRect(step);
+          }}
+        >
           <StepTransitionLayer
             stepIndex={STEP_INDEX.welcome}
             windowWidth={windowWidth}
@@ -2781,9 +2852,10 @@ export default function UserLoginScreen() {
         </View>
       </View>
 
-      {/* Scrollable 35-Country Frosted Dial Code Sheet */}
+      {/* Scrollable 35-Country Frosted Dial Code Sheet (mounted only when open — zero keystroke overhead!) */}
+      {countryModalVisible ? (
       <Modal
-        visible={countryModalVisible}
+        visible
         transparent
         animationType="fade"
         statusBarTranslucent
@@ -2853,10 +2925,12 @@ export default function UserLoginScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+      ) : null}
 
-      {/* iOS-Styled Choose How to Verify Radio Sheet */}
+      {/* iOS-Styled Choose How to Verify Radio Sheet (mounted only when open) */}
+      {otpFallbackModalVisible ? (
       <VerifyMethodSheetModal
-        visible={otpFallbackModalVisible}
+        visible
         colors={colors}
         isDark={isDark}
         styles={styles}
@@ -2868,10 +2942,12 @@ export default function UserLoginScreen() {
         onClose={() => setOtpFallbackModalVisible(false)}
         onContinue={(channel) => void handleContinueVerifyMethod(channel)}
       />
+      ) : null}
 
-      {/* What's My Number Helper Sheet */}
+      {/* What's My Number Helper Sheet (mounted only when open) */}
+      {whatsMyNumberSheetVisible ? (
       <Modal
-        visible={whatsMyNumberSheetVisible}
+        visible
         transparent
         animationType="fade"
         statusBarTranslucent
@@ -2914,10 +2990,12 @@ export default function UserLoginScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+      ) : null}
 
-      {/* In-App Privacy Policy / Terms of Service Sheet */}
+      {/* In-App Privacy Policy / Terms of Service Sheet (mounted only when open) */}
+      {legalModalType !== null ? (
       <Modal
-        visible={legalModalType !== null}
+        visible
         transparent
         animationType="fade"
         statusBarTranslucent
@@ -2962,6 +3040,7 @@ export default function UserLoginScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+      ) : null}
     </View>
   );
 }
@@ -3056,14 +3135,21 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       lineHeight: 30,
       fontWeight: '800',
       letterSpacing: -0.5,
-      color: isDark ? '#FFFFFF' : '#0B202C',
+      color: isDark ? '#FFFFFF' : '#071D28',
       textAlign: 'center',
       marginBottom: 5,
+      ...(isDark
+        ? {
+            textShadowColor: 'rgba(0, 8, 16, 0.42)',
+            textShadowOffset: { width: 0, height: 1 },
+            textShadowRadius: 4,
+          }
+        : null),
     },
     welcomeLegalCaption: {
       fontSize: 13,
       lineHeight: 18.5,
-      color: isDark ? 'rgba(244, 250, 255, 0.94)' : '#3E5969',
+      color: isDark ? 'rgba(244, 250, 255, 0.94)' : '#1E3D4D',
       textAlign: 'center',
       maxWidth: 310,
       alignSelf: 'center',
@@ -3136,14 +3222,21 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       lineHeight: 28,
       fontWeight: '800',
       letterSpacing: -0.45,
-      color: isDark ? '#FFFFFF' : '#0B202C',
+      color: isDark ? '#FFFFFF' : '#071D28',
       textAlign: 'center',
       marginBottom: 5,
+      ...(isDark
+        ? {
+            textShadowColor: 'rgba(0, 8, 16, 0.42)',
+            textShadowOffset: { width: 0, height: 1 },
+            textShadowRadius: 4,
+          }
+        : null),
     },
     heroSubheadline: {
       fontSize: 13.5,
       lineHeight: 19,
-      color: isDark ? 'rgba(244, 250, 255, 0.94)' : '#3E5969',
+      color: isDark ? 'rgba(244, 250, 255, 0.94)' : '#1E3D4D',
       textAlign: 'center',
       maxWidth: 310,
     },

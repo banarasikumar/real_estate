@@ -35,6 +35,10 @@ export interface UseLivingHeroControllerOptions {
   manualKeyboardLift: SharedValue<number>;
   /** Smooth 0..1 keyboard visibility progress driving graceful pavilion tuck & tap-to-dismiss. */
   keyboardScrimProgress: SharedValue<number>;
+  /** Smooth 0..1 step slide progress (1 = settled) so the GPU Liquid Glass lens cross-dissolves cleanly on slide. */
+  stepTransitionProgress?: SharedValue<number>;
+  /** Horizontal validation error shake (px) so the GPU Liquid Glass lens tracks error shakes 1:1. */
+  dockShakeX?: SharedValue<number>;
   /** True only while `AppState.currentState === 'active'`. */
   isAppActive: boolean;
 }
@@ -54,6 +58,8 @@ export function useLivingHeroController({
   otpDigitCount,
   manualKeyboardLift,
   keyboardScrimProgress,
+  stepTransitionProgress,
+  dockShakeX,
   isAppActive,
 }: UseLivingHeroControllerOptions): LivingHeroController {
   const reducedMotion = useReducedMotion();
@@ -79,28 +85,33 @@ export function useLivingHeroController({
     });
   }, [stepIndex, actProgress, reducedMotion]);
 
-  // Smooth live OTP ratio [0..1]
+  // UI-thread OTP digit count (0..6) & smooth ratio [0..1] — zero React Canvas re-renders while typing OTP!
+  const otpDigitCountSV = useSharedValue(otpDigitCount);
   const otpGlowProgress = useSharedValue(Math.min(1, otpDigitCount / 6));
   useEffect(() => {
+    otpDigitCountSV.value = otpDigitCount;
     otpGlowProgress.value = withTiming(Math.min(1, otpDigitCount / 6), {
       duration: 240,
       easing: Easing.out(Easing.cubic),
     });
-  }, [otpDigitCount, otpGlowProgress]);
+  }, [otpDigitCount, otpDigitCountSV, otpGlowProgress]);
 
   // Continuous pure-GPU hardware loops (100% UI thread):
-  // - shaderClock: smooth 120-second linear phase (0 -> 2π * 24) for seamless liquid-silk & water ripple flow
+  // - shaderClock: smooth 120-second linear phase (0 -> 2π * 24) for clouds, sunbeams, stars, aurora & water
   // - traceProgress: continuous 4.6s architectural roofline light-trace comet
   // - breathCycle: continuous 5.2s soft warm pavilion interior light breathing
+  // - ambientCycle: continuous 18s slow coastal life cycle (botanical breeze, gliding seabirds, fireflies)
   const shaderClock = useSharedValue(0);
   const traceProgress = useSharedValue(0);
   const breathCycle = useSharedValue(0);
+  const ambientCycle = useSharedValue(0);
 
   useEffect(() => {
     if (!isAppActive || reducedMotion) {
       cancelAnimation(shaderClock);
       cancelAnimation(traceProgress);
       cancelAnimation(breathCycle);
+      cancelAnimation(ambientCycle);
       return;
     }
 
@@ -123,12 +134,19 @@ export function useLivingHeroController({
       false
     );
 
+    ambientCycle.value = withRepeat(
+      withTiming(1, { duration: 18000, easing: Easing.linear }),
+      -1,
+      false
+    );
+
     return () => {
       cancelAnimation(shaderClock);
       cancelAnimation(traceProgress);
       cancelAnimation(breathCycle);
+      cancelAnimation(ambientCycle);
     };
-  }, [isAppActive, reducedMotion, shaderClock, traceProgress, breathCycle]);
+  }, [isAppActive, reducedMotion, shaderClock, traceProgress, breathCycle, ambientCycle]);
 
   // Full 2D spatial drag parallax [-1, 1]
   const panX = useSharedValue(0);
@@ -166,6 +184,23 @@ export function useLivingHeroController({
   const residualFormLiftY = useDerivedValue(() => manualKeyboardLift.value);
   const keyboardCompactProgress = useDerivedValue(() => keyboardScrimProgress.value);
 
+  // Screen-space [x, y, width, height] of the active LiquidGlassDock for 0-FBO GPU Liquid Glass refraction
+  const dockRectRawSV = useSharedValue<readonly [number, number, number, number]>([0, 0, 0, 0]);
+  const dockRectSV = useDerivedValue<readonly [number, number, number, number]>(() => {
+    const r = dockRectRawSV.value;
+    const sx = dockShakeX ? dockShakeX.value : 0;
+    return [r[0] + sx, r[1], r[2], r[3]];
+  }, [dockShakeX]);
+
+  const dockGlassOpacitySV = useDerivedValue(() => {
+    if (!stepTransitionProgress) return 1;
+    const p = stepTransitionProgress.value;
+    if (p >= 0.995) return 1;
+    if (p <= 0.68) return 0;
+    const t = (p - 0.68) / 0.32;
+    return t * t * (3 - 2 * t);
+  }, [stepTransitionProgress]);
+
   useEffect(() => {
     return () => {
       cancelAnimation(actProgress);
@@ -173,6 +208,7 @@ export function useLivingHeroController({
       cancelAnimation(shaderClock);
       cancelAnimation(traceProgress);
       cancelAnimation(breathCycle);
+      cancelAnimation(ambientCycle);
       cancelAnimation(panX);
       cancelAnimation(panY);
       cancelAnimation(tapPulse);
@@ -182,6 +218,7 @@ export function useLivingHeroController({
     };
   }, [
     actProgress,
+    ambientCycle,
     breathCycle,
     otpGlowProgress,
     panX,
@@ -207,6 +244,14 @@ export function useLivingHeroController({
       touchStageTopY.value = topY;
     },
     [touchStageTopY]
+  );
+
+  const setDockRect = useCallback(
+    (x: number, y: number, w: number, h: number) => {
+      if (w <= 0 || h <= 0) return;
+      dockRectRawSV.value = [x, y, w, h];
+    },
+    [dockRectRawSV]
   );
 
   const triggerLanguageShimmer = useCallback(() => {
@@ -362,26 +407,58 @@ export function useLivingHeroController({
     touchStageTopY,
   ]);
 
-  return {
-    metrics,
-    metricsSV,
-    touchStageTopY,
-    activeStepIndex: stepIndex,
-    otpDigitCount,
-    actProgress,
-    otpGlowProgress,
-    shaderClock,
-    traceProgress,
-    breathCycle,
-    keyboardCompactProgress,
-    residualFormLiftY,
-    panX,
-    panY,
-    tapPulse,
-    ripples,
-    heroGesture,
-    triggerLanguageShimmer,
-    triggerStepGlint,
-    setTouchStageTopY,
-  };
+  return useMemo(
+    () => ({
+      metrics,
+      metricsSV,
+      touchStageTopY,
+      activeStepIndex: stepIndex,
+      otpDigitCountSV,
+      actProgress,
+      otpGlowProgress,
+      shaderClock,
+      traceProgress,
+      breathCycle,
+      ambientCycle,
+      keyboardCompactProgress,
+      residualFormLiftY,
+      dockRectSV,
+      dockGlassOpacitySV,
+      panX,
+      panY,
+      tapPulse,
+      ripples,
+      heroGesture,
+      triggerLanguageShimmer,
+      triggerStepGlint,
+      setTouchStageTopY,
+      setDockRect,
+    }),
+    [
+      metrics,
+      metricsSV,
+      touchStageTopY,
+      stepIndex,
+      otpDigitCountSV,
+      actProgress,
+      otpGlowProgress,
+      shaderClock,
+      traceProgress,
+      breathCycle,
+      ambientCycle,
+      keyboardCompactProgress,
+      residualFormLiftY,
+      dockRectSV,
+      dockGlassOpacitySV,
+      panX,
+      panY,
+      tapPulse,
+      ripples,
+      heroGesture,
+      triggerLanguageShimmer,
+      triggerStepGlint,
+      setTouchStageTopY,
+      setDockRect,
+    ]
+  );
 }
