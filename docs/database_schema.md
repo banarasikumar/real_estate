@@ -1,14 +1,14 @@
 # Database Schema & Backend Reference (Supabase / PostgreSQL)
 
-> **Last Updated**: December 13, 2026  
-> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000019`  
+> **Last Updated**: December 19, 2026  
+> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000020`  
 > **Related Docs**: [System Architecture](./system_architecture.md) · [PROJECT_STATUS](../PROJECT_STATUS.md)
 
 The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Functions) with Row Level Security (RLS) enforced at the database layer across all roles (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`).
 
 ---
 
-## 1. Migration Index (20 Migrations)
+## 1. Migration Index (21 Migrations)
 
 | Migration File | Summary of Changes |
 |---|---|
@@ -32,6 +32,7 @@ The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Fu
 | `00000000000017_saved_collections.sql` | Creates `saved_collections` & `saved_collection_items` (`property_id TEXT` supporting live UUID and curated listings), user-scoped indexes, and owner RLS policies |
 | `00000000000018_phone_auth_profile_sync.sql` | Updates `public.handle_new_user()` trigger to sync `auth.users.phone` into `profiles.phone_number` on signup with idempotent `ON CONFLICT (id) DO UPDATE` |
 | `00000000000019_phone_change_profile_sync.sql` | Adds `public.handle_user_phone_updated()` `AFTER UPDATE OF phone` trigger on `auth.users` to keep `profiles.phone_number` synced on `phone_change` OTP, plus self-`INSERT` RLS policy on `profiles` |
+| `00000000000020_property_filter_attributes.sql` | Adds structured Rent & Sale Pro Filter columns on `properties` (`amenities`, `pet_policy`, `space_type`, `available_from`, `parking_spaces`, `year_built`, `zero_brokerage`, `short_term_lease`, `special_offer`), check constraints, and GIN/B-tree filter indexes |
 
 ---
 
@@ -60,6 +61,7 @@ Core listings table (supports standalone listings, multi-unit towers, child unit
 - **Lifecycle & Verification (`000002`, `000005`, `000011`)**: `is_approved` (`BOOLEAN`), `deleted_at` (`TIMESTAMPTZ`), `is_verified` (`BOOLEAN`), `deed_url` (`TEXT`), `verification_notes` (`TEXT`).
 - **Multi-Unit Complexes (`000010`)**: `parent_property_id` (self-FK -> `properties.id`), `is_complex` (`BOOLEAN`), `complex_name` (`TEXT`), `total_units` (`INT`), `footprint_polygon` (`JSONB`), `unit_number` (`TEXT`), `floor_number` (`INT`), `availability_status` (`'AVAILABLE' | 'RESERVED' | 'SOLD' | 'RENTED'`).
 - **India PDP v2 & Rich Media URLs (`000016`)**: `virtual_tour_url` (`TEXT`), `floor_plan_url` (`TEXT`), `rera_id` (`TEXT`), `carpet_area_sqft` (`NUMERIC`), `facing` (`TEXT`), `possession_status` (`TEXT`), `total_floors` (`INT`), `ownership_type` (`TEXT`), `hoa_monthly` (`NUMERIC`). *(Note: `packages/api/src/properties.ts` handles PostgreSQL `42703` undefined-column fallback if querying an un-migrated target instance.)*
+- **Structured Rent & Sale Pro Filter Attributes (`000020`)**: `amenities` (`TEXT[]` + GIN index), `pet_policy` (`'ALLOWED' | 'NO_PETS'`), `space_type` (`'ENTIRE_HOME' | 'PRIVATE_ROOM'`), `available_from` (`DATE`), `parking_spaces` (`INT`), `year_built` (`INT`), `zero_brokerage` (`BOOLEAN`), `short_term_lease` (`BOOLEAN`), `special_offer` (`TEXT`), plus B-tree indexes on `furnishing`, `possession_status`, `hoa_monthly`, and `area_sqft`.
 
 ### `property_media`
 - **Columns**: `id` (UUID PK), `property_id` (FK -> `properties.id`), `url`, `type` (`media_type`), `is_featured`, `display_order`, `created_at`.
