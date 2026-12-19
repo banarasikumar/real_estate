@@ -17,6 +17,18 @@ export function registerAuthStorage(adapter: AuthStorageAdapter): void {
   registeredStorage = adapter;
 }
 
+export function hasPersistentAuthStorage(): boolean {
+  if (registeredStorage) {
+    return true;
+  }
+  const globalStorage = (globalThis as { __AGY_AUTH_STORAGE__?: AuthStorageAdapter })
+    ?.__AGY_AUTH_STORAGE__;
+  if (globalStorage) {
+    return true;
+  }
+  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+}
+
 function getActiveStorage(): AuthStorageAdapter {
   if (registeredStorage) {
     return registeredStorage;

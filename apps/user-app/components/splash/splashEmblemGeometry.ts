@@ -5,281 +5,178 @@ import {
 } from '@shopify/react-native-skia';
 
 /* ============================================================================
- * ABODEME SPLASH PALETTE — Deep Adriatic Teal Glass + Frosted White + Gold
- * Matches the uploaded launcher icon and Adriatic Atelier theme tokens.
+ * ABODEME LIQUID GLASS PHYSICS SPLASH PALETTE
+ * Deep abyssal Adriatic Teal glass + prismatic cyan rim + luminous champagne gold.
  * ========================================================================== */
 
 export const SPLASH_PALETTE = {
   nativeBg: '#06242B',
-  backdropFallback: ['#041A20', '#062831', '#0A444F'] as const,
-  ribbonShadow: 'rgba(2, 18, 24, 0.36)',
-  ribbonLight: '#FFFFFF',
-  ribbonMid: '#E2F5F8',
-  ribbonCool: '#AEDBE4',
-  specularHighlight: 'rgba(255, 255, 255, 0.92)',
-  goldHighlight: '#FFF6D1',
-  goldMid: '#F3C162',
-  goldDeep: '#C2822B',
-  goldGlowInner: 'rgba(249, 207, 118, 0.44)',
+  backdropFallback: ['#031419', '#06242B', '#0A4450'] as const,
+  rimSpecular: 'rgba(255, 255, 255, 0.95)',
+  rimCyan: 'rgba(98, 232, 245, 0.72)',
+  goldGlowInner: 'rgba(255, 218, 128, 0.62)',
+  goldGlowMid: 'rgba(232, 174, 78, 0.24)',
   goldGlowOuter: 'rgba(217, 167, 96, 0.0)',
-  tealGlowInner: 'rgba(56, 186, 200, 0.24)',
-  tealGlowOuter: 'rgba(13, 110, 122, 0.0)',
+  tealHaloInner: 'rgba(56, 206, 220, 0.34)',
+  tealHaloOuter: 'rgba(10, 74, 86, 0.0)',
   wordmark: '#FAF7F2',
 } as const;
 
 /* ============================================================================
- * ZERO-FBO SkSL GLASS BACKDROP SHADER
- * Deep Adriatic Teal depth gradient + subtle diagonal glass caustics +
- * reactive radial core glow modulated directly by UI-thread uniforms.
+ * UNIFIED 120Hz SkSL LIQUID GLASS SHADER (ZERO-FBO, PREMULTIPLIED ALPHA)
+ * - Volumetric Abyssal Adriatic Teal depth gradient + drifting glass caustics
+ * - Beat 1: Full-screen chromatic cyan/white/gold impact shockwave (uShockwave)
+ * - Beat 2: Slingshot champagne-gold core energy surge (uCharge)
+ * - Beat 3: Expanding prismatic Liquid Glass portal lens aperture (uPortal)
  * ========================================================================== */
 
-const SPLASH_BACKDROP_SKSL = `
+const LIQUID_GLASS_SPLASH_SKSL = `
 uniform float2 uResolution;
-uniform float uCoreGlow;
-uniform float uBreath;
+uniform float2 uCenter;
+uniform float uTime;
+uniform float uShockwave;
+uniform float uCharge;
+uniform float uPortal;
 
 half4 main(float2 fragCoord) {
-  float2 uv = fragCoord / max(uResolution, float2(1.0));
-  float aspect = uResolution.x / max(uResolution.y, 1.0);
+  float2 res = max(uResolution, float2(1.0));
+  float minDim = min(res.x, res.y);
+  float2 uv = fragCoord / res;
+  float2 p = (fragCoord - uCenter) / max(minDim, 1.0);
+  float dist = length(p);
+  float dist2 = dist * dist;
 
-  // Deep Adriatic Teal foundation matching native #06242B handoff
-  half3 cornerDeep = half3(0.014, 0.088, 0.110);   // ~#04161C
-  half3 midTeal    = half3(0.024, 0.141, 0.169);   // ~#06242B
-  half3 glassTeal  = half3(0.047, 0.329, 0.380);   // ~#0C5461
-  half3 cyanEdge   = half3(0.110, 0.560, 0.620);   // soft caustic cyan
+  // Normalized distance to farthest corner so portal opens completely past all edges
+  float maxCorner = max(
+    max(length((float2(0.0, 0.0) - uCenter) / max(minDim, 1.0)),
+        length((float2(res.x, 0.0) - uCenter) / max(minDim, 1.0))),
+    max(length((float2(0.0, res.y) - uCenter) / max(minDim, 1.0)),
+        length((float2(res.x, res.y) - uCenter) / max(minDim, 1.0)))
+  );
 
-  float2 center = float2(0.5, 0.46);
-  float2 d = float2((uv.x - center.x) * aspect, uv.y - center.y);
-  float dist = length(d);
+  // Volumetric Adriatic Teal glass foundation matching native #06242B
+  half3 cornerDeep = half3(0.012, 0.078, 0.098);   // #031419
+  half3 midTeal    = half3(0.024, 0.141, 0.169);   // #06242B
+  half3 glassTeal  = half3(0.047, 0.322, 0.376);   // #0C5260
+  half3 prismCyan  = half3(0.320, 0.900, 0.960);   // luminous refraction cyan
+  half3 warmGold   = half3(1.000, 0.840, 0.460);   // champagne gold core
 
-  // Radial glass dome lift from deep corners toward luminous center
-  float dome = exp(-dist * dist * 2.45);
-  float vert = clamp(1.0 - uv.y * 0.92, 0.0, 1.0);
-  half3 col = mix(cornerDeep, midTeal, smoothstep(0.95, 0.18, dist));
-  col = mix(col, glassTeal, dome * (0.48 + 0.16 * vert));
+  float dome = exp(-dist2 * 1.45);
+  half3 col = mix(cornerDeep, midTeal, smoothstep(1.35, 0.25, dist));
+  col = mix(col, glassTeal, dome * 0.62);
 
-  // Upper-left gentle light source matching icon gloss
-  float2 ul = float2((uv.x - 0.18) * aspect, uv.y - 0.14);
-  float ulGlow = exp(-dot(ul, ul) * 2.1);
-  col += glassTeal * (ulGlow * 0.28);
+  // Drifting curved liquid-glass caustic curtains (alive from Frame 0)
+  float phase = uTime * 6.2831853;
+  float drift1 = sin(phase) * 0.06;
+  float drift2 = cos(phase) * 0.05;
+  float curve1 = abs(uv.y - (0.34 * (uv.x - 0.5) * (uv.x - 0.5) + 0.32 - 0.38 * uv.x + drift1));
+  float curve2 = abs(uv.y - (-0.30 * (uv.x - 0.5) * (uv.x - 0.5) + 0.72 + 0.16 * uv.x + drift2));
+  float caustic1 = exp(-curve1 * curve1 * 120.0) * smoothstep(0.0, 0.75, 1.0 - uv.y * 0.6);
+  float caustic2 = exp(-curve2 * curve2 * 95.0) * smoothstep(0.05, 0.95, uv.y);
+  col += glassTeal * half(caustic1 * 0.36 + caustic2 * 0.26);
+  col += prismCyan * half(caustic1 * 0.07 + caustic2 * 0.045);
 
-  // Two ultra-subtle curved diagonal liquid-glass caustic arcs
-  float arc1 = abs(uv.y - (0.34 * uv.x * uv.x - 0.96 * uv.x + 0.58));
-  float caustic1 = exp(-arc1 * arc1 * 180.0) * smoothstep(0.0, 0.5, 1.0 - uv.y);
-  float arc2 = abs(uv.y - (-0.28 * (uv.x - 0.85) * (uv.x - 0.85) + 0.84 - 0.14 * uv.x));
-  float caustic2 = exp(-arc2 * arc2 * 140.0) * smoothstep(0.15, 0.9, uv.y);
-  col += cyanEdge * half(caustic1 * 0.085 + caustic2 * 0.055);
+  // Upper-left specular sheen echoing the glossy app icon lighting
+  float2 ul = p - float2(-0.34, -0.46);
+  col += glassTeal * half(exp(-dot(ul, ul) * 2.2) * 0.30);
 
-  // Reactive central teal & warm gold luminance lift as the core ignites
-  float coreLift = exp(-dist * dist * 7.8) * uCoreGlow * (0.88 + 0.18 * uBreath);
-  col += half3(0.14, 0.52, 0.56) * half(coreLift * 0.22);
-  col += half3(0.95, 0.76, 0.38) * half(exp(-dist * dist * 22.0) * uCoreGlow * (0.10 + 0.04 * uBreath));
+  // Beat 1: Full-screen chromatic glass impact shockwave
+  if (uShockwave > 0.001 && uShockwave < 0.999) {
+    float waveEnv = sin(uShockwave * 3.1415926);
+    float waveR = 0.08 + uShockwave * 1.18;
+    float dR = dist - (waveR + 0.014);
+    float dG = dist - waveR;
+    float dB = dist - (waveR - 0.014);
+    float ringGold = exp(-dR * dR * 1850.0);
+    float ringWhite = exp(-dG * dG * 1500.0);
+    float ringCyan = exp(-dB * dB * 1400.0);
+    float wake = exp(-pow(dist - (waveR - 0.045), 2.0) * 190.0) * 0.26;
 
-  return half4(clamp(col, 0.0, 1.0), 1.0);
+    half3 shockCol = warmGold * half(ringGold * 0.42)
+                   + half3(0.94, 0.98, 1.0) * half(ringWhite * 0.48)
+                   + prismCyan * half(ringCyan * 0.52 + wake);
+    col += shockCol * half(waveEnv);
+  }
+
+  // Beat 2: Slingshot champagne-gold energy surge behind the compressed icon
+  float chargeGlow = exp(-dist2 * 10.5) * uCharge;
+  float chargeHalo = exp(-dist2 * 3.4) * uCharge;
+  col += warmGold * half(chargeGlow * 0.54);
+  col += prismCyan * half(chargeHalo * 0.26);
+
+  // Beat 3: Expanding Liquid Glass portal lens aperture opening cleanly to live app
+  float bgAlpha = 1.0;
+  half3 ringCol = half3(0.0);
+  float ringAlpha = 0.0;
+
+  if (uPortal > 0.001) {
+    float pEased = uPortal * uPortal * (3.0 - 2.0 * uPortal);
+    float portalR = 0.05 + pEased * (maxCorner + 0.28);
+    float feather = 0.085 + uPortal * 0.14;
+    bgAlpha = smoothstep(portalR - feather, portalR + feather * 0.65, dist);
+
+    // Prismatic refractive glass lens rim traveling along the aperture edge
+    float edgeFade = (1.0 - smoothstep(0.72, 1.0, uPortal)) * smoothstep(0.0, 0.08, uPortal);
+    float prR = dist - (portalR + 0.018);
+    float prG = dist - portalR;
+    float prB = dist - (portalR - 0.016);
+    float lensGold = exp(-prR * prR * 360.0);
+    float lensWhite = exp(-prG * prG * 480.0);
+    float lensCyan = exp(-prB * prB * 300.0);
+
+    ringCol = warmGold * half(lensGold * 0.68)
+            + half3(1.0, 1.0, 1.0) * half(lensWhite * 0.85)
+            + prismCyan * half(lensCyan * 0.78);
+    ringAlpha = clamp((lensGold * 0.42 + lensWhite * 0.58 + lensCyan * 0.48) * edgeFade, 0.0, 1.0);
+  }
+
+  // CRITICAL: Premultiplied RGBA output so transparent portal center has zero white artifacts
+  float finalAlpha = clamp(bgAlpha + ringAlpha * (1.0 - bgAlpha), 0.0, 1.0);
+  half3 outRgb = clamp(col, 0.0, 1.0) * half(bgAlpha) + clamp(ringCol, 0.0, 1.0) * half(ringAlpha);
+  outRgb = min(outRgb, half3(finalAlpha));
+  return half4(outRgb, half(finalAlpha));
 }
 `;
 
-let cachedSplashBackdropEffect: SkRuntimeEffect | null | undefined;
+let cachedLiquidGlassEffect: SkRuntimeEffect | null | undefined;
 
-export function getSplashBackdropEffect(): SkRuntimeEffect | null {
-  if (cachedSplashBackdropEffect !== undefined) {
-    return cachedSplashBackdropEffect;
+export function getLiquidGlassSplashEffect(): SkRuntimeEffect | null {
+  if (cachedLiquidGlassEffect !== undefined) {
+    return cachedLiquidGlassEffect;
   }
   try {
-    cachedSplashBackdropEffect = Skia.RuntimeEffect.Make(SPLASH_BACKDROP_SKSL);
+    cachedLiquidGlassEffect = Skia.RuntimeEffect.Make(LIQUID_GLASS_SPLASH_SKSL);
   } catch {
-    cachedSplashBackdropEffect = null;
+    cachedLiquidGlassEffect = null;
   }
-  return cachedSplashBackdropEffect;
+  return cachedLiquidGlassEffect;
 }
 
 /* ============================================================================
- * 3-FOLD SYMMETRIC TREFOIL KNOT + GOLDEN LEAF GEOMETRY
- * Computed once per viewport size with Skia 2.14 `Skia.PathBuilder.Make()`.
+ * CONTINUOUS-CURVATURE iOS-STYLE SQUIRCLE RIM PATH
+ * Hugs `splash-emblem.png` border (superellipse |x/a|^4.2 + |y/a|^4.2 = 1)
+ * starting at the glossy upper-left highlight for the traveling specular rim.
  * ========================================================================== */
 
-export interface Point2D {
-  x: number;
-  y: number;
-}
+export function buildSquircleRimPath(emblemSize: number): SkPath {
+  const halfExtent = emblemSize * 0.474;
+  const exponent = 2.0 / 4.2;
+  const samples = 96;
+  const startAngle = -Math.PI * 0.75; // Top-left glossy corner
 
-export interface SplashEmblemGeometry {
-  radius: number;
-  opticalOffsetY: number;
-  ribbonStrokeWidth: number;
-  ribbonShadowWidth: number;
-  specularStrokeWidth: number;
-  /** 3 congruent trefoil segments starting at t0 = π/3 (bottom-right apex). */
-  ribbons: readonly [SkPath, SkPath, SkPath];
-  ribbonGradStarts: readonly [Point2D, Point2D, Point2D];
-  ribbonGradEnds: readonly [Point2D, Point2D, Point2D];
-  /** Single crossing bridge (Ribbon 0 over Ribbon 2 at t = 2.344) for exact 3-way cyclic depth. */
-  overBridgePath: SkPath;
-  overBridgeGradStart: Point2D;
-  overBridgeGradEnd: Point2D;
-  /** Normalized weaveProgress fraction where Ribbon 0 finishes crossing the bridge. */
-  overBridgeTriggerProgress: number;
-  /** Central curved diamond-leaf silhouette matching the uploaded AbodeMe icon. */
-  goldenLeafPath: SkPath;
-  /** Subtle inner highlight curve along the upper-left facet of the golden leaf. */
-  goldenLeafSpecularPath: SkPath;
-  goldenLeafGradStart: Point2D;
-  goldenLeafGradEnd: Point2D;
-  goldenCoreCenter: Point2D;
-}
-
-const TREFOIL_C = 1.85;
-const SEGMENT_SPAN = (Math.PI * 2) / 3;
-const SEGMENT_START = Math.PI / 3; // Bottom-right apex; Crossing C sits cleanly inside Segment 0
-const BRIDGE_CENTER_T = 2.3444;
-const BRIDGE_HALF_SPAN = 0.27;
-
-function evalTrefoil(t: number, scale: number): Point2D {
-  return {
-    x: (Math.sin(t) + TREFOIL_C * Math.sin(2 * t)) * scale,
-    y: (Math.cos(t) - TREFOIL_C * Math.cos(2 * t)) * scale,
-  };
-}
-
-function buildSmoothCurvePath(
-  tStart: number,
-  tEnd: number,
-  samples: number,
-  scale: number,
-  offsetY: number
-): SkPath {
   const builder = Skia.PathBuilder.Make();
-  const first = evalTrefoil(tStart, scale);
-  builder.moveTo(first.x, first.y + offsetY);
-
-  let prev = first;
-  for (let i = 1; i <= samples; i++) {
-    const frac = i / samples;
-    const t = tStart + (tEnd - tStart) * frac;
-    const curr = evalTrefoil(t, scale);
-    if (i < samples) {
-      const midX = (prev.x + curr.x) * 0.5;
-      const midY = (prev.y + curr.y) * 0.5;
-      builder.quadTo(prev.x, prev.y + offsetY, midX, midY + offsetY);
+  for (let i = 0; i <= samples; i++) {
+    const theta = startAngle + (i / samples) * Math.PI * 2;
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+    const x = Math.sign(cosT) * Math.pow(Math.abs(cosT), exponent) * halfExtent;
+    const y = Math.sign(sinT) * Math.pow(Math.abs(sinT), exponent) * halfExtent;
+    if (i === 0) {
+      builder.moveTo(x, y);
     } else {
-      builder.quadTo(prev.x, prev.y + offsetY, curr.x, curr.y + offsetY);
+      builder.lineTo(x, y);
     }
-    prev = curr;
   }
-
+  builder.close();
   return builder.build();
-}
-
-export function buildSplashEmblemGeometry(emblemSize: number): SplashEmblemGeometry {
-  const R = emblemSize * 0.44;
-  const scale = R / (1 + TREFOIL_C);
-  // Subtle downward shift so the upward-pointing triangle sits optically centered
-  const opticalOffsetY = R * 0.16;
-
-  const ribbon0 = buildSmoothCurvePath(
-    SEGMENT_START,
-    SEGMENT_START + SEGMENT_SPAN,
-    60,
-    scale,
-    opticalOffsetY
-  );
-  const ribbon1 = buildSmoothCurvePath(
-    SEGMENT_START + SEGMENT_SPAN,
-    SEGMENT_START + SEGMENT_SPAN * 2,
-    60,
-    scale,
-    opticalOffsetY
-  );
-  const ribbon2 = buildSmoothCurvePath(
-    SEGMENT_START + SEGMENT_SPAN * 2,
-    SEGMENT_START + SEGMENT_SPAN * 3,
-    60,
-    scale,
-    opticalOffsetY
-  );
-
-  // Per-ribbon directional gradients matching the frosted top-left lighting in the icon
-  const gradStart0: Point2D = { x: R * 0.85, y: R * 0.45 + opticalOffsetY };
-  const gradEnd0: Point2D = { x: -R * 0.12, y: -R * 0.92 + opticalOffsetY };
-
-  const gradStart1: Point2D = { x: 0, y: -R * 0.95 + opticalOffsetY };
-  const gradEnd1: Point2D = { x: -R * 0.85, y: R * 0.55 + opticalOffsetY };
-
-  const gradStart2: Point2D = { x: -R * 0.82, y: R * 0.55 + opticalOffsetY };
-  const gradEnd2: Point2D = { x: R * 0.88, y: R * 0.48 + opticalOffsetY };
-
-  const overBridgePath = buildSmoothCurvePath(
-    BRIDGE_CENTER_T - BRIDGE_HALF_SPAN,
-    BRIDGE_CENTER_T + BRIDGE_HALF_SPAN,
-    24,
-    scale,
-    opticalOffsetY
-  );
-
-  const bridgeStartPt = evalTrefoil(BRIDGE_CENTER_T - BRIDGE_HALF_SPAN, scale);
-  const bridgeEndPt = evalTrefoil(BRIDGE_CENTER_T + BRIDGE_HALF_SPAN, scale);
-
-  // Trigger slightly past the bridge end along Segment 0
-  const overBridgeTriggerProgress =
-    (BRIDGE_CENTER_T + BRIDGE_HALF_SPAN - SEGMENT_START) / SEGMENT_SPAN;
-
-  // Central golden diamond-leaf matching the uploaded icon's warm core
-  const coreCenter: Point2D = { x: 0, y: R * 0.015 + opticalOffsetY };
-  const lw = R * 0.175;
-  const lh = R * 0.125;
-
-  const leafBuilder = Skia.PathBuilder.Make();
-  // Bottom-left sharp tip -> upper-left convex curve -> top-right sharp tip -> lower-right convex curve
-  leafBuilder.moveTo(coreCenter.x - lw * 1.02, coreCenter.y + lh * 0.98);
-  leafBuilder.cubicTo(
-    coreCenter.x - lw * 0.72,
-    coreCenter.y - lh * 0.42,
-    coreCenter.x - lw * 0.08,
-    coreCenter.y - lh * 1.05,
-    coreCenter.x + lw * 1.06,
-    coreCenter.y - lh * 0.96
-  );
-  leafBuilder.cubicTo(
-    coreCenter.x + lw * 0.76,
-    coreCenter.y + lh * 0.42,
-    coreCenter.x + lw * 0.08,
-    coreCenter.y + lh * 1.06,
-    coreCenter.x - lw * 1.02,
-    coreCenter.y + lh * 0.98
-  );
-  leafBuilder.close();
-  const goldenLeafPath = leafBuilder.build();
-
-  // Subtle specular crease along upper-left edge
-  const specBuilder = Skia.PathBuilder.Make();
-  specBuilder.moveTo(coreCenter.x - lw * 0.62, coreCenter.y + lh * 0.34);
-  specBuilder.cubicTo(
-    coreCenter.x - lw * 0.34,
-    coreCenter.y - lh * 0.36,
-    coreCenter.x + lw * 0.06,
-    coreCenter.y - lh * 0.68,
-    coreCenter.x + lw * 0.68,
-    coreCenter.y - lh * 0.68
-  );
-  const goldenLeafSpecularPath = specBuilder.build();
-
-  return {
-    radius: R,
-    opticalOffsetY,
-    ribbonStrokeWidth: R * 0.215,
-    ribbonShadowWidth: R * 0.245,
-    specularStrokeWidth: R * 0.044,
-    ribbons: [ribbon0, ribbon1, ribbon2],
-    ribbonGradStarts: [gradStart0, gradStart1, gradStart2],
-    ribbonGradEnds: [gradEnd0, gradEnd1, gradEnd2],
-    overBridgePath,
-    overBridgeGradStart: { x: bridgeStartPt.x, y: bridgeStartPt.y + opticalOffsetY },
-    overBridgeGradEnd: { x: bridgeEndPt.x, y: bridgeEndPt.y + opticalOffsetY },
-    overBridgeTriggerProgress,
-    goldenLeafPath,
-    goldenLeafSpecularPath,
-    goldenLeafGradStart: { x: coreCenter.x - lw * 0.9, y: coreCenter.y - lh * 0.95 },
-    goldenLeafGradEnd: { x: coreCenter.x + lw * 0.95, y: coreCenter.y + lh * 0.98 },
-    goldenCoreCenter: coreCenter,
-  };
 }

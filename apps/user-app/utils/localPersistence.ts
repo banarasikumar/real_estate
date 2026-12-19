@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
+import * as LegacyFileSystem from 'expo-file-system/legacy';
 import type { ChatMessage, Conversation, Profile, SavedCollectionWithItems } from '@repo/api';
 import type { ThemePreference } from '@real-estate/theme';
 import type { ChatThemeId } from '../components/chat/chatThemes';
@@ -21,6 +22,7 @@ const MAX_PERSISTED_THREADS = 30;
 const MAX_PERSISTED_MESSAGES_PER_THREAD = 30;
 
 const memoryCache = new Map<string, Record<string, unknown>>();
+const syncReadFailedFiles = new Set<string>();
 const threadMessagesMemCache = new Map<
   string,
   { messages: ChatMessage[]; hasMore: boolean }
@@ -36,13 +38,19 @@ function getDocFile(relativePath: string): File {
   return new File(Paths.document, ...parts);
 }
 
+function getLegacyDocPath(fileName: string): string | null {
+  return LegacyFileSystem.documentDirectory
+    ? `${LegacyFileSystem.documentDirectory}${fileName}`
+    : null;
+}
+
 function webStorageKey(fileName: string): string {
   return `agy_userapp_${safeKey(fileName)}`;
 }
 
 function readJsonStore(fileName: string): Record<string, unknown> {
   const cached = memoryCache.get(fileName);
-  if (cached) {
+  if (cached && !syncReadFailedFiles.has(fileName)) {
     return cached;
   }
 
@@ -55,11 +63,21 @@ function readJsonStore(fileName: string): Record<string, unknown> {
     } else {
       const file = getDocFile(fileName);
       if (file.exists) {
-        raw = file.textSync();
+        if (typeof file.textSync === 'function') {
+          raw = file.textSync();
+        } else {
+          syncReadFailedFiles.add(fileName);
+          if (cached) return cached;
+          const empty: Record<string, unknown> = {};
+          memoryCache.set(fileName, empty);
+          return empty;
+        }
       }
     }
 
+    syncReadFailedFiles.delete(fileName);
     if (!raw || !raw.trim()) {
+      if (cached) return cached;
       const empty: Record<string, unknown> = {};
       memoryCache.set(fileName, empty);
       return empty;
@@ -72,6 +90,8 @@ function readJsonStore(fileName: string): Record<string, unknown> {
     memoryCache.set(fileName, normalized);
     return normalized;
   } catch {
+    syncReadFailedFiles.add(fileName);
+    if (cached) return cached;
     const empty: Record<string, unknown> = {};
     memoryCache.set(fileName, empty);
     return empty;
@@ -79,23 +99,144 @@ function readJsonStore(fileName: string): Record<string, unknown> {
 }
 
 function writeJsonStore(fileName: string, data: Record<string, unknown>): void {
+  if (fileName === AUTH_SESSION_FILE) {
+    authSessionMutationSeq += 1;
+  }
   memoryCache.set(fileName, data);
-  try {
-    const serialized = JSON.stringify(data);
-    if (Platform.OS === 'web') {
+  syncReadFailedFiles.delete(fileName);
+  const serialized = JSON.stringify(data);
+  if (Platform.OS === 'web') {
+    try {
       if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
         window.localStorage.setItem(webStorageKey(fileName), serialized);
       }
-      return;
+    } catch {
+      // Ignore web storage write failures
     }
+    return;
+  }
+
+  let wroteSync = false;
+  try {
     const file = getDocFile(fileName);
     if (!file.exists) {
-      file.create({ intermediates: true, overwrite: true });
+      try {
+        file.create({ intermediates: true, overwrite: true });
+      } catch {
+        // Ignore if file was created concurrently
+      }
     }
-    file.writeSync(serialized);
+    if (typeof file.writeSync === 'function') {
+      file.writeSync(serialized);
+      wroteSync = true;
+    }
   } catch {
-    // Graceful fallback to in-memory cache if filesystem/localStorage write fails
+    wroteSync = false;
   }
+
+  if (!wroteSync) {
+    void (async () => {
+      try {
+        const file = getDocFile(fileName);
+        if (!file.exists) {
+          try {
+            file.create({ intermediates: true, overwrite: true });
+          } catch {
+            // Ignore concurrent creation
+          }
+        }
+        await file.write(serialized);
+        return;
+      } catch {
+        // Fall through to legacy FileSystem API
+      }
+
+      try {
+        const legacyPath = getLegacyDocPath(fileName);
+        if (legacyPath) {
+          await LegacyFileSystem.writeAsStringAsync(legacyPath, serialized);
+          return;
+        }
+      } catch (err) {
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          console.warn(`[localPersistence] Failed to persist ${fileName}:`, err);
+        }
+        return;
+      }
+
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.warn(`[localPersistence] No writable persistence path for ${fileName}`);
+      }
+    })();
+  }
+}
+
+let authSessionHydrationPromise: Promise<void> | null = null;
+let authSessionMutationSeq = 0;
+
+/**
+ * Fallback async hydration for `AUTH_SESSION_FILE` in case synchronous
+ * `File.textSync()` fails or is unavailable on the current native runtime.
+ */
+export function hydrateAuthSessionStoreAsync(): Promise<void> {
+  if (Platform.OS === 'web') {
+    return Promise.resolve();
+  }
+  const existing = memoryCache.get(AUTH_SESSION_FILE);
+  if (existing && Object.keys(existing).length > 0 && !syncReadFailedFiles.has(AUTH_SESSION_FILE)) {
+    return Promise.resolve();
+  }
+  if (authSessionHydrationPromise) {
+    return authSessionHydrationPromise;
+  }
+
+  const startSeq = authSessionMutationSeq;
+  authSessionHydrationPromise = (async () => {
+    let raw: string | null = null;
+    try {
+      const file = getDocFile(AUTH_SESSION_FILE);
+      if (file.exists) {
+        raw = await file.text();
+      }
+    } catch {
+      raw = null;
+    }
+
+    if (!raw) {
+      try {
+        const legacyPath = getLegacyDocPath(AUTH_SESSION_FILE);
+        if (legacyPath) {
+          raw = await LegacyFileSystem.readAsStringAsync(legacyPath);
+        }
+      } catch {
+        raw = null;
+      }
+    }
+
+    // Never overwrite or resurrect keys if a write/logout occurred while reading disk
+    if (authSessionMutationSeq !== startSeq) {
+      syncReadFailedFiles.delete(AUTH_SESSION_FILE);
+      return;
+    }
+
+    if (raw && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          memoryCache.set(AUTH_SESSION_FILE, parsed as Record<string, unknown>);
+          syncReadFailedFiles.delete(AUTH_SESSION_FILE);
+        }
+      } catch {
+        // Ignore malformed JSON snapshot
+      }
+    } else {
+      syncReadFailedFiles.delete(AUTH_SESSION_FILE);
+    }
+  })().finally(() => {
+    authSessionHydrationPromise = null;
+  });
+
+  return authSessionHydrationPromise;
 }
 
 function scheduleAsyncJsonWrite(

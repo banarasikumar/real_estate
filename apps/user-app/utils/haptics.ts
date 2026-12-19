@@ -57,14 +57,27 @@ export function triggerHeroZoneHaptic(zone: HeroHapticZone): void {
 }
 
 /**
- * Subtle tactile pulse triggered as the splash screen's golden core ignites.
+ * Soft tactile landing tick as the Liquid Glass splash icon settles onto the canvas.
  * Respects user haptics preference and requires no extra Android permissions.
  */
-export function triggerSplashIgnitionHaptic(): void {
+export function triggerSplashLandHaptic(): void {
   if (!getAppHapticsEnabled()) return;
   if (Platform.OS === 'ios') {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   } else if (Platform.OS === 'android') {
     void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Segment_Tick).catch(() => {});
+  }
+}
+
+/**
+ * Crisp tactile surge pulse triggered on the slingshot golden-core flare before the portal dive.
+ * Respects user haptics preference and requires no extra Android permissions.
+ */
+export function triggerSplashIgnitionHaptic(): void {
+  if (!getAppHapticsEnabled()) return;
+  if (Platform.OS === 'ios') {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  } else if (Platform.OS === 'android') {
+    void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Context_Click).catch(() => {});
   }
 }

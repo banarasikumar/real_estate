@@ -1122,7 +1122,7 @@ export default function UserLoginScreen() {
   const resolvedStatusBarStyle: StatusBarStyle = isLoginDark
     ? 'light-content'
     : 'dark-content';
-  const { isSplashVisible, isSplashExiting } = useSplashState();
+  const { isSplashVisible, isSplashExiting, markInitialScreenReady } = useSplashState();
   const canStartWelcomeVoice = !isSplashVisible || isSplashExiting;
   const welcomeVoiceScheduledRef = useRef(false);
 
@@ -1412,13 +1412,22 @@ export default function UserLoginScreen() {
     [clearVoiceTimer]
   );
 
-  // Mount lifecycle: preload MP3 assets immediately; audio playback waits for splash exit
+  // Mount lifecycle: preload MP3 assets immediately; signal ready after GPU hero commits first frame
   useEffect(() => {
     mountedRef.current = true;
     setAuthLanguage('en');
     void preloadLoginVoices();
 
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        markInitialScreenReady();
+      });
+    });
+
     return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
       mountedRef.current = false;
       clearVoiceTimer();
       voiceSessionRef.current += 1;
@@ -1438,6 +1447,7 @@ export default function UserLoginScreen() {
     clearVoiceTimer,
     headerBackProgress,
     headerBrandProgress,
+    markInitialScreenReady,
     shakeX,
     transitionProgress,
   ]);
@@ -1817,9 +1827,7 @@ export default function UserLoginScreen() {
           const canBypassForDevTesting =
             typeof __DEV__ !== 'undefined' &&
             __DEV__ &&
-            (errCode === 'provider_not_configured' ||
-              errCode === 'whatsapp_provider_unsupported' ||
-              errCode === 'voice_provider_unsupported');
+            errCode !== 'invalid_phone';
 
           if (!canBypassForDevTesting) {
             throw error;
@@ -1845,8 +1853,33 @@ export default function UserLoginScreen() {
           animateStepChange('otp', 'forward');
         }
       } catch (err: unknown) {
-        triggerErrorShake();
-        setErrorState({ type: 'auth', error: err, channel });
+        const errCode = classifyPhoneAuthError(err, channel);
+        const canBypassExceptionInDev =
+          typeof __DEV__ !== 'undefined' &&
+          __DEV__ &&
+          errCode !== 'invalid_phone';
+
+        if (canBypassExceptionInDev) {
+          setDevBypassActive(true);
+          triggerSuccessHaptic();
+          setActiveChannel(channel);
+          setOtpCode('');
+          lastAutoSubmittedOtpRef.current = '';
+          setResendSeconds(RESEND_COOLDOWN_SEC);
+
+          if (stepRef.current === 'otp') {
+            haltVoice();
+            const input = otpInputRef.current;
+            if (input && !input.isFocused()) {
+              input.focus();
+            }
+          } else {
+            animateStepChange('otp', 'forward');
+          }
+        } else {
+          triggerErrorShake();
+          setErrorState({ type: 'auth', error: err, channel });
+        }
       } finally {
         setSendingChannel(null);
       }

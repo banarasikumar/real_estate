@@ -2,15 +2,23 @@ import 'react-native-gesture-handler';
 import '../utils/bootstrapAuthStorage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
+import Animated, {
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { LogBox } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import {
   AuthProvider,
+  hydrateDevUiTestBypassAsync,
   isAuthOnboardingPending,
   isDevUiTestBypassActive,
   useAuth,
 } from '@repo/api';
+import { hydrateAuthSessionStoreAsync } from '../utils/localPersistence';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NotificationProvider } from '../context/NotificationContext';
 import { SplashContext } from '../context/SplashContext';
@@ -30,27 +38,71 @@ function RootStackNavigator() {
   const segments = useSegments();
   const router = useRouter();
   const [splashPhase, setSplashPhase] = useState<'visible' | 'exiting' | 'done'>('visible');
+  const [splashRunId, setSplashRunId] = useState(0);
+  const [isInitialScreenReady, setIsInitialScreenReady] = useState(false);
+  const [isBypassHydrated, setIsBypassHydrated] = useState(false);
 
-  const handleSplashExitStart = useCallback(() => {
-    setSplashPhase((prev) => (prev === 'done' ? 'done' : 'exiting'));
+  const appRevealProgress = useSharedValue(0);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      await hydrateAuthSessionStoreAsync();
+      await hydrateDevUiTestBypassAsync();
+      if (active) {
+        setIsBypassHydrated(true);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const markInitialScreenReady = useCallback(() => {
+    setIsInitialScreenReady(true);
+  }, []);
+
+  const replaySplash = useCallback(() => {
+    appRevealProgress.value = 0;
+    setIsInitialScreenReady(true);
+    setSplashRunId((id) => id + 1);
+    setSplashPhase('visible');
+  }, [appRevealProgress]);
+
+  const handleSplashPortalStart = useCallback(() => {
+    setSplashPhase((prev) => (prev === 'done' ? 'done' : 'exiting'));
+    appRevealProgress.value = withSpring(1, {
+      stiffness: 320,
+      damping: 24,
+      mass: 0.85,
+    });
+  }, [appRevealProgress]);
 
   const handleSplashFinish = useCallback(() => {
     setSplashPhase('done');
   }, []);
 
+  const appRevealStyle = useAnimatedStyle(() => {
+    const p = appRevealProgress.value;
+    return {
+      transform: [{ scale: interpolate(p, [0, 1], [0.9, 1.0]) }],
+    };
+  });
+
   const splashContextValue = useMemo(
     () => ({
       isSplashVisible: splashPhase !== 'done',
       isSplashExiting: splashPhase === 'exiting',
+      markInitialScreenReady,
+      replaySplash,
     }),
-    [splashPhase]
+    [splashPhase, markInitialScreenReady, replaySplash]
   );
 
   const onLoginScreen = (segments[0] as string | undefined) === 'login';
 
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || !isBypassHydrated) return;
 
     const hasActiveSession =
       Boolean(user) || (typeof __DEV__ !== 'undefined' && __DEV__ && isDevUiTestBypassActive());
@@ -63,57 +115,65 @@ function RootStackNavigator() {
     if (hasActiveSession && onLoginScreen && !isAuthOnboardingPending()) {
       router.replace('/(tabs)' as any);
     }
-  }, [isLoading, user, onLoginScreen, router]);
+  }, [isLoading, isBypassHydrated, user, onLoginScreen, router]);
 
   return (
     <SplashContext.Provider value={splashContextValue}>
       <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="login"
-            options={{
-              headerShown: false,
-              gestureEnabled: false,
-              animation: 'fade',
-            }}
-          />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="property/[id]"
-            options={{
-              headerShown: false,
-              animation: 'none',
-              contentStyle: { backgroundColor: colors.surface },
-            }}
-          />
-          <Stack.Screen
-            name="chat/[id]"
-            options={{
-              headerShown: false,
-              animation: 'slide_from_right',
-              contentStyle: { backgroundColor: isDark ? colors.canvas : '#faf7f2' },
-            }}
-          />
-          <Stack.Screen name="notifications" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="partner-portal"
-            options={{
-              headerShown: false,
-              animation: 'fade',
-              animationDuration: 220,
-              contentStyle: { backgroundColor: colors.canvas },
-            }}
-          />
-        </Stack>
+        <Animated.View
+          style={[
+            { flex: 1, backgroundColor: colors.canvas },
+            splashPhase !== 'done' ? appRevealStyle : null,
+          ]}
+        >
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="login"
+              options={{
+                headerShown: false,
+                gestureEnabled: false,
+                animation: 'fade',
+              }}
+            />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="property/[id]"
+              options={{
+                headerShown: false,
+                animation: 'none',
+                contentStyle: { backgroundColor: colors.surface },
+              }}
+            />
+            <Stack.Screen
+              name="chat/[id]"
+              options={{
+                headerShown: false,
+                animation: 'slide_from_right',
+                contentStyle: { backgroundColor: isDark ? colors.canvas : '#faf7f2' },
+              }}
+            />
+            <Stack.Screen name="notifications" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="partner-portal"
+              options={{
+                headerShown: false,
+                animation: 'fade',
+                animationDuration: 220,
+                contentStyle: { backgroundColor: colors.canvas },
+              }}
+            />
+          </Stack>
 
-        {user ? <InAppNotificationBanner /> : null}
-        <SavedCollectionPromptHost />
+          {user ? <InAppNotificationBanner /> : null}
+          <SavedCollectionPromptHost />
+        </Animated.View>
 
         {splashPhase !== 'done' ? (
           <AbodeMeSplashScreen
-            isAppReady={!isLoading}
-            onExitStart={handleSplashExitStart}
+            key={splashRunId}
+            isAppReady={!isLoading && isBypassHydrated && isInitialScreenReady}
+            onPortalStart={handleSplashPortalStart}
             onFinish={handleSplashFinish}
           />
         ) : null}

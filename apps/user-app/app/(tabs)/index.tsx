@@ -112,6 +112,7 @@ import {
   switchListingModeFilters,
 } from '../../utils/propertyFilters';
 import { useAppTheme } from '../../theme/ThemeProvider';
+import { useSplashState } from '../../context/SplashContext';
 import { formatINRFull } from '../../utils/currency';
 import { primePropertyPreview } from '../../services/propertyPreviewCache';
 import { setTabBarHidden } from '../../services/tabBarVisibilityStore';
@@ -349,6 +350,15 @@ function UserAppHomeScreen() {
   const [sheetSnapState, setSheetSnapState] = useState<SheetSnapState>('PEEK');
   const [isInitialLaunchLoading, setIsInitialLaunchLoading] = useState(true);
   const [containerHeight, setContainerHeight] = useState(SCREEN_HEIGHT - 60);
+  const { markInitialScreenReady, replaySplash } = useSplashState();
+
+  useEffect(() => {
+    if (isInitialLaunchLoading) return;
+    const raf = requestAnimationFrame(() => {
+      markInitialScreenReady();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [isInitialLaunchLoading, markInitialScreenReady]);
 
   const handleLiveHeadingChange = useCallback(
     (heading: number | null, headingAccuracy?: number | null) => {
@@ -1973,6 +1983,31 @@ function UserAppHomeScreen() {
         </View>
       )}
 
+      {/* TEMPORARY DEV TEST BUTTON: Replay splash animation on demand (remove after testing) */}
+      {!isDrawingMode && viewMode === 'map' && sheetSnapState !== 'FULL' && (
+        <TouchableOpacity
+          style={[
+            styles.tempSplashTestBtn,
+            {
+              top: effectiveHeaderTotalHeight + 10,
+              backgroundColor: isDark ? '#0D4E58' : '#0D6E7A',
+              borderColor: isDark ? 'rgba(56, 186, 200, 0.55)' : 'rgba(255, 255, 255, 0.35)',
+            },
+            shadows.floating,
+          ]}
+          onPress={() => {
+            triggerSelectionHaptic();
+            replaySplash();
+          }}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Test Splash Animation"
+        >
+          <Ionicons name="sparkles" size={14} color="#FFE49E" style={{ marginRight: 5 }} />
+          <Text style={styles.tempSplashTestBtnText}>Test Splash</Text>
+        </TouchableOpacity>
+      )}
+
       {/* Centered Bare Imperial Emerald Map Loading Spinner */}
       {!isDrawingMode &&
         viewMode === 'map' &&
@@ -2627,6 +2662,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: -0.2,
+  },
+  tempSplashTestBtn: {
+    position: 'absolute',
+    left: 14,
+    zIndex: 45,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  tempSplashTestBtnText: {
+    color: '#FAF7F2',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   mapCenterSpinnerWrap: {
     position: 'absolute',

@@ -1,5 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
-import { withAndroidManifest } from 'expo/config-plugins';
+import { withAndroidManifest, withAndroidStyles } from 'expo/config-plugins';
 
 const DEFAULT_OWNER_DOWNLOAD_URL = 'https://abodeme.in/download/android';
 
@@ -15,6 +15,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     scheme: 'userapp',
     version: '1.0.0',
     icon: './assets/images/icon.png',
+    backgroundColor: '#06242B',
+    androidStatusBar: {
+      translucent: true,
+      backgroundColor: 'transparent',
+      barStyle: 'light-content',
+    },
     extra: {
       ...config.extra,
       ownerDownloadUrl,
@@ -95,7 +101,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
   };
 
-  return withAndroidManifest(baseConfig, (modConfig) => {
+  const manifestConfig = withAndroidManifest(baseConfig, (modConfig) => {
     const manifest = modConfig.modResults.manifest;
     if (!Array.isArray(manifest.queries)) {
       manifest.queries = [];
@@ -120,6 +126,42 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           },
         ],
       });
+    }
+
+    return modConfig;
+  });
+
+  return withAndroidStyles(manifestConfig, (modConfig) => {
+    const styles = modConfig.modResults.resources.style ?? [];
+    modConfig.modResults.resources.style = styles;
+
+    let appTheme = styles.find((s) => s.$?.name === 'AppTheme');
+    if (!appTheme) {
+      appTheme = {
+        $: { name: 'AppTheme', parent: 'Theme.AppCompat.DayNight.NoActionBar' },
+        item: [],
+      };
+      styles.push(appTheme);
+    }
+
+    if (!Array.isArray(appTheme.item)) {
+      appTheme.item = [];
+    }
+
+    const transparentBarItems: Array<{ name: string; value: string }> = [
+      { name: 'android:statusBarColor', value: '@android:color/transparent' },
+      { name: 'android:navigationBarColor', value: '@android:color/transparent' },
+      { name: 'android:enforceNavigationBarContrast', value: 'false' },
+      { name: 'android:enforceStatusBarContrast', value: 'false' },
+    ];
+
+    for (const entry of transparentBarItems) {
+      const existing = appTheme.item.find((item) => item.$?.name === entry.name);
+      if (existing) {
+        existing._ = entry.value;
+      } else {
+        appTheme.item.push({ $: { name: entry.name }, _: entry.value });
+      }
     }
 
     return modConfig;

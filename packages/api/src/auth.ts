@@ -1,4 +1,4 @@
-import { authStorage, supabase } from './client';
+import { authStorage, hasPersistentAuthStorage, supabase } from './client';
 import type { Profile, UserRole } from './database.types';
 
 export interface UpdateUserProfileInput {
@@ -646,6 +646,9 @@ const DEV_UI_TEST_BYPASS_STORAGE_KEY = 'agy_dev_ui_test_bypass_v1';
 let devUiTestBypass: boolean | null = null;
 
 function readPersistedDevUiTestBypass(): boolean | null {
+  if (!hasPersistentAuthStorage()) {
+    return null;
+  }
   try {
     const raw = authStorage.getItem(DEV_UI_TEST_BYPASS_STORAGE_KEY);
     if (raw === null) return false;
@@ -657,6 +660,28 @@ function readPersistedDevUiTestBypass(): boolean | null {
   }
   return null;
 }
+
+export const resetDevUiTestBypassCache = (): void => {
+  devUiTestBypass = null;
+};
+
+/**
+ * Re-reads persisted dev bypass state from storage asynchronously after
+ * native fallback storage hydration finishes.
+ */
+export const hydrateDevUiTestBypassAsync = async (): Promise<boolean> => {
+  if (!hasPersistentAuthStorage()) {
+    return false;
+  }
+  try {
+    const raw = await Promise.resolve(authStorage.getItem(DEV_UI_TEST_BYPASS_STORAGE_KEY));
+    const active = raw === '1' || raw === 'true';
+    devUiTestBypass = active;
+    return active;
+  } catch {
+    return devUiTestBypass ?? false;
+  }
+};
 
 /**
  * Allows local UI testing across OTP/Name/Tabs in `__DEV__` builds when
