@@ -29,6 +29,7 @@ import Animated, {
   useSharedValue,
   withDelay,
   withRepeat,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -51,10 +52,10 @@ export interface AbodeMeSplashScreenProps {
   onFinish: () => void;
 }
 
-const BEAT1_SETTLE_MS = 460;
-const WARM_CAP_AFTER_ENTRY_MS = 1280; // ~1.8s max total launch cap on slow networks
-const CHARGE_DURATION_MS = 150;
-const PORTAL_DURATION_MS = 380;
+const BEAT1_SETTLE_MS = 480;
+const WARM_CAP_AFTER_ENTRY_MS = 1320; // ~1.8s max total launch cap on slow networks
+const CHARGE_DURATION_MS = 165;
+const PORTAL_DURATION_MS = 640; // Full double-wave shockwave glide across live screen
 
 const SPLASH_EMBLEM_ASSET = require('../../assets/images/splash-emblem.png');
 
@@ -102,7 +103,8 @@ export function AbodeMeSplashScreen({
 
   // 100% UI/GPU-thread Reanimated SharedValues
   const dropSpring = useSharedValue(0);
-  const shockwave = useSharedValue(0);
+  const squashFlex = useSharedValue(-0.55); // subtle stretch during descent, squashes on impact
+  const bloom = useSharedValue(0);
   const rimSweep = useSharedValue(0);
   const ambientTime = useSharedValue(0);
   const hoverPhase = useSharedValue(0);
@@ -172,12 +174,13 @@ export function AbodeMeSplashScreen({
     };
   }, []);
 
-  // Beat 1: Harmonic Spring Drop + SkSL Chromatic Shockwave + Specular Rim Sweep
+  // Beat 1: Elastic Squash-and-Stretch Spring Drop + Borderless Squircle Bloom + Specular Rim Gleam
   useEffect(() => {
     if (!entryReady || reduceMotion === null) return;
 
     if (reduceMotion) {
       dropSpring.value = 1;
+      squashFlex.value = 0;
       reduceFade.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
       wordmarkProgress.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
       const settleTimer = setTimeout(() => setBeat1Done(true), 280);
@@ -194,35 +197,44 @@ export function AbodeMeSplashScreen({
       false
     );
     dropSpring.value = withSpring(1, {
-      stiffness: 420,
-      damping: 18,
-      mass: 0.9,
+      stiffness: 310,
+      damping: 14,
+      mass: 0.95,
     });
-    shockwave.value = withDelay(
-      105,
+    // Volume-preserving jelly-glass droplet flex: stretched on drop -> cute squash on impact -> spring settle
+    squashFlex.value = withDelay(
+      85,
+      withSequence(
+        withTiming(1.0, { duration: 105, easing: Easing.out(Easing.quad) }),
+        withSpring(0, { stiffness: 280, damping: 12, mass: 0.75 })
+      )
+    );
+    bloom.value = withDelay(
+      85,
       withTiming(1, {
-        duration: 540,
+        duration: 620,
         easing: Easing.out(Easing.cubic),
       })
     );
     rimSweep.value = withDelay(
-      120,
+      115,
       withTiming(1, {
         duration: 580,
         easing: Easing.inOut(Easing.cubic),
       })
     );
     wordmarkProgress.value = withDelay(
-      180,
-      withTiming(1, {
-        duration: 280,
-        easing: Easing.out(Easing.cubic),
+      185,
+      withSpring(1, {
+        stiffness: 260,
+        damping: 17,
+        mass: 0.85,
       })
     );
 
     const landHapticTimer = setTimeout(() => {
       triggerSplashLandHaptic();
-    }, 115);
+    }, 105);
     const beat1Timer = setTimeout(() => setBeat1Done(true), BEAT1_SETTLE_MS);
     const capTimer = setTimeout(() => setWarmCapReached(true), WARM_CAP_AFTER_ENTRY_MS);
 
@@ -236,7 +248,8 @@ export function AbodeMeSplashScreen({
     reduceMotion,
     ambientTime,
     dropSpring,
-    shockwave,
+    squashFlex,
+    bloom,
     rimSweep,
     wordmarkProgress,
     reduceFade,
@@ -261,7 +274,7 @@ export function AbodeMeSplashScreen({
     };
   }, [beat1Done, isAppReady, warmCapReached, reduceMotion, hoverPhase]);
 
-  // Beat 2 (Slingshot Compression + Golden Surge) -> Beat 3 (14x Liquid Glass Portal Dive)
+  // Beat 2 (Cute Weighty Crouch + Golden Pool) -> Beat 3 (14x Elastic Launch + Squircle Glass Melt)
   useEffect(() => {
     if (!beat1Done || (!isAppReady && !warmCapReached) || launchStartedRef.current) {
       return;
@@ -285,10 +298,10 @@ export function AbodeMeSplashScreen({
       return () => clearTimeout(safetyTimer);
     }
 
-    // Beat 2: Elastic compression & champagne-gold surge + tactile ignition pulse
+    // Beat 2: Charming spring-loaded crouch & champagne-gold surge + tactile ignition pulse
     charge.value = withTiming(1, {
       duration: CHARGE_DURATION_MS,
-      easing: Easing.inOut(Easing.quad),
+      easing: Easing.bezier(0.35, 0, 0.25, 1),
     });
     wordmarkProgress.value = withTiming(0, {
       duration: 130,
@@ -315,7 +328,7 @@ export function AbodeMeSplashScreen({
       );
 
       safetyTimer = setTimeout(completeOnce, PORTAL_DURATION_MS + 180);
-    }, CHARGE_DURATION_MS - 5);
+    }, CHARGE_DURATION_MS - 10);
 
     return () => {
       clearTimeout(portalTimer);
@@ -348,7 +361,7 @@ export function AbodeMeSplashScreen({
       uResolution: [canvasWidth, canvasHeight],
       uCenter: [cx, cy],
       uTime: ambientTime.value,
-      uShockwave: shockwave.value,
+      uBloom: bloom.value,
       uCharge: Math.min(1.2, charge.value + hoverPhase.value * 0.18),
       uPortal: portal.value,
     }),
@@ -356,15 +369,32 @@ export function AbodeMeSplashScreen({
   );
 
   const iconTransform = useDerivedValue(() => {
-    // Allow natural spring overshoot (~1.09) without clamping!
-    const dropScale = interpolate(dropSpring.value, [0, 1], [0.54, 1.0]);
-    const compressMult = interpolate(charge.value, [0, 1], [1.0, 0.84]);
-    const portalMult = portal.value > 0.0001 ? Math.pow(16.6, portal.value) : 1.0;
-    const dropY = interpolate(dropSpring.value, [0, 1], [24, 0]) - Math.sin(hoverPhase.value * Math.PI) * 2.8;
-    const dropRot = interpolate(dropSpring.value, [0, 1], [-0.065, 0]);
+    // Allow natural harmonic spring overshoot (~1.14) without clamping!
+    const dropScale = interpolate(dropSpring.value, [0, 1], [0.42, 1.0]);
+    const flex = squashFlex.value;
+    const flexX = 1 + flex * 0.065;
+    const flexY = 1 - flex * 0.06;
+    const crouchX = interpolate(charge.value, [0, 1], [1.0, 0.91]);
+    const crouchY = interpolate(charge.value, [0, 1], [1.0, 0.79]);
+    const portalP = portal.value;
+    const portalMult = portalP > 0.0001 ? Math.pow(18.0, Math.min(1, portalP * 1.55)) : 1.0;
+    // Cute elastic stretch right on liftoff release
+    const launchStretch =
+      portalP > 0.0001 && portalP < 0.32
+        ? Math.sin((portalP / 0.32) * Math.PI) * 0.075
+        : 0;
+    const sx = Math.max(0.01, dropScale * flexX * crouchX * (1 - launchStretch * 0.4) * portalMult);
+    const sy = Math.max(0.01, dropScale * flexY * crouchY * (1 + launchStretch) * portalMult);
+    const dropY =
+      interpolate(dropSpring.value, [0, 1], [28, 0]) -
+      Math.sin(hoverPhase.value * Math.PI) * 3.0 +
+      interpolate(charge.value, [0, 1], [0, 6.5]) -
+      portalP * 12;
+    const dropRot = interpolate(dropSpring.value, [0, 1], [-0.122, 0]);
     return [
       { translateY: dropY },
-      { scale: Math.max(0.01, dropScale * compressMult * portalMult) },
+      { scaleX: sx },
+      { scaleY: sy },
       { rotate: dropRot },
     ];
   });
@@ -372,11 +402,11 @@ export function AbodeMeSplashScreen({
   const iconOpacity = useDerivedValue(() => {
     const enter = reduceMotion
       ? reduceFade.value
-      : Math.min(1, Math.max(0, dropSpring.value * 2.4));
+      : Math.min(1, Math.max(0, dropSpring.value * 2.5));
     const exit =
-      portal.value <= 0.35
+      portal.value <= 0.16
         ? 1
-        : Math.max(0, 1 - (portal.value - 0.35) / 0.5);
+        : Math.max(0, 1 - (portal.value - 0.16) / 0.3);
     return enter * exit;
   }, [reduceMotion]);
 
@@ -411,19 +441,18 @@ export function AbodeMeSplashScreen({
     if (reduceMotion) {
       return { opacity: interpolate(portal.value, [0, 1], [1, 0]) };
     }
-    // Keep overlay opaque for SkSL portal aperture; subtle safety tail fade on last 15%
     const tailOpacity =
-      portal.value <= 0.85 ? 1 : Math.max(0, 1 - (portal.value - 0.85) / 0.15);
+      portal.value <= 0.9 ? 1 : Math.max(0, 1 - (portal.value - 0.9) / 0.1);
     return { opacity: tailOpacity };
   }, [reduceMotion]);
 
   const wordmarkAnimatedStyle = useAnimatedStyle(() => {
     const p = wordmarkProgress.value;
     return {
-      opacity: p,
+      opacity: Math.min(1, Math.max(0, p * 1.15)),
       transform: [
-        { translateY: interpolate(p, [0, 1], [14, 0]) },
-        { scale: interpolate(p, [0, 1], [0.95, 1]) },
+        { translateY: interpolate(p, [0, 1], [16, 0]) },
+        { scale: interpolate(p, [0, 1], [0.92, 1]) },
       ],
     };
   });
@@ -465,14 +494,14 @@ export function AbodeMeSplashScreen({
       ) : null}
 
       <Canvas style={StyleSheet.absoluteFill}>
-        {/* Layer 1: Unified SkSL Liquid Glass Field + Chromatic Shockwave + Portal Aperture */}
+        {/* Layer 1: Borderless Squircle SkSL Liquid Glass Field + Feathered Glass Melt */}
         {liquidEffect ? (
           <Fill>
             <Shader source={liquidEffect} uniforms={shaderUniforms} />
           </Fill>
         ) : null}
 
-        {/* Layer 2: Glossy 3D AbodeMe Icon + Halos + Traveling Squircle Rim Light */}
+        {/* Layer 2: Glossy 3D AbodeMe Icon + Elastic Squash/Stretch + Traveling Rim Gleam */}
         <Group origin={{ x: cx, y: cy }} transform={iconTransform} opacity={iconOpacity}>
           <Circle cx={cx} cy={cy} r={emblemSize * 1.12} opacity={tealHaloOpacity}>
             <RadialGradient
@@ -515,7 +544,7 @@ export function AbodeMeSplashScreen({
             />
           </Group>
 
-          {/* Concentrated golden heart flare peaking on slingshot compression */}
+          {/* Concentrated golden heart flare peaking on crouch */}
           <Circle cx={cx} cy={cy + emblemSize * 0.02} r={emblemSize * 0.24} opacity={goldSurgeOpacity}>
             <RadialGradient
               c={vec(cx, cy + emblemSize * 0.02)}
@@ -526,7 +555,7 @@ export function AbodeMeSplashScreen({
         </Group>
       </Canvas>
 
-      {/* Crisp AbodeMe Wordmark rising smoothly on landing, melting away on Beat 2 */}
+      {/* Crisp AbodeMe Wordmark springing softly into place on Beat 1 */}
       <View
         pointerEvents="none"
         style={[

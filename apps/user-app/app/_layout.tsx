@@ -1,9 +1,11 @@
 import 'react-native-gesture-handler';
 import '../utils/bootstrapAuthStorage';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
   interpolate,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -41,8 +43,27 @@ function RootStackNavigator() {
   const [splashRunId, setSplashRunId] = useState(0);
   const [isInitialScreenReady, setIsInitialScreenReady] = useState(false);
   const [isBypassHydrated, setIsBypassHydrated] = useState(false);
+  const [isAppRevealSettling, setIsAppRevealSettling] = useState(false);
+  const [isReduceMotion, setIsReduceMotion] = useState(false);
 
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const appRevealProgress = useSharedValue(0);
+
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (active) setIsReduceMotion(enabled);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      if (settleTimerRef.current) {
+        clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -58,12 +79,26 @@ function RootStackNavigator() {
     };
   }, []);
 
+  const finishAppRevealSettle = useCallback(() => {
+    if (settleTimerRef.current) {
+      clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+    setIsAppRevealSettling(false);
+  }, []);
+
   const markInitialScreenReady = useCallback(() => {
     setIsInitialScreenReady(true);
   }, []);
 
   const replaySplash = useCallback(() => {
+    if (settleTimerRef.current) {
+      clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+    cancelAnimation(appRevealProgress);
     appRevealProgress.value = 0;
+    setIsAppRevealSettling(false);
     setIsInitialScreenReady(true);
     setSplashRunId((id) => id + 1);
     setSplashPhase('visible');
@@ -71,12 +106,34 @@ function RootStackNavigator() {
 
   const handleSplashPortalStart = useCallback(() => {
     setSplashPhase((prev) => (prev === 'done' ? 'done' : 'exiting'));
-    appRevealProgress.value = withSpring(1, {
-      stiffness: 320,
-      damping: 24,
-      mass: 0.85,
-    });
-  }, [appRevealProgress]);
+
+    if (settleTimerRef.current) {
+      clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+
+    if (isReduceMotion) {
+      appRevealProgress.value = 1;
+      setIsAppRevealSettling(false);
+      return;
+    }
+
+    setIsAppRevealSettling(true);
+    appRevealProgress.value = withSpring(
+      1,
+      {
+        stiffness: 185,
+        damping: 13.5,
+        mass: 0.95,
+      },
+      (finished) => {
+        if (finished) {
+          runOnJS(finishAppRevealSettle)();
+        }
+      }
+    );
+    settleTimerRef.current = setTimeout(finishAppRevealSettle, 920);
+  }, [isReduceMotion, appRevealProgress, finishAppRevealSettle]);
 
   const handleSplashFinish = useCallback(() => {
     setSplashPhase('done');
@@ -84,8 +141,13 @@ function RootStackNavigator() {
 
   const appRevealStyle = useAnimatedStyle(() => {
     const p = appRevealProgress.value;
+    // Starts slightly zoomed-in (1.09 -> 100% full-bleed, zero detached edges!)
+    // and lands elastically with a juicy harmonic recoil (1.09 -> ~0.992 -> 1.006 -> 1.0)
     return {
-      transform: [{ scale: interpolate(p, [0, 1], [0.9, 1.0]) }],
+      transform: [
+        { scale: interpolate(p, [0, 1], [1.09, 1.0]) },
+        { translateY: interpolate(p, [0, 1], [-8, 0]) },
+      ],
     };
   });
 
@@ -119,11 +181,19 @@ function RootStackNavigator() {
 
   return (
     <SplashContext.Provider value={splashContextValue}>
-      <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor:
+            splashPhase !== 'done' || isAppRevealSettling ? '#06242B' : colors.canvas,
+        }}
+      >
         <Animated.View
           style={[
             { flex: 1, backgroundColor: colors.canvas },
-            splashPhase !== 'done' ? appRevealStyle : null,
+            !isReduceMotion && (splashPhase !== 'done' || isAppRevealSettling)
+              ? appRevealStyle
+              : null,
           ]}
         >
           <Stack screenOptions={{ headerShown: false }}>

@@ -23,43 +23,47 @@ export const SPLASH_PALETTE = {
 } as const;
 
 /* ============================================================================
- * UNIFIED 120Hz SkSL LIQUID GLASS SHADER (ZERO-FBO, PREMULTIPLIED ALPHA)
+ * UNIFIED 120Hz SkSL LIQUID GLASS SHADER (ZERO-FBO, HIGH-CONTRAST SHOCKWAVE)
+ * Premultiplied RGBA output with soft borderless circular Liquid Glass optics:
  * - Volumetric Abyssal Adriatic Teal depth gradient + drifting glass caustics
- * - Beat 1: Full-screen chromatic cyan/white/gold impact shockwave (uShockwave)
- * - Beat 2: Slingshot champagne-gold core energy surge (uCharge)
- * - Beat 3: Expanding prismatic Liquid Glass portal lens aperture (uPortal)
+ * - Beat 1: Soft borderless circular backlight bloom (uBloom) — zero outline
+ * - Beat 2: Slingshot champagne-gold & cyan pool behind crouching icon (uCharge)
+ * - Beat 3: Fast circular melt + dramatic 2-wave refractive shockwave sweeping
+ *   visibly across the LIVE Home/Login screen (deep teal trough + aqua crest +
+ *   champagne-gold inner trail + harmonic secondary ripple)
  * ========================================================================== */
 
 const LIQUID_GLASS_SPLASH_SKSL = `
 uniform float2 uResolution;
 uniform float2 uCenter;
 uniform float uTime;
-uniform float uShockwave;
+uniform float uBloom;
 uniform float uCharge;
 uniform float uPortal;
 
 half4 main(float2 fragCoord) {
   float2 res = max(uResolution, float2(1.0));
-  float minDim = min(res.x, res.y);
+  float minDim = max(min(res.x, res.y), 1.0);
   float2 uv = fragCoord / res;
-  float2 p = (fragCoord - uCenter) / max(minDim, 1.0);
+  float2 p = (fragCoord - uCenter) / minDim;
   float dist = length(p);
   float dist2 = dist * dist;
 
-  // Normalized distance to farthest corner so portal opens completely past all edges
+  // Normalized radial distance to farthest corner so waves sweep cleanly off every edge
   float maxCorner = max(
-    max(length((float2(0.0, 0.0) - uCenter) / max(minDim, 1.0)),
-        length((float2(res.x, 0.0) - uCenter) / max(minDim, 1.0))),
-    max(length((float2(0.0, res.y) - uCenter) / max(minDim, 1.0)),
-        length((float2(res.x, res.y) - uCenter) / max(minDim, 1.0)))
+    max(length((float2(0.0, 0.0) - uCenter) / minDim),
+        length((float2(res.x, 0.0) - uCenter) / minDim)),
+    max(length((float2(0.0, res.y) - uCenter) / minDim),
+        length((float2(res.x, res.y) - uCenter) / minDim))
   );
 
   // Volumetric Adriatic Teal glass foundation matching native #06242B
   half3 cornerDeep = half3(0.012, 0.078, 0.098);   // #031419
   half3 midTeal    = half3(0.024, 0.141, 0.169);   // #06242B
+  half3 deepGlass  = half3(0.032, 0.255, 0.305);   // cool refractive trough teal
   half3 glassTeal  = half3(0.047, 0.322, 0.376);   // #0C5260
-  half3 prismCyan  = half3(0.320, 0.900, 0.960);   // luminous refraction cyan
-  half3 warmGold   = half3(1.000, 0.840, 0.460);   // champagne gold core
+  half3 prismCyan  = half3(0.220, 0.900, 0.960);   // bright electric aqua crest
+  half3 warmGold   = half3(1.000, 0.820, 0.420);   // champagne gold trail
 
   float dome = exp(-dist2 * 1.45);
   half3 col = mix(cornerDeep, midTeal, smoothstep(1.35, 0.25, dist));
@@ -80,59 +84,75 @@ half4 main(float2 fragCoord) {
   float2 ul = p - float2(-0.34, -0.46);
   col += glassTeal * half(exp(-dot(ul, ul) * 2.2) * 0.30);
 
-  // Beat 1: Full-screen chromatic glass impact shockwave
-  if (uShockwave > 0.001 && uShockwave < 0.999) {
-    float waveEnv = sin(uShockwave * 3.1415926);
-    float waveR = 0.08 + uShockwave * 1.18;
-    float dR = dist - (waveR + 0.014);
-    float dG = dist - waveR;
-    float dB = dist - (waveR - 0.014);
-    float ringGold = exp(-dR * dR * 1850.0);
-    float ringWhite = exp(-dG * dG * 1500.0);
-    float ringCyan = exp(-dB * dB * 1400.0);
-    float wake = exp(-pow(dist - (waveR - 0.045), 2.0) * 190.0) * 0.26;
-
-    half3 shockCol = warmGold * half(ringGold * 0.42)
-                   + half3(0.94, 0.98, 1.0) * half(ringWhite * 0.48)
-                   + prismCyan * half(ringCyan * 0.52 + wake);
-    col += shockCol * half(waveEnv);
+  // Beat 1: Soft borderless circular backlight bloom (zero sharp white outline)
+  if (uBloom > 0.001 && uBloom < 0.999) {
+    float bloomEnv = sin(clamp(uBloom, 0.0, 1.0) * 3.1415926);
+    float bloomSpread = 0.25 + uBloom * 0.24;
+    float bn = dist / bloomSpread;
+    float circBloom = exp(-bn * bn * 1.65) * bloomEnv;
+    col += glassTeal * half(circBloom * 0.52)
+         + prismCyan * half(circBloom * 0.24)
+         + warmGold * half(circBloom * 0.16);
   }
 
-  // Beat 2: Slingshot champagne-gold energy surge behind the compressed icon
-  float chargeGlow = exp(-dist2 * 10.5) * uCharge;
-  float chargeHalo = exp(-dist2 * 3.4) * uCharge;
-  col += warmGold * half(chargeGlow * 0.54);
-  col += prismCyan * half(chargeHalo * 0.26);
+  // Beat 2: Concentrated golden-teal circular pool behind the crouching icon
+  float cn = dist / 0.27;
+  float circCharge = exp(-cn * cn * 2.1) * uCharge;
+  col += warmGold * half(circCharge * 0.52) + prismCyan * half(circCharge * 0.25);
 
-  // Beat 3: Expanding Liquid Glass portal lens aperture opening cleanly to live app
+  // Beat 3: Fast circular melt + dramatic 2-wave refractive shockwave over LIVE app
   float bgAlpha = 1.0;
-  half3 ringCol = half3(0.0);
-  float ringAlpha = 0.0;
+  half3 waveRgb = half3(0.0);
+  float waveAlpha = 0.0;
 
   if (uPortal > 0.001) {
-    float pEased = uPortal * uPortal * (3.0 - 2.0 * uPortal);
-    float portalR = 0.05 + pEased * (maxCorner + 0.28);
-    float feather = 0.085 + uPortal * 0.14;
+    // Backdrop clears early (0 -> 0.58) so the live Home/Login screen is already visible
+    // while the dramatic double shockwave sweeps all the way off the screen edges!
+    float openT = clamp(uPortal / 0.58, 0.0, 1.0);
+    float openEased = openT * openT * (3.0 - 2.0 * openT);
+    float portalR = 0.05 + openEased * (maxCorner + 0.28);
+    float feather = 0.12 + openT * 0.16;
     bgAlpha = smoothstep(portalR - feather, portalR + feather * 0.65, dist);
 
-    // Prismatic refractive glass lens rim traveling along the aperture edge
-    float edgeFade = (1.0 - smoothstep(0.72, 1.0, uPortal)) * smoothstep(0.0, 0.08, uPortal);
-    float prR = dist - (portalR + 0.018);
-    float prG = dist - portalR;
-    float prB = dist - (portalR - 0.016);
-    float lensGold = exp(-prR * prR * 360.0);
-    float lensWhite = exp(-prG * prG * 480.0);
-    float lensCyan = exp(-prB * prB * 300.0);
+    // Primary Liquid Glass Shockwave (high contrast on BOTH light maps & dark screens)
+    float w1Curve = 1.0 - pow(1.0 - clamp(uPortal, 0.0, 1.0), 2.35);
+    float wave1R = 0.06 + w1Curve * (maxCorner + 0.42);
+    float wave1Env = smoothstep(0.0, 0.08, uPortal) * (1.0 - smoothstep(0.68, 1.0, uPortal));
 
-    ringCol = warmGold * half(lensGold * 0.68)
-            + half3(1.0, 1.0, 1.0) * half(lensWhite * 0.85)
-            + prismCyan * half(lensCyan * 0.78);
-    ringAlpha = clamp((lensGold * 0.42 + lensWhite * 0.58 + lensCyan * 0.48) * edgeFade, 0.0, 1.0);
+    float dt = (dist - (wave1R - 0.036)) / 0.048;
+    float dc = (dist - wave1R) / 0.032;
+    float dh = (dist - (wave1R + 0.018)) / 0.068;
+    float dg = (dist - (wave1R - 0.018)) / 0.036;
+
+    float trough = exp(-dt * dt) * wave1Env;
+    float crest = exp(-dc * dc) * wave1Env;
+    float halo = exp(-dh * dh) * wave1Env;
+    float goldTrail = exp(-dg * dg) * wave1Env;
+
+    // Secondary harmonic ripple trailing smoothly behind for genuine liquid wake
+    float wave2T = clamp((uPortal - 0.14) / 0.86, 0.0, 1.0);
+    float w2Curve = 1.0 - pow(1.0 - wave2T, 2.1);
+    float wave2R = 0.04 + w2Curve * (maxCorner + 0.34);
+    float wave2Env = smoothstep(0.0, 0.14, wave2T) * (1.0 - smoothstep(0.62, 1.0, wave2T));
+    float d2 = (dist - wave2R) / 0.042;
+    float w2 = exp(-d2 * d2) * wave2Env;
+
+    float w1Alpha = clamp(trough * 0.44 + crest * 0.62 + halo * 0.24 + goldTrail * 0.34, 0.0, 0.78);
+    float w2Alpha = clamp(w2 * 0.46, 0.0, 0.48);
+    waveAlpha = clamp(w1Alpha + w2Alpha * (1.0 - w1Alpha), 0.0, 0.80);
+
+    // Weighted refractive color blend (deep teal trough + aqua crest + champagne gold trail)
+    float wSum = max(trough + crest + halo + goldTrail + w2 * 0.85, 0.0001);
+    half3 wBlend = (deepGlass * half(trough * 1.15)
+                  + prismCyan * half(crest * 1.15 + halo * 0.65 + w2 * 0.75)
+                  + warmGold * half(goldTrail * 0.98)
+                  + deepGlass * half(w2 * 0.35)) / half(wSum);
+    waveRgb = clamp(wBlend, 0.0, 1.0);
   }
 
-  // CRITICAL: Premultiplied RGBA output so transparent portal center has zero white artifacts
-  float finalAlpha = clamp(bgAlpha + ringAlpha * (1.0 - bgAlpha), 0.0, 1.0);
-  half3 outRgb = clamp(col, 0.0, 1.0) * half(bgAlpha) + clamp(ringCol, 0.0, 1.0) * half(ringAlpha);
+  // CRITICAL: Strict premultiplied RGBA compositing over the live Home/Login screen
+  float finalAlpha = clamp(bgAlpha + waveAlpha * (1.0 - bgAlpha), 0.0, 1.0);
+  half3 outRgb = clamp(col, 0.0, 1.0) * half(bgAlpha) + waveRgb * half(waveAlpha * (1.0 - bgAlpha));
   outRgb = min(outRgb, half3(finalAlpha));
   return half4(outRgb, half(finalAlpha));
 }
