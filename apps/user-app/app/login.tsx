@@ -1468,7 +1468,7 @@ export default function UserLoginScreen() {
         return;
       }
       startStepVoice('welcome', languageRef.current);
-    }, 340);
+    }, 1000);
   }, [canStartWelcomeVoice, startStepVoice]);
 
   useEffect(() => {

@@ -36,7 +36,7 @@ export interface MobileSearchModalProps {
   onOpenVoiceSearch?: () => void;
 }
 
-type TabType = 'SALE' | 'RENT' | 'SOLD';
+type TabType = 'SALE' | 'RENT';
 
 export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
   visible,
@@ -65,23 +65,14 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab);
-    if (tab === 'SALE') {
-      onListTypeChange?.('SALE');
-    } else if (tab === 'RENT') {
-      onListTypeChange?.('RENT');
-    } else {
-      onListTypeChange?.('SALE');
-    }
+    onListTypeChange?.(tab);
   };
 
   const getPlaceholder = () => {
     if (activeTab === 'RENT') {
       return 'Try "Rentals with patios"';
     }
-    if (activeTab === 'SALE') {
-      return 'Try "Homes with pools"';
-    }
-    return 'Try "Recently sold homes"';
+    return 'Try "Homes with pools"';
   };
 
   const handleSelectItem = (text: string, regionId?: string) => {
@@ -201,7 +192,7 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
             </View>
           </View>
 
-          {/* Tab Switcher: [ For sale | For rent | Sold ] */}
+          {/* Tab Switcher: [ For sale | For rent ] */}
           <View
             style={[
               styles.tabsContainer,
@@ -245,25 +236,6 @@ export const MobileSearchModal: React.FC<MobileSearchModalProps> = ({
                 For rent
               </Text>
               {activeTab === 'RENT' && (
-                <View style={[styles.tabIndicator, { backgroundColor: colors.brandPrimary }]} />
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.tabItem}
-              onPress={() => handleTabChange('SOLD')}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  { color: activeTab === 'SOLD' ? colors.brandPrimary : colors.inkSecondary },
-                  activeTab === 'SOLD' && styles.tabTextActive,
-                ]}
-              >
-                Sold
-              </Text>
-              {activeTab === 'SOLD' && (
                 <View style={[styles.tabIndicator, { backgroundColor: colors.brandPrimary }]} />
               )}
             </TouchableOpacity>
