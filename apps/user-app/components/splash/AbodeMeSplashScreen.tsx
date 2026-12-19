@@ -55,7 +55,7 @@ export interface AbodeMeSplashScreenProps {
 const BEAT1_SETTLE_MS = 480;
 const WARM_CAP_AFTER_ENTRY_MS = 1320; // ~1.8s max total launch cap on slow networks
 const CHARGE_DURATION_MS = 165;
-const PORTAL_DURATION_MS = 640; // Full double-wave shockwave glide across live screen
+const PORTAL_DURATION_MS = 390;
 
 const SPLASH_EMBLEM_ASSET = require('../../assets/images/splash-emblem.png');
 
@@ -377,11 +377,11 @@ export function AbodeMeSplashScreen({
     const crouchX = interpolate(charge.value, [0, 1], [1.0, 0.91]);
     const crouchY = interpolate(charge.value, [0, 1], [1.0, 0.79]);
     const portalP = portal.value;
-    const portalMult = portalP > 0.0001 ? Math.pow(18.0, Math.min(1, portalP * 1.55)) : 1.0;
+    const portalMult = portalP > 0.0001 ? Math.pow(16.8, portalP) : 1.0;
     // Cute elastic stretch right on liftoff release
     const launchStretch =
-      portalP > 0.0001 && portalP < 0.32
-        ? Math.sin((portalP / 0.32) * Math.PI) * 0.075
+      portalP > 0.0001 && portalP < 0.45
+        ? Math.sin((portalP / 0.45) * Math.PI) * 0.075
         : 0;
     const sx = Math.max(0.01, dropScale * flexX * crouchX * (1 - launchStretch * 0.4) * portalMult);
     const sy = Math.max(0.01, dropScale * flexY * crouchY * (1 + launchStretch) * portalMult);
@@ -404,9 +404,9 @@ export function AbodeMeSplashScreen({
       ? reduceFade.value
       : Math.min(1, Math.max(0, dropSpring.value * 2.5));
     const exit =
-      portal.value <= 0.16
+      portal.value <= 0.34
         ? 1
-        : Math.max(0, 1 - (portal.value - 0.16) / 0.3);
+        : Math.max(0, 1 - (portal.value - 0.34) / 0.48);
     return enter * exit;
   }, [reduceMotion]);
 
@@ -442,7 +442,7 @@ export function AbodeMeSplashScreen({
       return { opacity: interpolate(portal.value, [0, 1], [1, 0]) };
     }
     const tailOpacity =
-      portal.value <= 0.9 ? 1 : Math.max(0, 1 - (portal.value - 0.9) / 0.1);
+      portal.value <= 0.86 ? 1 : Math.max(0, 1 - (portal.value - 0.86) / 0.14);
     return { opacity: tailOpacity };
   }, [reduceMotion]);
 

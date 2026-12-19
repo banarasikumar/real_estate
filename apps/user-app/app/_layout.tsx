@@ -3,6 +3,7 @@ import '../utils/bootstrapAuthStorage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import Animated, {
+  Extrapolation,
   cancelAnimation,
   interpolate,
   runOnJS,
@@ -122,8 +123,8 @@ function RootStackNavigator() {
     appRevealProgress.value = withSpring(
       1,
       {
-        stiffness: 185,
-        damping: 13.5,
+        stiffness: 210,
+        damping: 16,
         mass: 0.95,
       },
       (finished) => {
@@ -132,7 +133,7 @@ function RootStackNavigator() {
         }
       }
     );
-    settleTimerRef.current = setTimeout(finishAppRevealSettle, 920);
+    settleTimerRef.current = setTimeout(finishAppRevealSettle, 780);
   }, [isReduceMotion, appRevealProgress, finishAppRevealSettle]);
 
   const handleSplashFinish = useCallback(() => {
@@ -141,12 +142,13 @@ function RootStackNavigator() {
 
   const appRevealStyle = useAnimatedStyle(() => {
     const p = appRevealProgress.value;
-    // Starts slightly zoomed-in (1.09 -> 100% full-bleed, zero detached edges!)
-    // and lands elastically with a juicy harmonic recoil (1.09 -> ~0.992 -> 1.006 -> 1.0)
+    const radius = interpolate(p, [0, 0.88, 1], [42, 4, 0], Extrapolation.CLAMP);
     return {
+      borderRadius: radius,
+      overflow: radius > 0.5 ? 'hidden' : 'visible',
       transform: [
-        { scale: interpolate(p, [0, 1], [1.09, 1.0]) },
-        { translateY: interpolate(p, [0, 1], [-8, 0]) },
+        { translateY: interpolate(p, [0, 1], [24, 0]) },
+        { scale: interpolate(p, [0, 1], [0.84, 1.0]) },
       ],
     };
   });
@@ -160,6 +162,9 @@ function RootStackNavigator() {
     }),
     [splashPhase, markInitialScreenReady, replaySplash]
   );
+
+  const isAppBloomActive =
+    !isReduceMotion && (splashPhase !== 'done' || isAppRevealSettling);
 
   const onLoginScreen = (segments[0] as string | undefined) === 'login';
 
@@ -184,16 +189,13 @@ function RootStackNavigator() {
       <View
         style={{
           flex: 1,
-          backgroundColor:
-            splashPhase !== 'done' || isAppRevealSettling ? '#06242B' : colors.canvas,
+          backgroundColor: isAppBloomActive ? '#04181E' : colors.canvas,
         }}
       >
         <Animated.View
           style={[
             { flex: 1, backgroundColor: colors.canvas },
-            !isReduceMotion && (splashPhase !== 'done' || isAppRevealSettling)
-              ? appRevealStyle
-              : null,
+            isAppBloomActive ? appRevealStyle : null,
           ]}
         >
           <Stack screenOptions={{ headerShown: false }}>

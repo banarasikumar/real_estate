@@ -23,14 +23,12 @@ export const SPLASH_PALETTE = {
 } as const;
 
 /* ============================================================================
- * UNIFIED 120Hz SkSL LIQUID GLASS SHADER (ZERO-FBO, HIGH-CONTRAST SHOCKWAVE)
- * Premultiplied RGBA output with soft borderless circular Liquid Glass optics:
+ * UNIFIED 120Hz SkSL LIQUID GLASS SHADER (ZERO-FBO, ZERO WHITE CIRCLES)
+ * Premultiplied RGBA output with continuous superellipse (squircle) optics:
  * - Volumetric Abyssal Adriatic Teal depth gradient + drifting glass caustics
- * - Beat 1: Soft borderless circular backlight bloom (uBloom) — zero outline
+ * - Beat 1: Soft borderless squircle backlight bloom (uBloom) — zero outline
  * - Beat 2: Slingshot champagne-gold & cyan pool behind crouching icon (uCharge)
- * - Beat 3: Fast circular melt + dramatic 2-wave refractive shockwave sweeping
- *   visibly across the LIVE Home/Login screen (deep teal trough + aqua crest +
- *   champagne-gold inner trail + harmonic secondary ripple)
+ * - Beat 3: Wide-feathered squircle glass melt (uPortal) — zero white ring
  * ========================================================================== */
 
 const LIQUID_GLASS_SPLASH_SKSL = `
@@ -41,6 +39,13 @@ uniform float uBloom;
 uniform float uCharge;
 uniform float uPortal;
 
+float squircleDist(float2 p) {
+  float2 ap = max(abs(p), float2(0.00001));
+  float2 p2 = ap * ap;
+  float2 p4 = p2 * p2;
+  return pow(p4.x + p4.y, 0.25);
+}
+
 half4 main(float2 fragCoord) {
   float2 res = max(uResolution, float2(1.0));
   float minDim = max(min(res.x, res.y), 1.0);
@@ -48,22 +53,22 @@ half4 main(float2 fragCoord) {
   float2 p = (fragCoord - uCenter) / minDim;
   float dist = length(p);
   float dist2 = dist * dist;
+  float sqDist = squircleDist(p);
 
-  // Normalized radial distance to farthest corner so waves sweep cleanly off every edge
-  float maxCorner = max(
-    max(length((float2(0.0, 0.0) - uCenter) / minDim),
-        length((float2(res.x, 0.0) - uCenter) / minDim)),
-    max(length((float2(0.0, res.y) - uCenter) / minDim),
-        length((float2(res.x, res.y) - uCenter) / minDim))
+  // Normalized squircle distance to farthest corner so melt clears every edge
+  float maxSqCorner = max(
+    max(squircleDist((float2(0.0, 0.0) - uCenter) / minDim),
+        squircleDist((float2(res.x, 0.0) - uCenter) / minDim)),
+    max(squircleDist((float2(0.0, res.y) - uCenter) / minDim),
+        squircleDist((float2(res.x, res.y) - uCenter) / minDim))
   );
 
   // Volumetric Adriatic Teal glass foundation matching native #06242B
   half3 cornerDeep = half3(0.012, 0.078, 0.098);   // #031419
   half3 midTeal    = half3(0.024, 0.141, 0.169);   // #06242B
-  half3 deepGlass  = half3(0.032, 0.255, 0.305);   // cool refractive trough teal
   half3 glassTeal  = half3(0.047, 0.322, 0.376);   // #0C5260
-  half3 prismCyan  = half3(0.220, 0.900, 0.960);   // bright electric aqua crest
-  half3 warmGold   = half3(1.000, 0.820, 0.420);   // champagne gold trail
+  half3 prismCyan  = half3(0.300, 0.880, 0.940);   // luminous refraction cyan
+  half3 warmGold   = half3(1.000, 0.835, 0.455);   // champagne gold core
 
   float dome = exp(-dist2 * 1.45);
   half3 col = mix(cornerDeep, midTeal, smoothstep(1.35, 0.25, dist));
@@ -84,75 +89,44 @@ half4 main(float2 fragCoord) {
   float2 ul = p - float2(-0.34, -0.46);
   col += glassTeal * half(exp(-dot(ul, ul) * 2.2) * 0.30);
 
-  // Beat 1: Soft borderless circular backlight bloom (zero sharp white outline)
+  // Beat 1: Soft borderless squircle backlight bloom (zero sharp circle outline)
   if (uBloom > 0.001 && uBloom < 0.999) {
     float bloomEnv = sin(clamp(uBloom, 0.0, 1.0) * 3.1415926);
-    float bloomSpread = 0.25 + uBloom * 0.24;
-    float bn = dist / bloomSpread;
-    float circBloom = exp(-bn * bn * 1.65) * bloomEnv;
-    col += glassTeal * half(circBloom * 0.52)
-         + prismCyan * half(circBloom * 0.24)
-         + warmGold * half(circBloom * 0.16);
+    float bloomSpread = 0.24 + uBloom * 0.22;
+    float bn = sqDist / bloomSpread;
+    float sqBloom = exp(-bn * bn * 1.65) * bloomEnv;
+    col += glassTeal * half(sqBloom * 0.42)
+         + prismCyan * half(sqBloom * 0.16)
+         + warmGold * half(sqBloom * 0.11);
   }
 
-  // Beat 2: Concentrated golden-teal circular pool behind the crouching icon
-  float cn = dist / 0.27;
-  float circCharge = exp(-cn * cn * 2.1) * uCharge;
-  col += warmGold * half(circCharge * 0.52) + prismCyan * half(circCharge * 0.25);
+  // Beat 2: Concentrated golden-teal squircle pool behind the crouching icon
+  float cn = sqDist / 0.26;
+  float sqCharge = exp(-cn * cn * 2.1) * uCharge;
+  col += warmGold * half(sqCharge * 0.48) + prismCyan * half(sqCharge * 0.22);
 
-  // Beat 3: Fast circular melt + dramatic 2-wave refractive shockwave over LIVE app
+  // Beat 3: Wide-feathered squircle glass melt (zero white ring!)
   float bgAlpha = 1.0;
-  half3 waveRgb = half3(0.0);
-  float waveAlpha = 0.0;
+  half3 mistCol = half3(0.0);
+  float mistAlpha = 0.0;
 
   if (uPortal > 0.001) {
-    // Backdrop clears early (0 -> 0.58) so the live Home/Login screen is already visible
-    // while the dramatic double shockwave sweeps all the way off the screen edges!
-    float openT = clamp(uPortal / 0.58, 0.0, 1.0);
-    float openEased = openT * openT * (3.0 - 2.0 * openT);
-    float portalR = 0.05 + openEased * (maxCorner + 0.28);
-    float feather = 0.12 + openT * 0.16;
-    bgAlpha = smoothstep(portalR - feather, portalR + feather * 0.65, dist);
+    float pEased = uPortal * uPortal * (3.0 - 2.0 * uPortal);
+    float portalSq = 0.06 + pEased * (maxSqCorner + 0.34);
+    float feather = 0.14 + uPortal * 0.22;
+    bgAlpha = smoothstep(portalSq - feather, portalSq + feather * 0.75, sqDist);
 
-    // Primary Liquid Glass Shockwave (high contrast on BOTH light maps & dark screens)
-    float w1Curve = 1.0 - pow(1.0 - clamp(uPortal, 0.0, 1.0), 2.35);
-    float wave1R = 0.06 + w1Curve * (maxCorner + 0.42);
-    float wave1Env = smoothstep(0.0, 0.08, uPortal) * (1.0 - smoothstep(0.68, 1.0, uPortal));
-
-    float dt = (dist - (wave1R - 0.036)) / 0.048;
-    float dc = (dist - wave1R) / 0.032;
-    float dh = (dist - (wave1R + 0.018)) / 0.068;
-    float dg = (dist - (wave1R - 0.018)) / 0.036;
-
-    float trough = exp(-dt * dt) * wave1Env;
-    float crest = exp(-dc * dc) * wave1Env;
-    float halo = exp(-dh * dh) * wave1Env;
-    float goldTrail = exp(-dg * dg) * wave1Env;
-
-    // Secondary harmonic ripple trailing smoothly behind for genuine liquid wake
-    float wave2T = clamp((uPortal - 0.14) / 0.86, 0.0, 1.0);
-    float w2Curve = 1.0 - pow(1.0 - wave2T, 2.1);
-    float wave2R = 0.04 + w2Curve * (maxCorner + 0.34);
-    float wave2Env = smoothstep(0.0, 0.14, wave2T) * (1.0 - smoothstep(0.62, 1.0, wave2T));
-    float d2 = (dist - wave2R) / 0.042;
-    float w2 = exp(-d2 * d2) * wave2Env;
-
-    float w1Alpha = clamp(trough * 0.44 + crest * 0.62 + halo * 0.24 + goldTrail * 0.34, 0.0, 0.78);
-    float w2Alpha = clamp(w2 * 0.46, 0.0, 0.48);
-    waveAlpha = clamp(w1Alpha + w2Alpha * (1.0 - w1Alpha), 0.0, 0.80);
-
-    // Weighted refractive color blend (deep teal trough + aqua crest + champagne gold trail)
-    float wSum = max(trough + crest + halo + goldTrail + w2 * 0.85, 0.0001);
-    half3 wBlend = (deepGlass * half(trough * 1.15)
-                  + prismCyan * half(crest * 1.15 + halo * 0.65 + w2 * 0.75)
-                  + warmGold * half(goldTrail * 0.98)
-                  + deepGlass * half(w2 * 0.35)) / half(wSum);
-    waveRgb = clamp(wBlend, 0.0, 1.0);
+    // Whisper-soft teal-gold mist band blending seamlessly into the opening window
+    float mn = (sqDist - portalSq) / max(feather * 0.85, 0.05);
+    float mistBand = exp(-mn * mn);
+    float mistFade = (1.0 - smoothstep(0.65, 1.0, uPortal)) * smoothstep(0.0, 0.12, uPortal);
+    mistCol = mix(prismCyan, warmGold, half(0.38)) * half(0.45);
+    mistAlpha = clamp(mistBand * 0.28 * mistFade, 0.0, 0.35);
   }
 
-  // CRITICAL: Strict premultiplied RGBA compositing over the live Home/Login screen
-  float finalAlpha = clamp(bgAlpha + waveAlpha * (1.0 - bgAlpha), 0.0, 1.0);
-  half3 outRgb = clamp(col, 0.0, 1.0) * half(bgAlpha) + waveRgb * half(waveAlpha * (1.0 - bgAlpha));
+  // CRITICAL: Strict premultiplied RGBA output so transparent melt center has zero fringes
+  float finalAlpha = clamp(bgAlpha + mistAlpha * (1.0 - bgAlpha), 0.0, 1.0);
+  half3 outRgb = clamp(col, 0.0, 1.0) * half(bgAlpha) + mistCol * half(mistAlpha * (1.0 - bgAlpha));
   outRgb = min(outRgb, half3(finalAlpha));
   return half4(outRgb, half(finalAlpha));
 }
