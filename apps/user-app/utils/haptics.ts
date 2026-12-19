@@ -26,3 +26,32 @@ export function triggerSuccessHaptic(): void {
     void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(() => {});
   }
 }
+
+export type HeroHapticZone = 'sky' | 'villa' | 'water';
+
+/**
+ * Zone-tuned tactile pulse for the interactive login welcome panorama.
+ * - sky: light atmospheric tick
+ * - villa: crisp architectural tap
+ * - water: soft liquid droplet pulse
+ */
+export function triggerHeroZoneHaptic(zone: HeroHapticZone): void {
+  if (!getAppHapticsEnabled()) return;
+  if (Platform.OS === 'ios') {
+    const style =
+      zone === 'villa'
+        ? Haptics.ImpactFeedbackStyle.Medium
+        : zone === 'sky'
+          ? Haptics.ImpactFeedbackStyle.Light
+          : Haptics.ImpactFeedbackStyle.Soft;
+    void Haptics.impactAsync(style).catch(() => {});
+  } else if (Platform.OS === 'android') {
+    const type =
+      zone === 'villa'
+        ? Haptics.AndroidHaptics.Context_Click
+        : zone === 'sky'
+          ? Haptics.AndroidHaptics.Segment_Tick
+          : Haptics.AndroidHaptics.Segment_Frequent_Tick;
+    void Haptics.performAndroidHapticsAsync(type).catch(() => {});
+  }
+}

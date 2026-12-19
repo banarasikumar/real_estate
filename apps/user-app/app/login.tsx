@@ -5,14 +5,13 @@ import React, {
   useRef,
   useState,
   type ComponentRef,
-  type RefObject,
 } from 'react';
 import {
   ActivityIndicator,
   AppState,
   BackHandler,
+  Dimensions,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -23,7 +22,9 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useColorScheme,
   useWindowDimensions,
+  type StatusBarStyle,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -38,11 +39,13 @@ import Animated, {
   withSequence,
   withSpring,
   withTiming,
+  type DerivedValue,
   type SharedValue,
 } from 'react-native-reanimated';
-import { BlurTargetView, BlurView } from 'expo-blur';
+import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GestureDetector } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -68,6 +71,8 @@ import {
   type PhoneCountryCode,
   type PhoneOtpChannel,
 } from '@repo/api';
+import { LivingGlassVillaHero } from '../components/auth/LivingGlassVillaHero';
+import { useLivingHeroController } from '../components/auth/useLivingHeroController';
 import { TactilePressable } from '../components/ui/TactilePressable';
 import { DEV_BYPASS_USER_ID, saveUserProfile } from '../services/userProfileStore';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '../utils/haptics';
@@ -115,20 +120,6 @@ const STEP_INDEX: Record<LoginStep, number> = {
   name: 3,
 };
 
-function focusFieldAfterSlide(
-  inputRef: RefObject<ComponentRef<typeof TextInput> | null>,
-  isCancelled: () => boolean
-): () => void {
-  const timer = setTimeout(() => {
-    if (isCancelled()) return;
-    inputRef.current?.focus();
-  }, STEP_TRANSITION_DURATION_MS + 40);
-
-  return () => {
-    clearTimeout(timer);
-  };
-}
-
 function formatCountdownClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const mins = Math.floor(safe / 60);
@@ -141,28 +132,36 @@ interface StepTransitionLayerProps {
   windowWidth: number;
   isActive: boolean;
   bottomPadding: number;
+  enableKeyboardLift?: boolean;
+  formLiftY: DerivedValue<number>;
   transitionProgress: SharedValue<number>;
   isForwardTransition: SharedValue<number>;
   activeStepIndexSV: SharedValue<number>;
   outgoingStepIndexSV: SharedValue<number>;
   shakeX: SharedValue<number>;
   layerStyle: StyleProp<ViewStyle>;
-  scrollContentStyle: StyleProp<ViewStyle>;
+  contentStyle: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }
 
+/**
+ * Locked non-scrolling full-height step layer with native iOS horizontal push/pop
+ * and exact frame-synced keyboard lift (zero ScrollView fighting, zero over-scroll).
+ */
 const StepTransitionLayer = React.memo(function StepTransitionLayer({
   stepIndex,
   windowWidth,
   isActive,
   bottomPadding,
+  enableKeyboardLift = false,
+  formLiftY,
   transitionProgress,
   isForwardTransition,
   activeStepIndexSV,
   outgoingStepIndexSV,
   shakeX,
   layerStyle,
-  scrollContentStyle,
+  contentStyle,
   children,
 }: StepTransitionLayerProps) {
   const animatedLayerStyle = useAnimatedStyle(() => {
@@ -171,34 +170,23 @@ const StepTransitionLayer = React.memo(function StepTransitionLayer({
     const isActiveLayer = activeStepIndexSV.value === stepIndex;
     const isOutgoingLayer = outgoingStepIndexSV.value === stepIndex;
 
+    let translateX = windowWidth;
     if (isActiveLayer && outgoingStepIndexSV.value === -1) {
-      return {
-        transform: [{ translateX: shakeX.value }],
-      };
-    }
-
-    if (isActiveLayer) {
+      translateX = shakeX.value;
+    } else if (isActiveLayer) {
       const startX = forward ? windowWidth : -windowWidth;
-      return {
-        transform: [
-          { translateX: interpolate(p, [0, 1], [startX, 0]) + shakeX.value },
-        ],
-      };
+      translateX = interpolate(p, [0, 1], [startX, 0]) + shakeX.value;
+    } else if (isOutgoingLayer) {
+      const endX = forward ? -windowWidth : windowWidth;
+      translateX = interpolate(p, [0, 1], [0, endX]);
     }
 
-    if (isOutgoingLayer) {
-      const endX = forward ? -windowWidth : windowWidth;
-      return {
-        transform: [
-          { translateX: interpolate(p, [0, 1], [0, endX]) },
-        ],
-      };
-    }
+    const translateY = enableKeyboardLift && isActiveLayer ? -formLiftY.value : 0;
 
     return {
-      transform: [{ translateX: windowWidth }],
+      transform: [{ translateX }, { translateY }],
     };
-  }, [windowWidth, stepIndex]);
+  }, [windowWidth, stepIndex, enableKeyboardLift]);
 
   return (
     <Animated.View
@@ -207,58 +195,527 @@ const StepTransitionLayer = React.memo(function StepTransitionLayer({
       importantForAccessibility={isActive ? 'yes' : 'no-hide-descendants'}
       style={[layerStyle, animatedLayerStyle]}
     >
-      <ScrollView
-        contentContainerStyle={[scrollContentStyle, { paddingBottom: bottomPadding }]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {children}
-      </ScrollView>
+      <View style={[contentStyle, { paddingBottom: bottomPadding }]}>{children}</View>
     </Animated.View>
   );
 });
 
-interface LiquidGlassSurfaceProps {
-  blurTarget: RefObject<ComponentRef<typeof View> | null>;
-  isDark: boolean;
+interface CrystalGlassControlProps {
+  active?: boolean;
+  error?: boolean;
+  isDark?: boolean;
+  variant?: 'floating' | 'inner';
   intensity?: number;
   style?: StyleProp<ViewStyle>;
-  veilStyle?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
 }
 
-const LiquidGlassSurface = React.memo(function LiquidGlassSurface({
-  blurTarget,
-  isDark,
-  intensity,
+/**
+ * Zero-lag adaptive Light & Dark iOS 27 Optical Liquid Glass control:
+ * - iOS: Native hardware-accelerated Metal `BlurView` + specular rim.
+ * - Android: Crisp multi-layer frosted pearl (Light) or smoked crystal (Dark) + 1px specular rim.
+ */
+const CrystalGlassControl = React.memo(function CrystalGlassControl({
+  active = false,
+  error = false,
+  isDark = true,
+  variant = 'floating',
+  intensity = 34,
   style,
-  veilStyle,
   children,
-}: LiquidGlassSurfaceProps) {
+}: CrystalGlassControlProps) {
+  const isInner = variant === 'inner';
+  const borderColor = error
+    ? isDark
+      ? 'rgba(252, 165, 165, 0.94)'
+      : '#DC2626'
+    : active
+      ? isDark
+        ? '#6CF2FF'
+        : '#0C8E9F'
+      : isInner
+        ? isDark
+          ? 'rgba(255, 255, 255, 0.32)'
+          : 'rgba(13, 108, 122, 0.20)'
+        : isDark
+          ? 'rgba(255, 255, 255, 0.36)'
+          : 'rgba(13, 108, 122, 0.18)';
+
+  const fillColor = error
+    ? isDark
+      ? 'rgba(156, 27, 27, 0.56)'
+      : 'rgba(254, 226, 226, 0.92)'
+    : active
+      ? isInner
+        ? isDark
+          ? 'rgba(26, 172, 192, 0.36)'
+          : 'rgba(14, 152, 170, 0.12)'
+        : isDark
+          ? Platform.OS === 'ios'
+            ? 'rgba(26, 166, 184, 0.34)'
+            : 'rgba(16, 128, 146, 0.62)'
+          : 'rgba(224, 247, 250, 0.94)'
+      : isInner
+        ? isDark
+          ? 'rgba(255, 255, 255, 0.11)'
+          : 'rgba(13, 110, 122, 0.055)'
+        : isDark
+          ? Platform.OS === 'ios'
+            ? 'rgba(8, 20, 30, 0.46)'
+            : 'rgba(8, 20, 31, 0.78)'
+          : Platform.OS === 'ios'
+            ? 'rgba(255, 255, 255, 0.72)'
+            : 'rgba(255, 255, 255, 0.90)';
+
+  const sheenColors: readonly [string, string, string] = isDark
+    ? active
+      ? ['rgba(182, 248, 255, 0.22)', 'rgba(255, 255, 255, 0.04)', 'rgba(4, 12, 20, 0.14)']
+      : ['rgba(255, 255, 255, 0.14)', 'rgba(255, 255, 255, 0.02)', 'rgba(4, 12, 20, 0.14)']
+    : active
+      ? ['rgba(255, 255, 255, 0.78)', 'rgba(255, 255, 255, 0.18)', 'rgba(12, 142, 159, 0.06)']
+      : ['rgba(255, 255, 255, 0.85)', 'rgba(255, 255, 255, 0.25)', 'rgba(12, 86, 102, 0.03)'];
+
   return (
-    <View style={style}>
-      <BlurView
-        blurTarget={blurTarget}
-        blurMethod="dimezisBlurViewSdk31Plus"
-        intensity={intensity ?? (isDark ? 56 : 70)}
-        tint={isDark ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
+    <View
+      style={[
+        {
+          overflow: 'hidden',
+          borderWidth: active ? 1.5 : 1.2,
+          borderColor,
+        },
+        style,
+      ]}
+    >
+      {Platform.OS === 'ios' && !isInner ? (
+        <BlurView
+          intensity={intensity}
+          tint={isDark ? 'systemUltraThinMaterialDark' : 'systemUltraThinMaterialLight'}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+      ) : null}
+
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: fillColor }]}
+      />
+
+      <LinearGradient
+        colors={sheenColors}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
+
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 14,
+          right: 14,
+          height: 1,
+          backgroundColor: isDark
+            ? active
+              ? 'rgba(220, 253, 255, 0.74)'
+              : 'rgba(255, 255, 255, 0.36)'
+            : 'rgba(255, 255, 255, 0.95)',
+        }}
+      />
+      {children}
+    </View>
+  );
+});
+
+interface LiquidDockTheme {
+  iosTint: string;
+  androidTint: string;
+  borderColor: string;
+  topGlowColors: readonly [string, string, string, string];
+  topRimColor: string;
+}
+
+const DARK_LIQUID_DOCK_THEMES: Record<LoginStep, LiquidDockTheme> = {
+  welcome: {
+    iosTint: 'rgba(5, 18, 28, 0.58)',
+    androidTint: 'rgba(7, 20, 31, 0.90)',
+    borderColor: 'rgba(136, 240, 252, 0.38)',
+    topGlowColors: [
+      'rgba(216, 252, 255, 0.22)',
+      'rgba(124, 236, 250, 0.08)',
+      'rgba(4, 14, 22, 0.04)',
+      'rgba(148, 238, 252, 0.10)',
+    ],
+    topRimColor: 'rgba(228, 253, 255, 0.74)',
+  },
+  phone: {
+    iosTint: 'rgba(15, 13, 24, 0.60)',
+    androidTint: 'rgba(16, 13, 26, 0.91)',
+    borderColor: 'rgba(255, 214, 194, 0.38)',
+    topGlowColors: [
+      'rgba(255, 236, 224, 0.20)',
+      'rgba(248, 178, 152, 0.08)',
+      'rgba(10, 10, 20, 0.04)',
+      'rgba(148, 236, 250, 0.09)',
+    ],
+    topRimColor: 'rgba(255, 240, 230, 0.72)',
+  },
+  otp: {
+    iosTint: 'rgba(6, 20, 28, 0.60)',
+    androidTint: 'rgba(6, 21, 30, 0.91)',
+    borderColor: 'rgba(124, 246, 234, 0.40)',
+    topGlowColors: [
+      'rgba(196, 253, 248, 0.22)',
+      'rgba(88, 238, 224, 0.09)',
+      'rgba(4, 14, 22, 0.04)',
+      'rgba(255, 226, 156, 0.09)',
+    ],
+    topRimColor: 'rgba(214, 255, 250, 0.74)',
+  },
+  name: {
+    iosTint: 'rgba(14, 16, 25, 0.58)',
+    androidTint: 'rgba(14, 16, 26, 0.91)',
+    borderColor: 'rgba(255, 228, 174, 0.42)',
+    topGlowColors: [
+      'rgba(255, 244, 216, 0.22)',
+      'rgba(248, 208, 132, 0.09)',
+      'rgba(10, 12, 20, 0.04)',
+      'rgba(176, 244, 255, 0.09)',
+    ],
+    topRimColor: 'rgba(255, 246, 220, 0.76)',
+  },
+};
+
+const LIGHT_LIQUID_DOCK_THEMES: Record<LoginStep, LiquidDockTheme> = {
+  welcome: {
+    iosTint: 'rgba(255, 255, 255, 0.76)',
+    androidTint: 'rgba(255, 255, 255, 0.92)',
+    borderColor: 'rgba(16, 146, 164, 0.22)',
+    topGlowColors: [
+      'rgba(255, 255, 255, 0.92)',
+      'rgba(232, 250, 252, 0.36)',
+      'rgba(255, 255, 255, 0.12)',
+      'rgba(18, 162, 180, 0.06)',
+    ],
+    topRimColor: 'rgba(255, 255, 255, 1)',
+  },
+  phone: {
+    iosTint: 'rgba(255, 255, 255, 0.78)',
+    androidTint: 'rgba(255, 255, 255, 0.93)',
+    borderColor: 'rgba(218, 118, 104, 0.22)',
+    topGlowColors: [
+      'rgba(255, 255, 255, 0.92)',
+      'rgba(255, 242, 238, 0.36)',
+      'rgba(255, 255, 255, 0.12)',
+      'rgba(236, 134, 114, 0.05)',
+    ],
+    topRimColor: 'rgba(255, 255, 255, 1)',
+  },
+  otp: {
+    iosTint: 'rgba(255, 255, 255, 0.78)',
+    androidTint: 'rgba(255, 255, 255, 0.93)',
+    borderColor: 'rgba(18, 164, 148, 0.24)',
+    topGlowColors: [
+      'rgba(255, 255, 255, 0.92)',
+      'rgba(232, 252, 248, 0.38)',
+      'rgba(255, 255, 255, 0.12)',
+      'rgba(24, 184, 162, 0.05)',
+    ],
+    topRimColor: 'rgba(255, 255, 255, 1)',
+  },
+  name: {
+    iosTint: 'rgba(255, 255, 255, 0.78)',
+    androidTint: 'rgba(255, 255, 255, 0.93)',
+    borderColor: 'rgba(208, 152, 54, 0.24)',
+    topGlowColors: [
+      'rgba(255, 255, 255, 0.92)',
+      'rgba(255, 248, 232, 0.38)',
+      'rgba(255, 255, 255, 0.12)',
+      'rgba(232, 178, 72, 0.05)',
+    ],
+    topRimColor: 'rgba(255, 255, 255, 1)',
+  },
+};
+
+/**
+ * Authentic adaptive Light & Dark iOS 27 Liquid Glass floating dock.
+ * Light Mode harmonizes seamlessly with the white system keyboard;
+ * Dark Mode harmonizes seamlessly with the dark system keyboard.
+ */
+const LiquidGlassDock = React.memo(function LiquidGlassDock({
+  actStep,
+  isDark,
+  style,
+  children,
+}: {
+  actStep: LoginStep;
+  isDark: boolean;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const palette = (isDark ? DARK_LIQUID_DOCK_THEMES : LIGHT_LIQUID_DOCK_THEMES)[actStep];
+  return (
+    <View
+      style={[
+        {
+          marginHorizontal: 14,
+          borderRadius: 28,
+          overflow: 'hidden',
+          borderWidth: 1.25,
+          borderColor: palette.borderColor,
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: 14,
+          ...(Platform.OS === 'ios'
+            ? {
+                shadowColor: isDark ? '#000000' : '#0B3948',
+                shadowOpacity: isDark ? 0.38 : 0.10,
+                shadowRadius: 22,
+                shadowOffset: { width: 0, height: 10 },
+              }
+            : { elevation: isDark ? 3 : 4 }),
+        },
+        style,
+      ]}
+    >
+      {Platform.OS === 'ios' ? (
+        <BlurView
+          intensity={isDark ? 62 : 70}
+          tint={isDark ? 'systemUltraThinMaterialDark' : 'systemUltraThinMaterialLight'}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+      ) : null}
+
       <View
         pointerEvents="none"
         style={[
           StyleSheet.absoluteFill,
           {
-            backgroundColor: isDark
-              ? 'rgba(21, 30, 34, 0.58)'
-              : 'rgba(255, 255, 255, 0.68)',
+            backgroundColor:
+              Platform.OS === 'ios' ? palette.iosTint : palette.androidTint,
           },
-          veilStyle,
         ]}
       />
+
+      <LinearGradient
+        colors={palette.topGlowColors}
+        locations={[0, 0.28, 0.74, 1]}
+        start={{ x: 0.15, y: 0 }}
+        end={{ x: 0.85, y: 1 }}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 24,
+          right: 24,
+          height: 1.25,
+          backgroundColor: palette.topRimColor,
+        }}
+      />
+
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          bottom: 0,
+          left: 28,
+          right: 28,
+          height: 1,
+          backgroundColor: isDark
+            ? 'rgba(255, 255, 255, 0.14)'
+            : 'rgba(13, 110, 122, 0.08)',
+        }}
+      />
+
       {children}
     </View>
+  );
+});
+
+const ActProgressPip = React.memo(function ActProgressPip({
+  index,
+  currentStepIndex,
+  isDark,
+}: {
+  index: number;
+  currentStepIndex: number;
+  isDark: boolean;
+}) {
+  const isActive = index === currentStepIndex;
+  const isCompleted = index < currentStepIndex;
+  const activeProg = useSharedValue(isActive ? 1 : 0);
+
+  useEffect(() => {
+    activeProg.value = withSpring(isActive ? 1 : 0, {
+      damping: 22,
+      stiffness: 280,
+      mass: 0.7,
+    });
+    return () => {
+      cancelAnimation(activeProg);
+    };
+  }, [isActive, activeProg]);
+
+  const pipStyle = useAnimatedStyle(() => ({
+    width: interpolate(activeProg.value, [0, 1], [6, 22]),
+    opacity: interpolate(activeProg.value, [0, 1], [isCompleted ? 0.66 : 0.28, 1]),
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        {
+          height: 5,
+          borderRadius: 3,
+          backgroundColor: isDark ? '#FFFFFF' : '#0C7F91',
+        },
+        pipStyle,
+      ]}
+    />
+  );
+});
+
+const ActProgressPips = React.memo(function ActProgressPips({
+  currentStepIndex,
+  isDark,
+}: {
+  currentStepIndex: number;
+  isDark: boolean;
+}) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+    >
+      {[0, 1, 2, 3].map((idx) => (
+        <ActProgressPip
+          key={idx}
+          index={idx}
+          currentStepIndex={currentStepIndex}
+          isDark={isDark}
+        />
+      ))}
+    </View>
+  );
+});
+
+const CrystalPrimaryButton = React.memo(function CrystalPrimaryButton({
+  label,
+  onPress,
+  disabled = false,
+  loading = false,
+  isCelebration = false,
+  isDark = true,
+  style,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+  isCelebration?: boolean;
+  isDark?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const gradientColors = isCelebration
+    ? isDark
+      ? (['#36DFEF', '#17A6B8', '#0D8193'] as const)
+      : (['#1CC2D4', '#0F95A8', '#0A7486'] as const)
+    : isDark
+      ? (['#30D8EA', '#12A2B6', '#0B7D90'] as const)
+      : (['#18B8CA', '#0E8F9F', '#0A7282'] as const);
+
+  return (
+    <TactilePressable
+      onPress={onPress}
+      disabled={disabled || loading}
+      accessibilityLabel={label}
+      style={[
+        {
+          height: 48,
+          borderRadius: RADII.pill,
+          overflow: 'hidden',
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderWidth: 1.25,
+          borderColor: disabled
+            ? isDark
+              ? 'rgba(255, 255, 255, 0.36)'
+              : 'rgba(13, 108, 122, 0.18)'
+            : isDark
+              ? 'rgba(196, 252, 255, 0.70)'
+              : 'rgba(255, 255, 255, 0.55)',
+          backgroundColor: disabled
+            ? isDark
+              ? 'rgba(255, 255, 255, 0.16)'
+              : 'rgba(13, 108, 122, 0.08)'
+            : 'transparent',
+        },
+        style,
+      ]}
+    >
+      {!disabled ? (
+        <>
+          <LinearGradient
+            colors={gradientColors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 20,
+              right: 20,
+              height: 1.25,
+              backgroundColor: 'rgba(255, 255, 255, 0.56)',
+            }}
+          />
+        </>
+      ) : (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 20,
+            right: 20,
+            height: 1,
+            backgroundColor: isDark
+              ? 'rgba(255, 255, 255, 0.34)'
+              : 'rgba(255, 255, 255, 0.85)',
+          }}
+        />
+      )}
+
+      {loading ? (
+        <ActivityIndicator color="#FFFFFF" />
+      ) : (
+        <Text
+          style={{
+            fontSize: 15.5,
+            fontWeight: '800',
+            letterSpacing: -0.1,
+            color: disabled
+              ? isDark
+                ? 'rgba(255, 255, 255, 0.88)'
+                : 'rgba(15, 58, 72, 0.56)'
+              : '#FFFFFF',
+          }}
+        >
+          {label}
+        </Text>
+      )}
+    </TactilePressable>
   );
 });
 
@@ -318,6 +775,7 @@ interface OtpGlassCellProps {
   otpFocused: boolean;
   showCursor: boolean;
   brandColor: string;
+  isDark: boolean;
   styles: ReturnType<typeof createStyles>;
 }
 
@@ -327,6 +785,7 @@ const OtpGlassCell = React.memo(function OtpGlassCell({
   otpFocused,
   showCursor,
   brandColor,
+  isDark,
   styles,
 }: OtpGlassCellProps) {
   const liftProgress = useSharedValue(isActive ? 1 : 0);
@@ -343,23 +802,26 @@ const OtpGlassCell = React.memo(function OtpGlassCell({
   }, [isActive, liftProgress]);
 
   const animatedCellStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: interpolate(liftProgress.value, [0, 1], [1, 1.035]) }],
+    transform: [{ scale: interpolate(liftProgress.value, [0, 1], [1, 1.04]) }],
   }));
 
+  const isHighlighted = isActive && (otpFocused || !char);
+
   return (
-    <Animated.View
-      style={[
-        styles.otpBox,
-        char ? styles.otpBoxFilled : null,
-        isActive && (otpFocused || !char) ? styles.otpBoxActive : null,
-        animatedCellStyle,
-      ]}
-    >
-      {char ? (
-        <Text style={styles.otpDigitText}>{char}</Text>
-      ) : showCursor ? (
-        <OtpCursorIndicator color={brandColor} active={otpFocused} />
-      ) : null}
+    <Animated.View style={[styles.otpCellFlex, animatedCellStyle]}>
+      <CrystalGlassControl
+        variant="inner"
+        isDark={isDark}
+        active={isHighlighted || Boolean(char)}
+        intensity={34}
+        style={styles.otpBox}
+      >
+        {char ? (
+          <Text style={styles.otpDigitText}>{char}</Text>
+        ) : showCursor ? (
+          <OtpCursorIndicator color={brandColor} active={otpFocused} />
+        ) : null}
+      </CrystalGlassControl>
     </Animated.View>
   );
 });
@@ -367,10 +829,12 @@ const OtpGlassCell = React.memo(function OtpGlassCell({
 const AnimatedRadioDot = React.memo(function AnimatedRadioDot({
   selected,
   color,
+  unselectedBorderColor = 'rgba(130, 138, 145, 0.45)',
   size = 22,
 }: {
   selected: boolean;
   color: string;
+  unselectedBorderColor?: string;
   size?: number;
 }) {
   const dotProgress = useSharedValue(selected ? 1 : 0);
@@ -400,7 +864,7 @@ const AnimatedRadioDot = React.memo(function AnimatedRadioDot({
         height: size,
         borderRadius: size / 2,
         borderWidth: 1.8,
-        borderColor: selected ? color : 'rgba(130, 138, 145, 0.45)',
+        borderColor: selected ? color : unselectedBorderColor,
         alignItems: 'center',
         justifyContent: 'center',
       }}
@@ -624,17 +1088,50 @@ const VerifyMethodSheetModal = React.memo(function VerifyMethodSheetModal({
 });
 
 export default function UserLoginScreen() {
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { colors, isDark } = useAppTheme();
-  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const systemColorScheme = useColorScheme();
+  const screenHeight = Dimensions.get('screen').height;
+
+  // Match the OS keyboard theme directly: Light Mode OS (white keyboard) -> pearl Light Mode login;
+  // Dark Mode OS (dark keyboard) -> obsidian Dark Mode login.
+  const isLoginDark =
+    systemColorScheme != null ? systemColorScheme === 'dark' : isDark;
+  const styles = useMemo(() => createStyles(colors, isLoginDark), [colors, isLoginDark]);
+
+  const safeTopInset = insets.top;
+  const resolvedStatusBarStyle: StatusBarStyle = isLoginDark
+    ? 'light-content'
+    : 'dark-content';
+
+  // Fixed full-screen height used ONLY for the background architectural artwork so Android adjustResize
+  // never squashes or flickers the villa photo (foreground safeArea uses pure flex: 1 — zero cutoff!)
+  const [heroBgHeight, setHeroBgHeight] = useState(() =>
+    Math.round(Math.max(windowHeight, screenHeight))
+  );
+  const heroBgWidthRef = useRef(Math.round(windowWidth));
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const isKeyboardOpenRef = useRef(false);
+  const restingRootHeightRef = useRef(Math.round(windowHeight));
+  const currentRootHeightRef = useRef(Math.round(windowHeight));
+  const lastAndroidKbHeightRef = useRef(0);
+  const insetsBottomRef = useRef(insets.bottom);
+  insetsBottomRef.current = insets.bottom;
+
+  const restingBottomPadding = insets.bottom > 0 ? 10 : 14;
+
+  const [isAppActive, setIsAppActive] = useState(
+    () => AppState.currentState === 'active'
+  );
 
   // Launch Screen 1 opens with English selected by default cleanly
   const [language, setLanguage] = useState<AuthLanguage>('en');
   const copy = useMemo(() => getAuthCopy(language), [language]);
 
   const [step, setStep] = useState<LoginStep>('welcome');
+  const [outgoingStep, setOutgoingStep] = useState<LoginStep | null>(null);
   const [selectedCountry, setSelectedCountry] = useState<PhoneCountryCode | null>(
     PHONE_COUNTRY_CODES[0]
   );
@@ -668,7 +1165,6 @@ export default function UserLoginScreen() {
 
   const canUseSimHint = useMemo(() => isNativePhoneHintSupportedEnvironment(), []);
 
-  const backdropBlurTargetRef = useRef<ComponentRef<typeof View>>(null);
   const dialInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const phoneInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const otpInputRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -694,17 +1190,140 @@ export default function UserLoginScreen() {
   countryRef.current = selectedCountry;
   phoneDigitsRef.current = phoneDigits;
 
-  // Ambient Liquid Glass & iOS Push/Pop motion values
-  const orb1Float = useSharedValue(0);
-  const orb2Float = useSharedValue(0);
-  const crestPulse = useSharedValue(0);
+  // iOS Push/Pop, Header & Zero-Side-Effect Native Keyboard values
   const transitionProgress = useSharedValue(1);
   const isForwardTransition = useSharedValue(1);
   const activeStepIndexSV = useSharedValue(STEP_INDEX.welcome);
   const outgoingStepIndexSV = useSharedValue(-1);
   const headerBackProgress = useSharedValue(0);
+  const headerBrandProgress = useSharedValue(0);
+  const manualKeyboardLiftSV = useSharedValue(0);
+  const keyboardScrimProgressSV = useSharedValue(0);
   const shakeX = useSharedValue(0);
   const transitionSessionRef = useRef(0);
+
+  const syncAndroidKeyboardResidualLift = useCallback(() => {
+    if (Platform.OS !== 'android') return;
+    const kbH = lastAndroidKbHeightRef.current;
+    if (!isKeyboardOpenRef.current || kbH <= 0) {
+      manualKeyboardLiftSV.value = withTiming(0, {
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+      });
+      return;
+    }
+
+    const windowShrink = Math.max(
+      0,
+      restingRootHeightRef.current - currentRootHeightRef.current
+    );
+    // On Android adjustResize, root (flex: 1) already shrinks to the exact top edge of Gboard
+    // -> manualKeyboardLift stays 0 (zero double-lift, zero cutoff, exact 10dp breathing room!)
+    if (windowShrink >= Math.max(40, kbH * 0.55)) {
+      if (manualKeyboardLiftSV.value > 0) {
+        cancelAnimation(manualKeyboardLiftSV);
+        manualKeyboardLiftSV.value = 0;
+      }
+    } else {
+      const needed = Math.max(0, kbH - windowShrink);
+      manualKeyboardLiftSV.value = withTiming(needed, {
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+      });
+    }
+  }, [manualKeyboardLiftSV]);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    let androidSettleTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      const kbH = Math.round(e.endCoordinates?.height ?? 0);
+      isKeyboardOpenRef.current = true;
+      setIsKeyboardVisible(true);
+
+      keyboardScrimProgressSV.value = withTiming(1, {
+        duration: Platform.OS === 'ios' ? Math.max(180, e.duration || 240) : 200,
+        easing: Easing.out(Easing.cubic),
+      });
+
+      if (Platform.OS === 'ios') {
+        const iosLift = Math.max(0, kbH - insetsBottomRef.current);
+        manualKeyboardLiftSV.value = withTiming(iosLift, {
+          duration: Math.max(180, e.duration || 250),
+          easing: Easing.bezier(0.38, 0.7, 0.125, 1),
+        });
+      } else {
+        lastAndroidKbHeightRef.current = kbH;
+        if (androidSettleTimer !== null) {
+          clearTimeout(androidSettleTimer);
+          androidSettleTimer = null;
+        }
+        // Check immediately if adjustResize already shrank root; otherwise wait briefly for layout to settle
+        const immediateShrink = Math.max(
+          0,
+          restingRootHeightRef.current - currentRootHeightRef.current
+        );
+        if (immediateShrink >= Math.max(40, kbH * 0.55)) {
+          if (manualKeyboardLiftSV.value > 0) {
+            cancelAnimation(manualKeyboardLiftSV);
+            manualKeyboardLiftSV.value = 0;
+          }
+        } else {
+          androidSettleTimer = setTimeout(() => {
+            androidSettleTimer = null;
+            syncAndroidKeyboardResidualLift();
+          }, 110);
+        }
+      }
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, (e) => {
+      if (androidSettleTimer !== null) {
+        clearTimeout(androidSettleTimer);
+        androidSettleTimer = null;
+      }
+      isKeyboardOpenRef.current = false;
+      lastAndroidKbHeightRef.current = 0;
+      setIsKeyboardVisible(false);
+
+      const dur = Platform.OS === 'ios' ? Math.max(160, e.duration || 220) : 180;
+      keyboardScrimProgressSV.value = withTiming(0, {
+        duration: dur,
+        easing: Easing.out(Easing.cubic),
+      });
+      manualKeyboardLiftSV.value = withTiming(0, {
+        duration: dur,
+        easing: Platform.OS === 'ios'
+          ? Easing.bezier(0.38, 0.7, 0.125, 1)
+          : Easing.out(Easing.cubic),
+      });
+    });
+
+    return () => {
+      if (androidSettleTimer !== null) clearTimeout(androidSettleTimer);
+      showSub.remove();
+      hideSub.remove();
+      cancelAnimation(manualKeyboardLiftSV);
+      cancelAnimation(keyboardScrimProgressSV);
+    };
+  }, [
+    keyboardScrimProgressSV,
+    manualKeyboardLiftSV,
+    syncAndroidKeyboardResidualLift,
+  ]);
+
+  const heroController = useLivingHeroController({
+    width: windowWidth,
+    pinnedHeight: heroBgHeight,
+    topInset: safeTopInset,
+    stepIndex: STEP_INDEX[step],
+    otpDigitCount: otpCode.length,
+    manualKeyboardLift: manualKeyboardLiftSV,
+    keyboardScrimProgress: keyboardScrimProgressSV,
+    isAppActive,
+  });
 
   const clearVoiceTimer = useCallback(() => {
     if (voiceTimerRef.current) {
@@ -748,36 +1367,11 @@ export default function UserLoginScreen() {
     [clearVoiceTimer]
   );
 
-  // Mount lifecycle: start ambient liquid glass drift, preload MP3 assets, and play bilingual welcome audio
+  // Mount lifecycle: preload MP3 assets and play bilingual welcome audio
   useEffect(() => {
     mountedRef.current = true;
     setAuthLanguage('en');
     void preloadLoginVoices();
-
-    orb1Float.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 6400, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: 6400, easing: Easing.inOut(Easing.sin) })
-      ),
-      -1,
-      false
-    );
-    orb2Float.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 7800, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: 7800, easing: Easing.inOut(Easing.sin) })
-      ),
-      -1,
-      false
-    );
-    crestPulse.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 3000, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0, { duration: 3000, easing: Easing.inOut(Easing.ease) })
-      ),
-      -1,
-      false
-    );
 
     voiceTimerRef.current = setTimeout(() => {
       voiceTimerRef.current = null;
@@ -796,15 +1390,13 @@ export default function UserLoginScreen() {
       mountedRef.current = false;
       clearVoiceTimer();
       voiceSessionRef.current += 1;
-      cancelAnimation(orb1Float);
-      cancelAnimation(orb2Float);
-      cancelAnimation(crestPulse);
       if (transitionRafRef.current !== null) {
         cancelAnimationFrame(transitionRafRef.current);
         transitionRafRef.current = null;
       }
       cancelAnimation(transitionProgress);
       cancelAnimation(headerBackProgress);
+      cancelAnimation(headerBrandProgress);
       cancelAnimation(shakeX);
       void stopLoginVoice();
       void clearPreloadedLoginVoices();
@@ -812,10 +1404,8 @@ export default function UserLoginScreen() {
     };
   }, [
     clearVoiceTimer,
-    crestPulse,
     headerBackProgress,
-    orb1Float,
-    orb2Float,
+    headerBrandProgress,
     shakeX,
     startStepVoice,
     transitionProgress,
@@ -823,7 +1413,9 @@ export default function UserLoginScreen() {
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState !== 'active') {
+      const active = nextState === 'active';
+      setIsAppActive(active);
+      if (!active) {
         haltVoice();
       }
     });
@@ -838,20 +1430,13 @@ export default function UserLoginScreen() {
     return () => clearInterval(timer);
   }, [resendSeconds]);
 
-  // Steps 2–4 (`phone`, `otp`, `name`): Focus the active input after slide settles + auto-play localized voice if armed
+  // Steps 2–4 (`phone`, `otp`, `name`): Auto-play localized voice if armed.
+  // Inputs wait for explicit user tap so the Living Glass Villa shines first and glides up on keyboard open.
   useEffect(() => {
     if (step === 'welcome') return;
 
     const activeStep = step;
-    const fieldRef =
-      activeStep === 'phone'
-        ? phoneInputRef
-        : activeStep === 'otp'
-          ? otpInputRef
-          : nameInputRef;
-
     let cancelled = false;
-    const cancelFocus = focusFieldAfterSlide(fieldRef, () => cancelled);
 
     let voiceDelay: ReturnType<typeof setTimeout> | null = null;
     if (voiceAutoplayEnabledRef.current && AppState.currentState === 'active') {
@@ -871,7 +1456,6 @@ export default function UserLoginScreen() {
 
     return () => {
       cancelled = true;
-      cancelFocus();
       if (voiceDelay) clearTimeout(voiceDelay);
     };
   }, [step, startStepVoice]);
@@ -884,6 +1468,7 @@ export default function UserLoginScreen() {
         return;
       }
       outgoingStepIndexSV.value = -1;
+      setOutgoingStep(null);
     },
     [outgoingStepIndexSV]
   );
@@ -894,6 +1479,8 @@ export default function UserLoginScreen() {
       if (nextStep === currentStep) return;
 
       haltVoice();
+      Keyboard.dismiss();
+      heroController.triggerStepGlint();
 
       const sessionId = ++transitionSessionRef.current;
       if (transitionRafRef.current !== null) {
@@ -907,6 +1494,7 @@ export default function UserLoginScreen() {
       activeStepIndexSV.value = STEP_INDEX[nextStep];
       transitionProgress.value = 0;
 
+      setOutgoingStep(currentStep);
       setStep(nextStep);
 
       transitionRafRef.current = requestAnimationFrame(() => {
@@ -930,6 +1518,7 @@ export default function UserLoginScreen() {
       activeStepIndexSV,
       finishStepTransition,
       haltVoice,
+      heroController,
       isForwardTransition,
       outgoingStepIndexSV,
       transitionProgress,
@@ -985,6 +1574,7 @@ export default function UserLoginScreen() {
   }, [handleNavigateBackFromStep]);
 
   const showHeaderBack = step === 'phone' || step === 'otp';
+  const showHeaderBrand = step === 'name';
 
   useEffect(() => {
     headerBackProgress.value = withTiming(showHeaderBack ? 1 : 0, {
@@ -993,30 +1583,16 @@ export default function UserLoginScreen() {
     });
   }, [showHeaderBack, headerBackProgress]);
 
-  const orb1AnimatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: interpolate(orb1Float.value, [0, 1], [-14, 18]) },
-      { translateY: interpolate(orb1Float.value, [0, 1], [0, -16]) },
-      { scale: interpolate(orb1Float.value, [0, 1], [1, 1.07]) },
-    ],
-  }));
-
-  const orb2AnimatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: interpolate(orb2Float.value, [0, 1], [12, -16]) },
-      { translateY: interpolate(orb2Float.value, [0, 1], [0, 18]) },
-      { scale: interpolate(orb2Float.value, [0, 1], [1.05, 0.96]) },
-    ],
-  }));
-
-  const crestRingAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: interpolate(crestPulse.value, [0, 1], [1, 1.1]) }],
-    opacity: interpolate(crestPulse.value, [0, 1], [0.55, 0.95]),
-  }));
+  useEffect(() => {
+    headerBrandProgress.value = withTiming(showHeaderBrand ? 1 : 0, {
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [showHeaderBrand, headerBrandProgress]);
 
   const headerBrandAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(headerBackProgress.value, [0, 1], [1, 0]),
-    transform: [{ scale: interpolate(headerBackProgress.value, [0, 1], [1, 0.92]) }],
+    opacity: headerBrandProgress.value,
+    transform: [{ scale: interpolate(headerBrandProgress.value, [0, 1], [0.92, 1]) }],
   }));
 
   const headerBackAnimatedStyle = useAnimatedStyle(() => ({
@@ -1049,8 +1625,9 @@ export default function UserLoginScreen() {
       triggerSelectionHaptic();
       const resolved = setAuthLanguage(nextCode);
       setLanguage(resolved);
+      heroController.triggerLanguageShimmer();
     },
-    [language]
+    [heroController, language]
   );
 
   // Silent tap device number detection (Expo Go crash-free)
@@ -1317,10 +1894,11 @@ export default function UserLoginScreen() {
       if (errorState) setErrorState(null);
       if (digits.length === OTP_LENGTH && lastAutoSubmittedOtpRef.current !== digits) {
         lastAutoSubmittedOtpRef.current = digits;
+        heroController.triggerStepGlint();
         void handleVerifyOtp(digits);
       }
     },
-    [errorState, handleVerifyOtp]
+    [errorState, handleVerifyOtp, heroController]
   );
 
   const handleCompleteName = useCallback(async () => {
@@ -1462,70 +2040,66 @@ export default function UserLoginScreen() {
         ? 'call-outline'
         : 'chatbox-ellipses-outline';
 
-  const orb1Colors = useMemo(
-    () =>
-      isDark
-        ? (['rgba(56, 186, 200, 0.34)', 'rgba(13, 110, 122, 0.14)', 'transparent'] as const)
-        : (['rgba(13, 110, 122, 0.24)', 'rgba(56, 186, 200, 0.10)', 'transparent'] as const),
-    [isDark]
-  );
-
-  const orb2Colors = useMemo(
-    () =>
-      isDark
-        ? (['rgba(217, 167, 96, 0.24)', 'rgba(148, 101, 38, 0.08)', 'transparent'] as const)
-        : (['rgba(148, 101, 38, 0.18)', 'rgba(217, 167, 96, 0.07)', 'transparent'] as const),
-    [isDark]
-  );
-
   const voiceIconName: React.ComponentProps<typeof Ionicons>['name'] = isVoiceSpeaking
     ? 'stop'
     : isVoiceAutoplayArmed
       ? 'volume-high-outline'
       : 'volume-mute-outline';
 
-  const stageBottomPadding = Math.max(insets.bottom, 20) + 12;
+  const CRYSTAL_ACCENT = isLoginDark ? '#6CF2FF' : '#0B8A9C';
+  const PLACEHOLDER_COLOR = isLoginDark
+    ? 'rgba(236, 248, 255, 0.72)'
+    : 'rgba(24, 58, 72, 0.46)';
+  const ICON_MUTED_COLOR = isLoginDark
+    ? 'rgba(225, 244, 250, 0.72)'
+    : 'rgba(22, 56, 70, 0.56)';
+  const RADIO_UNSELECTED_COLOR = isLoginDark
+    ? 'rgba(255, 255, 255, 0.44)'
+    : 'rgba(13, 108, 122, 0.34)';
 
   const renderStepContent = (targetStep: LoginStep) => {
     if (targetStep === 'welcome') {
       return (
         <>
-          {/* Clean Blank Reserved Space for Future Hero Animations */}
-          <View style={styles.welcomeAnimationBlankStage} />
+          {/* Unobstructed Interactive Hero Stage (~52-58% of screen, locked zero-scroll) */}
+          <GestureDetector gesture={heroController.heroGesture}>
+            <View
+              style={styles.openHeroTouchStage}
+              accessible
+              accessibilityRole="imagebutton"
+              accessibilityLabel="Interactive architectural panorama"
+              accessibilityHint="Tap sky, glass villa, or water for interactive ripples and lighting effects, or drag gently for 3D depth parallax"
+            />
+          </GestureDetector>
 
-          <Text style={styles.welcomeTitle}>{copy.welcomeStep.title}</Text>
+          {/* iOS 27 Liquid Glass Floating Dock Inside Full-Bleed Riviera Dawn World */}
+          <LiquidGlassDock actStep="welcome" isDark={isLoginDark}>
+            <Text style={styles.welcomeTitle}>{copy.welcomeStep.title}</Text>
 
-          <Text style={styles.welcomeLegalCaption}>
-            {copy.liquidStart.legalLead}
-            <Text
-              onPress={() => {
-                triggerSelectionHaptic();
-                setLegalModalType('privacy');
-              }}
-              style={styles.inlineActionLink}
-            >
-              {copy.liquidStart.privacyPolicy}
+            <Text style={styles.welcomeLegalCaption}>
+              {copy.liquidStart.legalLead}
+              <Text
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setLegalModalType('privacy');
+                }}
+                style={styles.inlineActionLink}
+              >
+                {copy.liquidStart.privacyPolicy}
+              </Text>
+              {copy.liquidStart.legalAnd}
+              <Text
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setLegalModalType('terms');
+                }}
+                style={styles.inlineActionLink}
+              >
+                {copy.liquidStart.termsOfService}
+              </Text>
+              {copy.liquidStart.legalEnd}
             </Text>
-            {copy.liquidStart.legalAnd}
-            <Text
-              onPress={() => {
-                triggerSelectionHaptic();
-                setLegalModalType('terms');
-              }}
-              style={styles.inlineActionLink}
-            >
-              {copy.liquidStart.termsOfService}
-            </Text>
-            {copy.liquidStart.legalEnd}
-          </Text>
 
-          {/* Main Frosted Glass Panel with Stacked English & हिन्दी Language Rows */}
-          <LiquidGlassSurface
-            blurTarget={backdropBlurTargetRef}
-            isDark={isDark}
-            intensity={isDark ? 60 : 75}
-            style={[styles.mainGlassCard, styles.welcomeGlassCard]}
-          >
             <Text style={[styles.fieldLabel, styles.welcomePickerLabel]}>
               {copy.languagePickerTitle}
             </Text>
@@ -1539,150 +2113,139 @@ export default function UserLoginScreen() {
                   <TactilePressable
                     key={opt.code}
                     onPress={() => handleSelectLanguage(opt.code)}
-                    style={[
-                      styles.langGlassCard,
-                      selected && styles.langGlassCardSelected,
-                    ]}
                     accessibilityRole="radio"
                     accessibilityLabel={opt.label}
                   >
-                    <View
-                      style={[
-                        styles.langGlyphBadge,
-                        selected && styles.langGlyphBadgeSelected,
-                      ]}
+                    <CrystalGlassControl
+                      variant="inner"
+                      isDark={isLoginDark}
+                      active={selected}
+                      intensity={34}
+                      style={styles.langCrystalRow}
                     >
-                      <Text
+                      <View
                         style={[
-                          styles.langGlyphText,
-                          selected && styles.langGlyphTextSelected,
+                          styles.langGlyphBadge,
+                          selected && styles.langGlyphBadgeSelected,
                         ]}
                       >
-                        {scriptGlyph}
+                        <Text
+                          style={[
+                            styles.langGlyphText,
+                            selected && styles.langGlyphTextSelected,
+                          ]}
+                        >
+                          {scriptGlyph}
+                        </Text>
+                      </View>
+
+                      <Text
+                        style={[
+                          styles.langCardTitle,
+                          selected && styles.langCardTitleSelected,
+                        ]}
+                      >
+                        {opt.label}
                       </Text>
-                    </View>
 
-                    <Text
-                      style={[
-                        styles.langCardTitle,
-                        selected && styles.langCardTitleSelected,
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
-
-                    <AnimatedRadioDot
-                      selected={selected}
-                      color={colors.brandPrimary}
-                    />
+                      <AnimatedRadioDot
+                        selected={selected}
+                        color={CRYSTAL_ACCENT}
+                        unselectedBorderColor={RADIO_UNSELECTED_COLOR}
+                      />
+                    </CrystalGlassControl>
                   </TactilePressable>
                 );
               })}
             </View>
 
-            <TactilePressable
-              style={[styles.slimPrimaryCta, styles.welcomeContinueBtn]}
+            <CrystalPrimaryButton
+              label={copy.welcomeStep.continueLabel}
+              isDark={isLoginDark}
               onPress={() => {
                 setErrorState(null);
                 animateStepChange('phone', 'forward');
               }}
-              accessibilityLabel={copy.welcomeStep.continueLabel}
-            >
-              <Text style={styles.primaryCtaText}>
-                {copy.welcomeStep.continueLabel}
-              </Text>
-            </TactilePressable>
-          </LiquidGlassSurface>
+              style={styles.welcomeContinueBtn}
+            />
+          </LiquidGlassDock>
         </>
       );
     }
 
     return (
       <>
-        {/* Breathing Glass Crest Header for Steps 2-4 */}
-        <View style={styles.heroHeaderBlock}>
-          <View style={styles.crestStageContainer}>
-            <Animated.View style={[styles.crestPulseHalo, crestRingAnimatedStyle]} />
-            <LiquidGlassSurface
-              blurTarget={backdropBlurTargetRef}
-              isDark={isDark}
-              style={styles.crestCoreGlass}
-            >
-              <Ionicons
-                name={
-                  targetStep === 'phone'
-                    ? 'compass-outline'
-                    : targetStep === 'otp'
-                      ? 'shield-checkmark-outline'
-                      : 'person-outline'
-                }
-                size={26}
-                color={colors.brandPrimary}
-              />
-            </LiquidGlassSurface>
+        {/* Unobstructed Interactive Hero Stage (Tap Zones, 2D Parallax, or Tap to Dismiss Keyboard) */}
+        <GestureDetector gesture={heroController.heroGesture}>
+          <View
+            style={styles.openHeroTouchStage}
+            accessible
+            accessibilityRole="imagebutton"
+            accessibilityLabel="Interactive architectural panorama"
+            accessibilityHint="Tap sky, glass villa, or water for interactive light effects, drag for 3D parallax, or tap to hide keyboard"
+          />
+        </GestureDetector>
+
+        {/* iOS 27 Liquid Glass Floating Dock — Guarantees Crystal-Clear Readability Over Bright Villa */}
+        <LiquidGlassDock actStep={targetStep} isDark={isLoginDark}>
+          <View style={styles.heroHeaderBlock}>
+            <Text style={styles.heroHeadline}>
+              {targetStep === 'phone'
+                ? copy.phoneEntry.title
+                : targetStep === 'otp'
+                  ? copy.otpFallback.verifyingTitle
+                  : copy.nameStep.headline}
+            </Text>
+
+            <Text style={styles.heroSubheadline}>
+              {targetStep === 'phone' ? (
+                copy.phoneEntry.subtitle
+              ) : targetStep === 'otp' ? (
+                <>
+                  {otpSubtitlePrefix} {fullPhoneDisplay}.{' '}
+                  <Text
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setOtpCode('');
+                      setErrorState(null);
+                      setOtpFallbackModalVisible(false);
+                      lastAutoSubmittedOtpRef.current = '';
+                      animateStepChange('phone', 'back');
+                    }}
+                    style={styles.inlineActionLink}
+                  >
+                    {copy.otpFallback.wrongNumber}
+                  </Text>
+                </>
+              ) : (
+                copy.nameStep.subheadline
+              )}
+            </Text>
           </View>
 
-          <Text style={styles.heroHeadline}>
-            {targetStep === 'phone'
-              ? copy.phoneEntry.title
-              : targetStep === 'otp'
-                ? copy.otpFallback.verifyingTitle
-                : copy.nameStep.headline}
-          </Text>
-
-          <Text style={styles.heroSubheadline}>
-            {targetStep === 'phone' ? (
-              copy.phoneEntry.subtitle
-            ) : targetStep === 'otp' ? (
-              <>
-                {otpSubtitlePrefix} {fullPhoneDisplay}.{' '}
-                <Text
-                  onPress={() => {
-                    triggerSelectionHaptic();
-                    setOtpCode('');
-                    setErrorState(null);
-                    setOtpFallbackModalVisible(false);
-                    lastAutoSubmittedOtpRef.current = '';
-                    animateStepChange('phone', 'back');
-                  }}
-                  style={styles.inlineActionLink}
-                >
-                  {copy.otpFallback.wrongNumber}
-                </Text>
-              </>
-            ) : (
-              copy.nameStep.subheadline
-            )}
-          </Text>
-        </View>
-
-        <LiquidGlassSurface
-          blurTarget={backdropBlurTargetRef}
-          isDark={isDark}
-          intensity={isDark ? 60 : 75}
-          style={styles.mainGlassCard}
-        >
           {targetStep === step && errorMessage ? (
-            <View style={styles.errorBanner}>
+            <CrystalGlassControl
+              error
+              isDark={isLoginDark}
+              variant="inner"
+              intensity={34}
+              style={styles.errorBanner}
+            >
               <Ionicons
                 name="alert-circle-outline"
                 size={17}
-                color={colors.danger}
+                color={isLoginDark ? '#FCA5A5' : '#DC2626'}
                 style={styles.errorIcon}
               />
               <Text style={styles.errorText}>{errorMessage}</Text>
-            </View>
+            </CrystalGlassControl>
           ) : null}
 
           {targetStep === 'phone' ? (
             <>
-              {/* Country Chip + What's My Number Action */}
+              {/* Sheer Crystal Country Chip + What's My Number Action */}
               <View style={styles.inputMetaHeaderRow}>
                 <TouchableOpacity
-                  style={[
-                    styles.countryPillChip,
-                    isDialCodeInvalid && styles.countryPillChipError,
-                  ]}
                   activeOpacity={0.78}
                   onPress={() => {
                     triggerSelectionHaptic();
@@ -1690,24 +2253,39 @@ export default function UserLoginScreen() {
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`${copy.phoneStep.selectCountryTitle}: ${countryDisplayLabel}`}
+                  style={styles.countryPillTouch}
                 >
-                  {selectedCountry ? (
-                    <Text style={styles.countryChipIso}>{selectedCountry.iso}</Text>
-                  ) : null}
-                  <Text
-                    style={[
-                      styles.countryChipLabel,
-                      isDialCodeInvalid && styles.countryChipLabelError,
-                    ]}
-                    numberOfLines={1}
+                  <CrystalGlassControl
+                    variant="inner"
+                    isDark={isLoginDark}
+                    error={isDialCodeInvalid}
+                    intensity={34}
+                    style={styles.countryPillChip}
                   >
-                    {countryDisplayLabel}
-                  </Text>
-                  <Ionicons
-                    name="chevron-down"
-                    size={13}
-                    color={isDialCodeInvalid ? colors.danger : colors.inkMuted}
-                  />
+                    {selectedCountry ? (
+                      <Text style={styles.countryChipIso}>{selectedCountry.iso}</Text>
+                    ) : null}
+                    <Text
+                      style={[
+                        styles.countryChipLabel,
+                        isDialCodeInvalid && styles.countryChipLabelError,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {countryDisplayLabel}
+                    </Text>
+                    <Ionicons
+                      name="chevron-down"
+                      size={13}
+                      color={
+                        isDialCodeInvalid
+                          ? isLoginDark
+                            ? '#FCA5A5'
+                            : '#DC2626'
+                          : ICON_MUTED_COLOR
+                      }
+                    />
+                  </CrystalGlassControl>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1721,13 +2299,14 @@ export default function UserLoginScreen() {
                 </TouchableOpacity>
               </View>
 
-              {/* Frosted Rounded Glass Phone Input Well */}
-              <View
-                style={[
-                  styles.glassInputWell,
-                  (phoneFocused || dialFocused) && styles.glassInputWellFocused,
-                  isDialCodeInvalid && styles.glassInputWellError,
-                ]}
+              {/* Sheer Crystal Phone Input Well */}
+              <CrystalGlassControl
+                variant="inner"
+                isDark={isLoginDark}
+                active={phoneFocused || dialFocused}
+                error={isDialCodeInvalid}
+                intensity={36}
+                style={styles.glassInputWell}
               >
                 <View style={styles.dialWellBox}>
                   <Text style={styles.dialPlusSign}>+</Text>
@@ -1743,6 +2322,7 @@ export default function UserLoginScreen() {
                     maxLength={4}
                     editable={!isSending}
                     returnKeyType="next"
+                    selectionColor={CRYSTAL_ACCENT}
                     onSubmitEditing={() => phoneInputRef.current?.focus()}
                     accessibilityLabel="Country dial code"
                   />
@@ -1767,7 +2347,8 @@ export default function UserLoginScreen() {
                   }}
                   onBlur={() => setPhoneFocused(false)}
                   placeholder={copy.phoneEntry.phonePlaceholder}
-                  placeholderTextColor={colors.inkSubtle}
+                  placeholderTextColor={PLACEHOLDER_COLOR}
+                  selectionColor={CRYSTAL_ACCENT}
                   keyboardType="phone-pad"
                   textContentType="telephoneNumber"
                   autoComplete="tel"
@@ -1797,51 +2378,48 @@ export default function UserLoginScreen() {
                     accessibilityLabel={copy.phoneStep.clearNumberLabel}
                     style={styles.clearBtn}
                   >
-                    <Ionicons name="close-circle" size={18} color={colors.inkSubtle} />
+                    <Ionicons
+                      name="close-circle"
+                      size={18}
+                      color={ICON_MUTED_COLOR}
+                    />
                   </TouchableOpacity>
                 ) : null}
-              </View>
+              </CrystalGlassControl>
 
-              <TactilePressable
-                style={[
-                  styles.slimPrimaryCta,
-                  styles.phoneContinueBtn,
-                  !isPhoneValid && styles.slimPrimaryCtaInactive,
-                  isPhoneValid && isSending && styles.ctaDisabled,
-                ]}
+              <CrystalPrimaryButton
+                label={copy.phoneEntry.nextButton}
+                isDark={isLoginDark}
                 onPress={() => void handleSendOtp('sms')}
-                disabled={!isPhoneValid || isSending}
-                accessibilityLabel={copy.phoneEntry.nextButton}
-              >
-                {sendingChannel === 'sms' ? (
-                  <ActivityIndicator color={colors.brandForeground} />
-                ) : (
-                  <Text
-                    style={[
-                      styles.primaryCtaText,
-                      !isPhoneValid && styles.primaryCtaTextInactive,
-                    ]}
-                  >
-                    {copy.phoneEntry.nextButton}
-                  </Text>
-                )}
-              </TactilePressable>
+                disabled={!isPhoneValid}
+                loading={sendingChannel === 'sms'}
+                style={styles.phoneContinueBtn}
+              />
             </>
           ) : null}
 
           {targetStep === 'otp' ? (
             <>
               <View style={styles.otpHeaderChipRow}>
-                <View style={styles.channelBadge}>
+                <CrystalGlassControl
+                  variant="inner"
+                  isDark={isLoginDark}
+                  intensity={34}
+                  style={styles.channelBadge}
+                >
                   <Ionicons
                     name={activeChannelBadgeIcon}
                     size={14}
                     color={
-                      activeChannel === 'whatsapp' ? whatsappAccent : colors.brandPrimary
+                      activeChannel === 'whatsapp'
+                        ? isLoginDark
+                          ? WHATSAPP_GREEN_DARK
+                          : WHATSAPP_GREEN_LIGHT
+                        : CRYSTAL_ACCENT
                     }
                   />
                   <Text style={styles.channelBadgeText}>{activeChannelBadgeLabel}</Text>
-                </View>
+                </CrystalGlassControl>
 
                 <TouchableOpacity
                   onPress={() => {
@@ -1861,7 +2439,7 @@ export default function UserLoginScreen() {
                 </TouchableOpacity>
               </View>
 
-              {/* 6 Frosted Glass OTP Digit Tiles Underneath Invisible Numeric Input */}
+              {/* 6 Floating Sheer Crystal OTP Tiles (Typing Each Digit Illuminates the Villa Above!) */}
               <Pressable
                 onPress={() => otpInputRef.current?.focus()}
                 style={styles.otpBoxesWrapper}
@@ -1880,7 +2458,8 @@ export default function UserLoginScreen() {
                         isActive={isActiveCell}
                         otpFocused={otpFocused}
                         showCursor={showCursor}
-                        brandColor={colors.brandPrimary}
+                        brandColor={CRYSTAL_ACCENT}
+                        isDark={isLoginDark}
                         styles={styles}
                       />
                     );
@@ -1908,23 +2487,13 @@ export default function UserLoginScreen() {
                 />
               </Pressable>
 
-              <TactilePressable
-                style={[
-                  styles.slimPrimaryCta,
-                  (!canSubmitOtp || verifying) && styles.ctaDisabled,
-                ]}
+              <CrystalPrimaryButton
+                label={copy.otpStep.verifyAndContinue}
+                isDark={isLoginDark}
                 onPress={() => void handleVerifyOtp()}
-                disabled={!canSubmitOtp || verifying}
-                accessibilityLabel={copy.otpStep.verifyAndContinue}
-              >
-                {verifying ? (
-                  <ActivityIndicator color={colors.brandForeground} />
-                ) : (
-                  <Text style={styles.primaryCtaText}>
-                    {copy.otpStep.verifyAndContinue}
-                  </Text>
-                )}
-              </TactilePressable>
+                disabled={!canSubmitOtp}
+                loading={verifying}
+              />
             </>
           ) : null}
 
@@ -1932,17 +2501,17 @@ export default function UserLoginScreen() {
             <>
               <Text style={styles.fieldLabel}>{copy.nameStep.fullNameLabel}</Text>
 
-              <View
-                style={[
-                  styles.glassInputWell,
-                  styles.nameWellSpacing,
-                  nameFocused && styles.glassInputWellFocused,
-                ]}
+              <CrystalGlassControl
+                variant="inner"
+                isDark={isLoginDark}
+                active={nameFocused}
+                intensity={36}
+                style={[styles.glassInputWell, styles.nameWellSpacing]}
               >
                 <Ionicons
                   name="person-outline"
                   size={18}
-                  color={nameFocused ? colors.brandPrimary : colors.inkMuted}
+                  color={nameFocused ? CRYSTAL_ACCENT : ICON_MUTED_COLOR}
                   style={styles.nameLeadingIcon}
                 />
                 <TextInput
@@ -1956,7 +2525,8 @@ export default function UserLoginScreen() {
                   onFocus={() => setNameFocused(true)}
                   onBlur={() => setNameFocused(false)}
                   placeholder={copy.nameStep.fullNamePlaceholder}
-                  placeholderTextColor={colors.inkSubtle}
+                  placeholderTextColor={PLACEHOLDER_COLOR}
+                  selectionColor={CRYSTAL_ACCENT}
                   autoCapitalize="words"
                   textContentType="name"
                   autoComplete="name"
@@ -1964,73 +2534,98 @@ export default function UserLoginScreen() {
                   returnKeyType="done"
                   onSubmitEditing={() => void handleCompleteName()}
                 />
-              </View>
+              </CrystalGlassControl>
 
-              {/* Clean Typography-Only Name CTA (No Trailing Arrow) */}
-              <TactilePressable
-                style={[styles.slimPrimaryCta, savingName && styles.ctaDisabled]}
+              <CrystalPrimaryButton
+                label={copy.nameStep.completeCta}
+                isDark={isLoginDark}
                 onPress={() => void handleCompleteName()}
-                disabled={savingName}
-                accessibilityLabel={copy.nameStep.completeCta}
-              >
-                {savingName ? (
-                  <ActivityIndicator color={colors.brandForeground} />
-                ) : (
-                  <Text style={styles.primaryCtaText}>{copy.nameStep.completeCta}</Text>
-                )}
-              </TactilePressable>
+                loading={savingName}
+                isCelebration
+              />
             </>
           ) : null}
-        </LiquidGlassSurface>
+        </LiquidGlassDock>
       </>
     );
   };
 
   return (
-    <View style={styles.root}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+    <View
+      style={styles.root}
+      onLayout={(e) => {
+        const nextW = Math.round(e.nativeEvent.layout.width);
+        const nextH = Math.round(e.nativeEvent.layout.height);
+        if (nextW <= 0 || nextH <= 200) return;
 
-      {/* Refractive Ambient Gradient Layer Targeted by Frosted BlurView Panels */}
-      <BlurTargetView
-        ref={backdropBlurTargetRef}
-        pointerEvents="none"
-        style={StyleSheet.absoluteFill}
+        currentRootHeightRef.current = nextH;
+
+        const widthChanged = Math.abs(nextW - heroBgWidthRef.current) > 2;
+        if (widthChanged) {
+          heroBgWidthRef.current = nextW;
+          restingRootHeightRef.current = nextH;
+          setHeroBgHeight(nextH);
+        } else {
+          // NEVER overwrite restingRootHeightRef with a smaller keyboard-shrunk height!
+          // On Android, root.onLayout(shrunk) can fire BEFORE keyboardDidShow; monotonic max
+          // per width guarantees windowShrink is always exact and double-lift can never occur.
+          if (nextH > restingRootHeightRef.current) {
+            restingRootHeightRef.current = nextH;
+            setHeroBgHeight((prev) => (nextH > prev ? nextH : prev));
+          }
+          if (Platform.OS === 'android') {
+            const shrink = Math.max(0, restingRootHeightRef.current - nextH);
+            if (shrink >= 40) {
+              if (manualKeyboardLiftSV.value !== 0) {
+                cancelAnimation(manualKeyboardLiftSV);
+                manualKeyboardLiftSV.value = 0;
+              }
+            } else if (isKeyboardOpenRef.current) {
+              syncAndroidKeyboardResidualLift();
+            }
+          }
+        }
+      }}
+    >
+      <StatusBar barStyle={resolvedStatusBarStyle} animated />
+
+      {/* Pure-GPU 60/120Hz WhatsApp × iOS 27 Living Real-Estate Orbit (Adaptive Light & Dark Mode) */}
+      <LivingGlassVillaHero controller={heroController} isDark={isLoginDark} />
+
+      {/* Pure flex: 1 Foreground Stage — Mathematically Impossible to Clip Off Screen Bottom! */}
+      <View
+        style={[
+          styles.safeArea,
+          {
+            paddingTop: safeTopInset,
+            paddingBottom:
+              Platform.OS === 'android' && isKeyboardVisible ? 0 : insets.bottom,
+          },
+        ]}
       >
-        <View style={styles.ambientCanvasBase} />
-
-        <Animated.View style={[styles.ambientOrbTopLeft, orb1AnimatedStyle]}>
-          <LinearGradient
-            colors={orb1Colors}
-            start={{ x: 0.2, y: 0.2 }}
-            end={{ x: 0.9, y: 0.9 }}
-            style={styles.orbGradientFill}
-          />
-        </Animated.View>
-
-        <Animated.View style={[styles.ambientOrbBottomRight, orb2AnimatedStyle]}>
-          <LinearGradient
-            colors={orb2Colors}
-            start={{ x: 0.8, y: 0.2 }}
-            end={{ x: 0.1, y: 0.9 }}
-            style={styles.orbGradientFill}
-          />
-        </Animated.View>
-      </BlurTargetView>
-
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        {/* Frosted Top Navigation & Audio Bar */}
-        <View style={styles.topHeader}>
+        {/* Minimalist Floating Top Header: Left (Empty/Back/Brand) | Center (4-Act Pips) | Right (Voice) */}
+        <View
+          style={styles.topHeader}
+          onLayout={(e) => {
+            const headerBottomInRoot = safeTopInset + e.nativeEvent.layout.height;
+            heroController.setTouchStageTopY(headerBottomInRoot);
+          }}
+        >
           <View style={styles.headerLeftSlot}>
             <Animated.View
-              pointerEvents={showHeaderBack ? 'none' : 'auto'}
+              pointerEvents={showHeaderBrand ? 'auto' : 'none'}
               style={headerBrandAnimatedStyle}
             >
-              <View style={[styles.brandChipPill, styles.headerFrostedStatic]}>
+              <CrystalGlassControl
+                isDark={isLoginDark}
+                intensity={34}
+                style={styles.brandChipPill}
+              >
                 <View style={styles.brandChipIconDot}>
-                  <Ionicons name="home" size={13} color={colors.brandForeground} />
+                  <Ionicons name="home" size={13} color="#FFFFFF" />
                 </View>
                 <Text style={styles.brandChipLabel}>{copy.brandName}</Text>
-              </View>
+              </CrystalGlassControl>
             </Animated.View>
 
             <Animated.View
@@ -2048,115 +2643,143 @@ export default function UserLoginScreen() {
                   step === 'phone' ? copy.phoneEntry.backToWelcomeLabel : copy.otpStep.changeNumber
                 }
               >
-                <View style={[styles.headerCircleBtn, styles.headerFrostedStatic]}>
-                  <Ionicons name="arrow-back" size={19} color={colors.inkPrimary} />
-                </View>
+                <CrystalGlassControl
+                  isDark={isLoginDark}
+                  intensity={34}
+                  style={styles.headerCircleBtn}
+                >
+                  <Ionicons
+                    name="arrow-back"
+                    size={19}
+                    color={isLoginDark ? '#FFFFFF' : '#0B2330'}
+                  />
+                </CrystalGlassControl>
               </TouchableOpacity>
             </Animated.View>
           </View>
 
-          {/* Top-right Circular Audio Stop / Play Control */}
-          <TouchableOpacity
-            onPress={handleToggleVoice}
-            activeOpacity={0.78}
-            accessibilityRole="button"
-            accessibilityLabel={isVoiceSpeaking ? copy.voiceStopLabel : copy.voiceReplayLabel}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <LiquidGlassSurface
-              blurTarget={backdropBlurTargetRef}
-              isDark={isDark}
-              style={[
-                styles.headerCircleBtn,
-                isVoiceSpeaking && styles.voiceButtonActive,
-              ]}
+          {/* Subtle 4-Act Crystal Progress Pips */}
+          <View style={styles.headerCenterSlot}>
+            <ActProgressPips currentStepIndex={STEP_INDEX[step]} isDark={isLoginDark} />
+          </View>
+
+          {/* Top-Right Sheer Crystal Audio Stop / Play Control */}
+          <View style={styles.headerRightSlot}>
+            <TouchableOpacity
+              onPress={handleToggleVoice}
+              activeOpacity={0.78}
+              accessibilityRole="button"
+              accessibilityLabel={isVoiceSpeaking ? copy.voiceStopLabel : copy.voiceReplayLabel}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Ionicons
-                name={voiceIconName}
-                size={isVoiceSpeaking ? 15 : 19}
-                color={
-                  isVoiceSpeaking
-                    ? colors.brandPrimary
-                    : isVoiceAutoplayArmed
-                      ? colors.inkPrimary
-                      : colors.inkMuted
-                }
-              />
-            </LiquidGlassSurface>
-          </TouchableOpacity>
+              <CrystalGlassControl
+                isDark={isLoginDark}
+                active={isVoiceSpeaking}
+                intensity={34}
+                style={styles.headerCircleBtn}
+              >
+                <Ionicons
+                  name={voiceIconName}
+                  size={isVoiceSpeaking ? 15 : 19}
+                  color={
+                    isVoiceSpeaking
+                      ? CRYSTAL_ACCENT
+                      : isVoiceAutoplayArmed
+                        ? isLoginDark
+                          ? '#FFFFFF'
+                          : '#0B2330'
+                        : isLoginDark
+                          ? 'rgba(255, 255, 255, 0.64)'
+                          : 'rgba(11, 35, 48, 0.45)'
+                  }
+                />
+              </CrystalGlassControl>
+            </TouchableOpacity>
+          </View>
         </View>
 
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <View style={styles.stageViewport}>
-            <StepTransitionLayer
-              stepIndex={STEP_INDEX.welcome}
-              windowWidth={windowWidth}
-              isActive={step === 'welcome'}
-              bottomPadding={stageBottomPadding}
-              transitionProgress={transitionProgress}
-              isForwardTransition={isForwardTransition}
-              activeStepIndexSV={activeStepIndexSV}
-              outgoingStepIndexSV={outgoingStepIndexSV}
-              shakeX={shakeX}
-              layerStyle={styles.stageLayer}
-              scrollContentStyle={styles.scrollContent}
-            >
-              {renderStepContent('welcome')}
-            </StepTransitionLayer>
+        <View style={styles.stageViewport}>
+          <StepTransitionLayer
+            stepIndex={STEP_INDEX.welcome}
+            windowWidth={windowWidth}
+            isActive={step === 'welcome'}
+            bottomPadding={restingBottomPadding}
+            enableKeyboardLift={false}
+            formLiftY={heroController.residualFormLiftY}
+            transitionProgress={transitionProgress}
+            isForwardTransition={isForwardTransition}
+            activeStepIndexSV={activeStepIndexSV}
+            outgoingStepIndexSV={outgoingStepIndexSV}
+            shakeX={shakeX}
+            layerStyle={styles.stageLayer}
+            contentStyle={styles.stepFlexContent}
+          >
+            {step === 'welcome' || outgoingStep === 'welcome'
+              ? renderStepContent('welcome')
+              : null}
+          </StepTransitionLayer>
 
-            <StepTransitionLayer
-              stepIndex={STEP_INDEX.phone}
-              windowWidth={windowWidth}
-              isActive={step === 'phone'}
-              bottomPadding={stageBottomPadding}
-              transitionProgress={transitionProgress}
-              isForwardTransition={isForwardTransition}
-              activeStepIndexSV={activeStepIndexSV}
-              outgoingStepIndexSV={outgoingStepIndexSV}
-              shakeX={shakeX}
-              layerStyle={styles.stageLayer}
-              scrollContentStyle={styles.scrollContent}
-            >
-              {renderStepContent('phone')}
-            </StepTransitionLayer>
+          <StepTransitionLayer
+            stepIndex={STEP_INDEX.phone}
+            windowWidth={windowWidth}
+            isActive={step === 'phone'}
+            bottomPadding={isKeyboardVisible ? 10 : restingBottomPadding}
+            enableKeyboardLift={true}
+            formLiftY={heroController.residualFormLiftY}
+            transitionProgress={transitionProgress}
+            isForwardTransition={isForwardTransition}
+            activeStepIndexSV={activeStepIndexSV}
+            outgoingStepIndexSV={outgoingStepIndexSV}
+            shakeX={shakeX}
+            layerStyle={styles.stageLayer}
+            contentStyle={styles.stepFlexContent}
+          >
+            {step === 'phone' || outgoingStep === 'phone'
+              ? renderStepContent('phone')
+              : null}
+          </StepTransitionLayer>
 
-            <StepTransitionLayer
-              stepIndex={STEP_INDEX.otp}
-              windowWidth={windowWidth}
-              isActive={step === 'otp'}
-              bottomPadding={stageBottomPadding}
-              transitionProgress={transitionProgress}
-              isForwardTransition={isForwardTransition}
-              activeStepIndexSV={activeStepIndexSV}
-              outgoingStepIndexSV={outgoingStepIndexSV}
-              shakeX={shakeX}
-              layerStyle={styles.stageLayer}
-              scrollContentStyle={styles.scrollContent}
-            >
-              {renderStepContent('otp')}
-            </StepTransitionLayer>
+          <StepTransitionLayer
+            stepIndex={STEP_INDEX.otp}
+            windowWidth={windowWidth}
+            isActive={step === 'otp'}
+            bottomPadding={isKeyboardVisible ? 10 : restingBottomPadding}
+            enableKeyboardLift={true}
+            formLiftY={heroController.residualFormLiftY}
+            transitionProgress={transitionProgress}
+            isForwardTransition={isForwardTransition}
+            activeStepIndexSV={activeStepIndexSV}
+            outgoingStepIndexSV={outgoingStepIndexSV}
+            shakeX={shakeX}
+            layerStyle={styles.stageLayer}
+            contentStyle={styles.stepFlexContent}
+          >
+            {step === 'otp' || outgoingStep === 'otp'
+              ? renderStepContent('otp')
+              : null}
+          </StepTransitionLayer>
 
-            <StepTransitionLayer
-              stepIndex={STEP_INDEX.name}
-              windowWidth={windowWidth}
-              isActive={step === 'name'}
-              bottomPadding={stageBottomPadding}
-              transitionProgress={transitionProgress}
-              isForwardTransition={isForwardTransition}
-              activeStepIndexSV={activeStepIndexSV}
-              outgoingStepIndexSV={outgoingStepIndexSV}
-              shakeX={shakeX}
-              layerStyle={styles.stageLayer}
-              scrollContentStyle={styles.scrollContent}
-            >
-              {renderStepContent('name')}
-            </StepTransitionLayer>
-          </View>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+          <StepTransitionLayer
+            stepIndex={STEP_INDEX.name}
+            windowWidth={windowWidth}
+            isActive={step === 'name'}
+            bottomPadding={isKeyboardVisible ? 10 : restingBottomPadding}
+            enableKeyboardLift={true}
+            formLiftY={heroController.residualFormLiftY}
+            transitionProgress={transitionProgress}
+            isForwardTransition={isForwardTransition}
+            activeStepIndexSV={activeStepIndexSV}
+            outgoingStepIndexSV={outgoingStepIndexSV}
+            shakeX={shakeX}
+            layerStyle={styles.stageLayer}
+            contentStyle={styles.stepFlexContent}
+          >
+            {step === 'name' || outgoingStep === 'name'
+              ? renderStepContent('name')
+              : null}
+          </StepTransitionLayer>
+        </View>
+      </View>
 
       {/* Scrollable 35-Country Frosted Dial Code Sheet */}
       <Modal
@@ -2347,37 +2970,9 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
   StyleSheet.create({
     root: {
       flex: 1,
-      backgroundColor: colors.canvas,
-    },
-    ambientCanvasBase: {
-      ...StyleSheet.absoluteFill,
-      backgroundColor: colors.canvas,
-    },
-    ambientOrbTopLeft: {
-      position: 'absolute',
-      top: -90,
-      left: -60,
-      width: 340,
-      height: 340,
-      borderRadius: 170,
-      overflow: 'hidden',
-    },
-    ambientOrbBottomRight: {
-      position: 'absolute',
-      bottom: -80,
-      right: -70,
-      width: 320,
-      height: 320,
-      borderRadius: 160,
-      overflow: 'hidden',
-    },
-    orbGradientFill: {
-      ...StyleSheet.absoluteFill,
+      backgroundColor: isDark ? '#050E17' : '#EFF9FA',
     },
     safeArea: {
-      flex: 1,
-    },
-    flex: {
       flex: 1,
     },
     topHeader: {
@@ -2385,64 +2980,59 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: 20,
-      paddingTop: 10,
+      paddingTop: 8,
       paddingBottom: 6,
     },
     headerLeftSlot: {
+      width: 112,
       height: 40,
+      justifyContent: 'center',
+    },
+    headerCenterSlot: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerRightSlot: {
+      width: 112,
+      height: 40,
+      alignItems: 'flex-end',
       justifyContent: 'center',
     },
     headerBackOverlay: {
       position: 'absolute',
       left: 0,
     },
-    headerFrostedStatic: {
-      backgroundColor: isDark ? 'rgba(21, 30, 34, 0.72)' : 'rgba(255, 255, 255, 0.78)',
-    },
     brandChipPill: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
-      paddingLeft: 8,
-      paddingRight: 14,
-      height: 38,
+      alignSelf: 'flex-start',
+      gap: 7,
+      paddingLeft: 7,
+      paddingRight: 13,
+      height: 36,
       borderRadius: RADII.pill,
-      overflow: 'hidden',
-      borderWidth: 1,
-      borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.82)',
     },
     brandChipIconDot: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: colors.brandPrimary,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: 'rgba(36, 189, 208, 0.85)',
       alignItems: 'center',
       justifyContent: 'center',
     },
     brandChipLabel: {
-      fontSize: 13.5,
+      fontSize: 13,
       fontWeight: '700',
       letterSpacing: -0.2,
-      color: colors.inkPrimary,
+      color: isDark ? '#FFFFFF' : '#0B202C',
     },
     headerCircleBtn: {
       width: 40,
       height: 40,
       borderRadius: 20,
-      overflow: 'hidden',
-      borderWidth: 1,
-      borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.85)',
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    voiceButtonActive: {
-      borderColor: colors.brandPrimary,
-    },
-    scrollContent: {
-      flexGrow: 1,
-      justifyContent: 'center',
-      paddingHorizontal: 20,
-      paddingTop: 8,
     },
     stageViewport: {
       flex: 1,
@@ -2453,216 +3043,153 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       ...StyleSheet.absoluteFill,
       backgroundColor: 'transparent',
     },
-    // Blank reserved 190px container ready for future Screen 1 custom animation
-    welcomeAnimationBlankStage: {
+    stepFlexContent: {
+      flex: 1,
+      justifyContent: 'flex-end',
+    },
+    openHeroTouchStage: {
+      flex: 1,
       width: '100%',
-      height: 190,
-      marginBottom: 14,
     },
     welcomeTitle: {
-      fontSize: 26,
-      lineHeight: 33,
+      fontSize: 25,
+      lineHeight: 30,
       fontWeight: '800',
       letterSpacing: -0.5,
-      color: colors.inkPrimary,
+      color: isDark ? '#FFFFFF' : '#0B202C',
       textAlign: 'center',
-      marginBottom: 10,
+      marginBottom: 5,
     },
     welcomeLegalCaption: {
-      fontSize: 13.5,
-      lineHeight: 19.5,
-      color: colors.inkSecondary,
+      fontSize: 13,
+      lineHeight: 18.5,
+      color: isDark ? 'rgba(244, 250, 255, 0.94)' : '#3E5969',
       textAlign: 'center',
-      maxWidth: 320,
+      maxWidth: 310,
       alignSelf: 'center',
-      marginBottom: 16,
-    },
-    welcomeGlassCard: {
-      padding: 18,
+      marginBottom: 12,
     },
     welcomePickerLabel: {
-      marginBottom: 10,
+      marginBottom: 7,
     },
     langCardsStack: {
-      gap: 10,
+      gap: 8,
     },
-    langGlassCard: {
+    langCrystalRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      minHeight: 54,
-      paddingHorizontal: 14,
-      paddingVertical: 10,
+      minHeight: 50,
+      paddingHorizontal: 13,
+      paddingVertical: 8,
       borderRadius: 16,
-      gap: 12,
-      backgroundColor: isDark ? 'rgba(14, 20, 23, 0.56)' : 'rgba(255, 255, 255, 0.72)',
-      borderWidth: 1.4,
-      borderColor: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(13, 110, 122, 0.14)',
-    },
-    langGlassCardSelected: {
-      borderWidth: 1.6,
-      borderColor: colors.brandPrimary,
-      backgroundColor: isDark ? 'rgba(56, 186, 200, 0.16)' : 'rgba(231, 244, 245, 0.92)',
-      ...Platform.select({
-        ios: {
-          shadowColor: colors.brandPrimary,
-          shadowOpacity: isDark ? 0.28 : 0.14,
-          shadowRadius: 10,
-          shadowOffset: { width: 0, height: 4 },
-        },
-        default: {},
-      }),
+      gap: 11,
     },
     langGlyphBadge: {
       width: 34,
       height: 34,
       borderRadius: 11,
-      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(13, 110, 122, 0.08)',
+      backgroundColor: isDark
+        ? 'rgba(255, 255, 255, 0.12)'
+        : 'rgba(13, 110, 122, 0.08)',
       borderWidth: 1,
-      borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(13, 110, 122, 0.08)',
+      borderColor: isDark
+        ? 'rgba(255, 255, 255, 0.16)'
+        : 'rgba(13, 110, 122, 0.14)',
       alignItems: 'center',
       justifyContent: 'center',
     },
     langGlyphBadgeSelected: {
-      backgroundColor: isDark ? 'rgba(56, 186, 200, 0.20)' : '#FFFFFF',
-      borderColor: colors.brandBorder,
+      backgroundColor: isDark
+        ? 'rgba(108, 242, 255, 0.22)'
+        : 'rgba(12, 142, 159, 0.16)',
+      borderColor: isDark
+        ? 'rgba(108, 242, 255, 0.62)'
+        : 'rgba(12, 142, 159, 0.48)',
     },
     langGlyphText: {
       fontSize: 14,
       fontWeight: '800',
-      color: colors.inkMuted,
+      color: isDark ? 'rgba(235, 246, 250, 0.84)' : '#2C4959',
     },
     langGlyphTextSelected: {
-      color: colors.brandPrimary,
+      color: isDark ? '#FFFFFF' : '#0A7282',
     },
     langCardTitle: {
       flex: 1,
       fontSize: 16,
       fontWeight: '700',
       letterSpacing: -0.2,
-      color: colors.inkSecondary,
+      color: isDark ? 'rgba(240, 249, 252, 0.88)' : '#244050',
     },
     langCardTitleSelected: {
-      color: colors.inkPrimary,
+      color: isDark ? '#FFFFFF' : '#091E2A',
     },
     welcomeContinueBtn: {
-      marginTop: 16,
-      height: 48,
+      marginTop: 12,
     },
     heroHeaderBlock: {
       alignItems: 'center',
-      marginBottom: 22,
-    },
-    crestStageContainer: {
-      width: 78,
-      height: 78,
-      alignItems: 'center',
-      justifyContent: 'center',
       marginBottom: 14,
     },
-    crestPulseHalo: {
-      position: 'absolute',
-      width: 74,
-      height: 74,
-      borderRadius: 37,
-      backgroundColor: colors.brandSoft,
-      borderWidth: 1,
-      borderColor: colors.brandBorder,
-    },
-    crestCoreGlass: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      overflow: 'hidden',
-      borderWidth: 1.2,
-      borderColor: isDark ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.9)',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
     heroHeadline: {
-      fontSize: 25,
-      lineHeight: 32,
+      fontSize: 23,
+      lineHeight: 28,
       fontWeight: '800',
-      letterSpacing: -0.5,
-      color: colors.inkPrimary,
+      letterSpacing: -0.45,
+      color: isDark ? '#FFFFFF' : '#0B202C',
       textAlign: 'center',
-      marginBottom: 8,
+      marginBottom: 5,
     },
     heroSubheadline: {
-      fontSize: 14,
-      lineHeight: 20,
-      color: colors.inkSecondary,
+      fontSize: 13.5,
+      lineHeight: 19,
+      color: isDark ? 'rgba(244, 250, 255, 0.94)' : '#3E5969',
       textAlign: 'center',
-      maxWidth: 320,
-    },
-    mainGlassCard: {
-      borderRadius: 28,
-      overflow: 'hidden',
-      padding: 20,
-      borderWidth: 1.2,
-      borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.88)',
-      shadowColor: '#000',
-      shadowOpacity: isDark ? 0.34 : 0.08,
-      shadowRadius: 24,
-      shadowOffset: { width: 0, height: 12 },
-      elevation: 6,
+      maxWidth: 310,
     },
     inputMetaHeaderRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 10,
-      marginBottom: 10,
+      marginBottom: 8,
+    },
+    countryPillTouch: {
+      maxWidth: '58%',
     },
     countryPillChip: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      paddingHorizontal: 11,
-      paddingVertical: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
       borderRadius: RADII.pill,
-      backgroundColor: isDark ? 'rgba(14, 20, 23, 0.5)' : 'rgba(255,255,255,0.72)',
-      borderWidth: 1,
-      borderColor: colors.borderHairline,
-      maxWidth: '56%',
-    },
-    countryPillChipError: {
-      borderColor: colors.danger,
-      backgroundColor: colors.dangerSoft,
     },
     countryChipIso: {
       fontSize: 11,
       fontWeight: '800',
-      color: colors.brandPrimary,
+      color: isDark ? '#6CF2FF' : '#0B8A9C',
     },
     countryChipLabel: {
       fontSize: 13,
       fontWeight: '700',
-      color: colors.inkPrimary,
+      color: isDark ? '#FFFFFF' : '#0B202C',
       flexShrink: 1,
     },
     countryChipLabelError: {
-      color: colors.danger,
+      color: isDark ? '#FCA5A5' : '#DC2626',
     },
     whatsMyNumberLink: {
       fontSize: 13,
       fontWeight: '700',
-      color: colors.brandPrimary,
+      color: isDark ? '#6CF2FF' : '#0B8A9C',
     },
     glassInputWell: {
       flexDirection: 'row',
       alignItems: 'center',
-      height: 54,
+      height: 52,
       borderRadius: 16,
       paddingHorizontal: 14,
-      backgroundColor: isDark ? 'rgba(14, 20, 23, 0.56)' : 'rgba(255, 255, 255, 0.78)',
-      borderWidth: 1.5,
-      borderColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(13, 110, 122, 0.16)',
-    },
-    glassInputWellFocused: {
-      borderColor: colors.brandPrimary,
-    },
-    glassInputWellError: {
-      borderColor: colors.danger,
     },
     dialWellBox: {
       flexDirection: 'row',
@@ -2674,27 +3201,29 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
     dialPlusSign: {
       fontSize: 16,
       fontWeight: '600',
-      color: colors.inkMuted,
+      color: isDark ? 'rgba(225, 244, 250, 0.76)' : '#4C6878',
     },
     dialCodeInput: {
       minWidth: 32,
       fontSize: 16,
       fontWeight: '700',
-      color: colors.inkPrimary,
+      color: isDark ? '#FFFFFF' : '#0B202C',
       fontVariant: ['tabular-nums'],
       paddingVertical: 0,
     },
     glassInputDivider: {
       width: 1,
       height: 22,
-      backgroundColor: colors.borderHairline,
+      backgroundColor: isDark
+        ? 'rgba(255, 255, 255, 0.24)'
+        : 'rgba(13, 108, 122, 0.20)',
       marginRight: 12,
     },
     glassPhoneInput: {
       flex: 1,
-      fontSize: 16.5,
+      fontSize: 17,
       fontWeight: '600',
-      color: colors.inkPrimary,
+      color: isDark ? '#FFFFFF' : '#0B202C',
       letterSpacing: 0.35,
       fontVariant: ['tabular-nums'],
       paddingVertical: 0,
@@ -2703,23 +3232,20 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       paddingLeft: 8,
     },
     phoneContinueBtn: {
-      marginTop: 18,
+      marginTop: 12,
     },
     inlineActionLink: {
-      color: colors.brandPrimary,
+      color: isDark ? '#6CF2FF' : '#0B8A9C',
       fontWeight: '700',
     },
     errorBanner: {
       width: '100%',
       flexDirection: 'row',
       alignItems: 'flex-start',
-      backgroundColor: colors.dangerSoft,
-      borderWidth: 1,
-      borderColor: colors.dangerBorder,
-      borderRadius: 12,
-      paddingHorizontal: 12,
+      borderRadius: 14,
+      paddingHorizontal: 13,
       paddingVertical: 10,
-      marginBottom: 16,
+      marginBottom: 14,
     },
     errorIcon: {
       marginRight: 8,
@@ -2730,48 +3256,45 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       fontSize: 13,
       fontWeight: '600',
       lineHeight: 18,
-      color: colors.danger,
+      color: isDark ? '#FFE4E6' : '#991B1B',
     },
     fieldLabel: {
       fontSize: 12.5,
       fontWeight: '700',
-      color: colors.inkSecondary,
+      color: isDark ? 'rgba(238, 248, 252, 0.90)' : '#2B4959',
       marginBottom: 8,
-      marginLeft: 2,
+      marginLeft: 4,
     },
     otpHeaderChipRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginBottom: 18,
+      marginBottom: 14,
       gap: 10,
     },
     channelBadge: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      backgroundColor: isDark ? 'rgba(14, 20, 23, 0.5)' : 'rgba(255,255,255,0.72)',
-      borderWidth: 1,
-      borderColor: colors.borderHairline,
-      paddingHorizontal: 11,
-      paddingVertical: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
       borderRadius: RADII.pill,
     },
     channelBadgeText: {
       fontSize: 12,
       fontWeight: '700',
-      color: colors.inkPrimary,
+      color: isDark ? '#FFFFFF' : '#0B202C',
     },
     didntReceiveText: {
       fontSize: 13.5,
       fontWeight: '700',
-      color: colors.brandPrimary,
+      color: isDark ? '#6CF2FF' : '#0B8A9C',
     },
     otpBoxesWrapper: {
       position: 'relative',
       width: '100%',
-      height: 56,
-      marginBottom: 20,
+      height: 54,
+      marginBottom: 14,
     },
     otpBoxesRow: {
       flex: 1,
@@ -2788,42 +3311,33 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       fontSize: 1,
       letterSpacing: 0,
     },
-    otpBox: {
+    otpCellFlex: {
       flex: 1,
-      height: 56,
+    },
+    otpBox: {
+      width: '100%',
+      height: 54,
       borderRadius: 15,
-      backgroundColor: isDark ? 'rgba(14, 20, 23, 0.64)' : 'rgba(236, 241, 243, 0.88)',
-      borderWidth: 1.5,
-      borderColor: isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(13, 110, 122, 0.26)',
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    otpBoxFilled: {
-      backgroundColor: isDark ? 'rgba(56, 186, 200, 0.16)' : 'rgba(255, 255, 255, 0.96)',
-      borderColor: colors.brandBorder,
-    },
-    otpBoxActive: {
-      borderWidth: 1.8,
-      borderColor: colors.brandPrimary,
-      backgroundColor: isDark ? 'rgba(56, 186, 200, 0.2)' : '#FFFFFF',
     },
     otpDigitText: {
       fontSize: 22,
       fontWeight: '800',
-      color: colors.inkPrimary,
+      color: isDark ? '#FFFFFF' : '#0B202C',
       fontVariant: ['tabular-nums'],
     },
     nameWellSpacing: {
-      marginBottom: 18,
+      marginBottom: 16,
     },
     nameLeadingIcon: {
       marginRight: 10,
     },
     glassNameInput: {
       flex: 1,
-      fontSize: 16,
+      fontSize: 16.5,
       fontWeight: '600',
-      color: colors.inkPrimary,
+      color: isDark ? '#FFFFFF' : '#0B202C',
       paddingVertical: 0,
     },
     slimPrimaryCta: {
@@ -2835,17 +3349,11 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       borderRadius: RADII.pill,
       paddingHorizontal: 24,
     },
-    slimPrimaryCtaInactive: {
-      backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(20, 28, 32, 0.08)',
-    },
     primaryCtaText: {
       fontSize: 15,
       fontWeight: '700',
       letterSpacing: -0.1,
       color: colors.brandForeground,
-    },
-    primaryCtaTextInactive: {
-      color: colors.inkSubtle,
     },
     ctaDisabled: {
       opacity: 0.56,

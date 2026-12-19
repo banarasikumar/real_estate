@@ -17,6 +17,7 @@
     "@real-estate/types": "*",
     "@real-estate/ui": "*",
     "@repo/api": "*",
+    "@shopify/react-native-skia": "2.14.0",
     "expo": "~58.0.0",
     "expo-audio": "~58.0.12",
     "expo-blur": "~58.0.6",
