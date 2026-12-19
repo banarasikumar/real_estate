@@ -55,3 +55,16 @@ export function triggerHeroZoneHaptic(zone: HeroHapticZone): void {
     void Haptics.performAndroidHapticsAsync(type).catch(() => {});
   }
 }
+
+/**
+ * Subtle tactile pulse triggered as the splash screen's golden core ignites.
+ * Respects user haptics preference and requires no extra Android permissions.
+ */
+export function triggerSplashIgnitionHaptic(): void {
+  if (!getAppHapticsEnabled()) return;
+  if (Platform.OS === 'ios') {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  } else if (Platform.OS === 'android') {
+    void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Segment_Tick).catch(() => {});
+  }
+}

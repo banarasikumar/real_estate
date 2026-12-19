@@ -89,6 +89,7 @@ import {
 } from '../utils/phoneAutoDetect';
 import { RADII, type ThemePalette } from '../theme/tokens';
 import { useAppTheme } from '../theme/ThemeProvider';
+import { useSplashState } from '../context/SplashContext';
 
 type LoginStep = 'welcome' | 'phone' | 'otp' | 'name';
 
@@ -1121,6 +1122,9 @@ export default function UserLoginScreen() {
   const resolvedStatusBarStyle: StatusBarStyle = isLoginDark
     ? 'light-content'
     : 'dark-content';
+  const { isSplashVisible, isSplashExiting } = useSplashState();
+  const canStartWelcomeVoice = !isSplashVisible || isSplashExiting;
+  const welcomeVoiceScheduledRef = useRef(false);
 
   // Fixed full-screen height used ONLY for the background architectural artwork so Android adjustResize
   // never squashes or flickers the villa photo (foreground safeArea uses pure flex: 1 — zero cutoff!)
@@ -1408,24 +1412,11 @@ export default function UserLoginScreen() {
     [clearVoiceTimer]
   );
 
-  // Mount lifecycle: preload MP3 assets and play bilingual welcome audio
+  // Mount lifecycle: preload MP3 assets immediately; audio playback waits for splash exit
   useEffect(() => {
     mountedRef.current = true;
     setAuthLanguage('en');
     void preloadLoginVoices();
-
-    voiceTimerRef.current = setTimeout(() => {
-      voiceTimerRef.current = null;
-      if (
-        !mountedRef.current ||
-        !voiceAutoplayEnabledRef.current ||
-        stepRef.current !== 'welcome' ||
-        AppState.currentState !== 'active'
-      ) {
-        return;
-      }
-      startStepVoice('welcome', languageRef.current);
-    }, 340);
 
     return () => {
       mountedRef.current = false;
@@ -1448,9 +1439,27 @@ export default function UserLoginScreen() {
     headerBackProgress,
     headerBrandProgress,
     shakeX,
-    startStepVoice,
     transitionProgress,
   ]);
+
+  // Trigger bilingual welcome voice only once the splash screen begins exiting (or is already hidden)
+  useEffect(() => {
+    if (!canStartWelcomeVoice || welcomeVoiceScheduledRef.current) return;
+    welcomeVoiceScheduledRef.current = true;
+
+    voiceTimerRef.current = setTimeout(() => {
+      voiceTimerRef.current = null;
+      if (
+        !mountedRef.current ||
+        !voiceAutoplayEnabledRef.current ||
+        stepRef.current !== 'welcome' ||
+        AppState.currentState !== 'active'
+      ) {
+        return;
+      }
+      startStepVoice('welcome', languageRef.current);
+    }, 340);
+  }, [canStartWelcomeVoice, startStepVoice]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {

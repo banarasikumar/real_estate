@@ -14,12 +14,22 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     slug: 'real-estate-user',
     scheme: 'userapp',
     version: '1.0.0',
+    icon: './assets/images/icon.png',
     extra: {
       ...config.extra,
       ownerDownloadUrl,
     },
     plugins: [
       'expo-router',
+      [
+        'expo-splash-screen',
+        {
+          backgroundColor: '#06242B',
+          image: './assets/images/splash-icon.png',
+          imageWidth: 160,
+          resizeMode: 'contain',
+        },
+      ],
       'expo-status-bar',
       [
         'expo-audio',
@@ -68,6 +78,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: 'com.realestate.seeker',
+      adaptiveIcon: {
+        foregroundImage: './assets/images/adaptive-icon.png',
+        backgroundColor: '#06242B',
+      },
       permissions: ['RECORD_AUDIO', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION'],
       ...(googleMapsApiKey
         ? {
