@@ -16,6 +16,7 @@
     "@real-estate/theme": "*",
     "@real-estate/types": "*",
     "@real-estate/ui": "*",
+    "@real-estate/expo-sms-user-consent": "*",
     "@repo/api": "*",
     "@shopify/react-native-skia": "2.14.0",
     "expo": "~58.0.0",

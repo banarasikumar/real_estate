@@ -10,8 +10,8 @@ import {
   ActivityIndicator,
   AppState,
   BackHandler,
-  Dimensions,
   Keyboard,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -48,11 +48,13 @@ import { GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { startSmsUserConsentListener } from '@real-estate/expo-sms-user-consent';
 import {
   AUTH_LANGUAGE_OPTIONS,
   PHONE_COUNTRY_CODES,
   buildE164Phone,
   classifyPhoneAuthError,
+  createWhatsappVerificationPoller,
   findCountryByDialDigits,
   formatPhoneInputDisplay,
   getAuthCopy,
@@ -66,10 +68,12 @@ import {
   setAuthOnboardingPending,
   setDevUiTestBypass,
   signInWithPhoneOtp,
+  startWhatsappVerification,
   verifyPhoneOtp,
   type AuthLanguage,
   type PhoneCountryCode,
   type PhoneOtpChannel,
+  type WhatsappReverseChallenge,
 } from '@repo/api';
 import { LivingGlassVillaHero } from '../components/auth/LivingGlassVillaHero';
 import { useLivingHeroController } from '../components/auth/useLivingHeroController';
@@ -182,7 +186,8 @@ const StepTransitionLayer = React.memo(function StepTransitionLayer({
       translateX = interpolate(p, [0, 1], [0, endX]);
     }
 
-    const translateY = enableKeyboardLift && isActiveLayer ? -formLiftY.value : 0;
+    const translateY =
+      enableKeyboardLift && (isActiveLayer || isOutgoingLayer) ? -formLiftY.value : 0;
 
     return {
       transform: [{ translateX }, { translateY }],
@@ -953,7 +958,9 @@ const VerifyMethodSheetModal = React.memo(function VerifyMethodSheetModal({
     return () => {
       cancelAnimation(sheetProgress);
     };
-  }, [visible, activeChannel, resendSeconds, sheetProgress]);
+    // Run open spring strictly when `visible` toggles so the 1s resend timer never replays it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, sheetProgress]);
 
   const backdropStyle = useAnimatedStyle(() => ({
     opacity: sheetProgress.value,
@@ -1031,8 +1038,9 @@ const VerifyMethodSheetModal = React.memo(function VerifyMethodSheetModal({
               const isCooling = opt.id === activeChannel && resendSeconds > 0;
 
               return (
-                <TactilePressable
+                <TouchableOpacity
                   key={opt.id}
+                  activeOpacity={0.82}
                   onPress={() => {
                     triggerSelectionHaptic();
                     setSelectedMethod(opt.id);
@@ -1075,19 +1083,24 @@ const VerifyMethodSheetModal = React.memo(function VerifyMethodSheetModal({
                   </View>
 
                   <AnimatedRadioDot selected={selected} color={colors.brandPrimary} />
-                </TactilePressable>
+                </TouchableOpacity>
               );
             })}
           </View>
 
-          <TactilePressable
+          <TouchableOpacity
             style={[
               styles.slimPrimaryCta,
               styles.verifyContinueBtn,
               (isSelectedCoolingDown || isSending) && styles.ctaDisabled,
             ]}
+            activeOpacity={0.85}
             disabled={isSelectedCoolingDown || isSending}
-            onPress={() => onContinue(selectedMethod)}
+            onPress={() => {
+              triggerSelectionHaptic();
+              onContinue(selectedMethod);
+            }}
+            accessibilityRole="button"
             accessibilityLabel={copy.otpFallback.continueButton}
           >
             {isSending ? (
@@ -1097,7 +1110,7 @@ const VerifyMethodSheetModal = React.memo(function VerifyMethodSheetModal({
                 {copy.otpFallback.continueButton}
               </Text>
             )}
-          </TactilePressable>
+          </TouchableOpacity>
         </Animated.View>
       </Animated.View>
     </Modal>
@@ -1110,7 +1123,6 @@ export default function UserLoginScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const systemColorScheme = useColorScheme();
-  const screenHeight = Dimensions.get('screen').height;
 
   // Match the OS keyboard theme directly: Light Mode OS (white keyboard) -> pearl Light Mode login;
   // Dark Mode OS (dark keyboard) -> obsidian Dark Mode login.
@@ -1126,21 +1138,24 @@ export default function UserLoginScreen() {
   const canStartWelcomeVoice = !isSplashVisible || isSplashExiting;
   const welcomeVoiceScheduledRef = useRef(false);
 
-  // Fixed full-screen height used ONLY for the background architectural artwork so Android adjustResize
-  // never squashes or flickers the villa photo (foreground safeArea uses pure flex: 1 — zero cutoff!)
-  const [heroBgHeight, setHeroBgHeight] = useState(() =>
-    Math.round(Math.max(windowHeight, screenHeight))
-  );
+  // Locked resting stage height used for BOTH hero artwork AND safeAreaLocked so Android
+  // adjustResize never squashes or reflows the dock mid-animation (120Hz zero-squeeze!)
+  const [heroBgHeight, setHeroBgHeight] = useState(() => Math.round(windowHeight));
   const heroBgWidthRef = useRef(Math.round(windowWidth));
-  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const hasMeasuredRootLayoutRef = useRef(false);
   const isKeyboardOpenRef = useRef(false);
   const restingRootHeightRef = useRef(Math.round(windowHeight));
   const currentRootHeightRef = useRef(Math.round(windowHeight));
-  const lastAndroidKbHeightRef = useRef(0);
+  const cachedAndroidKbHeightRef = useRef(
+    Math.round(Math.min(348, Math.max(272, windowHeight * 0.36)))
+  );
+  const activeKeyboardLiftTargetRef = useRef(0);
   const insetsBottomRef = useRef(insets.bottom);
   insetsBottomRef.current = insets.bottom;
 
   const restingBottomPadding = insets.bottom > 0 ? 10 : 14;
+  const restingBottomPaddingRef = useRef(restingBottomPadding);
+  restingBottomPaddingRef.current = restingBottomPadding;
 
   const [isAppActive, setIsAppActive] = useState(
     () => AppState.currentState === 'active'
@@ -1177,6 +1192,8 @@ export default function UserLoginScreen() {
   const [verifying, setVerifying] = useState(false);
   const [savingName, setSavingName] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
+  const [smsDispatchNonce, setSmsDispatchNonce] = useState(0);
+  const [waChallenge, setWaChallenge] = useState<WhatsappReverseChallenge | null>(null);
   const [devBypassActive, setDevBypassActive] = useState(false);
   const [errorState, setErrorState] = useState<LoginErrorState | null>(null);
 
@@ -1218,120 +1235,196 @@ export default function UserLoginScreen() {
   const headerBackProgress = useSharedValue(0);
   const headerBrandProgress = useSharedValue(0);
   const manualKeyboardLiftSV = useSharedValue(0);
+  const cameraTargetLiftSV = useSharedValue(0);
   const keyboardScrimProgressSV = useSharedValue(0);
   const shakeX = useSharedValue(0);
   const transitionSessionRef = useRef(0);
+  const focusBlurResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const androidKbVerifyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const androidKeyboardConfirmedRef = useRef(false);
+  const anyInputFocusedRef = useRef(false);
 
-  const syncAndroidKeyboardResidualLift = useCallback(() => {
-    if (Platform.OS !== 'android') return;
-    const kbH = lastAndroidKbHeightRef.current;
-    if (!isKeyboardOpenRef.current || kbH <= 0) {
-      manualKeyboardLiftSV.value = withTiming(0, {
-        duration: 180,
-        easing: Easing.out(Easing.cubic),
+  const IOS_KEYBOARD_EASING = useMemo(() => Easing.bezier(0.38, 0.7, 0.125, 1), []);
+
+  const computeDockLiftForKbHeight = useCallback((kbHeightFromRootBottom: number) => {
+    const restingBottomGap = insetsBottomRef.current + restingBottomPaddingRef.current;
+    // Gently compact outer bottom clearance to 8dp when typing while keeping all dock typography unchanged
+    return Math.max(0, Math.round(kbHeightFromRootBottom + 8 - restingBottomGap));
+  }, []);
+
+  const animateKeyboardOpenTo = useCallback(
+    (kbHeightFromRootBottom: number, durationMs = 260, isRefinement = false) => {
+      if (kbHeightFromRootBottom <= 20) return;
+      const targetLift = computeDockLiftForKbHeight(kbHeightFromRootBottom);
+      const prevTarget = activeKeyboardLiftTargetRef.current;
+      const wasOpen = isKeyboardOpenRef.current;
+      isKeyboardOpenRef.current = true;
+
+      if (wasOpen && isRefinement && Math.abs(targetLift - prevTarget) <= 3) {
+        return;
+      }
+
+      activeKeyboardLiftTargetRef.current = targetLift;
+      cameraTargetLiftSV.value = targetLift;
+
+      if (wasOpen && isRefinement) {
+        manualKeyboardLiftSV.value = withTiming(targetLift, {
+          duration: 150,
+          easing: Easing.out(Easing.cubic),
+        });
+        if (keyboardScrimProgressSV.value < 0.99) {
+          keyboardScrimProgressSV.value = withTiming(1, {
+            duration: 150,
+            easing: Easing.out(Easing.cubic),
+          });
+        }
+        return;
+      }
+
+      manualKeyboardLiftSV.value = withTiming(targetLift, {
+        duration: durationMs,
+        easing: IOS_KEYBOARD_EASING,
       });
-      return;
-    }
+      keyboardScrimProgressSV.value = withTiming(1, {
+        duration: durationMs,
+        easing: IOS_KEYBOARD_EASING,
+      });
+    },
+    [
+      IOS_KEYBOARD_EASING,
+      cameraTargetLiftSV,
+      computeDockLiftForKbHeight,
+      keyboardScrimProgressSV,
+      manualKeyboardLiftSV,
+    ]
+  );
 
+  const animateKeyboardClose = useCallback(
+    (durationMs = 250) => {
+      if (androidKbVerifyTimerRef.current !== null) {
+        clearTimeout(androidKbVerifyTimerRef.current);
+        androidKbVerifyTimerRef.current = null;
+      }
+      androidKeyboardConfirmedRef.current = false;
+      isKeyboardOpenRef.current = false;
+      activeKeyboardLiftTargetRef.current = 0;
+      // Preserve cameraTargetLiftSV during close so camera zoom/pan reverses symmetrically
+      keyboardScrimProgressSV.value = withTiming(0, {
+        duration: durationMs,
+        easing: IOS_KEYBOARD_EASING,
+      });
+      manualKeyboardLiftSV.value = withTiming(0, {
+        duration: durationMs,
+        easing: IOS_KEYBOARD_EASING,
+      });
+    },
+    [IOS_KEYBOARD_EASING, keyboardScrimProgressSV, manualKeyboardLiftSV]
+  );
+
+  const handleInputFocusForKeyboard = useCallback(() => {
+    if (focusBlurResetTimerRef.current !== null) {
+      clearTimeout(focusBlurResetTimerRef.current);
+      focusBlurResetTimerRef.current = null;
+    }
+    anyInputFocusedRef.current = true;
+    if (Platform.OS === 'android') {
+      // Frame-0 anticipatory glide using cached IME height — zero pause waiting for keyboardDidShow!
+      animateKeyboardOpenTo(cachedAndroidKbHeightRef.current, 260, isKeyboardOpenRef.current);
+      if (androidKbVerifyTimerRef.current !== null) {
+        clearTimeout(androidKbVerifyTimerRef.current);
+      }
+      if (!androidKeyboardConfirmedRef.current) {
+        androidKbVerifyTimerRef.current = setTimeout(() => {
+          androidKbVerifyTimerRef.current = null;
+          const shrink = Math.max(0, restingRootHeightRef.current - currentRootHeightRef.current);
+          if (!androidKeyboardConfirmedRef.current && shrink < 80) {
+            animateKeyboardClose(220);
+          }
+        }, 550);
+      }
+    }
+  }, [animateKeyboardClose, animateKeyboardOpenTo]);
+
+  const handleInputBlurForKeyboard = useCallback(() => {
+    if (focusBlurResetTimerRef.current !== null) {
+      clearTimeout(focusBlurResetTimerRef.current);
+    }
+    focusBlurResetTimerRef.current = setTimeout(() => {
+      focusBlurResetTimerRef.current = null;
+      anyInputFocusedRef.current = false;
+    }, 90);
+  }, []);
+
+  const syncAndroidKeyboardFromLayout = useCallback(() => {
+    if (Platform.OS !== 'android') return;
     const windowShrink = Math.max(
       0,
       restingRootHeightRef.current - currentRootHeightRef.current
     );
-    // On Android adjustResize, root (flex: 1) already shrinks to the exact top edge of Gboard
-    // -> manualKeyboardLift stays 0 (zero double-lift, zero cutoff, exact 10dp breathing room!)
-    if (windowShrink >= Math.max(40, kbH * 0.55)) {
-      if (manualKeyboardLiftSV.value > 0) {
-        cancelAnimation(manualKeyboardLiftSV);
-        manualKeyboardLiftSV.value = 0;
+    if (windowShrink >= 80) {
+      androidKeyboardConfirmedRef.current = true;
+      if (androidKbVerifyTimerRef.current !== null) {
+        clearTimeout(androidKbVerifyTimerRef.current);
+        androidKbVerifyTimerRef.current = null;
       }
-    } else {
-      const needed = Math.max(0, kbH - windowShrink);
-      manualKeyboardLiftSV.value = withTiming(needed, {
-        duration: 180,
-        easing: Easing.out(Easing.cubic),
-      });
+      cachedAndroidKbHeightRef.current = windowShrink;
+      animateKeyboardOpenTo(windowShrink, 260, isKeyboardOpenRef.current);
     }
-  }, [manualKeyboardLiftSV]);
+  }, [animateKeyboardOpenTo]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    let androidSettleTimer: ReturnType<typeof setTimeout> | null = null;
 
     const showSub = Keyboard.addListener(showEvent, (e) => {
       const kbH = Math.round(e.endCoordinates?.height ?? 0);
-      isKeyboardOpenRef.current = true;
-      setIsKeyboardVisible(true);
-
-      keyboardScrimProgressSV.value = withTiming(1, {
-        duration: Platform.OS === 'ios' ? Math.max(180, e.duration || 240) : 200,
-        easing: Easing.out(Easing.cubic),
-      });
-
       if (Platform.OS === 'ios') {
-        const iosLift = Math.max(0, kbH - insetsBottomRef.current);
-        manualKeyboardLiftSV.value = withTiming(iosLift, {
-          duration: Math.max(180, e.duration || 250),
-          easing: Easing.bezier(0.38, 0.7, 0.125, 1),
-        });
+        const dur = Math.max(200, e.duration || 260);
+        animateKeyboardOpenTo(kbH, dur, isKeyboardOpenRef.current);
       } else {
-        lastAndroidKbHeightRef.current = kbH;
-        if (androidSettleTimer !== null) {
-          clearTimeout(androidSettleTimer);
-          androidSettleTimer = null;
-        }
-        // Check immediately if adjustResize already shrank root; otherwise wait briefly for layout to settle
-        const immediateShrink = Math.max(
+        const windowShrink = Math.max(
           0,
           restingRootHeightRef.current - currentRootHeightRef.current
         );
-        if (immediateShrink >= Math.max(40, kbH * 0.55)) {
-          if (manualKeyboardLiftSV.value > 0) {
-            cancelAnimation(manualKeyboardLiftSV);
-            manualKeyboardLiftSV.value = 0;
+        const resolvedKbH = windowShrink >= 80 ? windowShrink : kbH;
+        if (resolvedKbH >= 80) {
+          androidKeyboardConfirmedRef.current = true;
+          if (androidKbVerifyTimerRef.current !== null) {
+            clearTimeout(androidKbVerifyTimerRef.current);
+            androidKbVerifyTimerRef.current = null;
           }
-        } else {
-          androidSettleTimer = setTimeout(() => {
-            androidSettleTimer = null;
-            syncAndroidKeyboardResidualLift();
-          }, 110);
+          cachedAndroidKbHeightRef.current = resolvedKbH;
+          animateKeyboardOpenTo(resolvedKbH, 260, true);
         }
       }
     });
 
     const hideSub = Keyboard.addListener(hideEvent, (e) => {
-      if (androidSettleTimer !== null) {
-        clearTimeout(androidSettleTimer);
-        androidSettleTimer = null;
-      }
-      isKeyboardOpenRef.current = false;
-      lastAndroidKbHeightRef.current = 0;
-      setIsKeyboardVisible(false);
-
-      const dur = Platform.OS === 'ios' ? Math.max(160, e.duration || 220) : 180;
-      keyboardScrimProgressSV.value = withTiming(0, {
-        duration: dur,
-        easing: Easing.out(Easing.cubic),
-      });
-      manualKeyboardLiftSV.value = withTiming(0, {
-        duration: dur,
-        easing: Platform.OS === 'ios'
-          ? Easing.bezier(0.38, 0.7, 0.125, 1)
-          : Easing.out(Easing.cubic),
-      });
+      const dur = Platform.OS === 'ios' ? Math.max(180, e.duration || 240) : 240;
+      animateKeyboardClose(dur);
     });
 
     return () => {
-      if (androidSettleTimer !== null) clearTimeout(androidSettleTimer);
+      if (focusBlurResetTimerRef.current !== null) {
+        clearTimeout(focusBlurResetTimerRef.current);
+        focusBlurResetTimerRef.current = null;
+      }
+      if (androidKbVerifyTimerRef.current !== null) {
+        clearTimeout(androidKbVerifyTimerRef.current);
+        androidKbVerifyTimerRef.current = null;
+      }
       showSub.remove();
       hideSub.remove();
       cancelAnimation(manualKeyboardLiftSV);
       cancelAnimation(keyboardScrimProgressSV);
+      cancelAnimation(cameraTargetLiftSV);
     };
   }, [
+    animateKeyboardClose,
+    animateKeyboardOpenTo,
+    cameraTargetLiftSV,
     keyboardScrimProgressSV,
     manualKeyboardLiftSV,
-    syncAndroidKeyboardResidualLift,
   ]);
 
   const headerBottomInRootRef = useRef(safeTopInset + 54);
@@ -1346,6 +1439,7 @@ export default function UserLoginScreen() {
     stepIndex: STEP_INDEX[step],
     otpDigitCount: step === 'otp' ? otpCode.length : 0,
     manualKeyboardLift: manualKeyboardLiftSV,
+    cameraTargetLift: cameraTargetLiftSV,
     keyboardScrimProgress: keyboardScrimProgressSV,
     stepTransitionProgress: transitionProgress,
     dockShakeX: shakeX,
@@ -1529,8 +1623,14 @@ export default function UserLoginScreen() {
       }
       outgoingStepIndexSV.value = -1;
       setOutgoingStep(null);
+      if (stepRef.current === 'otp' && activeChannel === 'sms') {
+        const input = otpInputRef.current;
+        if (input && !input.isFocused()) {
+          input.focus();
+        }
+      }
     },
-    [outgoingStepIndexSV]
+    [outgoingStepIndexSV, activeChannel]
   );
 
   const animateStepChange = useCallback(
@@ -1800,6 +1900,110 @@ export default function UserLoginScreen() {
     [selectedCountry, errorState, phoneDigits]
   );
 
+  const completeSignedInUser = useCallback(
+    async (authUser: { id: string; user_metadata?: Record<string, any> }, e164: string) => {
+      const profile = await getUserProfile(authUser.id);
+      const existingName =
+        profile?.full_name?.trim() ||
+        (typeof authUser.user_metadata?.full_name === 'string'
+          ? authUser.user_metadata.full_name.trim()
+          : '');
+
+      if (existingName) {
+        if (!profile?.phone_number) {
+          void saveUserProfile(authUser.id, { phone_number: e164 });
+        }
+        setDevUiTestBypass(false);
+        setAuthOnboardingPending(false);
+        haltVoice();
+        triggerSuccessHaptic();
+        router.replace('/(tabs)' as any);
+        return;
+      }
+
+      setVerifiedUserId(authUser.id);
+      setVerifiedE164(e164);
+      triggerSuccessHaptic();
+      animateStepChange('name', 'forward');
+    },
+    [haltVoice, router, animateStepChange]
+  );
+
+  useEffect(() => {
+    if (step !== 'otp' || activeChannel !== 'whatsapp' || !waChallenge) {
+      return;
+    }
+
+    const activeDialCode =
+      selectedCountry?.dialCode ?? (dialDigits ? `+${dialDigits}` : '+91');
+    const e164 = buildE164Phone(activeDialCode, phoneDigits);
+
+    const poller = createWhatsappVerificationPoller({
+      challengeId: waChallenge.challengeId,
+      pollSecret: waChallenge.pollSecret,
+      onResult: (res) => {
+        if (res.status === 'verified' && res.user) {
+          setVerifying(true);
+          setAuthOnboardingPending(true);
+          void completeSignedInUser(res.user, res.verifiedPhone || e164)
+            .catch((err) => {
+              setAuthOnboardingPending(false);
+              triggerErrorShake();
+              setErrorState({ type: 'auth', error: err, channel: 'whatsapp' });
+            })
+            .finally(() => {
+              setVerifying(false);
+            });
+          return;
+        }
+        if (res.status === 'mismatch') {
+          triggerErrorShake();
+          setWaChallenge(null);
+          setErrorState({
+            type: 'auth',
+            error: new Error(copy.whatsappReverse.mismatchError),
+            channel: 'whatsapp',
+          });
+          return;
+        }
+        if (res.status === 'expired') {
+          triggerErrorShake();
+          setWaChallenge(null);
+          setErrorState({
+            type: 'auth',
+            error: new Error(copy.whatsappReverse.expiredError),
+            channel: 'whatsapp',
+          });
+        }
+      },
+      onError: (err) => {
+        setErrorState({ type: 'auth', error: err, channel: 'whatsapp' });
+      },
+    });
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void poller.checkNow();
+      }
+    });
+
+    return () => {
+      poller.stop();
+      sub.remove();
+    };
+  }, [
+    step,
+    activeChannel,
+    waChallenge,
+    selectedCountry,
+    dialDigits,
+    phoneDigits,
+    completeSignedInUser,
+    triggerErrorShake,
+    copy.whatsappReverse.mismatchError,
+    copy.whatsappReverse.expiredError,
+  ]);
+
   const handleSendOtp = useCallback(
     async (channel: PhoneOtpChannel) => {
       const activeCountry = selectedCountry;
@@ -1821,13 +2025,36 @@ export default function UserLoginScreen() {
       const e164 = buildE164Phone(activeCountry.dialCode, cleanDigits);
 
       try {
+        if (channel === 'whatsapp') {
+          const challenge = await startWhatsappVerification({
+            mode: 'signin',
+            expectedPhoneE164: e164,
+          });
+          setWaChallenge(challenge);
+          setDevBypassActive(false);
+          triggerSuccessHaptic();
+          setActiveChannel('whatsapp');
+          setOtpCode('');
+          lastAutoSubmittedOtpRef.current = '';
+          setResendSeconds(RESEND_COOLDOWN_SEC);
+
+          if (stepRef.current === 'otp') {
+            haltVoice();
+          } else {
+            animateStepChange('otp', 'forward');
+          }
+          void Linking.openURL(challenge.whatsappUrl).catch(() => {});
+          return;
+        }
+
         const { error } = await signInWithPhoneOtp(e164, channel);
         if (error) {
           const errCode = classifyPhoneAuthError(error, channel);
           const canBypassForDevTesting =
             typeof __DEV__ !== 'undefined' &&
             __DEV__ &&
-            errCode !== 'invalid_phone';
+            process.env.EXPO_PUBLIC_DEV_AUTH_BYPASS === 'true' &&
+            errCode === 'provider_not_configured';
 
           if (!canBypassForDevTesting) {
             throw error;
@@ -1837,11 +2064,15 @@ export default function UserLoginScreen() {
           setDevBypassActive(false);
         }
 
+        setWaChallenge(null);
         triggerSuccessHaptic();
         setActiveChannel(channel);
         setOtpCode('');
         lastAutoSubmittedOtpRef.current = '';
         setResendSeconds(RESEND_COOLDOWN_SEC);
+        if (channel === 'sms') {
+          setSmsDispatchNonce((n) => n + 1);
+        }
 
         if (stepRef.current === 'otp') {
           haltVoice();
@@ -1857,7 +2088,8 @@ export default function UserLoginScreen() {
         const canBypassExceptionInDev =
           typeof __DEV__ !== 'undefined' &&
           __DEV__ &&
-          errCode !== 'invalid_phone';
+          process.env.EXPO_PUBLIC_DEV_AUTH_BYPASS === 'true' &&
+          errCode === 'provider_not_configured';
 
         if (canBypassExceptionInDev) {
           setDevBypassActive(true);
@@ -1923,29 +2155,7 @@ export default function UserLoginScreen() {
           throw error || new Error('Invalid or expired verification code.');
         }
 
-        const profile = await getUserProfile(data.user.id);
-        const existingName =
-          profile?.full_name?.trim() ||
-          (typeof data.user.user_metadata?.full_name === 'string'
-            ? data.user.user_metadata.full_name.trim()
-            : '');
-
-        if (existingName) {
-          if (!profile?.phone_number) {
-            void saveUserProfile(data.user.id, { phone_number: e164 });
-          }
-          setDevUiTestBypass(false);
-          setAuthOnboardingPending(false);
-          haltVoice();
-          triggerSuccessHaptic();
-          router.replace('/(tabs)' as any);
-          return;
-        }
-
-        setVerifiedUserId(data.user.id);
-        setVerifiedE164(e164);
-        triggerSuccessHaptic();
-        animateStepChange('name', 'forward');
+        await completeSignedInUser(data.user, e164);
       } catch (err: unknown) {
         setAuthOnboardingPending(false);
         lastAutoSubmittedOtpRef.current = '';
@@ -1963,8 +2173,7 @@ export default function UserLoginScreen() {
       dialDigits,
       phoneDigits,
       triggerErrorShake,
-      haltVoice,
-      router,
+      completeSignedInUser,
       animateStepChange,
       activeChannel,
     ]
@@ -1983,6 +2192,21 @@ export default function UserLoginScreen() {
     },
     [errorState, handleVerifyOtp, heroController]
   );
+
+  const handleOtpChangeRef = useRef(handleOtpChange);
+  handleOtpChangeRef.current = handleOtpChange;
+
+  useEffect(() => {
+    if (step !== 'otp' || activeChannel !== 'sms') {
+      return;
+    }
+    return startSmsUserConsentListener({
+      length: OTP_LENGTH,
+      onCode: (code) => {
+        handleOtpChangeRef.current(code);
+      },
+    });
+  }, [step, activeChannel, smsDispatchNonce]);
 
   const handleCompleteName = useCallback(async () => {
     const trimmed = fullName.trim();
@@ -2418,8 +2642,14 @@ export default function UserLoginScreen() {
                     style={styles.dialCodeInput}
                     value={dialDigits}
                     onChangeText={handleDialCodeChange}
-                    onFocus={() => setDialFocused(true)}
-                    onBlur={() => setDialFocused(false)}
+                    onFocus={() => {
+                      setDialFocused(true);
+                      handleInputFocusForKeyboard();
+                    }}
+                    onBlur={() => {
+                      setDialFocused(false);
+                      handleInputBlurForKeyboard();
+                    }}
                     keyboardType="number-pad"
                     autoComplete="tel-country-code"
                     maxLength={4}
@@ -2446,9 +2676,13 @@ export default function UserLoginScreen() {
                   onPressIn={handlePhoneInputInteract}
                   onFocus={() => {
                     setPhoneFocused(true);
+                    handleInputFocusForKeyboard();
                     handlePhoneInputInteract();
                   }}
-                  onBlur={() => setPhoneFocused(false)}
+                  onBlur={() => {
+                    setPhoneFocused(false);
+                    handleInputBlurForKeyboard();
+                  }}
                   placeholder={copy.phoneEntry.phonePlaceholder}
                   placeholderTextColor={PLACEHOLDER_COLOR}
                   selectionColor={CRYSTAL_ACCENT}
@@ -2542,61 +2776,123 @@ export default function UserLoginScreen() {
                 </TouchableOpacity>
               </View>
 
-              {/* 6 Floating Sheer Crystal OTP Tiles (Typing Each Digit Illuminates the Villa Above!) */}
-              <Pressable
-                onPress={() => otpInputRef.current?.focus()}
-                style={styles.otpBoxesWrapper}
-              >
-                <View pointerEvents="none" style={styles.otpBoxesRow}>
-                  {Array.from({ length: OTP_LENGTH }).map((_, idx) => {
-                    const char = otpCode[idx] || '';
-                    const activeIndex = Math.min(otpCode.length, OTP_LENGTH - 1);
-                    const isActiveCell = idx === activeIndex;
-                    const showCursor = !char && idx === otpCode.length;
+              {activeChannel === 'whatsapp' ? (
+                <View style={styles.whatsappReverseBox}>
+                  <Text style={styles.whatsappReverseHint}>
+                    {copy.whatsappReverse.waitingHint}
+                  </Text>
 
-                    return (
-                      <OtpGlassCell
-                        key={idx}
-                        char={char}
-                        isActive={isActiveCell}
-                        otpFocused={otpFocused}
-                        showCursor={showCursor}
-                        brandColor={CRYSTAL_ACCENT}
+                  {waChallenge ? (
+                    <>
+                      <CrystalGlassControl
+                        variant="inner"
                         isDark={isLoginDark}
-                        styles={styles}
+                        intensity={36}
+                        style={styles.whatsappCodeBox}
+                      >
+                        <Text style={styles.whatsappCodeLabel}>
+                          {copy.whatsappReverse.codeLabel}
+                        </Text>
+                        <Text style={styles.whatsappCodeText}>
+                          {waChallenge.verificationCode}
+                        </Text>
+                      </CrystalGlassControl>
+
+                      <CrystalPrimaryButton
+                        label={copy.whatsappReverse.openWhatsappCta}
+                        isDark={isLoginDark}
+                        onPress={() => {
+                          void Linking.openURL(waChallenge.whatsappUrl).catch(() => {});
+                        }}
+                        disabled={verifying}
                       />
-                    );
-                  })}
+
+                      <View style={styles.whatsappWaitingRow}>
+                        <ActivityIndicator
+                          size="small"
+                          color={isLoginDark ? WHATSAPP_GREEN_DARK : WHATSAPP_GREEN_LIGHT}
+                        />
+                        <Text style={styles.whatsappWaitingText}>
+                          {verifying
+                            ? copy.whatsappReverse.verifiedStatus
+                            : copy.whatsappReverse.waitingStatus}
+                        </Text>
+                      </View>
+                    </>
+                  ) : (
+                    <CrystalPrimaryButton
+                      label={copy.whatsappReverse.openWhatsappCta}
+                      isDark={isLoginDark}
+                      onPress={() => void handleSendOtp('whatsapp')}
+                      loading={sendingChannel === 'whatsapp'}
+                    />
+                  )}
                 </View>
+              ) : (
+                <>
+                  {/* 6 Floating Sheer Crystal OTP Tiles (Typing Each Digit Illuminates the Villa Above!) */}
+                  <Pressable
+                    onPress={() => otpInputRef.current?.focus()}
+                    style={styles.otpBoxesWrapper}
+                  >
+                    <View pointerEvents="none" style={styles.otpBoxesRow}>
+                      {Array.from({ length: OTP_LENGTH }).map((_, idx) => {
+                        const char = otpCode[idx] || '';
+                        const activeIndex = Math.min(otpCode.length, OTP_LENGTH - 1);
+                        const isActiveCell = idx === activeIndex;
+                        const showCursor = !char && idx === otpCode.length;
 
-                <TextInput
-                  ref={otpInputRef}
-                  value={otpCode}
-                  onChangeText={handleOtpChange}
-                  onFocus={() => setOtpFocused(true)}
-                  onBlur={() => setOtpFocused(false)}
-                  showSoftInputOnFocus={true}
-                  keyboardType="number-pad"
-                  textContentType="oneTimeCode"
-                  autoComplete="sms-otp"
-                  importantForAutofill="yes"
-                  maxLength={OTP_LENGTH}
-                  caretHidden
-                  selectionColor="transparent"
-                  underlineColorAndroid="transparent"
-                  editable={!verifying}
-                  accessibilityLabel={copy.otpStep.codeInputLabel}
-                  style={styles.otpOverlayInput}
-                />
-              </Pressable>
+                        return (
+                          <OtpGlassCell
+                            key={idx}
+                            char={char}
+                            isActive={isActiveCell}
+                            otpFocused={otpFocused}
+                            showCursor={showCursor}
+                            brandColor={CRYSTAL_ACCENT}
+                            isDark={isLoginDark}
+                            styles={styles}
+                          />
+                        );
+                      })}
+                    </View>
 
-              <CrystalPrimaryButton
-                label={copy.otpStep.verifyAndContinue}
-                isDark={isLoginDark}
-                onPress={() => void handleVerifyOtp()}
-                disabled={!canSubmitOtp}
-                loading={verifying}
-              />
+                    <TextInput
+                      ref={otpInputRef}
+                      value={otpCode}
+                      onChangeText={handleOtpChange}
+                      onFocus={() => {
+                        setOtpFocused(true);
+                        handleInputFocusForKeyboard();
+                      }}
+                      onBlur={() => {
+                        setOtpFocused(false);
+                        handleInputBlurForKeyboard();
+                      }}
+                      showSoftInputOnFocus={true}
+                      keyboardType="number-pad"
+                      textContentType="oneTimeCode"
+                      autoComplete="sms-otp"
+                      importantForAutofill="yes"
+                      maxLength={OTP_LENGTH}
+                      caretHidden
+                      selectionColor="transparent"
+                      underlineColorAndroid="transparent"
+                      editable={!verifying}
+                      accessibilityLabel={copy.otpStep.codeInputLabel}
+                      style={styles.otpOverlayInput}
+                    />
+                  </Pressable>
+
+                  <CrystalPrimaryButton
+                    label={copy.otpStep.verifyAndContinue}
+                    isDark={isLoginDark}
+                    onPress={() => void handleVerifyOtp()}
+                    disabled={!canSubmitOtp}
+                    loading={verifying}
+                  />
+                </>
+              )}
             </>
           ) : null}
 
@@ -2625,8 +2921,14 @@ export default function UserLoginScreen() {
                     setFullName(text);
                     if (errorState) setErrorState(null);
                   }}
-                  onFocus={() => setNameFocused(true)}
-                  onBlur={() => setNameFocused(false)}
+                  onFocus={() => {
+                    setNameFocused(true);
+                    handleInputFocusForKeyboard();
+                  }}
+                  onBlur={() => {
+                    setNameFocused(false);
+                    handleInputBlurForKeyboard();
+                  }}
                   placeholder={copy.nameStep.fullNamePlaceholder}
                   placeholderTextColor={PLACEHOLDER_COLOR}
                   selectionColor={CRYSTAL_ACCENT}
@@ -2664,27 +2966,25 @@ export default function UserLoginScreen() {
         currentRootHeightRef.current = nextH;
 
         const widthChanged = Math.abs(nextW - heroBgWidthRef.current) > 2;
-        if (widthChanged) {
+        if (widthChanged || !hasMeasuredRootLayoutRef.current) {
           heroBgWidthRef.current = nextW;
-          restingRootHeightRef.current = nextH;
-          setHeroBgHeight(nextH);
+          hasMeasuredRootLayoutRef.current = true;
+          if (!isKeyboardOpenRef.current) {
+            restingRootHeightRef.current = nextH;
+            setHeroBgHeight(nextH);
+          }
         } else {
-          // NEVER overwrite restingRootHeightRef with a smaller keyboard-shrunk height!
-          // On Android, root.onLayout(shrunk) can fire BEFORE keyboardDidShow; monotonic max
-          // per width guarantees windowShrink is always exact and double-lift can never occur.
+          // Never overwrite restingRootHeightRef with a smaller keyboard-shrunk height.
           if (nextH > restingRootHeightRef.current) {
             restingRootHeightRef.current = nextH;
             setHeroBgHeight((prev) => (nextH > prev ? nextH : prev));
           }
           if (Platform.OS === 'android') {
             const shrink = Math.max(0, restingRootHeightRef.current - nextH);
-            if (shrink >= 40) {
-              if (manualKeyboardLiftSV.value !== 0) {
-                cancelAnimation(manualKeyboardLiftSV);
-                manualKeyboardLiftSV.value = 0;
-              }
-            } else if (isKeyboardOpenRef.current) {
-              syncAndroidKeyboardResidualLift();
+            if (shrink >= 80) {
+              syncAndroidKeyboardFromLayout();
+            } else if (isKeyboardOpenRef.current && !anyInputFocusedRef.current && shrink < 20) {
+              animateKeyboardClose(220);
             }
           }
         }
@@ -2695,14 +2995,14 @@ export default function UserLoginScreen() {
       {/* Pure-GPU 60/120Hz WhatsApp × iOS 27 Living Real-Estate Orbit (Adaptive Light & Dark Mode) */}
       <LivingGlassVillaHero controller={heroController} isDark={isLoginDark} />
 
-      {/* Pure flex: 1 Foreground Stage — Mathematically Impossible to Clip Off Screen Bottom! */}
+      {/* Locked Resting-Height Foreground Stage — Zero adjustResize Squash, Pure 120Hz GPU/UI-Thread Lift */}
       <View
         style={[
-          styles.safeArea,
+          styles.safeAreaLocked,
           {
+            height: heroBgHeight,
             paddingTop: safeTopInset,
-            paddingBottom:
-              Platform.OS === 'android' && isKeyboardVisible ? 0 : insets.bottom,
+            paddingBottom: insets.bottom,
           },
         ]}
       >
@@ -2836,7 +3136,7 @@ export default function UserLoginScreen() {
             stepIndex={STEP_INDEX.phone}
             windowWidth={windowWidth}
             isActive={step === 'phone'}
-            bottomPadding={isKeyboardVisible ? 10 : restingBottomPadding}
+            bottomPadding={restingBottomPadding}
             enableKeyboardLift={true}
             formLiftY={heroController.residualFormLiftY}
             transitionProgress={transitionProgress}
@@ -2856,7 +3156,7 @@ export default function UserLoginScreen() {
             stepIndex={STEP_INDEX.otp}
             windowWidth={windowWidth}
             isActive={step === 'otp'}
-            bottomPadding={isKeyboardVisible ? 10 : restingBottomPadding}
+            bottomPadding={restingBottomPadding}
             enableKeyboardLift={true}
             formLiftY={heroController.residualFormLiftY}
             transitionProgress={transitionProgress}
@@ -2876,7 +3176,7 @@ export default function UserLoginScreen() {
             stepIndex={STEP_INDEX.name}
             windowWidth={windowWidth}
             isActive={step === 'name'}
-            bottomPadding={isKeyboardVisible ? 10 : restingBottomPadding}
+            bottomPadding={restingBottomPadding}
             enableKeyboardLift={true}
             formLiftY={heroController.residualFormLiftY}
             transitionProgress={transitionProgress}
@@ -3017,18 +3317,21 @@ export default function UserLoginScreen() {
               </TouchableOpacity>
             </View>
             <Text style={styles.legalModalBody}>{copy.phoneEntry.whatsMyNumberInfoBody}</Text>
-            <TactilePressable
+            <TouchableOpacity
               style={styles.slimPrimaryCta}
+              activeOpacity={0.85}
               onPress={() => {
+                triggerSelectionHaptic();
                 setWhatsMyNumberSheetVisible(false);
                 setTimeout(() => {
                   phoneInputRef.current?.focus();
                 }, 100);
               }}
+              accessibilityRole="button"
               accessibilityLabel={copy.legalModal.closeLabel}
             >
               <Text style={styles.primaryCtaText}>{copy.legalModal.closeLabel}</Text>
-            </TactilePressable>
+            </TouchableOpacity>
           </Pressable>
         </Pressable>
       </Modal>
@@ -3072,13 +3375,18 @@ export default function UserLoginScreen() {
                 : copy.legalModal.termsBody}
             </Text>
 
-            <TactilePressable
+            <TouchableOpacity
               style={styles.slimPrimaryCta}
-              onPress={() => setLegalModalType(null)}
+              activeOpacity={0.85}
+              onPress={() => {
+                triggerSelectionHaptic();
+                setLegalModalType(null);
+              }}
+              accessibilityRole="button"
               accessibilityLabel={copy.legalModal.closeLabel}
             >
               <Text style={styles.primaryCtaText}>{copy.legalModal.closeLabel}</Text>
-            </TactilePressable>
+            </TouchableOpacity>
           </Pressable>
         </Pressable>
       </Modal>
@@ -3093,8 +3401,11 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       flex: 1,
       backgroundColor: isDark ? '#050E17' : '#EFF9FA',
     },
-    safeArea: {
-      flex: 1,
+    safeAreaLocked: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
     },
     topHeader: {
       flexDirection: 'row',
@@ -3440,10 +3751,10 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
     otpOverlayInput: {
       ...StyleSheet.absoluteFill,
       zIndex: 10,
-      opacity: 0.01,
+      opacity: 0.02,
       backgroundColor: 'transparent',
-      color: 'rgba(0, 0, 0, 0)',
-      fontSize: 1,
+      color: 'transparent',
+      fontSize: 18,
       letterSpacing: 0,
     },
     otpCellFlex: {
@@ -3461,6 +3772,45 @@ const createStyles = (colors: ThemePalette, isDark: boolean) =>
       fontWeight: '800',
       color: isDark ? '#FFFFFF' : '#0B202C',
       fontVariant: ['tabular-nums'],
+    },
+    whatsappReverseBox: {
+      gap: 12,
+    },
+    whatsappReverseHint: {
+      fontSize: 13,
+      lineHeight: 19,
+      color: isDark ? 'rgba(235, 247, 252, 0.86)' : '#2A4757',
+    },
+    whatsappCodeBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      borderRadius: 14,
+    },
+    whatsappCodeLabel: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: isDark ? 'rgba(225, 244, 250, 0.72)' : '#4A6877',
+    },
+    whatsappCodeText: {
+      fontSize: 13.5,
+      fontWeight: '800',
+      letterSpacing: 0.8,
+      color: isDark ? WHATSAPP_GREEN_DARK : WHATSAPP_GREEN_LIGHT,
+    },
+    whatsappWaitingRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingTop: 2,
+    },
+    whatsappWaitingText: {
+      fontSize: 12.5,
+      fontWeight: '700',
+      color: isDark ? WHATSAPP_GREEN_DARK : WHATSAPP_GREEN_LIGHT,
     },
     nameWellSpacing: {
       marginBottom: 16,

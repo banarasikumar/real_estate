@@ -72,8 +72,13 @@ export default function ProfilePage() {
     );
   }
 
-  const userEmail = session.user?.email || "User";
-  const userInitial = userEmail.charAt(0).toUpperCase();
+  const displayContact =
+    (typeof session.user?.user_metadata?.full_name === "string" &&
+      session.user.user_metadata.full_name.trim()) ||
+    session.user?.email ||
+    session.user?.phone ||
+    "Member";
+  const userInitial = displayContact.replace(/^\+/, "").charAt(0).toUpperCase() || "U";
 
   return (
     <div className="flex-1 container mx-auto px-4 py-8 md:py-12 max-w-4xl">
@@ -87,8 +92,13 @@ export default function ProfilePage() {
           <div className="flex-1 text-center sm:text-left">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
               <h1 className="text-xl md:text-2xl font-bold text-[#161A1B] dark:text-[#F2F6F7] truncate">
-                {userEmail}
+                {displayContact}
               </h1>
+              {session.user?.phone && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-[#F1ECE4] dark:bg-[#1D292E] text-[#3E484B] dark:text-[#97A8AE] border border-[#E4DDD2] dark:border-[#2A393F] px-2.5 py-0.5 rounded-full">
+                  {session.user.phone}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-[#E7F4F5] dark:bg-[#112D32] text-[#0D6E7A] dark:text-[#38BAC8] border border-[#B5DCE0] dark:border-[#1F4E56] px-2.5 py-0.5 rounded-full">
                 <svg
                   className="w-3 h-3"

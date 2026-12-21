@@ -136,6 +136,20 @@ export interface AuthCopy {
     tryWhatsappInstead: string;
     trySmsInstead: string;
   };
+  whatsappReverse: {
+    title: string;
+    subtitle: string;
+    openWhatsappCta: string;
+    reopenWhatsappCta: string;
+    waitingStatus: string;
+    waitingHint: string;
+    codeLabel: string;
+    scanQrHint: string;
+    useSmsFallback: string;
+    mismatchError: string;
+    expiredError: string;
+    verifiedStatus: string;
+  };
   nameStep: {
     headline: string;
     subheadline: string;
@@ -296,6 +310,21 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       tryWhatsappInstead: 'Try WhatsApp instead',
       trySmsInstead: 'Try SMS instead',
     },
+    whatsappReverse: {
+      title: 'Verify via WhatsApp',
+      subtitle: 'Tap below to send the pre-filled verification message to AbodeMe on WhatsApp.',
+      openWhatsappCta: 'Open WhatsApp & Send',
+      reopenWhatsappCta: 'Open WhatsApp again',
+      waitingStatus: 'Waiting for your WhatsApp message...',
+      waitingHint: 'Send the pre-filled message in WhatsApp and return here — we verify automatically.',
+      codeLabel: 'Verification token',
+      scanQrHint: 'Or scan this QR code with your phone camera',
+      useSmsFallback: 'Use SMS code instead',
+      mismatchError:
+        'That message came from a different WhatsApp number. Please send the code from your selected mobile number.',
+      expiredError: 'That WhatsApp verification link expired. Generate a new one below.',
+      verifiedStatus: 'WhatsApp verified!',
+    },
     nameStep: {
       headline: 'Almost ready\nto explore',
       subheadline: 'Add your name so verified owners and advisors know how to greet you.',
@@ -340,6 +369,14 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
         'SMS OTP login is currently unavailable because the SMS provider is not configured on the server.',
       whatsapp_provider_unsupported:
         'WhatsApp verification is not configured right now. Please tap Continue with Mobile Number (SMS) instead.',
+      whatsapp_test_recipient_blocked:
+        'This number is not added to the Meta WhatsApp test allowlist yet. Please try SMS OTP instead.',
+      whatsapp_auth_failed:
+        'WhatsApp service authentication failed on the server. Please try SMS OTP instead.',
+      whatsapp_template_error:
+        'WhatsApp OTP template is pending approval or misconfigured. Please try SMS OTP instead.',
+      whatsapp_send_failed:
+        'Could not deliver your verification code on WhatsApp right now. Please try SMS OTP instead.',
       voice_provider_unsupported:
         'Automated voice call verification is not configured on the server yet. Please choose Resend SMS or Send code on WhatsApp instead.',
       sms_send_failed:
@@ -481,6 +518,21 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       tryWhatsappInstead: 'व्हाट्सऐप से कोड मँगवाएँ',
       trySmsInstead: 'एसएमएस से कोड मँगवाएँ',
     },
+    whatsappReverse: {
+      title: 'व्हाट्सऐप से सत्यापित करें',
+      subtitle: 'व्हाट्सऐप पर AbodeMe को पहले से भरा हुआ सत्यापन संदेश भेजने के लिए नीचे टैप करें।',
+      openWhatsappCta: 'व्हाट्सऐप खोलें और भेजें',
+      reopenWhatsappCta: 'व्हाट्सऐप फिर से खोलें',
+      waitingStatus: 'आपके व्हाट्सऐप संदेश का इंतज़ार है...',
+      waitingHint: 'व्हाट्सऐप में संदेश भेजकर यहाँ वापस आएँ — सत्यापन अपने आप पूरा हो जाएगा।',
+      codeLabel: 'सत्यापन टोकन',
+      scanQrHint: 'या अपने फ़ोन कैमरे से यह QR कोड स्कैन करें',
+      useSmsFallback: 'इसके बजाय एसएमएस कोड का उपयोग करें',
+      mismatchError:
+        'यह संदेश किसी दूसरे व्हाट्सऐप नंबर से आया है। कृपया चुने हुए मोबाइल नंबर से कोड भेजें।',
+      expiredError: 'व्हाट्सऐप सत्यापन लिंक की समय-सीमा समाप्त हो गई। कृपया नया लिंक बनाएँ।',
+      verifiedStatus: 'व्हाट्सऐप सत्यापित हो गया!',
+    },
     nameStep: {
       headline: 'आपका खाता\nलगभग तैयार है',
       subheadline: 'अपना नाम जोड़ें ताकि प्रॉपर्टी मालिक और सलाहकार आपसे सही नाम से बात कर सकें।',
@@ -525,6 +577,14 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
         'सर्वर पर एसएमएस सेवा कॉन्फ़िगर न होने के कारण एसएमएस लॉगिन अभी उपलब्ध नहीं है।',
       whatsapp_provider_unsupported:
         'व्हाट्सऐप सत्यापन अभी सक्रिय नहीं है। कृपया मोबाइल नंबर (एसएमएस) से जारी रखें विकल्प चुनें।',
+      whatsapp_test_recipient_blocked:
+        'यह नंबर अभी Meta WhatsApp टेस्ट सूची में नहीं है। कृपया इसके बजाय एसएमएस ओटीपी आज़माएँ।',
+      whatsapp_auth_failed:
+        'सर्वर पर व्हाट्सऐप प्रमाणीकरण विफल रहा। कृपया इसके बजाय एसएमएस ओटीपी आज़माएँ।',
+      whatsapp_template_error:
+        'व्हाट्सऐप ओटीपी टेम्पलेट अभी स्वीकृत या कॉन्फ़िगर नहीं है। कृपया एसएमएस ओटीपी आज़माएँ।',
+      whatsapp_send_failed:
+        'अभी व्हाट्सऐप पर सत्यापन कोड नहीं भेजा जा सका। कृपया एसएमएस ओटीपी आज़माएँ।',
       voice_provider_unsupported:
         'ऑटोमेटेड वॉइस कॉल सत्यापन अभी सर्वर पर सक्रिय नहीं है। कृपया एसएमएस फिर से भेजें या व्हाट्सऐप विकल्प चुनें।',
       sms_send_failed:

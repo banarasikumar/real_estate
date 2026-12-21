@@ -16,6 +16,7 @@
     "@real-estate/theme": "*",
     "@real-estate/types": "*",
     "@real-estate/ui": "*",
+    "@real-estate/expo-sms-user-consent": "*",
     "@repo/api": "*",
     "base64-arraybuffer": "^1.0.2",
     "expo": "~58.0.0",

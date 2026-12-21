@@ -319,6 +319,10 @@ export type PhoneAuthErrorCode =
   | 'rate_limited'
   | 'provider_not_configured'
   | 'whatsapp_provider_unsupported'
+  | 'whatsapp_test_recipient_blocked'
+  | 'whatsapp_auth_failed'
+  | 'whatsapp_template_error'
+  | 'whatsapp_send_failed'
   | 'voice_provider_unsupported'
   | 'sms_send_failed'
   | 'signup_disabled'
@@ -376,6 +380,8 @@ export const classifyPhoneAuthError = (
     normalizedCode === 'phone_provider_disabled' ||
     normalizedCode === 'provider_not_configured' ||
     normalizedCode === 'sms_provider_unconfigured' ||
+    normalizedCode === 'msg91_not_configured' ||
+    normalizedCode === 'startmessaging_not_configured' ||
     normalizedCode === 'hook_secret_missing' ||
     normalizedCode === 'whatsapp_provider_unconfigured' ||
     normalizedCode === 'whatsapp_provider_unsupported' ||
@@ -500,13 +506,42 @@ export const classifyPhoneAuthError = (
     return 'phone_exists';
   }
 
+  // Meta WhatsApp Cloud API specific errors
+  if (
+    normalizedCode === 'whatsapp_test_recipient_blocked' ||
+    normalizedMsg.includes('131030') ||
+    normalizedMsg.includes('allowed test list')
+  ) {
+    return 'whatsapp_test_recipient_blocked';
+  }
+
+  if (normalizedCode === 'whatsapp_auth_failed') {
+    return 'whatsapp_auth_failed';
+  }
+
+  if (normalizedCode === 'whatsapp_template_error') {
+    return 'whatsapp_template_error';
+  }
+
+  if (
+    normalizedCode === 'whatsapp_send_failed' ||
+    normalizedMsg.includes('meta whatsapp')
+  ) {
+    return 'whatsapp_send_failed';
+  }
+
   // Upstream SMS / Hook dispatch failure
   if (
     normalizedCode === 'sms_send_failed' ||
+    normalizedCode === 'msg91_send_failed' ||
+    normalizedCode === 'msg91_auth_failed' ||
+    normalizedCode === 'startmessaging_send_failed' ||
+    normalizedCode === 'startmessaging_auth_failed' ||
     normalizedCode === 'hook_timeout' ||
     normalizedCode === 'hook_payload_invalid_content_type' ||
     normalizedMsg.includes('error sending') ||
     normalizedMsg.includes('failed to send') ||
+    normalizedMsg.includes('startmessaging') ||
     normalizedMsg.includes('twilio') ||
     normalizedMsg.includes('msg91') ||
     normalizedMsg.includes('fast2sms') ||
@@ -591,6 +626,170 @@ export const verifyPhoneChangeOtp = async (phoneE164: string, token: string) => 
     token: normalizePhoneDigits(token),
     type: 'phone_change',
   });
+};
+
+export interface WhatsappReverseChallenge {
+  challengeId: string;
+  pollSecret: string;
+  verificationCode: string;
+  whatsappUrl: string;
+  businessPhone: string;
+  expiresAt: string;
+  expiresInSeconds: number;
+}
+
+export interface WhatsappReversePollResult {
+  status: 'pending' | 'verified' | 'consumed' | 'mismatch' | 'expired';
+  mode?: 'signin' | 'phone_change';
+  verifiedPhone?: string | null;
+  isNewUser?: boolean;
+  user?: any;
+  session?: { access_token: string; refresh_token: string } | null;
+}
+
+export const INTERNAL_PHONE_BRIDGE_EMAIL_DOMAIN = 'phone.abodeme.internal';
+
+/**
+ * Returns true if an auth email is an internal phone-bridge identifier created for
+ * passwordless/WhatsApp sign-in on phone-only accounts.
+ */
+export const isInternalPhoneBridgeEmail = (email?: string | null): boolean => {
+  if (!email) return false;
+  return email.trim().toLowerCase().endsWith(`@${INTERNAL_PHONE_BRIDGE_EMAIL_DOMAIN}`);
+};
+
+async function parseEdgeFunctionError(error: any, fallbackMessage: string): Promise<Error> {
+  if (error?.context && typeof error.context.json === 'function') {
+    try {
+      const payload = await error.context.json();
+      const code = payload?.error || payload?.message;
+      if (typeof code === 'string' && code.trim()) {
+        return new Error(code.trim());
+      }
+    } catch {
+      // Ignore response parse error
+    }
+  }
+  const msg = typeof error?.message === 'string' && error.message.trim() ? error.message.trim() : fallbackMessage;
+  return new Error(msg);
+}
+
+/**
+ * Starts a reverse WhatsApp verification challenge: returns a pre-filled `wa.me` link
+ * and a polling secret for verifying ownership via inbound WhatsApp webhook.
+ */
+export const startWhatsappVerification = async (params?: {
+  mode?: 'signin' | 'phone_change';
+  expectedPhoneE164?: string | null;
+}): Promise<WhatsappReverseChallenge> => {
+  const { data, error } = await supabase.functions.invoke('whatsapp-auth', {
+    body: {
+      action: 'start',
+      mode: params?.mode ?? 'signin',
+      expectedPhoneE164: params?.expectedPhoneE164 ?? null,
+    },
+  });
+
+  if (error) {
+    throw await parseEdgeFunctionError(error, 'whatsapp_challenge_start_failed');
+  }
+
+  if (!data?.challengeId || !data?.whatsappUrl) {
+    throw new Error('whatsapp_challenge_invalid_response');
+  }
+
+  return data as WhatsappReverseChallenge;
+};
+
+/**
+ * Polls a reverse WhatsApp verification challenge. When verified for `signin`,
+ * automatically applies the minted Supabase session (`supabase.auth.setSession`).
+ */
+export const pollWhatsappVerification = async (params: {
+  challengeId: string;
+  pollSecret: string;
+}): Promise<WhatsappReversePollResult> => {
+  const { data, error } = await supabase.functions.invoke('whatsapp-auth', {
+    body: {
+      action: 'complete',
+      challengeId: params.challengeId,
+      pollSecret: params.pollSecret,
+    },
+  });
+
+  if (error) {
+    throw await parseEdgeFunctionError(error, 'whatsapp_challenge_poll_failed');
+  }
+
+  const result = data as WhatsappReversePollResult;
+  if (
+    result.status === 'verified' &&
+    result.session?.access_token &&
+    result.session?.refresh_token
+  ) {
+    const { error: sessionError } = await supabase.auth.setSession({
+      access_token: result.session.access_token,
+      refresh_token: result.session.refresh_token,
+    });
+    if (sessionError) {
+      throw sessionError;
+    }
+  }
+
+  return result;
+};
+
+/**
+ * Shared polling controller for Reverse WhatsApp Verification across React Native
+ * (`AppState` resume) and Web (`visibilitychange` resume). Stops automatically once
+ * the challenge reaches a terminal state (`verified`, `mismatch`, `expired`, `consumed`).
+ */
+export const createWhatsappVerificationPoller = (options: {
+  challengeId: string;
+  pollSecret: string;
+  intervalMs?: number;
+  onResult: (result: WhatsappReversePollResult) => void;
+  onError?: (error: unknown) => void;
+}) => {
+  let stopped = false;
+  let inFlight = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const stop = () => {
+    stopped = true;
+    if (timer !== null) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+
+  const checkNow = async () => {
+    if (stopped || inFlight) return;
+    inFlight = true;
+    try {
+      const result = await pollWhatsappVerification({
+        challengeId: options.challengeId,
+        pollSecret: options.pollSecret,
+      });
+      if (stopped) return;
+      if (result.status !== 'pending') {
+        stop();
+      }
+      options.onResult(result);
+    } catch (err) {
+      if (!stopped && options.onError) {
+        options.onError(err);
+      }
+    } finally {
+      inFlight = false;
+    }
+  };
+
+  timer = setInterval(() => {
+    void checkNow();
+  }, options.intervalMs ?? 2000);
+
+  return { checkNow, stop };
 };
 
 /**

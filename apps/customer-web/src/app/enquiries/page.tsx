@@ -93,13 +93,14 @@ export default function EnquiriesPage() {
 
   useEffect(() => {
     const fetchEnquiries = async () => {
-      if (!session?.user?.email) {
+      const lookupKey = session?.user?.email || session?.user?.id;
+      if (!lookupKey) {
         setLoading(false);
         return;
       }
 
       try {
-        const res = await getUserEnquiries(session.user.email);
+        const res = await getUserEnquiries(lookupKey);
         if (res && res.success && res.data && res.data.length > 0) {
           setEnquiries(res.data);
         } else {

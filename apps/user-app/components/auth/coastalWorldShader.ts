@@ -323,6 +323,7 @@ uniform float2 uPan;
 uniform float uOtpGlow;
 uniform float uOtpDigits;
 uniform float uCompact;
+uniform float uSceneScale;
 uniform float uAmbient;
 uniform float uPulse;
 uniform float4 uDockRect;
@@ -494,7 +495,7 @@ float3 evalLagoonWater(
 
   // ===== TRUE PIXEL-RIPPLED OPTICAL ARCHITECTURAL & BOTANICAL REFLECTION =====
   float villaW = min(uResolution.x * 0.86, 368.0);
-  float scale = mix(1.0, 0.88, clamp(uCompact, 0.0, 1.0));
+  float scale = uSceneScale > 0.05 ? clamp(uSceneScale, 0.5, 1.25) : mix(1.0, 0.88, clamp(uCompact, 0.0, 1.0));
   float s = (villaW / 340.0) * scale;
   float cx = uResolution.x * 0.5 + uPan.x * 11.0;
   float horizPx = h * uResolution.y;

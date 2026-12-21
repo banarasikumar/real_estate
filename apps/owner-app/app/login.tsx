@@ -6,6 +6,7 @@ import {
   BackHandler,
   Easing,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -20,10 +21,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { startSmsUserConsentListener } from '@real-estate/expo-sms-user-consent';
 import {
   AUTH_LANGUAGE_OPTIONS,
   PHONE_COUNTRY_CODES,
   buildE164Phone,
+  createWhatsappVerificationPoller,
   formatPhoneInputDisplay,
   getAuthCopy,
   getAuthLanguage,
@@ -35,12 +38,14 @@ import {
   setAuthLanguage,
   setAuthOnboardingPending,
   signInWithPhoneOtp,
+  startWhatsappVerification,
   updateUserProfile,
   verifyPhoneOtp,
   type AuthCopy,
   type AuthLanguage,
   type PhoneCountryCode,
   type PhoneOtpChannel,
+  type WhatsappReverseChallenge,
 } from '@repo/api';
 import { ADRIATIC_ATELIER_DARK, OWNER_COLORS, RADII } from '../theme/tokens';
 import { speakLoginWelcome, stopLoginVoice } from '../utils/loginVoiceGuide';
@@ -82,6 +87,8 @@ export default function OwnerLoginScreen() {
   const [verifying, setVerifying] = useState(false);
   const [savingName, setSavingName] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
+  const [smsDispatchNonce, setSmsDispatchNonce] = useState(0);
+  const [waChallenge, setWaChallenge] = useState<WhatsappReverseChallenge | null>(null);
   const [errorState, setErrorState] = useState<LoginErrorState>(null);
 
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -452,6 +459,103 @@ export default function OwnerLoginScreen() {
     [country, phoneDigits.length, errorState]
   );
 
+  const completeSignedInUser = useCallback(
+    async (authUser: { id: string; user_metadata?: Record<string, any> }, e164: string) => {
+      const profile = await getUserProfile(authUser.id);
+      const existingName =
+        profile?.full_name?.trim() ||
+        (typeof authUser.user_metadata?.full_name === 'string'
+          ? authUser.user_metadata.full_name.trim()
+          : '');
+
+      if (existingName) {
+        if (!profile?.phone_number) {
+          void updateUserProfile(authUser.id, { phone_number: e164 });
+        }
+        haltVoiceGuide(false);
+        setAuthOnboardingPending(false);
+        router.replace('/(tabs)' as any);
+        return;
+      }
+
+      setVerifiedUserId(authUser.id);
+      setVerifiedE164(e164);
+      animateStepChange('name', 'forward');
+    },
+    [haltVoiceGuide, router, animateStepChange]
+  );
+
+  useEffect(() => {
+    if (step !== 'otp' || activeChannel !== 'whatsapp' || !waChallenge) {
+      return;
+    }
+
+    const e164 = buildE164Phone(country.dialCode, phoneDigits);
+    const poller = createWhatsappVerificationPoller({
+      challengeId: waChallenge.challengeId,
+      pollSecret: waChallenge.pollSecret,
+      onResult: (res) => {
+        if (res.status === 'verified' && res.user) {
+          setVerifying(true);
+          setAuthOnboardingPending(true);
+          void completeSignedInUser(res.user, res.verifiedPhone || e164)
+            .catch((err) => {
+              setAuthOnboardingPending(false);
+              triggerErrorShake();
+              setErrorState({ kind: 'auth', error: err, channel: 'whatsapp' });
+            })
+            .finally(() => {
+              setVerifying(false);
+            });
+          return;
+        }
+        if (res.status === 'mismatch') {
+          triggerErrorShake();
+          setWaChallenge(null);
+          setErrorState({
+            kind: 'auth',
+            error: new Error(copy.whatsappReverse.mismatchError),
+            channel: 'whatsapp',
+          });
+          return;
+        }
+        if (res.status === 'expired') {
+          triggerErrorShake();
+          setWaChallenge(null);
+          setErrorState({
+            kind: 'auth',
+            error: new Error(copy.whatsappReverse.expiredError),
+            channel: 'whatsapp',
+          });
+        }
+      },
+      onError: (err) => {
+        setErrorState({ kind: 'auth', error: err, channel: 'whatsapp' });
+      },
+    });
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void poller.checkNow();
+      }
+    });
+
+    return () => {
+      poller.stop();
+      sub.remove();
+    };
+  }, [
+    step,
+    activeChannel,
+    waChallenge,
+    country.dialCode,
+    phoneDigits,
+    completeSignedInUser,
+    triggerErrorShake,
+    copy.whatsappReverse.mismatchError,
+    copy.whatsappReverse.expiredError,
+  ]);
+
   const handleSendOtp = useCallback(
     async (channel: PhoneOtpChannel) => {
       const cleanDigits = normalizePhoneDigits(phoneDigits);
@@ -467,17 +571,37 @@ export default function OwnerLoginScreen() {
       const e164 = buildE164Phone(country.dialCode, cleanDigits);
 
       try {
-        const { error } = await signInWithPhoneOtp(e164, channel);
-        if (error) throw error;
-        setActiveChannel(channel);
-        setOtpCode('');
-        lastAutoSubmittedOtpRef.current = '';
-        setResendSeconds(RESEND_COOLDOWN_SEC);
-
-        if (stepRef.current === 'otp') {
-          focusOtpInput();
+        if (channel === 'whatsapp') {
+          const challenge = await startWhatsappVerification({
+            mode: 'signin',
+            expectedPhoneE164: e164,
+          });
+          setWaChallenge(challenge);
+          setActiveChannel('whatsapp');
+          setOtpCode('');
+          lastAutoSubmittedOtpRef.current = '';
+          setResendSeconds(RESEND_COOLDOWN_SEC);
+          if (stepRef.current !== 'otp') {
+            animateStepChange('otp', 'forward');
+          }
+          void Linking.openURL(challenge.whatsappUrl).catch(() => {});
         } else {
-          animateStepChange('otp', 'forward');
+          const { error } = await signInWithPhoneOtp(e164, channel);
+          if (error) throw error;
+          setWaChallenge(null);
+          setActiveChannel(channel);
+          setOtpCode('');
+          lastAutoSubmittedOtpRef.current = '';
+          setResendSeconds(RESEND_COOLDOWN_SEC);
+          if (channel === 'sms') {
+            setSmsDispatchNonce((n) => n + 1);
+          }
+
+          if (stepRef.current === 'otp') {
+            focusOtpInput();
+          } else {
+            animateStepChange('otp', 'forward');
+          }
         }
       } catch (err: unknown) {
         triggerErrorShake();
@@ -510,26 +634,7 @@ export default function OwnerLoginScreen() {
           throw error || new Error('Invalid OTP');
         }
 
-        const profile = await getUserProfile(data.user.id);
-        const existingName =
-          profile?.full_name?.trim() ||
-          (typeof data.user.user_metadata?.full_name === 'string'
-            ? data.user.user_metadata.full_name.trim()
-            : '');
-
-        if (existingName) {
-          if (!profile?.phone_number) {
-            void updateUserProfile(data.user.id, { phone_number: e164 });
-          }
-          haltVoiceGuide(false);
-          setAuthOnboardingPending(false);
-          router.replace('/(tabs)' as any);
-          return;
-        }
-
-        setVerifiedUserId(data.user.id);
-        setVerifiedE164(e164);
-        animateStepChange('name', 'forward');
+        await completeSignedInUser(data.user, e164);
       } catch (err: unknown) {
         setAuthOnboardingPending(false);
         lastAutoSubmittedOtpRef.current = '';
@@ -545,9 +650,7 @@ export default function OwnerLoginScreen() {
       country.dialCode,
       phoneDigits,
       triggerErrorShake,
-      haltVoiceGuide,
-      router,
-      animateStepChange,
+      completeSignedInUser,
       activeChannel,
     ]
   );
@@ -564,6 +667,21 @@ export default function OwnerLoginScreen() {
     },
     [errorState, handleVerifyOtp]
   );
+
+  const handleOtpChangeRef = useRef(handleOtpChange);
+  handleOtpChangeRef.current = handleOtpChange;
+
+  useEffect(() => {
+    if (step !== 'otp' || activeChannel !== 'sms') {
+      return;
+    }
+    return startSmsUserConsentListener({
+      length: OTP_LENGTH,
+      onCode: (code) => {
+        handleOtpChangeRef.current(code);
+      },
+    });
+  }, [step, activeChannel, smsDispatchNonce]);
 
   const handleCompleteName = useCallback(async () => {
     const trimmed = fullName.trim();
@@ -884,6 +1002,7 @@ export default function OwnerLoginScreen() {
 
                     <TouchableOpacity
                       onPress={() => {
+                        setWaChallenge(null);
                         setOtpCode('');
                         setErrorState(null);
                         lastAutoSubmittedOtpRef.current = '';
@@ -895,104 +1014,188 @@ export default function OwnerLoginScreen() {
                     </TouchableOpacity>
                   </View>
 
-                  <Text style={styles.fieldLabel}>{copy.otpStep.codeInputLabel}</Text>
-
-                  <Pressable
-                    onPress={focusOtpInput}
-                    style={styles.otpBoxesWrapper}
-                    accessibilityLabel={copy.otpStep.codeInputLabel}
-                  >
-                    <View style={styles.otpBoxesRow} pointerEvents="none">
-                      {Array.from({ length: OTP_LENGTH }).map((_, idx) => {
-                        const char = otpCode[idx] || '';
-                        const isFocusedCell =
-                          idx === otpCode.length ||
-                          (otpCode.length === OTP_LENGTH && idx === OTP_LENGTH - 1);
-                        return (
-                          <View
-                            key={idx}
-                            style={[
-                              styles.otpBox,
-                              char ? styles.otpBoxFilled : null,
-                              isFocusedCell && otpFocused ? styles.otpBoxActive : null,
-                            ]}
-                          >
-                            <Text style={styles.otpDigitText}>{char}</Text>
-                          </View>
-                        );
-                      })}
-                    </View>
-
-                    <TextInput
-                      ref={otpInputRef}
-                      value={otpCode}
-                      onChangeText={handleOtpChange}
-                      onFocus={() => setOtpFocused(true)}
-                      onBlur={() => setOtpFocused(false)}
-                      keyboardType="number-pad"
-                      textContentType="oneTimeCode"
-                      autoComplete="sms-otp"
-                      importantForAutofill="yes"
-                      maxLength={OTP_LENGTH}
-                      caretHidden
-                      autoFocus
-                      showSoftInputOnFocus={true}
-                      selectionColor="transparent"
-                      underlineColorAndroid="transparent"
-                      style={styles.otpOverlayInput}
-                    />
-                  </Pressable>
-
-                  <TouchableOpacity
-                    style={[
-                      styles.primaryCta,
-                      (otpCode.length < OTP_LENGTH || verifying) && styles.ctaDisabled,
-                    ]}
-                    activeOpacity={0.86}
-                    onPress={() => void handleVerifyOtp()}
-                    disabled={otpCode.length < OTP_LENGTH || verifying}
-                  >
-                    {verifying ? (
-                      <ActivityIndicator color={OWNER_COLORS.executiveDeep} />
-                    ) : (
-                      <Text style={styles.primaryCtaText}>{copy.otpStep.verifyAndContinue}</Text>
-                    )}
-                  </TouchableOpacity>
-
-                  <View style={styles.otpFooterActions}>
-                    {resendSeconds > 0 ? (
-                      <Text style={styles.resendTimerText}>
-                        {copy.otpStep.resendAvailableIn} {resendSeconds}
-                        {copy.otpStep.secondsSuffix}
+                  {activeChannel === 'whatsapp' ? (
+                    <View style={styles.whatsappReverseCard}>
+                      <Text style={styles.whatsappReverseHint}>
+                        {copy.whatsappReverse.waitingHint}
                       </Text>
-                    ) : (
-                      <View style={styles.resendRow}>
+
+                      {waChallenge ? (
+                        <>
+                          <View style={styles.whatsappCodePill}>
+                            <Text style={styles.whatsappCodeLabel}>
+                              {copy.whatsappReverse.codeLabel}
+                            </Text>
+                            <Text style={styles.whatsappCodeValue}>
+                              {waChallenge.verificationCode}
+                            </Text>
+                          </View>
+
+                          <TouchableOpacity
+                            style={[styles.whatsappCta, verifying && styles.ctaDisabled]}
+                            activeOpacity={0.85}
+                            disabled={verifying}
+                            onPress={() => {
+                              void Linking.openURL(waChallenge.whatsappUrl).catch(() => {});
+                            }}
+                          >
+                            <Ionicons
+                              name="logo-whatsapp"
+                              size={19}
+                              color={WHATSAPP_ACCENT}
+                              style={styles.ctaIcon}
+                            />
+                            <Text style={styles.whatsappCtaText}>
+                              {copy.whatsappReverse.openWhatsappCta}
+                            </Text>
+                          </TouchableOpacity>
+
+                          <View style={styles.whatsappWaitingRow}>
+                            <ActivityIndicator size="small" color={WHATSAPP_ACCENT} />
+                            <Text style={styles.whatsappWaitingText}>
+                              {verifying
+                                ? copy.whatsappReverse.verifiedStatus
+                                : copy.whatsappReverse.waitingStatus}
+                            </Text>
+                          </View>
+                        </>
+                      ) : (
                         <TouchableOpacity
-                          onPress={() => void handleSendOtp(activeChannel)}
-                          disabled={isSending || verifying}
+                          style={[styles.whatsappCta, isSending && styles.ctaDisabled]}
+                          activeOpacity={0.85}
+                          disabled={isSending}
+                          onPress={() => void handleSendOtp('whatsapp')}
                         >
-                          <Text style={styles.resendActionText}>
-                            {activeChannel === 'whatsapp'
-                              ? copy.otpStep.resendWhatsapp
-                              : copy.otpStep.resendSms}
+                          <Ionicons
+                            name="logo-whatsapp"
+                            size={19}
+                            color={WHATSAPP_ACCENT}
+                            style={styles.ctaIcon}
+                          />
+                          <Text style={styles.whatsappCtaText}>
+                            {copy.whatsappReverse.openWhatsappCta}
                           </Text>
                         </TouchableOpacity>
-                        <Text style={styles.resendDot}>·</Text>
-                        <TouchableOpacity
-                          onPress={() =>
-                            void handleSendOtp(activeChannel === 'whatsapp' ? 'sms' : 'whatsapp')
-                          }
-                          disabled={isSending || verifying}
-                        >
-                          <Text style={styles.resendActionText}>
-                            {activeChannel === 'whatsapp'
-                              ? copy.otpStep.trySmsInstead
-                              : copy.otpStep.tryWhatsappInstead}
-                          </Text>
-                        </TouchableOpacity>
+                      )}
+
+                      <View style={styles.otpFooterActions}>
+                        <View style={styles.resendRow}>
+                          <TouchableOpacity
+                            onPress={() => void handleSendOtp('whatsapp')}
+                            disabled={isSending || verifying}
+                          >
+                            <Text style={styles.resendActionText}>
+                              {copy.whatsappReverse.reopenWhatsappCta}
+                            </Text>
+                          </TouchableOpacity>
+                          <Text style={styles.resendDot}>·</Text>
+                          <TouchableOpacity
+                            onPress={() => void handleSendOtp('sms')}
+                            disabled={isSending || verifying}
+                          >
+                            <Text style={styles.resendActionText}>
+                              {copy.whatsappReverse.useSmsFallback}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
                       </View>
-                    )}
-                  </View>
+                    </View>
+                  ) : (
+                    <>
+                      <Text style={styles.fieldLabel}>{copy.otpStep.codeInputLabel}</Text>
+
+                      <Pressable
+                        onPress={focusOtpInput}
+                        style={styles.otpBoxesWrapper}
+                        accessibilityLabel={copy.otpStep.codeInputLabel}
+                      >
+                        <View style={styles.otpBoxesRow} pointerEvents="none">
+                          {Array.from({ length: OTP_LENGTH }).map((_, idx) => {
+                            const char = otpCode[idx] || '';
+                            const isFocusedCell =
+                              idx === otpCode.length ||
+                              (otpCode.length === OTP_LENGTH && idx === OTP_LENGTH - 1);
+                            return (
+                              <View
+                                key={idx}
+                                style={[
+                                  styles.otpBox,
+                                  char ? styles.otpBoxFilled : null,
+                                  isFocusedCell && otpFocused ? styles.otpBoxActive : null,
+                                ]}
+                              >
+                                <Text style={styles.otpDigitText}>{char}</Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+
+                        <TextInput
+                          ref={otpInputRef}
+                          value={otpCode}
+                          onChangeText={handleOtpChange}
+                          onFocus={() => setOtpFocused(true)}
+                          onBlur={() => setOtpFocused(false)}
+                          keyboardType="number-pad"
+                          textContentType="oneTimeCode"
+                          autoComplete="sms-otp"
+                          importantForAutofill="yes"
+                          maxLength={OTP_LENGTH}
+                          caretHidden
+                          autoFocus
+                          showSoftInputOnFocus={true}
+                          selectionColor="transparent"
+                          underlineColorAndroid="transparent"
+                          style={styles.otpOverlayInput}
+                        />
+                      </Pressable>
+
+                      <TouchableOpacity
+                        style={[
+                          styles.primaryCta,
+                          (otpCode.length < OTP_LENGTH || verifying) && styles.ctaDisabled,
+                        ]}
+                        activeOpacity={0.86}
+                        onPress={() => void handleVerifyOtp()}
+                        disabled={otpCode.length < OTP_LENGTH || verifying}
+                      >
+                        {verifying ? (
+                          <ActivityIndicator color={OWNER_COLORS.executiveDeep} />
+                        ) : (
+                          <Text style={styles.primaryCtaText}>{copy.otpStep.verifyAndContinue}</Text>
+                        )}
+                      </TouchableOpacity>
+
+                      <View style={styles.otpFooterActions}>
+                        {resendSeconds > 0 ? (
+                          <Text style={styles.resendTimerText}>
+                            {copy.otpStep.resendAvailableIn} {resendSeconds}
+                            {copy.otpStep.secondsSuffix}
+                          </Text>
+                        ) : (
+                          <View style={styles.resendRow}>
+                            <TouchableOpacity
+                              onPress={() => void handleSendOtp(activeChannel)}
+                              disabled={isSending || verifying}
+                            >
+                              <Text style={styles.resendActionText}>
+                                {copy.otpStep.resendSms}
+                              </Text>
+                            </TouchableOpacity>
+                            <Text style={styles.resendDot}>·</Text>
+                            <TouchableOpacity
+                              onPress={() => void handleSendOtp('whatsapp')}
+                              disabled={isSending || verifying}
+                            >
+                              <Text style={styles.resendActionText}>
+                                {copy.otpStep.tryWhatsappInstead}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
+                      </View>
+                    </>
+                  )}
                 </View>
               ) : null}
 
@@ -1392,6 +1595,47 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: OWNER_COLORS.executiveText,
+  },
+  whatsappReverseCard: {
+    gap: 14,
+  },
+  whatsappReverseHint: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: OWNER_COLORS.executiveMuted,
+  },
+  whatsappCodePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
+    backgroundColor: OWNER_COLORS.executiveSurface,
+    borderWidth: 1,
+    borderColor: 'rgba(37, 211, 102, 0.28)',
+  },
+  whatsappCodeLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: OWNER_COLORS.executiveMuted,
+  },
+  whatsappCodeValue: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    color: WHATSAPP_ACCENT,
+  },
+  whatsappWaitingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  whatsappWaitingText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: WHATSAPP_ACCENT,
   },
   languagePillRow: {
     marginTop: 22,

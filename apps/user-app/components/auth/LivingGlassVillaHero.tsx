@@ -261,8 +261,7 @@ const CoastalSeabird = React.memo(function CoastalSeabird({
   width,
   horizonY,
   ambientCycle,
-  keyboardCompactProgress,
-  pinnedHeight,
+  cameraFramingSV,
   color,
 }: {
   wingPath: ReturnType<typeof Skia.PathBuilder.Make> extends { build: () => infer P } ? P : never;
@@ -270,25 +269,26 @@ const CoastalSeabird = React.memo(function CoastalSeabird({
   width: number;
   horizonY: number;
   ambientCycle: SharedValue<number>;
-  keyboardCompactProgress: SharedValue<number>;
-  pinnedHeight: number;
+  cameraFramingSV: SharedValue<readonly [number, number]>;
   color: string;
 }) {
   const transform = useDerivedValue(() => {
     const t = (ambientCycle.value + config.phaseOffset) % 1;
     const x = -24 + t * (width + 48);
     const bob = Math.sin(t * Math.PI * 4) * 5;
-    const shiftY = -keyboardCompactProgress.value * pinnedHeight * 0.09;
-    const y = horizonY * config.yRatio + bob + shiftY;
+    const [shiftY, cameraScale] = cameraFramingSV.value;
+    const scaledAltitudeY = horizonY + shiftY - horizonY * (1 - config.yRatio) * cameraScale;
+    const y = scaledAltitudeY + bob;
     // Strictly positive [0.46, 1.00] — NEVER crosses 0 or flips upside down (zero flashing!)
     const wingScaleY = 0.73 + Math.sin(t * Math.PI * 2 * config.wingFreq) * 0.27;
+    const birdScale = config.scale * (0.85 + 0.15 * cameraScale);
     return [
       { translateX: x },
       { translateY: y },
-      { scaleX: config.scale },
-      { scaleY: config.scale * wingScaleY },
+      { scaleX: birdScale },
+      { scaleY: birdScale * wingScaleY },
     ];
-  }, [width, horizonY, pinnedHeight, config]);
+  }, [width, horizonY, config, cameraFramingSV]);
 
   const opacity = useDerivedValue(() => {
     const t = (ambientCycle.value + config.phaseOffset) % 1;
@@ -362,6 +362,7 @@ export const LivingGlassVillaHero = React.memo(function LivingGlassVillaHero({
 }: LivingGlassVillaHeroProps) {
   const {
     metrics,
+    touchStageTopY,
     activeStepIndex,
     otpDigitCountSV,
     actProgress,
@@ -372,6 +373,7 @@ export const LivingGlassVillaHero = React.memo(function LivingGlassVillaHero({
     ambientCycle,
     keyboardCompactProgress,
     residualFormLiftY,
+    cameraTargetLiftSV,
     dockRectSV,
     dockGlassOpacitySV,
     panX,
@@ -380,10 +382,13 @@ export const LivingGlassVillaHero = React.memo(function LivingGlassVillaHero({
     ripples,
   } = controller;
 
-  const { width, pinnedHeight, horizonRatio, horizonY } = metrics;
+  const { width, pinnedHeight, horizonRatio, horizonY, topInset } = metrics;
   const clampedStep = Math.min(3, Math.max(0, activeStepIndex));
   const palette = (isDark ? DARK_COASTAL_PALETTES : LIGHT_COASTAL_PALETTES)[clampedStep];
   const isDarkNum = isDark ? 1.0 : 0.0;
+
+  const villaScaleUnit = Math.min(width * 0.86, 368) / 340;
+  const villaBaseHeightPx = 138 * villaScaleUnit;
 
   const coastalEffect = useMemo(() => getCoastalWorldEffect(), []);
   const geometry = useMemo(
@@ -400,12 +405,52 @@ export const LivingGlassVillaHero = React.memo(function LivingGlassVillaHero({
     return b.build();
   }, []);
 
+  // Dynamic UI-thread smart camera framing [shiftY, cameraScale]:
+  // Smoothly zooms out (~0.76x-0.82x) and pans proportionally so the villa, birds,
+  // and infinity-pool reflection stay balanced cleanly between header and lifted dock.
+  const cameraFramingSV = useDerivedValue<readonly [number, number]>(
+    () => {
+      const compact = keyboardCompactProgress.value;
+      if (compact <= 0.0005) {
+        return [0, 1];
+      }
+      const headerBottom = Math.max(touchStageTopY.value, topInset + 52);
+      const dr = dockRectSV.value;
+      const restingDockTop = dr[1] > headerBottom + 80 ? dr[1] : pinnedHeight * 0.56;
+      const targetLift = Math.max(cameraTargetLiftSV.value, residualFormLiftY.value);
+      const effectiveLift = targetLift > 12 ? targetLift : pinnedHeight * 0.28;
+      const liftedDockTop = Math.max(headerBottom + 108, restingDockTop - effectiveLift);
+      const availH = Math.max(108, liftedDockTop - headerBottom);
+
+      const waterStrip = Math.min(36, Math.max(20, availH * 0.17));
+      const skyMargin = Math.min(22, Math.max(10, availH * 0.10));
+      const desiredVillaH = Math.max(74, availH - waterStrip - skyMargin);
+      const rawScale = desiredVillaH / Math.max(villaBaseHeightPx, 1);
+      const targetScale = Math.min(0.82, Math.max(0.75, rawScale));
+
+      const minHorizonY = headerBottom + skyMargin + villaBaseHeightPx * targetScale;
+      const maxHorizonY = liftedDockTop - waterStrip;
+      const targetHorizonY =
+        minHorizonY <= maxHorizonY ? minHorizonY * 0.48 + maxHorizonY * 0.52 : maxHorizonY;
+
+      const clampedTargetHorizonY = Math.min(
+        horizonY - pinnedHeight * 0.06,
+        Math.max(headerBottom + 72, targetHorizonY)
+      );
+
+      const shiftY = (clampedTargetHorizonY - horizonY) * compact;
+      const scale = 1 + (targetScale - 1) * compact;
+      return [shiftY, scale];
+    },
+    [width, pinnedHeight, horizonY, topInset, villaBaseHeightPx]
+  );
+
   // 100% UI-thread GPU shader uniforms — zero JS bridge work per frame at 120Hz!
   const shaderUniforms = useDerivedValue(
     () => {
       const compact = keyboardCompactProgress.value;
-      const dynamicHorizon =
-        horizonRatio - compact * 0.09 + (panY.value * 4.5) / pinnedHeight;
+      const [shiftY, cameraScale] = cameraFramingSV.value;
+      const dynamicHorizon = horizonRatio + (shiftY + panY.value * 4.5) / pinnedHeight;
       const dr = dockRectSV.value;
       const liftedDockY = dr[1] - residualFormLiftY.value;
       return {
@@ -418,6 +463,7 @@ export const LivingGlassVillaHero = React.memo(function LivingGlassVillaHero({
         uOtpGlow: otpGlowProgress.value,
         uOtpDigits: otpDigitCountSV.value,
         uCompact: compact,
+        uSceneScale: cameraScale,
         uAmbient: ambientCycle.value,
         uPulse: tapPulse.value,
         uDockRect: [dr[0], liftedDockY, dr[2], dr[3]],
@@ -427,26 +473,26 @@ export const LivingGlassVillaHero = React.memo(function LivingGlassVillaHero({
     [width, pinnedHeight, horizonRatio, isDarkNum]
   );
 
-  // Pass 2: Far coastal headlands parallax (0.35x horizontal depth, locked vertically to horizon)
+  // Pass 2: Far coastal headlands parallax (0.35x horizontal depth, cohesive lens scale anchored to horizon)
   const farHillsTransform = useDerivedValue(() => {
-    const shiftY = -keyboardCompactProgress.value * pinnedHeight * 0.09;
+    const [shiftY, cameraScale] = cameraFramingSV.value;
+    const hillsScale = 1 + (cameraScale - 1) * 0.85;
     return [
       { translateX: panX.value * 5 },
       { translateY: shiftY + panY.value * 4.5 },
+      { scale: hillsScale },
     ];
-  }, [pinnedHeight]);
+  }, []);
 
   // Pass 3: Unified Panoramic Coastal Villa + Locked Cypresses & Palm (1.0x focal plane)
   const villaTransform = useDerivedValue(() => {
-    const compact = keyboardCompactProgress.value;
-    const shiftY = -compact * pinnedHeight * 0.09;
-    const scale = interpolate(compact, [0, 1], [1, 0.88]);
+    const [shiftY, cameraScale] = cameraFramingSV.value;
     return [
       { translateX: panX.value * 11 },
       { translateY: shiftY + panY.value * 4.5 },
-      { scale },
+      { scale: cameraScale },
     ];
-  }, [pinnedHeight]);
+  }, []);
 
   // Local root-only botanical sea-breeze rotation (nested inside villaTransform -> zero drift!)
   const leftSwayTransform = useDerivedValue(() => {
@@ -505,7 +551,7 @@ export const LivingGlassVillaHero = React.memo(function LivingGlassVillaHero({
         </Fill>
 
         {/* ===== PASS 2: FAR COASTAL HEADLANDS & DISTANT MISTY HORIZON (0.35x PARALLAX) ===== */}
-        <Group transform={farHillsTransform}>
+        <Group origin={{ x: geometry.centerX, y: geometry.horizonY }} transform={farHillsTransform}>
           <Path path={geometry.farHillsPath} style="fill">
             <SkiaLinearGradient
               start={vec(width * 0.5, horizonY - 76)}
@@ -547,8 +593,7 @@ export const LivingGlassVillaHero = React.memo(function LivingGlassVillaHero({
               width={width}
               horizonY={horizonY}
               ambientCycle={ambientCycle}
-              keyboardCompactProgress={keyboardCompactProgress}
-              pinnedHeight={pinnedHeight}
+              cameraFramingSV={cameraFramingSV}
               color={palette.birdColor}
             />
           ))}

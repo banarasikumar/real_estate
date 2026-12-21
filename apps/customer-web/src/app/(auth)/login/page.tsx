@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { signInWithEmail } from "@repo/api";
 import { useRouter } from "next/navigation";
+import { PhoneOtpAuthForm } from "../../../components/auth/PhoneOtpAuthForm";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -45,6 +46,18 @@ export default function LoginPage() {
           <p className="text-sm text-[#3E484B] dark:text-[#97A8AE] mt-1">
             Sign in to view saved residences, tours, and advisor chats.
           </p>
+        </div>
+
+        <div className="mb-5">
+          <PhoneOtpAuthForm mode="login" />
+        </div>
+
+        <div className="relative my-5 flex items-center">
+          <div className="flex-grow border-t border-[#E4DDD2] dark:border-[#2A393F]" />
+          <span className="mx-3 text-[11px] font-bold uppercase tracking-widest text-[#5E6668] dark:text-[#97A8AE]">
+            Or with Email
+          </span>
+          <div className="flex-grow border-t border-[#E4DDD2] dark:border-[#2A393F]" />
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

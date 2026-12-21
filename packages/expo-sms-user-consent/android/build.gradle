@@ -1,0 +1,28 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+def packageJson = new groovy.json.JsonSlurper().parse(file('../package.json'))
+def playServicesAuthPhoneVersion = rootProject.ext.has('playServicesAuthPhoneVersion')
+  ? rootProject.ext.get('playServicesAuthPhoneVersion')
+  : '18.1.0'
+
+group = 'expo.modules.smsuserconsent'
+version = packageJson.version
+
+android {
+  namespace "expo.modules.smsuserconsent"
+  defaultConfig {
+    versionCode 1
+    versionName packageJson.version
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation "com.google.android.gms:play-services-auth-api-phone:$playServicesAuthPhoneVersion"
+  implementation "androidx.core:core-ktx:1.13.1"
+}

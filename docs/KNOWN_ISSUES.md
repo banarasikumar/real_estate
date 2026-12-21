@@ -9,11 +9,11 @@ This tracker records active operational action items, resolved stabilization iss
 
 ## Active Action Items
 
-### 1. Apply Migrations `00000000000016`–`00000000000020` on Target Supabase
-- **Severity**: High (Production Database Deployment)
-- **Context**: `supabase/migrations/00000000000016_property_rich_media_and_pdp_v2.sql` adds `property_media` rich media columns (`media_kind`, `thumbnail_url`, `room_category`, `duration_sec`, `caption`), India PDP v2 columns on `properties`, and the `property_videos` storage bucket. `00000000000017_saved_collections.sql` adds `saved_collections` and `saved_collection_items`. `00000000000018_phone_auth_profile_sync.sql` updates `public.handle_new_user()` so Phone/WhatsApp OTP signups sync `auth.users.phone` into `profiles.phone_number`. `00000000000019_phone_change_profile_sync.sql` adds `public.handle_user_phone_updated()` and self-insert RLS on `profiles`. `00000000000020_property_filter_attributes.sql` adds structured Rent & Sale Pro Filter columns (`amenities`, `pet_policy`, `space_type`, `available_from`, `parking_spaces`, `year_built`, `zero_brokerage`, `short_term_lease`, `special_offer`) plus GIN/B-tree indexes. Additionally, Supabase Dashboard Phone Auth (SMS / WhatsApp provider or Test Phone Numbers for development) must be configured for mobile OTP sign-in.
+### 1. StartMessaging & WhatsApp OTP Secrets on Target Supabase
+- **Severity**: High (Production Auth Deployment)
+- **Context**: Migrations `00000000000016`–`00000000000021` are applied on `bidoztekidogxiljrcmy`, Supabase Auth `[auth.hook.send_sms]` is wired to `send-sms-otp`, and StartMessaging (`SMS_PROVIDER=startmessaging`) is configured as the active SMS OTP dispatcher. `sendViaMetaWhatsAppCloud` in `send-sms-otp` and SMS/WhatsApp selectors across `user-app`, `owner-app`, and `customer-web` (`PhoneOtpAuthForm.tsx`) are implemented.
 - **Workarounds in Place**: [`packages/api/src/properties.ts`](../packages/api/src/properties.ts) catches PostgreSQL `42703` undefined-column errors, [`packages/api/src/collections.ts`](../packages/api/src/collections.ts) / `savedCollectionsStore.ts` catch `42P01`/`PGRST205` missing-table errors with local device persistence fallback, and `user-app` / `owner-app` save `full_name` & `phone_number` after OTP verification via `updateUserProfile` / `saveUserProfile`.
-- **Action Required**: Run `npm run db:push` against your target Supabase project and configure Supabase Auth Phone provider (or Test Phone Numbers for dev) before enabling 4-tier video/360° uploads, PDP v2 fields, cloud-synced saved collections, structured Pro Filter attributes, and Phone/WhatsApp OTP login in production.
+- **Action Required**: Keep `STARTMESSAGING_API_KEY` (`sm_live_...`) configured on Supabase Edge Functions for SMS OTP delivery, and configure Meta Cloud API secrets (`WHATSAPP_PROVIDER=meta`, `META_WHATSAPP_ACCESS_TOKEN`, `META_WHATSAPP_PHONE_NUMBER_ID`, `META_WHATSAPP_OTP_TEMPLATE_NAME`) on Supabase for WhatsApp OTP delivery.
 
 ### 2. Credential Rotation Reminder (Post-Cleanup)
 - **Severity**: High (Operational Security)

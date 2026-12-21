@@ -91,8 +91,10 @@ real_estate/
 │   ├── config.toml                 # Supabase CLI config
 │   ├── functions/
 │   │   ├── match-saved-searches/   # Deno Edge Function (saved search filter + polygon matching)
-│   │   └── send-sms-otp/           # Deno Send SMS Hook (HMAC-verified SMS/WhatsApp/Voice OTP dispatch)
-│   └── migrations/                 # 21 SQL migrations (00000000000000 .. 00000000000020)
+│   │   ├── send-sms-otp/           # Deno Send SMS Hook (HMAC-verified StartMessaging/Twilio/MSG91/Fast2SMS SMS, Meta Cloud API/Twilio WhatsApp, Voice OTP)
+│   │   ├── whatsapp-auth/          # Deno Reverse WhatsApp challenge issuer & Supabase session/phone-change exchanger
+│   │   └── whatsapp-webhook/       # Deno Meta WhatsApp Cloud API webhook receiver (GET verification + POST inbound messages/auth challenges -> whatsapp_webhook_events)
+│   └── migrations/                 # 24 SQL migrations (00000000000000 .. 00000000000023)
 ├── docs/                           # Architecture, DB schema, known issues, quotation PDF
 ├── .replit / replit.nix            # Replit multi-port dev runtime (Node.js 20)
 ├── turbo.json                      # Turborepo task graph (build, type-check, lint, dev)

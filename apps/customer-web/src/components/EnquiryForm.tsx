@@ -13,7 +13,7 @@ export default function EnquiryForm({ propertyId, ownerId }: EnquiryFormProps) {
   const { session } = useAuth();
   const [name, setName] = useState(session?.user?.user_metadata?.full_name || "");
   const [email, setEmail] = useState(session?.user?.email || "");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(session?.user?.phone || "");
   const [message, setMessage] = useState("");
   
   const [loading, setLoading] = useState(false);

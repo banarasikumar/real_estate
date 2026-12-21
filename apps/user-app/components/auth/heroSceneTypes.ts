@@ -51,6 +51,8 @@ export interface LivingHeroController {
   keyboardCompactProgress: DerivedValue<number>;
   /** Exact UI-thread vertical lift offset (px) for iOS / adjustPan keyboard positioning. */
   residualFormLiftY: DerivedValue<number>;
+  /** Target open-state dock lift (px) preserved across close transition so camera zoom/pan reverses smoothly. */
+  cameraTargetLiftSV: DerivedValue<number>;
   /** Screen-space [x, y, width, height] of the active LiquidGlassDock for GPU optical glass refraction. */
   dockRectSV: DerivedValue<readonly [number, number, number, number]>;
   /** Smooth 0..1 visibility of the GPU Liquid Glass lens (dips cleanly during horizontal step slides). */

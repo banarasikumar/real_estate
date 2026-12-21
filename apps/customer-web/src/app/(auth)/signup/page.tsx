@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { signUpWithEmail } from "@repo/api";
+import { PhoneOtpAuthForm } from "../../../components/auth/PhoneOtpAuthForm";
 
 export default function SignupPage() {
   const [email, setEmail] = useState("");
@@ -46,6 +47,18 @@ export default function SignupPage() {
           <p className="text-sm text-[#3E484B] dark:text-[#97A8AE] mt-1">
             Save luxury listings, schedule private viewings, and chat directly.
           </p>
+        </div>
+
+        <div className="mb-5">
+          <PhoneOtpAuthForm mode="signup" />
+        </div>
+
+        <div className="relative my-5 flex items-center">
+          <div className="flex-grow border-t border-[#E4DDD2] dark:border-[#2A393F]" />
+          <span className="mx-3 text-[11px] font-bold uppercase tracking-widest text-[#5E6668] dark:text-[#97A8AE]">
+            Or with Email
+          </span>
+          <div className="flex-grow border-t border-[#E4DDD2] dark:border-[#2A393F]" />
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -31,8 +31,10 @@ export interface UseLivingHeroControllerOptions {
   stepIndex: number;
   /** Number of OTP digits currently entered (0..6) for live bay-by-bay pavilion illumination. */
   otpDigitCount: number;
-  /** Manual lift (0 on Android adjustResize where flex: 1 already sits above keyboard; animated on iOS/adjustPan). */
+  /** Manual lift for unified UI-thread dock glide above the keyboard. */
   manualKeyboardLift: SharedValue<number>;
+  /** Preserved target lift height (px) while keyboard opens/closes so camera framing tracks smoothly. */
+  cameraTargetLift?: SharedValue<number>;
   /** Smooth 0..1 keyboard visibility progress driving graceful pavilion tuck & tap-to-dismiss. */
   keyboardScrimProgress: SharedValue<number>;
   /** Smooth 0..1 step slide progress (1 = settled) so the GPU Liquid Glass lens cross-dissolves cleanly on slide. */
@@ -57,6 +59,7 @@ export function useLivingHeroController({
   stepIndex,
   otpDigitCount,
   manualKeyboardLift,
+  cameraTargetLift,
   keyboardScrimProgress,
   stepTransitionProgress,
   dockShakeX,
@@ -183,6 +186,9 @@ export function useLivingHeroController({
 
   const residualFormLiftY = useDerivedValue(() => manualKeyboardLift.value);
   const keyboardCompactProgress = useDerivedValue(() => keyboardScrimProgress.value);
+  const cameraTargetLiftSV = useDerivedValue(() =>
+    cameraTargetLift ? Math.max(cameraTargetLift.value, manualKeyboardLift.value) : manualKeyboardLift.value
+  );
 
   // Screen-space [x, y, width, height] of the active LiquidGlassDock for 0-FBO GPU Liquid Glass refraction
   const dockRectRawSV = useSharedValue<readonly [number, number, number, number]>([0, 0, 0, 0]);
@@ -422,6 +428,7 @@ export function useLivingHeroController({
       ambientCycle,
       keyboardCompactProgress,
       residualFormLiftY,
+      cameraTargetLiftSV,
       dockRectSV,
       dockGlassOpacitySV,
       panX,
@@ -448,6 +455,7 @@ export function useLivingHeroController({
       ambientCycle,
       keyboardCompactProgress,
       residualFormLiftY,
+      cameraTargetLiftSV,
       dockRectSV,
       dockGlassOpacitySV,
       panX,

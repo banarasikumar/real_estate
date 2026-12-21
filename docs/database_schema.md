@@ -1,14 +1,14 @@
 # Database Schema & Backend Reference (Supabase / PostgreSQL)
 
-> **Last Updated**: December 19, 2026  
-> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000020`  
+> **Last Updated**: December 20, 2026  
+> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000021`  
 > **Related Docs**: [System Architecture](./system_architecture.md) · [PROJECT_STATUS](../PROJECT_STATUS.md)
 
 The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Functions) with Row Level Security (RLS) enforced at the database layer across all roles (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`).
 
 ---
 
-## 1. Migration Index (21 Migrations)
+## 1. Migration Index (22 Migrations)
 
 | Migration File | Summary of Changes |
 |---|---|
@@ -33,6 +33,7 @@ The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Fu
 | `00000000000018_phone_auth_profile_sync.sql` | Updates `public.handle_new_user()` trigger to sync `auth.users.phone` into `profiles.phone_number` on signup with idempotent `ON CONFLICT (id) DO UPDATE` |
 | `00000000000019_phone_change_profile_sync.sql` | Adds `public.handle_user_phone_updated()` `AFTER UPDATE OF phone` trigger on `auth.users` to keep `profiles.phone_number` synced on `phone_change` OTP, plus self-`INSERT` RLS policy on `profiles` |
 | `00000000000020_property_filter_attributes.sql` | Adds structured Rent & Sale Pro Filter columns on `properties` (`amenities`, `pet_policy`, `space_type`, `available_from`, `parking_spaces`, `year_built`, `zero_brokerage`, `short_term_lease`, `special_offer`), check constraints, and GIN/B-tree filter indexes |
+| `00000000000021_phone_email_verification_bridge.sql` | Adds `public.phone_email_consumed_tokens` replay-protection table (`service_role` only) and `public.find_auth_user_by_phone(TEXT)` `SECURITY DEFINER` lookup RPC for `verify-phone-email-otp` |
 
 ---
 
@@ -108,11 +109,27 @@ Core listings table (supports standalone listings, multi-unit towers, child unit
 | `public.get_owner_dashboard_stats(p_owner_id UUID, p_days INT)` | Returns JSON KPIs (`total_views`, `unique_viewers`, `total_saves`, `total_enquiries`, `conversion_rate`, `views_change_pct`), daily `time_series`, 5-stage `funnel`, `top_properties`, and `market_comparison` |
 | `public.get_property_recommendations(p_user_id UUID, p_limit INT, p_city TEXT)` | Hybrid recommender combining **40% Collaborative Filtering** (peer views), **40% Content Similarity** (price band, property type, city), and **20% Popularity** (or 70% Content / 30% Popularity when no peer history exists; popularity fallback for cold start) |
 | `public.get_inbox_bootstrap(p_msg_limit INT)` | Single-round-trip `SECURITY INVOKER` RPC returning all participant conversations, unread counts, and the latest chronological message tails (`has_more`) |
+| `public.find_auth_user_by_phone(p_phone TEXT)` | `SECURITY DEFINER` (`service_role` only) O(1) lookup of active `auth.users` rows by E.164 phone (with or without leading `+`) |
 
 ### Deno Edge Function: `match-saved-searches`
 - **Path**: [`supabase/functions/match-saved-searches/index.ts`](../supabase/functions/match-saved-searches/index.ts)
 - **Trigger**: `properties` `INSERT` and `UPDATE` webhook payloads.
 - **Behavior**: Evaluates listing attributes against saved `filters`, applies Jordan-curve ray-casting (`isPointInRing`) against GeoJSON / coordinate array boundaries, writes `notifications`, increments `new_matches_count`, and dispatches Expo Push notifications.
+
+### Deno Edge Function: `send-sms-otp`
+- **Path**: [`supabase/functions/send-sms-otp/index.ts`](../supabase/functions/send-sms-otp/index.ts)
+- **Trigger**: Supabase Auth `[auth.hook.send_sms]` webhook (Standard Webhooks HMAC-SHA256 verified via `SEND_SMS_HOOK_SECRET`).
+- **Behavior**: Dispatches 6-digit OTPs via StartMessaging (`POST https://api.startmessaging.com/otp/send`), MSG91, Twilio, or Fast2SMS for SMS, via Meta WhatsApp Cloud API (`sendViaMetaWhatsAppCloud`) or Twilio for WhatsApp (`channel: 'whatsapp'`), and via Twilio Voice for voice fallback.
+
+### Deno Edge Function: `whatsapp-webhook`
+- **Path**: [`supabase/functions/whatsapp-webhook/index.ts`](../supabase/functions/whatsapp-webhook/index.ts)
+- **Trigger**: Meta WhatsApp Cloud API Webhook (`GET` `hub.challenge` verification via `META_WHATSAPP_WEBHOOK_VERIFY_TOKEN` and `POST` incoming `messages` / `statuses` events, verified via `META_APP_SECRET` / `X-Hub-Signature-256`).
+- **Behavior**: Persists incoming WhatsApp user messages (deduplicated on `meta_message_id`) and delivery status updates into `public.whatsapp_webhook_events`, matches reverse WhatsApp verification tokens (`ABODE-...`) in `public.whatsapp_auth_challenges`, and sends a free 24h-window confirmation reply.
+
+### Deno Edge Function: `whatsapp-auth`
+- **Path**: [`supabase/functions/whatsapp-auth/index.ts`](../supabase/functions/whatsapp-auth/index.ts)
+- **Trigger**: Client apps (`@repo/api` `startWhatsappVerification` / `pollWhatsappVerification`) for reverse WhatsApp sign-in and `phone_change` verification.
+- **Behavior**: Issues single-use 5-minute `whatsapp_auth_challenges` (`wa.me` deep link) and exchanges Meta-webhook-verified challenges for a Supabase Auth session (`signin`) or verified phone update (`phone_change`).
 
 ---
 

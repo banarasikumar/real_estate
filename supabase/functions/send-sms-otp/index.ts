@@ -19,11 +19,12 @@ const corsHeaders = {
 };
 
 const WEBHOOK_TOLERANCE_SECONDS = 300;
-const APP_BRAND_NAME = 'Real Estate';
+const APP_BRAND_NAME = 'AbodeMe';
 
 type OtpChannel = 'sms' | 'whatsapp' | 'call';
 
 interface SendSmsHookPayload {
+  channel?: string;
   user?: {
     id?: string;
     phone?: string;
@@ -39,7 +40,7 @@ interface SendSmsHookPayload {
 }
 
 interface ProviderDispatchResult {
-  provider: 'twilio' | 'msg91' | 'fast2sms';
+  provider: 'startmessaging' | 'meta_whatsapp' | 'twilio' | 'msg91' | 'fast2sms';
   channel: OtpChannel;
   messageId?: string;
 }
@@ -317,25 +318,49 @@ async function sendViaMsg91(phoneE164: string, otp: string): Promise<ProviderDis
   }
 
   const mobileDigits = phoneE164.replace(/^\+/, '');
-  const res = await fetch('https://control.msg91.com/api/v5/otp', {
-    method: 'POST',
-    headers: {
-      authkey: authKey,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({
-      template_id: templateId,
-      mobile: mobileDigits,
-      otp,
-      otp_expiry: 10,
-    }),
-  });
+  const endpoint = new URL('https://control.msg91.com/api/v5/otp');
+  endpoint.searchParams.set('template_id', templateId);
+  endpoint.searchParams.set('mobile', mobileDigits);
+  endpoint.searchParams.set('otp', otp);
+  endpoint.searchParams.set('otp_length', String(otp.length || 6));
+  endpoint.searchParams.set('otp_expiry', '5');
+  endpoint.searchParams.set('realTimeResponse', '1');
 
-  const resData = await res.json().catch(() => ({} as Record<string, unknown>));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  let res: Response;
+  try {
+    res = await fetch(endpoint.toString(), {
+      method: 'POST',
+      headers: {
+        authkey: authKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({}),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Network error';
+    throw new HookHttpError(502, 'msg91_send_failed', `MSG91 request failed: ${detail}`);
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const resData = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok || resData?.type === 'error') {
     const detail =
-      typeof resData?.message === 'string' ? resData.message : `HTTP ${res.status}`;
+      typeof resData?.message === 'string' && resData.message
+        ? resData.message
+        : `HTTP ${res.status}`;
+    const lowerDetail = detail.toLowerCase();
+
+    if (res.status === 429 || lowerDetail.includes('rate limit') || lowerDetail.includes('limit exceed')) {
+      throw new HookHttpError(429, 'rate_limited', `MSG91 rate limit exceeded: ${detail}`);
+    }
+    if (res.status === 401 || res.status === 403 || lowerDetail.includes('authkey') || lowerDetail.includes('authentication')) {
+      throw new HookHttpError(500, 'msg91_auth_failed', `MSG91 authentication failed: ${detail}`);
+    }
     throw new HookHttpError(502, 'msg91_send_failed', `MSG91 SMS dispatch failed: ${detail}`);
   }
 
@@ -392,6 +417,323 @@ async function sendViaFast2Sms(phoneE164: string, otp: string): Promise<Provider
     provider: 'fast2sms',
     channel: 'sms',
     messageId: typeof resData?.request_id === 'string' ? resData.request_id : undefined,
+  };
+}
+
+async function sendViaStartMessaging(
+  phoneE164: string,
+  otp: string
+): Promise<ProviderDispatchResult> {
+  const apiKey = Deno.env.get('STARTMESSAGING_API_KEY')?.trim();
+  if (!apiKey) {
+    throw new HookHttpError(
+      500,
+      'startmessaging_not_configured',
+      'STARTMESSAGING_API_KEY is not configured.'
+    );
+  }
+
+  if (!/^\+91[6-9]\d{9}$/.test(phoneE164)) {
+    throw new HookHttpError(
+      400,
+      'invalid_phone',
+      'StartMessaging supports valid Indian (+91) 10-digit mobile numbers.'
+    );
+  }
+
+  const templateId = Deno.env.get('STARTMESSAGING_TEMPLATE_ID')?.trim();
+  const appHash = Deno.env.get('STARTMESSAGING_APP_HASH')?.trim();
+  const webOtpDomain = Deno.env.get('WEBOTP_DOMAIN')?.trim();
+
+  const variables: Record<string, string> = { otp };
+  if (appHash) {
+    variables.appHash = appHash;
+  }
+  if (webOtpDomain) {
+    variables.domain = webOtpDomain;
+    variables.webOtpTag = `@${webOtpDomain} #${otp}`;
+  }
+
+  const requestBody: Record<string, unknown> = {
+    phoneNumber: phoneE164,
+    variables,
+    ...(templateId ? { templateId } : {}),
+  };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  let res: Response;
+  try {
+    res = await fetch('https://api.startmessaging.com/otp/send', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-API-Key': apiKey,
+      },
+      body: JSON.stringify(requestBody),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Network error';
+    throw new HookHttpError(
+      502,
+      'startmessaging_send_failed',
+      `StartMessaging request failed: ${detail}`
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const resData = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const errObj =
+    resData?.error && typeof resData.error === 'object'
+      ? (resData.error as Record<string, unknown>)
+      : undefined;
+
+  if (!res.ok || resData?.success === false || errObj) {
+    const errCode = typeof errObj?.code === 'string' ? errObj.code.toUpperCase() : '';
+    const rawMsg = errObj?.message ?? resData?.message;
+    const detail =
+      typeof rawMsg === 'string' && rawMsg
+        ? rawMsg
+        : Array.isArray(rawMsg)
+          ? rawMsg.join(', ')
+          : `HTTP ${res.status}`;
+
+    if (res.status === 429 || errCode === 'RATE_LIMIT_EXCEEDED') {
+      throw new HookHttpError(
+        429,
+        'rate_limited',
+        `StartMessaging rate limit exceeded: ${detail}`
+      );
+    }
+    if (res.status === 401 || res.status === 403 || errCode === 'UNAUTHORIZED') {
+      throw new HookHttpError(
+        500,
+        'startmessaging_auth_failed',
+        `StartMessaging authentication failed: ${detail}`
+      );
+    }
+    if (errCode === 'VALIDATION_ERROR') {
+      throw new HookHttpError(
+        400,
+        'invalid_phone',
+        `StartMessaging validation error: ${detail}`
+      );
+    }
+    throw new HookHttpError(
+      502,
+      'startmessaging_send_failed',
+      `StartMessaging SMS dispatch failed (${errCode || res.status}): ${detail}`
+    );
+  }
+
+  const dataObj =
+    resData?.data && typeof resData.data === 'object'
+      ? (resData.data as Record<string, unknown>)
+      : undefined;
+  const messageId =
+    typeof dataObj?.messageId === 'string'
+      ? dataObj.messageId
+      : typeof dataObj?.otpRequestId === 'string'
+        ? dataObj.otpRequestId
+        : typeof resData?.requestId === 'string'
+          ? resData.requestId
+          : undefined;
+
+  return {
+    provider: 'startmessaging',
+    channel: 'sms',
+    messageId,
+  };
+}
+
+function hasMetaWhatsAppConfig(): boolean {
+  return Boolean(
+    Deno.env.get('META_WHATSAPP_ACCESS_TOKEN')?.trim() &&
+      Deno.env.get('META_WHATSAPP_PHONE_NUMBER_ID')?.trim() &&
+      Deno.env.get('META_WHATSAPP_OTP_TEMPLATE_NAME')?.trim()
+  );
+}
+
+async function postMetaWhatsAppTemplate(
+  endpoint: string,
+  accessToken: string,
+  toDigits: string,
+  templateName: string,
+  templateLang: string,
+  otp: string,
+  includeButtonParam: boolean
+): Promise<{ status: number; ok: boolean; data: Record<string, unknown> }> {
+  const components: Array<Record<string, unknown>> = [
+    {
+      type: 'body',
+      parameters: [{ type: 'text', text: otp }],
+    },
+  ];
+  if (includeButtonParam) {
+    components.push({
+      type: 'button',
+      sub_type: 'url',
+      index: '0',
+      parameters: [{ type: 'text', text: otp }],
+    });
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: toDigits,
+        type: 'template',
+        template: {
+          name: templateName,
+          language: {
+            code: templateLang,
+          },
+          components,
+        },
+      }),
+      signal: controller.signal,
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return { status: res.status, ok: res.ok, data };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Network error';
+    throw new HookHttpError(
+      502,
+      'whatsapp_send_failed',
+      `Meta WhatsApp Cloud API request failed: ${detail}`
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendViaMetaWhatsAppCloud(
+  phoneE164: string,
+  otp: string
+): Promise<ProviderDispatchResult> {
+  const accessToken = Deno.env.get('META_WHATSAPP_ACCESS_TOKEN')?.trim();
+  const phoneNumberId = Deno.env.get('META_WHATSAPP_PHONE_NUMBER_ID')?.trim();
+  const templateName = Deno.env.get('META_WHATSAPP_OTP_TEMPLATE_NAME')?.trim();
+  const templateLang = Deno.env.get('META_WHATSAPP_TEMPLATE_LANG')?.trim() || 'en_US';
+  const apiVersion = Deno.env.get('META_WHATSAPP_API_VERSION')?.trim() || 'v21.0';
+  const includeButtonEnv = (Deno.env.get('META_WHATSAPP_INCLUDE_BUTTON_PARAM') ?? 'true')
+    .trim()
+    .toLowerCase();
+  const includeButtonParam = includeButtonEnv !== 'false' && includeButtonEnv !== '0';
+
+  if (!accessToken || !phoneNumberId || !templateName) {
+    throw new HookHttpError(
+      500,
+      'whatsapp_provider_unconfigured',
+      'Meta WhatsApp Cloud API requires META_WHATSAPP_ACCESS_TOKEN, META_WHATSAPP_PHONE_NUMBER_ID, and META_WHATSAPP_OTP_TEMPLATE_NAME.'
+    );
+  }
+
+  const endpoint = `https://graph.facebook.com/${encodeURIComponent(
+    apiVersion
+  )}/${encodeURIComponent(phoneNumberId)}/messages`;
+  const toDigits = phoneE164.replace(/^\+/, '');
+
+  let attempt = await postMetaWhatsAppTemplate(
+    endpoint,
+    accessToken,
+    toDigits,
+    templateName,
+    templateLang,
+    otp,
+    includeButtonParam
+  );
+
+  const firstErr =
+    attempt.data?.error && typeof attempt.data.error === 'object'
+      ? (attempt.data.error as Record<string, unknown>)
+      : undefined;
+  const firstCode = Number(firstErr?.code ?? 0);
+
+  // If the approved template has no dynamic button param, retry once cleanly without button component
+  if (!attempt.ok && includeButtonParam && (firstCode === 132000 || firstCode === 132012)) {
+    attempt = await postMetaWhatsAppTemplate(
+      endpoint,
+      accessToken,
+      toDigits,
+      templateName,
+      templateLang,
+      otp,
+      false
+    );
+  }
+
+  const resData = attempt.data;
+  const graphErr =
+    resData?.error && typeof resData.error === 'object'
+      ? (resData.error as Record<string, unknown>)
+      : undefined;
+
+  if (!attempt.ok || graphErr) {
+    const graphCode = Number(graphErr?.code ?? 0);
+    const detail =
+      typeof graphErr?.message === 'string' && graphErr.message
+        ? graphErr.message
+        : `HTTP ${attempt.status}`;
+
+    if (attempt.status === 401 || graphCode === 190) {
+      throw new HookHttpError(
+        500,
+        'whatsapp_auth_failed',
+        `Meta WhatsApp Cloud API access token error: ${detail}`
+      );
+    }
+    if (graphCode === 131030) {
+      throw new HookHttpError(
+        400,
+        'whatsapp_test_recipient_blocked',
+        `Meta WhatsApp test mode: recipient number is not in the allowed test list (${detail}).`
+      );
+    }
+    if (graphCode >= 132000 && graphCode <= 132016) {
+      throw new HookHttpError(
+        502,
+        'whatsapp_template_error',
+        `Meta WhatsApp template error (${graphCode}): ${detail}`
+      );
+    }
+    if (attempt.status === 429 || graphCode === 131048 || graphCode === 130429) {
+      throw new HookHttpError(
+        429,
+        'rate_limited',
+        `Meta WhatsApp rate limit exceeded: ${detail}`
+      );
+    }
+
+    throw new HookHttpError(
+      502,
+      'whatsapp_send_failed',
+      `Meta WhatsApp Cloud API dispatch failed: ${detail}`
+    );
+  }
+
+  const messages = Array.isArray(resData?.messages)
+    ? (resData.messages as Array<Record<string, unknown>>)
+    : [];
+  const messageId = typeof messages[0]?.id === 'string' ? messages[0].id : undefined;
+
+  return {
+    provider: 'meta_whatsapp',
+    channel: 'whatsapp',
+    messageId,
   };
 }
 
@@ -472,17 +814,31 @@ async function dispatchOtp(
   }
 
   if (channel === 'whatsapp') {
+    const preferredWhatsApp = Deno.env.get('WHATSAPP_PROVIDER')?.trim().toLowerCase();
+    if (preferredWhatsApp === 'meta') {
+      return await sendViaMetaWhatsAppCloud(phoneE164, otp);
+    }
+    if (preferredWhatsApp === 'twilio') {
+      return await sendViaTwilio(phoneE164, otp, 'whatsapp');
+    }
+
+    if (hasMetaWhatsAppConfig()) {
+      return await sendViaMetaWhatsAppCloud(phoneE164, otp);
+    }
     if (hasTwilioBaseConfig() && Deno.env.get('TWILIO_WHATSAPP_FROM')?.trim()) {
       return await sendViaTwilio(phoneE164, otp, 'whatsapp');
     }
     throw new HookHttpError(
       500,
       'whatsapp_provider_unconfigured',
-      'WhatsApp OTP provider is not configured. Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_WHATSAPP_FROM.'
+      'WhatsApp OTP provider is not configured. Set Meta WhatsApp Cloud API (META_WHATSAPP_ACCESS_TOKEN, META_WHATSAPP_PHONE_NUMBER_ID, META_WHATSAPP_OTP_TEMPLATE_NAME) or Twilio WhatsApp.'
     );
   }
 
   const preferredProvider = Deno.env.get('SMS_PROVIDER')?.trim().toLowerCase();
+  if (preferredProvider === 'startmessaging') {
+    return await sendViaStartMessaging(phoneE164, otp);
+  }
   if (preferredProvider === 'twilio') {
     return await sendViaTwilio(phoneE164, otp, 'sms');
   }
@@ -491,6 +847,10 @@ async function dispatchOtp(
   }
   if (preferredProvider === 'fast2sms') {
     return await sendViaFast2Sms(phoneE164, otp);
+  }
+
+  if (Deno.env.get('STARTMESSAGING_API_KEY')?.trim()) {
+    return await sendViaStartMessaging(phoneE164, otp);
   }
 
   if (hasTwilioBaseConfig() && Deno.env.get('TWILIO_FROM_NUMBER')?.trim()) {
@@ -508,7 +868,7 @@ async function dispatchOtp(
   throw new HookHttpError(
     500,
     'sms_provider_unconfigured',
-    'SMS OTP provider is not configured. Set Twilio (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER), MSG91 (MSG91_AUTH_KEY, MSG91_TEMPLATE_ID), or Fast2SMS (FAST2SMS_API_KEY).'
+    'SMS OTP provider is not configured. Set StartMessaging (STARTMESSAGING_API_KEY), Twilio (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER), MSG91 (MSG91_AUTH_KEY, MSG91_TEMPLATE_ID), or Fast2SMS (FAST2SMS_API_KEY).'
   );
 }
 
@@ -546,10 +906,13 @@ const handler = async (req: Request): Promise<Response> => {
       payload.user?.new_phone || payload.user?.phone || payload.sms?.phone || '';
     const phoneE164 = normalizeE164Phone(rawPhone);
     const otp = String(payload.sms?.otp ?? '').trim();
+    const rawTopChannel = String(payload.channel ?? '').toLowerCase();
     const rawSmsChannel = String(payload.sms?.channel ?? '').toLowerCase();
     const rawMetaChannel = String(payload.user?.user_metadata?.otp_channel ?? '').toLowerCase();
     const channel: OtpChannel =
-      rawSmsChannel === 'whatsapp' || rawMetaChannel === 'whatsapp'
+      rawTopChannel === 'whatsapp' ||
+      rawSmsChannel === 'whatsapp' ||
+      rawMetaChannel === 'whatsapp'
         ? 'whatsapp'
         : rawMetaChannel === 'call'
           ? 'call'
