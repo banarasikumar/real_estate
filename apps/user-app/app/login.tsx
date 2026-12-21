@@ -1244,7 +1244,8 @@ export default function UserLoginScreen() {
   const androidKeyboardConfirmedRef = useRef(false);
   const anyInputFocusedRef = useRef(false);
 
-  const IOS_KEYBOARD_EASING = useMemo(() => Easing.bezier(0.38, 0.7, 0.125, 1), []);
+  const KEYBOARD_OPEN_EASING = useMemo(() => Easing.bezier(0.2, 0.9, 0.25, 1), []);
+  const KEYBOARD_CLOSE_EASING = useMemo(() => Easing.bezier(0.25, 0.85, 0.3, 1), []);
 
   const computeDockLiftForKbHeight = useCallback((kbHeightFromRootBottom: number) => {
     const restingBottomGap = insetsBottomRef.current + restingBottomPaddingRef.current;
@@ -1253,8 +1254,9 @@ export default function UserLoginScreen() {
   }, []);
 
   const animateKeyboardOpenTo = useCallback(
-    (kbHeightFromRootBottom: number, durationMs = 260, isRefinement = false) => {
+    (kbHeightFromRootBottom: number, durationMs = 155, isRefinement = false) => {
       if (kbHeightFromRootBottom <= 20) return;
+
       const targetLift = computeDockLiftForKbHeight(kbHeightFromRootBottom);
       const prevTarget = activeKeyboardLiftTargetRef.current;
       const wasOpen = isKeyboardOpenRef.current;
@@ -1269,12 +1271,12 @@ export default function UserLoginScreen() {
 
       if (wasOpen && isRefinement) {
         manualKeyboardLiftSV.value = withTiming(targetLift, {
-          duration: 150,
+          duration: 85,
           easing: Easing.out(Easing.cubic),
         });
         if (keyboardScrimProgressSV.value < 0.99) {
           keyboardScrimProgressSV.value = withTiming(1, {
-            duration: 150,
+            duration: 85,
             easing: Easing.out(Easing.cubic),
           });
         }
@@ -1283,15 +1285,15 @@ export default function UserLoginScreen() {
 
       manualKeyboardLiftSV.value = withTiming(targetLift, {
         duration: durationMs,
-        easing: IOS_KEYBOARD_EASING,
+        easing: KEYBOARD_OPEN_EASING,
       });
       keyboardScrimProgressSV.value = withTiming(1, {
         duration: durationMs,
-        easing: IOS_KEYBOARD_EASING,
+        easing: KEYBOARD_OPEN_EASING,
       });
     },
     [
-      IOS_KEYBOARD_EASING,
+      KEYBOARD_OPEN_EASING,
       cameraTargetLiftSV,
       computeDockLiftForKbHeight,
       keyboardScrimProgressSV,
@@ -1300,25 +1302,29 @@ export default function UserLoginScreen() {
   );
 
   const animateKeyboardClose = useCallback(
-    (durationMs = 250) => {
+    (durationMs = 180) => {
       if (androidKbVerifyTimerRef.current !== null) {
         clearTimeout(androidKbVerifyTimerRef.current);
         androidKbVerifyTimerRef.current = null;
       }
+      const wasOpen = isKeyboardOpenRef.current;
       androidKeyboardConfirmedRef.current = false;
       isKeyboardOpenRef.current = false;
       activeKeyboardLiftTargetRef.current = 0;
-      // Preserve cameraTargetLiftSV during close so camera zoom/pan reverses symmetrically
-      keyboardScrimProgressSV.value = withTiming(0, {
-        duration: durationMs,
-        easing: IOS_KEYBOARD_EASING,
-      });
-      manualKeyboardLiftSV.value = withTiming(0, {
-        duration: durationMs,
-        easing: IOS_KEYBOARD_EASING,
-      });
+
+      if (wasOpen) {
+        // Preserve cameraTargetLiftSV during close so camera zoom/pan reverses symmetrically
+        keyboardScrimProgressSV.value = withTiming(0, {
+          duration: durationMs,
+          easing: KEYBOARD_CLOSE_EASING,
+        });
+        manualKeyboardLiftSV.value = withTiming(0, {
+          duration: durationMs,
+          easing: KEYBOARD_CLOSE_EASING,
+        });
+      }
     },
-    [IOS_KEYBOARD_EASING, keyboardScrimProgressSV, manualKeyboardLiftSV]
+    [KEYBOARD_CLOSE_EASING, keyboardScrimProgressSV, manualKeyboardLiftSV]
   );
 
   const handleInputFocusForKeyboard = useCallback(() => {
@@ -1328,8 +1334,8 @@ export default function UserLoginScreen() {
     }
     anyInputFocusedRef.current = true;
     if (Platform.OS === 'android') {
-      // Frame-0 anticipatory glide using cached IME height — zero pause waiting for keyboardDidShow!
-      animateKeyboardOpenTo(cachedAndroidKbHeightRef.current, 260, isKeyboardOpenRef.current);
+      // Frame-0 anticipatory glide using cached IME height — matches or leads Android IME slide!
+      animateKeyboardOpenTo(cachedAndroidKbHeightRef.current, 155, isKeyboardOpenRef.current);
       if (androidKbVerifyTimerRef.current !== null) {
         clearTimeout(androidKbVerifyTimerRef.current);
       }
@@ -1338,7 +1344,7 @@ export default function UserLoginScreen() {
           androidKbVerifyTimerRef.current = null;
           const shrink = Math.max(0, restingRootHeightRef.current - currentRootHeightRef.current);
           if (!androidKeyboardConfirmedRef.current && shrink < 80) {
-            animateKeyboardClose(220);
+            animateKeyboardClose(180);
           }
         }, 550);
       }
@@ -1368,7 +1374,7 @@ export default function UserLoginScreen() {
         androidKbVerifyTimerRef.current = null;
       }
       cachedAndroidKbHeightRef.current = windowShrink;
-      animateKeyboardOpenTo(windowShrink, 260, isKeyboardOpenRef.current);
+      animateKeyboardOpenTo(windowShrink, 155, isKeyboardOpenRef.current);
     }
   }, [animateKeyboardOpenTo]);
 
@@ -1379,7 +1385,7 @@ export default function UserLoginScreen() {
     const showSub = Keyboard.addListener(showEvent, (e) => {
       const kbH = Math.round(e.endCoordinates?.height ?? 0);
       if (Platform.OS === 'ios') {
-        const dur = Math.max(200, e.duration || 260);
+        const dur = Math.max(180, e.duration || 220);
         animateKeyboardOpenTo(kbH, dur, isKeyboardOpenRef.current);
       } else {
         const windowShrink = Math.max(
@@ -1394,13 +1400,13 @@ export default function UserLoginScreen() {
             androidKbVerifyTimerRef.current = null;
           }
           cachedAndroidKbHeightRef.current = resolvedKbH;
-          animateKeyboardOpenTo(resolvedKbH, 260, true);
+          animateKeyboardOpenTo(resolvedKbH, 155, true);
         }
       }
     });
 
     const hideSub = Keyboard.addListener(hideEvent, (e) => {
-      const dur = Platform.OS === 'ios' ? Math.max(180, e.duration || 240) : 240;
+      const dur = Platform.OS === 'ios' ? Math.max(160, e.duration || 200) : 180;
       animateKeyboardClose(dur);
     });
 
@@ -1626,11 +1632,12 @@ export default function UserLoginScreen() {
       if (stepRef.current === 'otp' && activeChannel === 'sms') {
         const input = otpInputRef.current;
         if (input && !input.isFocused()) {
+          handleInputFocusForKeyboard();
           input.focus();
         }
       }
     },
-    [outgoingStepIndexSV, activeChannel]
+    [outgoingStepIndexSV, activeChannel, handleInputFocusForKeyboard]
   );
 
   const animateStepChange = useCallback(
@@ -2642,13 +2649,14 @@ export default function UserLoginScreen() {
                     style={styles.dialCodeInput}
                     value={dialDigits}
                     onChangeText={handleDialCodeChange}
+                    onPressIn={handleInputFocusForKeyboard}
                     onFocus={() => {
-                      setDialFocused(true);
                       handleInputFocusForKeyboard();
+                      React.startTransition(() => setDialFocused(true));
                     }}
                     onBlur={() => {
-                      setDialFocused(false);
                       handleInputBlurForKeyboard();
+                      React.startTransition(() => setDialFocused(false));
                     }}
                     keyboardType="number-pad"
                     autoComplete="tel-country-code"
@@ -2673,15 +2681,18 @@ export default function UserLoginScreen() {
                       dialInputRef.current?.focus();
                     }
                   }}
-                  onPressIn={handlePhoneInputInteract}
-                  onFocus={() => {
-                    setPhoneFocused(true);
+                  onPressIn={() => {
                     handleInputFocusForKeyboard();
                     handlePhoneInputInteract();
                   }}
+                  onFocus={() => {
+                    handleInputFocusForKeyboard();
+                    React.startTransition(() => setPhoneFocused(true));
+                    handlePhoneInputInteract();
+                  }}
                   onBlur={() => {
-                    setPhoneFocused(false);
                     handleInputBlurForKeyboard();
+                    React.startTransition(() => setPhoneFocused(false));
                   }}
                   placeholder={copy.phoneEntry.phonePlaceholder}
                   placeholderTextColor={PLACEHOLDER_COLOR}
@@ -2832,7 +2843,10 @@ export default function UserLoginScreen() {
                 <>
                   {/* 6 Floating Sheer Crystal OTP Tiles (Typing Each Digit Illuminates the Villa Above!) */}
                   <Pressable
-                    onPress={() => otpInputRef.current?.focus()}
+                    onPress={() => {
+                      handleInputFocusForKeyboard();
+                      otpInputRef.current?.focus();
+                    }}
                     style={styles.otpBoxesWrapper}
                   >
                     <View pointerEvents="none" style={styles.otpBoxesRow}>
@@ -2861,13 +2875,14 @@ export default function UserLoginScreen() {
                       ref={otpInputRef}
                       value={otpCode}
                       onChangeText={handleOtpChange}
+                      onPressIn={handleInputFocusForKeyboard}
                       onFocus={() => {
-                        setOtpFocused(true);
                         handleInputFocusForKeyboard();
+                        React.startTransition(() => setOtpFocused(true));
                       }}
                       onBlur={() => {
-                        setOtpFocused(false);
                         handleInputBlurForKeyboard();
+                        React.startTransition(() => setOtpFocused(false));
                       }}
                       showSoftInputOnFocus={true}
                       keyboardType="number-pad"
@@ -2921,13 +2936,14 @@ export default function UserLoginScreen() {
                     setFullName(text);
                     if (errorState) setErrorState(null);
                   }}
+                  onPressIn={handleInputFocusForKeyboard}
                   onFocus={() => {
-                    setNameFocused(true);
                     handleInputFocusForKeyboard();
+                    React.startTransition(() => setNameFocused(true));
                   }}
                   onBlur={() => {
-                    setNameFocused(false);
                     handleInputBlurForKeyboard();
+                    React.startTransition(() => setNameFocused(false));
                   }}
                   placeholder={copy.nameStep.fullNamePlaceholder}
                   placeholderTextColor={PLACEHOLDER_COLOR}
@@ -2984,7 +3000,7 @@ export default function UserLoginScreen() {
             if (shrink >= 80) {
               syncAndroidKeyboardFromLayout();
             } else if (isKeyboardOpenRef.current && !anyInputFocusedRef.current && shrink < 20) {
-              animateKeyboardClose(220);
+              animateKeyboardClose(180);
             }
           }
         }
