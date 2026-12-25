@@ -2,8 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Play,
-  Pause,
   Volume2,
   VolumeX,
   RotateCcw,
@@ -149,7 +147,6 @@ export default function AmbientShortsPlayer({
   const [bufferedFraction, setBufferedFraction] = useState(0);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubTime, setScrubTime] = useState(0);
-  const [tapFeedback, setTapFeedback] = useState<'play' | 'pause' | null>(null);
   const [skipFeedback, setSkipFeedback] = useState<{
     side: 'left' | 'right';
     seconds: number;
@@ -158,7 +155,6 @@ export default function AmbientShortsPlayer({
   const chromeDimTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const soundHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const tapBadgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skipResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
   const skipAccumRef = useRef<{ side: 'left' | 'right'; seconds: number }>({
@@ -218,14 +214,6 @@ export default function AmbientShortsPlayer({
     }, SOUND_LABEL_DURATION_MS);
   }, []);
 
-  const flashTapFeedback = useCallback((kind: 'play' | 'pause') => {
-    clearTimer(tapBadgeTimerRef);
-    setTapFeedback(kind);
-    tapBadgeTimerRef.current = setTimeout(() => {
-      setTapFeedback(null);
-    }, 460);
-  }, []);
-
   const showSkipBadge = useCallback((side: 'left' | 'right', seconds: number) => {
     clearTimer(skipResetTimerRef);
     setSkipFeedback({ side, seconds });
@@ -240,7 +228,6 @@ export default function AmbientShortsPlayer({
     clearTimer(chromeDimTimerRef);
     clearTimer(soundHideTimerRef);
     clearTimer(singleTapTimerRef);
-    clearTimer(tapBadgeTimerRef);
     clearTimer(skipResetTimerRef);
     lastTapRef.current = null;
     skipAccumRef.current = { side: 'right', seconds: 0 };
@@ -261,7 +248,6 @@ export default function AmbientShortsPlayer({
     setBufferedFraction(0);
     setIsScrubbing(false);
     setScrubTime(0);
-    setTapFeedback(null);
     setSkipFeedback(null);
   }, [activeVideo?.url, reloadNonce]);
 
@@ -271,7 +257,6 @@ export default function AmbientShortsPlayer({
       clearTimer(chromeDimTimerRef);
       clearTimer(soundHideTimerRef);
       clearTimer(singleTapTimerRef);
-      clearTimer(tapBadgeTimerRef);
       clearTimer(skipResetTimerRef);
     };
   }, []);
@@ -506,7 +491,6 @@ export default function AmbientShortsPlayer({
         } else {
           ytPlayerRef.current.playVideo?.();
           setIsPlaying(true);
-          flashTapFeedback('play');
           wakeChrome(true);
         }
       } catch {}
@@ -516,7 +500,6 @@ export default function AmbientShortsPlayer({
       if (html5VideoRef.current.paused) {
         html5VideoRef.current.play().catch(() => {});
         setIsPlaying(true);
-        flashTapFeedback('play');
         wakeChrome(true);
       } else {
         html5VideoRef.current.pause();
@@ -526,9 +509,8 @@ export default function AmbientShortsPlayer({
       return;
     }
     setIsPlaying(nextPlaying);
-    if (nextPlaying) flashTapFeedback('play');
     wakeChrome(nextPlaying);
-  }, [shortId, flashTapFeedback, wakeChrome]);
+  }, [shortId, wakeChrome]);
 
   const handleSingleTapAction = useCallback(() => {
     if (isPlayingRef.current && !chromeActiveRef.current) {
@@ -830,15 +812,6 @@ export default function AmbientShortsPlayer({
               }}
               className="absolute inset-0 z-[5] cursor-pointer focus:outline-none"
             />
-          )}
-
-          {/* Resume Play Pulse (never collides with YouTube's pause icon) */}
-          {tapFeedback === 'play' && (
-            <div className="pointer-events-none absolute inset-0 z-[7] flex items-center justify-center">
-              <div className="w-16 h-16 rounded-full bg-[#0D6E7A]/78 border border-[#38BAC8]/60 flex items-center justify-center text-white shadow-xl">
-                <Play className="w-7 h-7 fill-white translate-x-[1px]" />
-              </div>
-            </div>
           )}
 
           {/* Double-Tap ±10s Ambient Teal Skip Badge */}

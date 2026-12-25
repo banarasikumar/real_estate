@@ -83,7 +83,6 @@ export const FullScreenVideoTourModal = React.memo<FullScreenVideoTourModalProps
       side: 'left' | 'right';
       seconds: number;
     } | null>(null);
-    const [showPlayPulse, setShowPlayPulse] = useState(false);
 
     // Native-driver opacity channels for 60/120Hz solid opaque -> ambient transitions
     const opaqueCoverOpacity = useRef(new Animated.Value(1)).current;
@@ -93,14 +92,11 @@ export const FullScreenVideoTourModal = React.memo<FullScreenVideoTourModalProps
     const brandContentOpacity = useRef(new Animated.Value(1)).current;
     const soundOpacity = useRef(new Animated.Value(SOUND_IDLE_OPACITY)).current;
     const skipBadgeOpacity = useRef(new Animated.Value(0)).current;
-    const playPulseOpacity = useRef(new Animated.Value(0)).current;
-    const playPulseScale = useRef(new Animated.Value(0.84)).current;
 
     const chromeDimTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const soundHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const skipResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const playPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const lastTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
     const skipAccumRef = useRef<{ side: 'left' | 'right'; seconds: number }>({
@@ -218,28 +214,6 @@ export const FullScreenVideoTourModal = React.memo<FullScreenVideoTourModalProps
       [soundOpacity]
     );
 
-    const flashPlayPulse = useCallback(() => {
-      clearTimer(playPulseTimerRef);
-      setShowPlayPulse(true);
-      playPulseOpacity.setValue(1);
-      playPulseScale.setValue(0.84);
-      Animated.spring(playPulseScale, {
-        toValue: 1,
-        friction: 7,
-        tension: 180,
-        useNativeDriver: true,
-      }).start();
-      playPulseTimerRef.current = setTimeout(() => {
-        Animated.timing(playPulseOpacity, {
-          toValue: 0,
-          duration: 240,
-          useNativeDriver: true,
-        }).start(() => {
-          setShowPlayPulse(false);
-        });
-      }, 420);
-    }, [playPulseOpacity, playPulseScale]);
-
     const showSkipBadge = useCallback(
       (side: 'left' | 'right', seconds: number) => {
         clearTimer(skipResetTimerRef);
@@ -264,7 +238,6 @@ export const FullScreenVideoTourModal = React.memo<FullScreenVideoTourModalProps
       clearTimer(soundHideTimerRef);
       clearTimer(singleTapTimerRef);
       clearTimer(skipResetTimerRef);
-      clearTimer(playPulseTimerRef);
       lastTapRef.current = null;
       skipAccumRef.current = { side: 'right', seconds: 0 };
       seekLockUntilRef.current = 0;
@@ -281,7 +254,6 @@ export const FullScreenVideoTourModal = React.memo<FullScreenVideoTourModalProps
       setScrubTime(0);
       scrubTimeRef.current = 0;
       setSkipFeedback(null);
-      setShowPlayPulse(false);
       opaqueCoverOpacity.setValue(1);
       headerOpacity.setValue(1);
       brandSolidOpacity.setValue(1);
@@ -289,7 +261,6 @@ export const FullScreenVideoTourModal = React.memo<FullScreenVideoTourModalProps
       brandContentOpacity.setValue(1);
       soundOpacity.setValue(SOUND_IDLE_OPACITY);
       skipBadgeOpacity.setValue(0);
-      playPulseOpacity.setValue(0);
     }, [
       opaqueCoverOpacity,
       headerOpacity,
@@ -298,7 +269,6 @@ export const FullScreenVideoTourModal = React.memo<FullScreenVideoTourModalProps
       brandContentOpacity,
       soundOpacity,
       skipBadgeOpacity,
-      playPulseOpacity,
     ]);
 
     useEffect(() => {
@@ -314,7 +284,6 @@ export const FullScreenVideoTourModal = React.memo<FullScreenVideoTourModalProps
         clearTimer(soundHideTimerRef);
         clearTimer(singleTapTimerRef);
         clearTimer(skipResetTimerRef);
-        clearTimer(playPulseTimerRef);
       };
     }, [visible, resetPlaybackState, wakeControls]);
 
@@ -803,12 +772,11 @@ export const FullScreenVideoTourModal = React.memo<FullScreenVideoTourModalProps
       setIsPlaying(nextPlaying);
       injectBridge('window.__togglePlay&&window.__togglePlay()');
       if (nextPlaying) {
-        flashPlayPulse();
         wakeControls(true);
       } else {
         wakeControls(false, true);
       }
-    }, [injectBridge, flashPlayPulse, wakeControls]);
+    }, [injectBridge, wakeControls]);
 
     const handleSurfacePress = useCallback(
       (event: GestureResponderEvent) => {
@@ -1052,24 +1020,6 @@ export const FullScreenVideoTourModal = React.memo<FullScreenVideoTourModalProps
               style={styles.gestureLayer}
               accessibilityLabel={isPlaying ? 'Show controls or pause video' : 'Play video'}
             />
-
-            {/* Resume Play Pulse (only on resume, never clashes with YouTube's pause icon) */}
-            {showPlayPulse && (
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  styles.playPulseWrap,
-                  {
-                    opacity: playPulseOpacity,
-                    transform: [{ scale: playPulseScale }],
-                  },
-                ]}
-              >
-                <View style={styles.playPulseCircle}>
-                  <Ionicons name="play" size={28} color="#FFFFFF" />
-                </View>
-              </Animated.View>
-            )}
 
             {/* Double-Tap ±10s Ambient Teal Skip Badge */}
             {skipFeedback && (
@@ -1495,24 +1445,6 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0, 0, 0, 0.78)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 5,
-  },
-  playPulseWrap: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    marginTop: -32,
-    marginLeft: -32,
-    zIndex: 6,
-  },
-  playPulseCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(13, 110, 122, 0.78)',
-    borderWidth: 1,
-    borderColor: 'rgba(56, 186, 200, 0.6)',
   },
   skipBadgeWrap: {
     position: 'absolute',
