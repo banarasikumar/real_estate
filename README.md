@@ -11,10 +11,10 @@ Read these files in order — they are structured so you do not need to scan the
 | Document | Purpose | When to Read |
 |---|---|---|
 | [**PROJECT_STATUS.md**](./PROJECT_STATUS.md) | Live system health, `tsc` & Next.js build results, recent commits, active ports, and session rules | Start of every session |
-| [**ROADMAP.md**](./ROADMAP.md) | Completed phases (Phases 1–5.9: Rich Media Chat, Waves 0–4, Master Overhaul M0–M5, Adriatic Atelier, 5-Tab IA, Pro Filters & Voice Search, 120Hz Skia Living Riviera Liquid Glass login), remaining items, and launch prep | Planning next work |
-| [**docs/KNOWN_ISSUES.md**](./docs/KNOWN_ISSUES.md) | Operational credential/migration reminders, resolved stabilization log, and Expo 58 / RN 0.88 / Skia 2.14 environment gotchas | Before fixing builds or deploying |
+| [**ROADMAP.md**](./ROADMAP.md) | Completed phases (Phases 1–5.10: Rich Media Chat, Waves 0–4, Master Overhaul M0–M5, Adriatic Atelier, 5-Tab IA, Pro Filters & Voice Search, 120Hz Skia Living Riviera Login, 4K 360° Sphere Tours & YouTube Shorts Ambient Player), remaining items, and launch prep | Planning next work |
+| [**docs/KNOWN_ISSUES.md**](./docs/KNOWN_ISSUES.md) | Operational credential/migration/YouTube-embed reminders, resolved stabilization log, and Expo 58 / RN 0.88 / Skia 2.14 environment gotchas | Before fixing builds or deploying |
 | [**docs/system_architecture.md**](./docs/system_architecture.md) | Monorepo layout, architecture diagram, all app routes, `@repo/api` / `@real-estate/theme` modules, and scripts | Navigating or adding features |
-| [**docs/database_schema.md**](./docs/database_schema.md) | All 21 SQL migrations (`000000`–`000020`), tables, RLS roles, Postgres RPCs, Storage buckets, Realtime tables, and Edge Functions | Touching backend, SQL, or types |
+| [**docs/database_schema.md**](./docs/database_schema.md) | All 24 SQL migrations (`000000`–`000023`), tables, RLS roles, Postgres RPCs, Storage buckets, Realtime tables, and Edge Functions | Touching backend, SQL, or types |
 | [**MVP Quotation PDF**](./docs/Real%20Estate%20App%20MVP%20Quotatation%2016%20Aug%202026.pdf) | Original commercial scope, roles, timelines, and handover terms (Aug 16, 2026) | Checking contractual scope |
 
 ---
@@ -23,15 +23,15 @@ Read these files in order — they are structured so you do not need to scan the
 
 | Workspace | Package Name | Purpose | Key Stack & Versions | Default Port |
 |---|---|---|---|---|
-| `apps/user-app` | `user-app` | Property Seeker mobile app (120Hz Skia Liquid Glass Physics splash & app icon, 120Hz Living Riviera Phone/WhatsApp auth, `Explore` + FOV location + Voice Search + Pro Filters, `For You`, `Saved` Collections & Compare, Unified `Messages`, `Account` Hub, RTL panoramic PDP v2, fluid chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, `@shopify/react-native-skia` `2.14.0`, `expo-splash-screen`, Expo Router, Reanimated `4.7.1`, RNGH `~3.3.0`, `app.config.ts` | `8081` |
-| `apps/owner-app` | `owner-app` | Property Owner mobile app (listing wizard, 4-tier `<PropertyMediaUploader>`, Mapbox pin/footprint, multi-unit towers, analytics, fluid chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router | `8082` |
-| `apps/customer-web` | `customer-web` | Public SEO-friendly discovery & editorial web portal (Mapbox 3D map, PDP v2, SVG mortgage calc, WebThemeProvider Dark Mode, realtime chat) | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3000` |
+| `apps/user-app` | `user-app` | Property Seeker mobile app (Liquid Glass splash, Living Riviera auth, `Explore` + FOV location + Voice Search + Pro Filters, `For You`, `Saved` Collections & Compare, Unified `Messages`, `Account` Hub, 4K 360° sphere tours, Ambient YouTube Shorts player, fluid chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, `@shopify/react-native-skia` `2.14.0`, `expo-sensors`, `expo-splash-screen`, Expo Router, Reanimated `4.7.1`, RNGH `~3.3.0`, `app.config.ts` | `8081` |
+| `apps/owner-app` | `owner-app` | Property Owner mobile app (listing wizard, Shorts-only oEmbed `<PropertyMediaUploader>`, Mapbox pin/footprint, multi-unit towers, analytics, fluid chat) | Expo `~58.0.0`, React Native `0.88.1`, React `19.3.1`, Expo Router | `8082` |
+| `apps/customer-web` | `customer-web` | Public SEO-friendly discovery & editorial web portal (Mapbox 3D map, PDP v2, 4K `Panorama360Canvas`, `AmbientShortsPlayer`, SVG mortgage calc, WebThemeProvider Dark Mode, realtime chat) | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3000` |
 | `apps/admin-panel` | `admin-panel` | Admin & Super Admin moderation (4-tier media/RERA inspection, deed verification, boundary polygon manager, user roles) | Next.js `16.4.6`, React `^19.0.0`, Tailwind CSS `^4.3.3`, Mapbox GL JS `^3.30.0` | `3001` |
 | `packages/theme` | `@real-estate/theme` | Shared Adriatic Atelier 4-role palettes (`ADRIATIC_ATELIER_LIGHT` / `DARK`), tonal ramps, Solid Signature Map Pins, CSS variables (`styles/tokens.css`), radii, spacing, and Reanimated springs | TypeScript `^5.3.3` | — |
-| `packages/api` | `@repo/api` | Shared Supabase client, auth provider, unified `chatStore`, WhatsApp `textFormatting`, queries (`42703` fallback), 4-tier media & avatar storage, `collections` (`42P01`/`PGRST205` fallback), analytics, recommendations, demo data | `@supabase/supabase-js` `^2.39.0`, TypeScript `^5.3.3` | — |
+| `packages/api` | `@repo/api` | Shared Supabase client, auth provider, unified `chatStore`, WhatsApp `textFormatting`, queries (`42703` fallback), 4-tier media, YouTube Shorts oEmbed/embed helpers & avatar storage, `collections`, analytics, recommendations, 4K 360° & Shorts demo data | `@supabase/supabase-js` `^2.39.0`, TypeScript `^5.3.3` | — |
 | `packages/types` | `@real-estate/types` | Shared TypeScript types (`Role`, `PropertyStatus`, `UserProfile`, `Conversation`, `ChatMessage`) | TypeScript | — |
 | `packages/ui` | `@real-estate/ui` | Shared cross-app web UI primitives (`Badge`, `Button`, `Input`, `PropertyCard`, `FilterBar`) | Tailwind CSS `^4.3.3`, `lucide-react` | — |
-| `supabase/` | — | Backend database schema (21 migrations: `00000000000000`–`00000000000020`) + `match-saved-searches` & `send-sms-otp` Deno Edge Functions | PostgreSQL, RLS, Supabase Realtime, Deno | — |
+| `supabase/` | — | Backend database schema (24 migrations: `00000000000000`–`00000000000023`) + `match-saved-searches`, `send-sms-otp`, `whatsapp-webhook` & `whatsapp-auth` Deno Edge Functions | PostgreSQL, RLS, Supabase Realtime, Deno | — |
 
 ---
 

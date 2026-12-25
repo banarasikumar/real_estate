@@ -1,14 +1,14 @@
 # Database Schema & Backend Reference (Supabase / PostgreSQL)
 
-> **Last Updated**: December 20, 2026  
-> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000021`  
+> **Last Updated**: December 25, 2026  
+> **Source of Truth**: `supabase/migrations/00000000000000` through `00000000000023`  
 > **Related Docs**: [System Architecture](./system_architecture.md) · [PROJECT_STATUS](../PROJECT_STATUS.md)
 
 The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Functions) with Row Level Security (RLS) enforced at the database layer across all roles (`USER`, `OWNER`, `ADMIN`, `SUPER_ADMIN`).
 
 ---
 
-## 1. Migration Index (22 Migrations)
+## 1. Migration Index (24 Migrations)
 
 | Migration File | Summary of Changes |
 |---|---|
@@ -34,6 +34,8 @@ The backend uses Supabase (PostgreSQL + Auth + Storage + Realtime + Deno Edge Fu
 | `00000000000019_phone_change_profile_sync.sql` | Adds `public.handle_user_phone_updated()` `AFTER UPDATE OF phone` trigger on `auth.users` to keep `profiles.phone_number` synced on `phone_change` OTP, plus self-`INSERT` RLS policy on `profiles` |
 | `00000000000020_property_filter_attributes.sql` | Adds structured Rent & Sale Pro Filter columns on `properties` (`amenities`, `pet_policy`, `space_type`, `available_from`, `parking_spaces`, `year_built`, `zero_brokerage`, `short_term_lease`, `special_offer`), check constraints, and GIN/B-tree filter indexes |
 | `00000000000021_phone_email_verification_bridge.sql` | Adds `public.phone_email_consumed_tokens` replay-protection table (`service_role` only) and `public.find_auth_user_by_phone(TEXT)` `SECURITY DEFINER` lookup RPC for `verify-phone-email-otp` |
+| `00000000000022_whatsapp_webhook_messages.sql` | Creates `public.whatsapp_webhook_events` storing inbound Meta WhatsApp Cloud API messages (deduplicated on `meta_message_id`) and delivery status updates pushed to `whatsapp-webhook` |
+| `00000000000023_whatsapp_auth_challenges.sql` | Creates `service_role`-only `public.whatsapp_auth_challenges` table supporting reverse WhatsApp token verification (`signin`, `phone_change`) with status & expiry indexes |
 
 ---
 
@@ -66,7 +68,7 @@ Core listings table (supports standalone listings, multi-unit towers, child unit
 
 ### `property_media`
 - **Columns**: `id` (UUID PK), `property_id` (FK -> `properties.id`), `url`, `type` (`media_type`), `is_featured`, `display_order`, `created_at`.
-- **Wave M0 Rich Media (`000016`)**: `media_kind` (`'PHOTO' | 'VIDEO' | 'PANORAMA_360' | 'FLOOR_PLAN'`, default `'PHOTO'`), `thumbnail_url` (`TEXT`), `room_category` (`TEXT`), `duration_sec` (`INT`), `caption` (`TEXT`).
+- **Wave M0 Rich Media (`000016`)**: `media_kind` (`'PHOTO' | 'VIDEO' | 'PANORAMA_360' | 'FLOOR_PLAN'`, default `'PHOTO'`), `thumbnail_url` (`TEXT`), `room_category` (`TEXT`), `duration_sec` (`INT`), `caption` (`TEXT`). *(Note: `VIDEO` rows also store canonical YouTube Shorts URLs `https://www.youtube.com/shorts/<id>` directly from `owner-app` without requiring Storage upload.)*
 
 ### `enquiries`
 - **Columns**: `id` (UUID PK), `property_id` (FK -> `properties.id`), `user_id` (nullable FK -> `profiles.id` for guest leads; auto-populated by `trg_set_enquiry_owner_id`), `owner_id` (FK -> `profiles.id`), `message`, `status` (`enquiry_status`), `created_at`, `updated_at`.

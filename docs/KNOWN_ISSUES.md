@@ -1,6 +1,6 @@
 # Known Issues & Technical Debt
 
-> **Last Verified**: December 19, 2026 (120Hz Skia Living Riviera Login Hero, iOS 27 Liquid Glass & Pro Filters)  
+> **Last Verified**: December 25, 2026 (4K 360° Sphere Tours, YouTube Shorts Ambient Player & Saved Hooks Fix)  
 > **Related Docs**: [PROJECT_STATUS.md](../PROJECT_STATUS.md) · [ROADMAP.md](../ROADMAP.md)
 
 This tracker records active operational action items, resolved stabilization issues, and known environment gotchas.
@@ -20,6 +20,23 @@ This tracker records active operational action items, resolved stabilization iss
 - **Context**: Prior to Phase 5.5, source files (`apps/user-app/app.json`, `apps/admin-panel/src/app/login/page.tsx`, and 5 `scripts/*.mjs` files) contained hardcoded Google Maps, Supabase (`service_role` / `anon`), and Super Admin credentials that remain in earlier git history.
 - **Status**: All hardcoded secrets have been removed from the working codebase (`SECRET_HITS: 0` across source & doc files).
 - **Action Required**: Rotate those keys and the Super Admin password in your Supabase / Google Cloud dashboards before production launch.
+
+### 3. YouTube Shorts Embed Policy & Adaptive Quality Constraints
+- **Severity**: Medium (Public Store Release Readiness)
+- **Context**: `FullScreenVideoTourModal.tsx` and `AmbientShortsPlayer.tsx` use solid `#000000` opaque header and bottom dock layers during the first `4s` of playback, on pause, and on loop restart to prevent double-titles and peek-through of YouTube's native pause overlay (`🔗`, `▶ Shorts`, channel avatar/title). YouTube also enforces adaptive bitrate (ABR) and deprecated forced `setPlaybackQuality` locking in embeds.
+- **Action Required**: Covering YouTube branding/watermarks can conflict with YouTube API Services Developer Policies during Google Play Store / Apple App Store review. Before public commercial launch, consider migrating property walkthrough videos to direct HD vertical MP4s hosted via the existing `property_videos` Supabase Storage bucket or a video CDN (Cloudflare Stream / Mux).
+
+---
+
+## Resolved in 4K 360° Sphere Tours & YouTube Shorts Ambient Player (Dec 25, 2026)
+
+| Issue | Resolution |
+|---|---|
+| **`saved.tsx:1051` Render Error (`Rendered more hooks than during the previous render`)** | Moved `visibleSavedCount = useMemo(...)` above the early `if (loading) return <SavedSkeleton />;` return in [`saved.tsx`](../apps/user-app/app/(tabs)/saved.tsx). |
+| **YouTube Error 153 inside Expo Go `react-native-webview`** | Switched `baseUrl` and `playerVars.origin` to `APP_EMBED_ORIGIN = 'https://com.realestate.seeker'` (matching `app.config.ts`), added `<meta name="referrer" content="strict-origin-when-cross-origin" />`, and used `YT.Player` (`host: 'https://www.youtube-nocookie.com'`) in [`FullScreenVideoTourModal.tsx`](../apps/user-app/components/property/FullScreenVideoTourModal.tsx). |
+| **WebGL 1 NPOT black screen, inverted vertical swipe & broken gyroscope in 360° viewers** | Upgraded [`Panorama360ViewerModal.tsx`](../apps/user-app/components/property/Panorama360ViewerModal.tsx) and [`Panorama360Canvas.tsx`](../apps/customer-web/src/components/property/Panorama360Canvas.tsx) to a 64×32 UV-mapped 3D WebGL sphere mesh with Power-of-Two `4096×2048` mipmaps, fixed `dPitch = -dy * sens`, and implemented a native 60Hz Hybrid Gyroscope via `expo-sensors` `Gyroscope`. |
+| **Only `360°` button enabled on live Supabase UUID listings** | Removed `&& !isLiveUuid` from the `videoTours` fallback in [`propertyDetails.ts`](../apps/user-app/types/propertyDetails.ts) and mirrored the `getDemoVideoMediaForProperty(..., 3)` fallback in [`page.tsx`](../apps/customer-web/src/app/property/[id]/page.tsx) (owner uploads always take priority). |
+| **YouTube `|◀` / `▶|` playlist arrows on pause & center resume Play pulse collision** | Removed `playlist` / `loop` params from `playerVars` (loop handled in `onStateChange` `e.data === 0`) and removed the centered resume Play pulse overlay while preserving the initial `"Loading Short..."` spinner. |
 
 ---
 
