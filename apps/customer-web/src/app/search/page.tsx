@@ -17,7 +17,7 @@ import {
   X,
   Video,
 } from "lucide-react";
-import { searchProperties, Property, useAuth, toggleSavedProperty, getSavedProperties } from "@repo/api";
+import { getDemo360MediaForProperty, getDemoVideoMediaForProperty, searchProperties, Property, useAuth, toggleSavedProperty, getSavedProperties } from "@repo/api";
 import SearchFiltersBar, {
   SearchFiltersState,
 } from "../../components/SearchFiltersBar";
@@ -188,7 +188,21 @@ const SEED_PROPERTIES: MapProperty[] = [
       "https://images.unsplash.com/photo-1580587771525-78b9dba3b914?w=800&q=80",
     ],
   },
-];
+].map((p) => ({
+  ...p,
+  property_media: [
+    ...(p.images || []).map((url, idx) => ({
+      id: `${p.id}-photo-${idx}`,
+      url,
+      type: "IMAGE" as const,
+      media_kind: "PHOTO" as const,
+      display_order: idx,
+      is_featured: idx === 0,
+    })),
+    ...getDemo360MediaForProperty(p.id, 3),
+    ...getDemoVideoMediaForProperty(p.id, 3),
+  ],
+}));
 
 function SearchContent() {
   const searchParams = useSearchParams();

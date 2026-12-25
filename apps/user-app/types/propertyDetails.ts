@@ -1,4 +1,10 @@
-import { isValidVirtualTourUrl } from '@repo/api';
+import {
+  extractYouTubeShortId,
+  getDemo360MediaForProperty,
+  getDemoVideoMediaForProperty,
+  getYouTubeShortThumbnailUrl,
+  isValidVirtualTourUrl,
+} from '@repo/api';
 
 export type MediaCategory =
   | 'All'
@@ -50,6 +56,9 @@ export interface Panorama360Item {
   title: string;
   roomCategory: string;
   url: string;
+  previewUrl?: string;
+  initialYaw?: number;
+  hotspotAnchors?: Array<{ yaw: number; pitch: number }>;
 }
 
 export interface PropertyUnitOption {
@@ -238,9 +247,6 @@ export interface EnrichedPropertyDetails {
     yearsActive: number;
   };
 }
-
-const DEFAULT_DEMO_WALKTHROUGH_VIDEO =
-  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4';
 
 const DEFAULT_DEMO_FLOOR_PLAN_IMAGE =
   'https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=1200&q=80';
@@ -707,12 +713,15 @@ export function getEnrichedPropertyDetails(rawProperty: any): EnrichedPropertyDe
       const mediaType = String(m.type || '').toUpperCase();
 
       if (kind === 'VIDEO' || mediaType === 'VIDEO') {
+        const shortId = extractYouTubeShortId(m.url);
         videoTours.push({
           id: m.id || `video-${idx}`,
           title: m.caption || `${m.room_category || 'Residence'} Walkthrough`,
           url: m.url,
-          thumbnailUrl: m.thumbnail_url || LUXURY_ROOM_PHOTOS.Exterior[0],
-          durationSec: m.duration_sec || 68,
+          thumbnailUrl:
+            m.thumbnail_url ||
+            (shortId ? getYouTubeShortThumbnailUrl(shortId) : LUXURY_ROOM_PHOTOS.Exterior[0]),
+          durationSec: m.duration_sec || 45,
           roomCategory: m.room_category || undefined,
         });
         return;
@@ -724,6 +733,9 @@ export function getEnrichedPropertyDetails(rawProperty: any): EnrichedPropertyDe
           title: m.caption || `${m.room_category || 'Room'} 360° View`,
           roomCategory: m.room_category || 'Living Salon',
           url: m.url,
+          previewUrl: m.preview_url || undefined,
+          initialYaw: typeof m.initial_yaw === 'number' ? m.initial_yaw : undefined,
+          hotspotAnchors: Array.isArray(m.hotspot_anchors) ? m.hotspot_anchors : undefined,
         });
         return;
       }
@@ -771,31 +783,33 @@ export function getEnrichedPropertyDetails(rawProperty: any): EnrichedPropertyDe
   const isLiveUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
     String(rawProperty?.id || '')
   );
-  if (videoTours.length === 0 && !isLiveUuid) {
-    videoTours.push({
-      id: 'demo-walkthrough-1',
-      title: 'Full Residence Walkthrough',
-      url: DEFAULT_DEMO_WALKTHROUGH_VIDEO,
-      thumbnailUrl: categorizedMedia[0]?.url || LUXURY_ROOM_PHOTOS.Exterior[0],
-      durationSec: 60,
-      roomCategory: 'Full Home',
+  // Provide verified YouTube Shorts whenever a listing has no uploaded videos (real owner uploads take priority).
+  if (videoTours.length === 0) {
+    const demoShorts = getDemoVideoMediaForProperty(String(rawProperty?.id || 'demo'), 3);
+    demoShorts.forEach((short, idx) => {
+      videoTours.push({
+        id: short.id || `demo-short-${idx}`,
+        title: short.caption || 'Property Walkthrough Short',
+        url: short.url,
+        thumbnailUrl: short.thumbnail_url || categorizedMedia[0]?.url || LUXURY_ROOM_PHOTOS.Exterior[0],
+        durationSec: short.duration_sec || 45,
+        roomCategory: short.room_category || 'Full Home',
+      });
     });
   }
-  if (panoramas360.length === 0 && !isLiveUuid) {
-    panoramas360.push(
-      {
-        id: 'demo-pano-living',
-        title: 'Grand Living & Terrace 360°',
-        roomCategory: 'Living Room',
-        url: LUXURY_ROOM_PHOTOS['Living Room'][0],
-      },
-      {
-        id: 'demo-pano-suite',
-        title: 'Primary Suite 360°',
-        roomCategory: 'Master Suite',
-        url: LUXURY_ROOM_PHOTOS['Master Suite'][0],
-      }
-    );
+  if (panoramas360.length === 0) {
+    const demoPanos = getDemo360MediaForProperty(String(rawProperty?.id || 'demo'), 3);
+    demoPanos.forEach((item, idx) => {
+      panoramas360.push({
+        id: item.id || `demo-pano-${idx}`,
+        title: item.caption || `${item.room_category || 'Room'} 360° View`,
+        roomCategory: item.room_category || 'Living Room',
+        url: item.url,
+        previewUrl: item.preview_url || undefined,
+        initialYaw: typeof item.initial_yaw === 'number' ? item.initial_yaw : undefined,
+        hotspotAnchors: Array.isArray(item.hotspot_anchors) ? item.hotspot_anchors : undefined,
+      });
+    });
   }
 
   const rawVirtualTourUrl = rawProperty?.virtual_tour_url;

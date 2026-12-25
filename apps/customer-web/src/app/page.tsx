@@ -1,7 +1,7 @@
 import React from "react";
 import { Search, MapPin, Bed, Bath, Square, Sparkles, Compass, ShieldCheck } from "lucide-react";
 import Link from "next/link";
-import { getPublishedProperties } from "@repo/api";
+import { getDemo360MediaForProperty, getDemoVideoMediaForProperty, getPublishedProperties } from "@repo/api";
 import SafeImage from "../components/SafeImage";
 import { formatPricePill } from "../utils/formatters";
 
@@ -50,7 +50,21 @@ const MOCK_PROPERTIES = [
     images: ["https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&q=80"],
     isVerified: false,
   },
-];
+].map((p) => ({
+  ...p,
+  property_media: [
+    ...p.images.map((url, idx) => ({
+      id: `${p.id}-photo-${idx}`,
+      url,
+      type: "IMAGE" as const,
+      media_kind: "PHOTO" as const,
+      display_order: idx,
+      is_featured: idx === 0,
+    })),
+    ...getDemo360MediaForProperty(p.id, 3),
+    ...getDemoVideoMediaForProperty(p.id, 3),
+  ],
+}));
 
 export default async function CustomerHomePage() {
   let properties = MOCK_PROPERTIES;

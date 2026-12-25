@@ -43,7 +43,14 @@ export function extractCardPhotos(property: any, maxCount = 5): string[] {
   };
 
   if (Array.isArray(property?.property_media)) {
-    property.property_media.forEach((m: any) => pushUnique(m?.url));
+    property.property_media.forEach((m: any) => {
+      const kind = String(m?.media_kind || '').toUpperCase();
+      const mediaType = String(m?.type || '').toUpperCase();
+      if (kind === 'PANORAMA_360' || kind === 'VIDEO' || kind === 'FLOOR_PLAN' || mediaType === 'VIDEO') {
+        return;
+      }
+      pushUnique(m?.url);
+    });
   }
   if (Array.isArray(property?.images)) {
     property.images.forEach((img: any) => pushUnique(img));

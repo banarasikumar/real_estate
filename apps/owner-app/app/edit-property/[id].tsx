@@ -20,10 +20,12 @@ import {
   updatePropertyMediaOrder,
   deletePropertyMedia,
   uploadPropertyImage,
-  uploadPropertyVideo,
   deletePropertyImageFromStorage,
   deletePropertyVideoFromStorage,
-  validatePropertyVideo,
+  extractYouTubeShortId,
+  normalizeYouTubeShortUrl,
+  getYouTubeShortThumbnailUrl,
+  isYouTubeShortUrl,
   isValidVirtualTourUrl,
   addPropertyMedia,
   geocodeAddress,
@@ -190,14 +192,17 @@ export default function EditPropertyScreen() {
         mediaMap.set(m.id, { url: m.url, isVideo });
 
         if (isVideo) {
+          const shortId = extractYouTubeShortId(m.url);
           loadedVideos.push({
             key: `existing_vid_${m.id}`,
             isExisting: true,
             existingId: m.id,
             uri: m.url,
-            mimeType: 'video/mp4',
+            videoId: shortId,
+            thumbnailUrl: m.thumbnail_url || (shortId ? getYouTubeShortThumbnailUrl(shortId) : null),
+            mimeType: shortId ? 'video/youtube-short' : 'video/mp4',
             durationSec: m.duration_sec ?? null,
-            caption: m.caption || 'Property Walkthrough',
+            caption: m.caption || 'Property Walkthrough Short',
           });
         } else if (m.media_kind === 'PANORAMA_360') {
           loadedPanos.push({
@@ -492,7 +497,9 @@ export default function EditPropertyScreen() {
         await deletePropertyMedia(mediaId);
         if (entry?.url) {
           if (entry.isVideo) {
-            await deletePropertyVideoFromStorage(entry.url);
+            if (!isYouTubeShortUrl(entry.url)) {
+              await deletePropertyVideoFromStorage(entry.url);
+            }
           } else {
             await deletePropertyImageFromStorage(entry.url);
           }
@@ -536,35 +543,25 @@ export default function EditPropertyScreen() {
         }
       }
 
-      // 2B. Upload new Walkthrough Videos (Tier 2)
+      // 2B. Save new YouTube Shorts (Tier 2 — zero storage upload)
       for (let i = 0; i < walkthroughVideos.length; i++) {
         const vid = walkthroughVideos[i];
         if (!vid.isExisting) {
-          setSavingStatus(`Uploading walkthrough video ${i + 1}...`);
-          const check = validatePropertyVideo(vid.mimeType, vid.sizeBytes, vid.durationSec);
-          if (!check.valid) continue;
-          const { success: vidOk, url: vidUrl, error: vidErr } = await uploadPropertyVideo({
-            propertyId: id,
-            body: vid.uri,
-            mimeType: vid.mimeType,
-            sizeBytes: vid.sizeBytes,
-            durationSec: vid.durationSec,
+          const shortId = extractYouTubeShortId(vid.uri);
+          if (!shortId) continue;
+          setSavingStatus(`Linking YouTube Short ${i + 1}...`);
+          await addPropertyMedia(id, normalizeYouTubeShortUrl(shortId), false, nextOrder++, {
+            type: 'VIDEO',
+            media_kind: 'VIDEO',
+            thumbnail_url: vid.thumbnailUrl || getYouTubeShortThumbnailUrl(shortId),
+            duration_sec: vid.durationSec ?? 45,
+            caption: vid.caption.trim() || 'Property Walkthrough Short',
           });
-          if (vidOk && vidUrl) {
-            await addPropertyMedia(id, vidUrl, false, nextOrder++, {
-              type: 'VIDEO',
-              media_kind: 'VIDEO',
-              duration_sec: vid.durationSec ?? null,
-              caption: vid.caption.trim() || 'Property Walkthrough',
-            });
-          } else {
-            console.warn('Failed to upload video:', vidErr);
-          }
         } else if (vid.existingId) {
           try {
             await supabase
               .from('property_media')
-              .update({ caption: vid.caption.trim() || 'Property Walkthrough' })
+              .update({ caption: vid.caption.trim() || 'Property Walkthrough Short' })
               .eq('id', vid.existingId);
           } catch {}
         }

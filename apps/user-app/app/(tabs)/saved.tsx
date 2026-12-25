@@ -1044,15 +1044,15 @@ const SavedPortalScreenContent = React.memo(function SavedPortalScreenContent() 
     colors.inkPrimary,
   ]);
 
-  if (loading) {
-    return <SavedSkeleton />;
-  }
-
   const visibleSavedCount = useMemo(
     () =>
       savedHomes.filter((item) => !unavailableIdSet.has(String(item.id))).length,
     [savedHomes, unavailableIdSet]
   );
+
+  if (loading) {
+    return <SavedSkeleton />;
+  }
 
   const headerEyebrowText = isRecentDrillIn
     ? `${enrichedRecentItems.length} ${

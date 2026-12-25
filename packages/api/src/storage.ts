@@ -690,6 +690,210 @@ export const isValidVirtualTourUrl = (rawUrl?: string | null): boolean => {
 };
 
 // ---------------------------------------------------------------------------
+// YouTube Shorts Helpers & Strict Validator (Zero-Cost Walkthrough Videos)
+// ---------------------------------------------------------------------------
+
+const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+const YOUTUBE_SHORTS_HOSTS = new Set([
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'youtube-nocookie.com',
+  'www.youtube-nocookie.com',
+]);
+
+function parseUrlLoose(rawUrl?: string | null): URL | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extracts the 11-character YouTube video ID strictly from YouTube Shorts URLs
+ * (`youtube.com/shorts/<id>`, `www.`, `m.`, with or without scheme or query params).
+ * Rejects regular `youtube.com/watch?v=...` links and all non-YouTube domains.
+ */
+export function extractYouTubeShortId(rawUrl?: string | null): string | null {
+  const parsed = parseUrlLoose(rawUrl);
+  if (!parsed) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (!YOUTUBE_SHORTS_HOSTS.has(host)) return null;
+  const match = parsed.pathname.match(/^\/shorts\/([A-Za-z0-9_-]{11})(?:\/|$)/);
+  if (!match) return null;
+  return YOUTUBE_ID_RE.test(match[1]) ? match[1] : null;
+}
+
+function extractYoutuBeId(rawUrl?: string | null): string | null {
+  const parsed = parseUrlLoose(rawUrl);
+  if (!parsed) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'youtu.be' && host !== 'www.youtu.be') return null;
+  const match = parsed.pathname.match(/^\/([A-Za-z0-9_-]{11})(?:\/|$)/);
+  return match && YOUTUBE_ID_RE.test(match[1]) ? match[1] : null;
+}
+
+export function normalizeYouTubeShortUrl(videoId: string): string {
+  return `https://www.youtube.com/shorts/${videoId}`;
+}
+
+export function getYouTubeShortThumbnailUrl(videoId: string): string {
+  return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+}
+
+export interface YouTubeShortEmbedOptions {
+  autoplay?: boolean;
+  muted?: boolean;
+  loop?: boolean;
+  controls?: boolean;
+  disablekb?: boolean;
+  origin?: string;
+}
+
+export function getYouTubeShortEmbedUrl(
+  videoId: string,
+  opts: YouTubeShortEmbedOptions = {}
+): string {
+  const autoplay = opts.autoplay ?? true;
+  const muted = opts.muted ?? true;
+  const loop = opts.loop ?? true;
+  const controls = opts.controls ?? true;
+  const disablekb = opts.disablekb ?? !controls;
+  const params = new URLSearchParams({
+    autoplay: autoplay ? '1' : '0',
+    mute: muted ? '1' : '0',
+    playsinline: '1',
+    controls: controls ? '1' : '0',
+    disablekb: disablekb ? '1' : '0',
+    loop: loop ? '1' : '0',
+    playlist: videoId,
+    rel: '0',
+    modestbranding: '1',
+    fs: '0',
+    iv_load_policy: '3',
+    enablejsapi: '1',
+  });
+  if (opts.origin) {
+    params.set('origin', opts.origin);
+  }
+  return `https://www.youtube-nocookie.com/embed/${videoId}?${params.toString()}`;
+}
+
+export function isYouTubeShortUrl(rawUrl?: string | null): boolean {
+  return Boolean(extractYouTubeShortId(rawUrl));
+}
+
+export interface VerifyYouTubeShortResult {
+  valid: boolean;
+  videoId?: string;
+  canonicalUrl?: string;
+  thumbnailUrl?: string;
+  title?: string;
+  error?: string;
+}
+
+/**
+ * Validates that a link is a publicly embeddable vertical YouTube Short via YouTube's
+ * free oEmbed endpoint, normalizing `/shorts/<id>` and vertical `youtu.be/<id>` links.
+ */
+export async function verifyYouTubeShortUrl(
+  rawUrl?: string | null
+): Promise<VerifyYouTubeShortResult> {
+  if (!rawUrl || !rawUrl.trim()) {
+    return { valid: false, error: 'Please paste a YouTube Shorts link.' };
+  }
+
+  const shortId = extractYouTubeShortId(rawUrl);
+  const shareId = shortId ? null : extractYoutuBeId(rawUrl);
+  const candidateId = shortId || shareId;
+
+  if (!candidateId) {
+    return {
+      valid: false,
+      error: 'Only YouTube Shorts links (youtube.com/shorts/...) are supported.',
+    };
+  }
+
+  const canonicalUrl = normalizeYouTubeShortUrl(candidateId);
+  const thumbnailUrl = getYouTubeShortThumbnailUrl(candidateId);
+
+  const controller =
+    typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 6000) : null;
+
+  try {
+    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`;
+    const res = await fetch(
+      oembedUrl,
+      controller ? { signal: controller.signal } : undefined
+    );
+
+    if (res.status === 401 || res.status === 403) {
+      return {
+        valid: false,
+        error: 'This YouTube Short has embedding disabled by the uploader.',
+      };
+    }
+    if (res.status === 404) {
+      return {
+        valid: false,
+        error: 'YouTube Short not found or set to Private. Make sure it is Public or Unlisted.',
+      };
+    }
+    if (!res.ok) {
+      if (shortId) {
+        return { valid: true, videoId: candidateId, canonicalUrl, thumbnailUrl };
+      }
+      return {
+        valid: false,
+        error: 'Could not verify this link. Please paste the full youtube.com/shorts/... URL.',
+      };
+    }
+
+    const data = (await res.json()) as {
+      title?: unknown;
+      width?: unknown;
+      height?: unknown;
+    };
+    if (
+      typeof data.width === 'number' &&
+      typeof data.height === 'number' &&
+      data.width > data.height
+    ) {
+      return {
+        valid: false,
+        error: 'Only vertical YouTube Shorts are allowed — regular landscape YouTube videos are not supported.',
+      };
+    }
+
+    return {
+      valid: true,
+      videoId: candidateId,
+      canonicalUrl,
+      thumbnailUrl,
+      title: typeof data.title === 'string' ? data.title : undefined,
+    };
+  } catch {
+    if (shortId) {
+      return { valid: true, videoId: candidateId, canonicalUrl, thumbnailUrl };
+    }
+    return {
+      valid: false,
+      error: 'Unable to verify this share link. Please paste the full youtube.com/shorts/... URL.',
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Profile Avatar Upload & Cleanup (Zero-Migration property_images/avatars/*)
 // ---------------------------------------------------------------------------
 

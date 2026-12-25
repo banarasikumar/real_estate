@@ -30,8 +30,11 @@ import {
   MoveHorizontal,
   Grid3X3,
 } from 'lucide-react';
+import { DEMO_360_PANORAMAS } from '@repo/api';
 import { DisplayCurrency, formatPriceInCurrency, parsePriceNumber } from '../../utils/formatters';
 import IOSZoomableWebStage, { type ExternalZoomCommand } from '../ui/IOSZoomableWebStage';
+import Panorama360Canvas, { type PanoramaPortal } from './Panorama360Canvas';
+import AmbientShortsPlayer from './AmbientShortsPlayer';
 
 export interface VideoMediaEntry {
   url: string;
@@ -42,7 +45,11 @@ export interface VideoMediaEntry {
 
 export interface PanoramaMediaEntry {
   url: string;
+  previewUrl?: string | null;
+  roomCategory?: string | null;
   caption?: string | null;
+  initialYaw?: number;
+  hotspotAnchors?: Array<{ yaw: number; pitch: number }>;
 }
 
 export interface TabbedMediaViewerProps {
@@ -287,10 +294,10 @@ export default function TabbedMediaViewer({
 
   const [activeVideoIdx, setActiveVideoIdx] = useState(0);
   const [activePanoIdx, setActivePanoIdx] = useState(0);
-  const [panoOffset, setPanoOffset] = useState(50);
-  const [panoZoom, setPanoZoom] = useState(1.15);
-  const panoDraggingRef = useRef(false);
-  const panoLastXRef = useRef(0);
+  const [panoYawDeg, setPanoYawDeg] = useState(0);
+  const [panoExternalYaw, setPanoExternalYaw] = useState<number | null>(null);
+  const [panoResetSignal, setPanoResetSignal] = useState(0);
+  const [panoZoom, setPanoZoom] = useState(1.0);
 
   const heroObserverRef = useRef<HTMLDivElement>(null);
   const thumbStripRef = useRef<HTMLDivElement>(null);
@@ -383,13 +390,46 @@ export default function TabbedMediaViewer({
 
   const effectivePanoramas: PanoramaMediaEntry[] = useMemo(() => {
     if (panoramaUrls && panoramaUrls.length > 0) return panoramaUrls;
-    return [
-      {
-        url: mediaList[0]?.url || DEFAULT_LUXURY_MEDIA[0].url,
-        caption: '360° Wide Architectural Perspective (Drag to Explore)',
-      },
+    return DEMO_360_PANORAMAS.slice(0, 3).map((p) => ({
+      url: p.url,
+      previewUrl: p.preview_url,
+      roomCategory: p.room_category,
+      caption: p.caption,
+      initialYaw: p.initial_yaw,
+      hotspotAnchors: p.hotspot_anchors,
+    }));
+  }, [panoramaUrls]);
+
+  const activePanoPortals: PanoramaPortal[] = useMemo(() => {
+    const count = effectivePanoramas.length;
+    if (count <= 1) return [];
+    const cur = effectivePanoramas[activePanoIdx] || effectivePanoramas[0];
+    const defaults: Array<{ yaw: number; pitch: number }> = [
+      { yaw: 20, pitch: 28 },
+      { yaw: -65, pitch: 28 },
     ];
-  }, [panoramaUrls, mediaList]);
+    const anchors =
+      Array.isArray(cur?.hotspotAnchors) && cur.hotspotAnchors.length > 0
+        ? cur.hotspotAnchors
+        : defaults;
+
+    const targets: number[] = [(activePanoIdx + 1) % count];
+    if (count > 2) {
+      const prevIdx = (activePanoIdx - 1 + count) % count;
+      if (!targets.includes(prevIdx)) targets.push(prevIdx);
+    }
+
+    return targets.slice(0, anchors.length).map((targetIdx, slotIdx) => {
+      const target = effectivePanoramas[targetIdx];
+      const anchor = anchors[slotIdx] || defaults[slotIdx % defaults.length];
+      return {
+        targetIndex: targetIdx,
+        label: target.roomCategory || target.caption || `Room ${targetIdx + 1}`,
+        yaw: anchor.yaw,
+        pitch: anchor.pitch,
+      };
+    });
+  }, [effectivePanoramas, activePanoIdx]);
 
   const lightboxMediaList = useMemo(() => {
     if (lightboxCategory === 'All') return mediaList;
@@ -630,7 +670,6 @@ export default function TabbedMediaViewer({
   const currentPhoto = mediaList[currentIndex] || mediaList[0];
   const activeLightboxPhoto =
     lightboxMediaList[lightboxIndex] || lightboxMediaList[0] || mediaList[0];
-  const currentVideo = videoUrls[activeVideoIdx] || videoUrls[0];
   const currentPano = effectivePanoramas[activePanoIdx] || effectivePanoramas[0];
 
   const mosaicPhotos = mediaList.slice(0, 5);
@@ -985,145 +1024,90 @@ export default function TabbedMediaViewer({
         </div>
       )}
 
-      {/* 3. TAB CONTENT: VIDEO WALKTHROUGH */}
-      {activeTab === 'video' && currentVideo && (
-        <div className="bg-white dark:bg-[#151E22] rounded-2xl border border-[#E4DDD2] dark:border-[#2A393F] overflow-hidden shadow-card">
-          <div className="relative bg-[#0E1417] aspect-[16/9] max-h-[500px] w-full flex items-center justify-center">
-            <video
-              key={currentVideo.url}
-              src={currentVideo.url}
-              poster={currentVideo.thumbnailUrl || mediaList[0]?.url}
-              controls
-              playsInline
-              preload="metadata"
-              className="w-full h-full object-contain"
-            />
-          </div>
-          <div className="p-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4DDD2] dark:border-[#2A393F]">
-            <div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0D6E7A] dark:text-[#38BAC8]">
-                <Video className="w-3.5 h-3.5" />
-                Property Walkthrough Tour
-              </span>
-              <p className="text-sm font-semibold text-[#161A1B] dark:text-[#F2F6F7] mt-0.5">
-                {currentVideo.caption || `${title} — Guided Interior & Exterior Tour`}
-              </p>
-            </div>
-            {videoUrls.length > 1 && (
-              <div className="flex items-center gap-2">
-                {videoUrls.map((vid, idx) => (
-                  <button
-                    key={`${vid.url}-${idx}`}
-                    type="button"
-                    onClick={() => setActiveVideoIdx(idx)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      idx === activeVideoIdx
-                        ? 'bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618]'
-                        : 'bg-[#F1ECE4] dark:bg-[#1D292E] text-[#3E484B] dark:text-[#97A8AE] border border-[#E4DDD2] dark:border-[#2A393F]'
-                    }`}
-                  >
-                    Clip {idx + 1}
-                    {vid.durationSec ? ` (${vid.durationSec}s)` : ''}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+      {/* 3. TAB CONTENT: VIDEO WALKTHROUGH (AMBIENT YOUTUBE-STYLE SHORTS PLAYER) */}
+      {activeTab === 'video' && videoUrls.length > 0 && (
+        <AmbientShortsPlayer
+          videos={videoUrls}
+          activeIndex={activeVideoIdx}
+          onSelectIndex={setActiveVideoIdx}
+          title={title}
+        />
       )}
 
-      {/* 4. TAB CONTENT: INTERACTIVE 360° PANORAMA VIEWER (ZERO API COST) */}
+      {/* 4. TAB CONTENT: INTERACTIVE 360° PANORAMA VIEWER (60/120Hz 4K WEBGL SPHERE) */}
       {activeTab === 'panorama' && currentPano && (
         <div className="bg-white dark:bg-[#151E22] rounded-2xl border border-[#E4DDD2] dark:border-[#2A393F] overflow-hidden shadow-card">
-          <div
-            className="relative h-[440px] w-full overflow-hidden bg-[#0E1417] cursor-grab active:cursor-grabbing touch-none"
-            onPointerDown={(e) => {
-              panoDraggingRef.current = true;
-              panoLastXRef.current = e.clientX;
-              try {
-                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-              } catch {}
-            }}
-            onPointerMove={(e) => {
-              if (!panoDraggingRef.current) return;
-              const dx = e.clientX - panoLastXRef.current;
-              panoLastXRef.current = e.clientX;
-              setPanoOffset((prev) => Math.max(0, Math.min(100, prev - dx * 0.16)));
-            }}
-            onPointerUp={() => {
-              panoDraggingRef.current = false;
-            }}
-            onPointerCancel={() => {
-              panoDraggingRef.current = false;
-            }}
-          >
-            <img
-              src={currentPano.url}
-              alt={currentPano.caption || '360 Panorama View'}
-              draggable={false}
-              className="w-full h-full object-cover transition-transform duration-150 pointer-events-none"
-              style={{
-                objectPosition: `${panoOffset}% 50%`,
-                transform: `scale(${panoZoom})`,
+          <div className="relative h-[480px] w-full overflow-hidden bg-[#0E1417]">
+            <Panorama360Canvas
+              url={currentPano.url}
+              previewUrl={currentPano.previewUrl}
+              initialYaw={currentPano.initialYaw ?? 0}
+              caption={currentPano.caption || '360° Panorama View'}
+              zoom={panoZoom}
+              externalYawDeg={panoExternalYaw}
+              resetSignal={panoResetSignal}
+              prefersReducedMotion={prefersReducedMotion}
+              portals={activePanoPortals}
+              onYawChange={setPanoYawDeg}
+              onZoomChange={setPanoZoom}
+              onSelectPortal={(targetIdx) => {
+                setActivePanoIdx(targetIdx);
+                setPanoExternalYaw(null);
               }}
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-black/35 pointer-events-none" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/20 pointer-events-none" />
 
-            {/* Top HUD */}
-            <div className="absolute top-4 inset-x-4 flex items-center justify-between gap-3">
-              <div className="backdrop-blur-xl bg-black/55 text-white text-xs font-bold px-3.5 py-1.5 rounded-full border border-white/20 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#38BAC8] animate-pulse" />
-                <span>360° PANORAMA • DRAG HORIZONTALLY</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPanoZoom((z) => Math.min(1.8, +(z + 0.15).toFixed(2)))}
-                  aria-label="Zoom in panorama"
-                  className="p-2 rounded-full backdrop-blur-xl bg-black/55 text-white border border-white/20 hover:bg-black/80 cursor-pointer"
-                >
-                  <ZoomIn className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPanoZoom((z) => Math.max(1.0, +(z - 0.15).toFixed(2)))}
-                  aria-label="Zoom out panorama"
-                  className="p-2 rounded-full backdrop-blur-xl bg-black/55 text-white border border-white/20 hover:bg-black/80 cursor-pointer"
-                >
-                  <ZoomOut className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPanoOffset(50);
-                    setPanoZoom(1.15);
-                  }}
-                  aria-label="Reset panorama"
-                  className="p-2 rounded-full backdrop-blur-xl bg-black/55 text-white border border-white/20 hover:bg-black/80 cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </button>
-              </div>
+            {/* Top Controls (clean zoom & reset only) */}
+            <div className="absolute top-4 right-4 flex items-center gap-2 pointer-events-auto z-[9]">
+              <button
+                type="button"
+                onClick={() => setPanoZoom((z) => Math.min(1.8, +(z + 0.15).toFixed(2)))}
+                aria-label="Zoom in panorama"
+                className="p-2 rounded-full backdrop-blur-xl bg-black/55 text-white border border-white/20 hover:bg-black/80 cursor-pointer"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPanoZoom((z) => Math.max(1.0, +(z - 0.15).toFixed(2)))}
+                aria-label="Zoom out panorama"
+                className="p-2 rounded-full backdrop-blur-xl bg-black/55 text-white border border-white/20 hover:bg-black/80 cursor-pointer"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPanoExternalYaw(null);
+                  setPanoZoom(1.0);
+                  setPanoResetSignal((n) => n + 1);
+                }}
+                aria-label="Reset panorama"
+                className="p-2 rounded-full backdrop-blur-xl bg-black/55 text-white border border-white/20 hover:bg-black/80 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
             </div>
 
             {/* Bottom Caption & Angle Slider */}
-            <div className="absolute bottom-4 inset-x-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="absolute bottom-4 inset-x-4 flex flex-wrap items-center justify-between gap-3 pointer-events-none z-[9]">
               <div className="backdrop-blur-xl bg-black/55 text-white px-4 py-2 rounded-xl border border-white/15">
-                <p className="text-xs font-bold text-[#D9A760] uppercase tracking-wider">
-                  Self-Hosted Spatial Viewer
-                </p>
                 <p className="text-sm font-semibold">
-                  {currentPano.caption || 'Interactive Panorama Scene'}
+                  {currentPano.caption || currentPano.roomCategory || '360° Room View'}
                 </p>
               </div>
               <input
                 type="range"
                 min={0}
-                max={100}
-                value={panoOffset}
-                onChange={(e) => setPanoOffset(Number(e.target.value))}
-                aria-label="Pan 360 view"
-                className="w-44 accent-[#38BAC8] cursor-pointer"
+                max={360}
+                value={panoYawDeg}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setPanoYawDeg(val);
+                  setPanoExternalYaw(val);
+                }}
+                aria-label="Rotate 360 view"
+                className="w-40 accent-[#38BAC8] cursor-pointer pointer-events-auto"
               />
             </div>
           </div>
@@ -1136,15 +1120,16 @@ export default function TabbedMediaViewer({
                   type="button"
                   onClick={() => {
                     setActivePanoIdx(idx);
-                    setPanoOffset(50);
+                    setPanoExternalYaw(null);
+                    setPanoResetSignal((n) => n + 1);
                   }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap ${
                     idx === activePanoIdx
                       ? 'bg-[#0D6E7A] dark:bg-[#38BAC8] text-white dark:text-[#0B1618]'
                       : 'bg-[#F1ECE4] dark:bg-[#1D292E] text-[#3E484B] dark:text-[#97A8AE]'
                   }`}
                 >
-                  {p.caption || `Scene ${idx + 1}`}
+                  {p.roomCategory || p.caption || `Scene ${idx + 1}`}
                 </button>
               ))}
             </div>

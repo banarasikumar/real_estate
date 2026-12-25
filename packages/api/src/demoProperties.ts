@@ -1,3 +1,24 @@
+export interface PanoramaHotspotAnchor {
+  yaw: number;
+  pitch: number;
+}
+
+export interface DemoPropertyMediaItem {
+  id?: string;
+  url: string;
+  thumbnail_url?: string;
+  duration_sec?: number | null;
+  preview_url?: string;
+  initial_yaw?: number;
+  hotspot_anchors?: PanoramaHotspotAnchor[];
+  type?: 'IMAGE' | 'VIDEO';
+  media_kind?: 'PHOTO' | 'VIDEO' | 'PANORAMA_360' | 'FLOOR_PLAN';
+  room_category?: string;
+  caption?: string;
+  display_order?: number;
+  is_featured?: boolean;
+}
+
 export interface DemoProperty {
   id: string;
   title: string;
@@ -20,12 +41,236 @@ export interface DemoProperty {
   isNew?: boolean;
   badge?: string;
   specialOffer?: string;
-  property_media: Array<{ url: string }>;
+  property_media: DemoPropertyMediaItem[];
   photos?: string[];
   images?: string[];
   thumbnailUrl?: string;
   imageUrl?: string;
   phone?: string;
+}
+
+export interface DemoPanoramaAsset {
+  id: string;
+  room_category: string;
+  caption: string;
+  url: string;
+  preview_url: string;
+  initial_yaw: number;
+  hotspot_anchors: PanoramaHotspotAnchor[];
+}
+
+/**
+ * Verified CC0 2:1 equirectangular 360° residential interior panoramas (Poly Haven).
+ * Progressive 2-stage loading: instant 1600x800 preview_url -> crisp 4K 4096x2048 Power-of-Two url (CORS *).
+ * `initial_yaw` and `hotspot_anchors` are visually calibrated to real floor walkways & doorways (pitch +24° to +34°).
+ */
+export const DEMO_360_PANORAMAS: DemoPanoramaAsset[] = [
+  {
+    id: 'lythwood_lounge',
+    room_category: 'Living Room',
+    caption: 'Grand Living Salon 360°',
+    url: 'https://wsrv.nl/?url=https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%2520JPG/lythwood_lounge.jpg&w=4096&h=2048&output=jpg&q=86',
+    preview_url: 'https://cdn.polyhaven.com/asset_img/primary/lythwood_lounge.png?height=1024&format=jpeg',
+    initial_yaw: 0,
+    hotspot_anchors: [
+      { yaw: 18, pitch: 28 },
+      { yaw: -38, pitch: 24 },
+    ],
+  },
+  {
+    id: 'relax_inn_seaview_suite',
+    room_category: 'Master Suite',
+    caption: 'Primary Suite & Balcony 360°',
+    url: 'https://wsrv.nl/?url=https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%2520JPG/relax_inn_seaview_suite.jpg&w=4096&h=2048&output=jpg&q=86',
+    preview_url: 'https://cdn.polyhaven.com/asset_img/primary/relax_inn_seaview_suite.png?height=1024&format=jpeg',
+    initial_yaw: 28,
+    hotspot_anchors: [
+      { yaw: 36, pitch: 28 },
+      { yaw: 170, pitch: 28 },
+    ],
+  },
+  {
+    id: 'cayley_interior',
+    room_category: 'Dining & Terrace',
+    caption: 'Panoramic Dining & Terrace 360°',
+    url: 'https://wsrv.nl/?url=https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%2520JPG/cayley_interior.jpg&w=4096&h=2048&output=jpg&q=86',
+    preview_url: 'https://cdn.polyhaven.com/asset_img/primary/cayley_interior.png?height=1024&format=jpeg',
+    initial_yaw: -10,
+    hotspot_anchors: [
+      { yaw: -12, pitch: 34 },
+      { yaw: -148, pitch: 26 },
+    ],
+  },
+  {
+    id: 'modern_bathroom',
+    room_category: 'Spa Ensuite',
+    caption: 'Contemporary Spa Ensuite 360°',
+    url: 'https://wsrv.nl/?url=https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%2520JPG/modern_bathroom.jpg&w=4096&h=2048&output=jpg&q=86',
+    preview_url: 'https://cdn.polyhaven.com/asset_img/primary/modern_bathroom.png?height=1024&format=jpeg',
+    initial_yaw: 105,
+    hotspot_anchors: [
+      { yaw: 118, pitch: 30 },
+      { yaw: -52, pitch: 34 },
+    ],
+  },
+  {
+    id: 'glasshouse_interior',
+    room_category: 'Sunroom Pavilion',
+    caption: 'Glasshouse Panoramic Lounge 360°',
+    url: 'https://wsrv.nl/?url=https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%2520JPG/glasshouse_interior.jpg&w=4096&h=2048&output=jpg&q=86',
+    preview_url: 'https://cdn.polyhaven.com/asset_img/primary/glasshouse_interior.png?height=1024&format=jpeg',
+    initial_yaw: 55,
+    hotspot_anchors: [
+      { yaw: 72, pitch: 32 },
+      { yaw: -96, pitch: 32 },
+    ],
+  },
+  {
+    id: 'wooden_lounge',
+    room_category: 'Family Lounge',
+    caption: 'Timber Entertainment Lounge 360°',
+    url: 'https://wsrv.nl/?url=https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%2520JPG/wooden_lounge.jpg&w=4096&h=2048&output=jpg&q=86',
+    preview_url: 'https://cdn.polyhaven.com/asset_img/primary/wooden_lounge.png?height=1024&format=jpeg',
+    initial_yaw: 20,
+    hotspot_anchors: [
+      { yaw: 30, pitch: 28 },
+      { yaw: 112, pitch: 28 },
+    ],
+  },
+];
+
+function hashPropertyId(id: string): number {
+  let hash = 0;
+  for (let i = 0; i < id.length; i += 1) {
+    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+/**
+ * Deterministically returns `count` distinct CC0 360° panorama media items for a demo property.
+ */
+export function getDemo360MediaForProperty(
+  propertyId: string,
+  count = 3
+): DemoPropertyMediaItem[] {
+  const total = DEMO_360_PANORAMAS.length;
+  const safeCount = Math.max(0, Math.min(count, total));
+  const start = hashPropertyId(String(propertyId || 'demo')) % total;
+  const items: DemoPropertyMediaItem[] = [];
+  for (let i = 0; i < safeCount; i += 1) {
+    const asset = DEMO_360_PANORAMAS[(start + i) % total];
+    items.push({
+      id: `${propertyId}-pano-${i}`,
+      url: asset.url,
+      preview_url: asset.preview_url,
+      initial_yaw: asset.initial_yaw,
+      hotspot_anchors: asset.hotspot_anchors,
+      type: 'IMAGE',
+      media_kind: 'PANORAMA_360',
+      room_category: asset.room_category,
+      caption: asset.caption,
+      is_featured: false,
+    });
+  }
+  return items;
+}
+
+export interface DemoYouTubeShortAsset {
+  id: string;
+  url: string;
+  thumbnail_url: string;
+  room_category: string;
+  caption: string;
+  duration_sec: number;
+}
+
+/**
+ * Verified publicly embeddable vertical YouTube Shorts used for demo listings
+ * and as a fallback when a listing has no uploaded videos (real owner uploads always take priority).
+ */
+export const DEMO_YOUTUBE_SHORTS: DemoYouTubeShortAsset[] = [
+  {
+    id: 'yhtNL21s4gI',
+    url: 'https://www.youtube.com/shorts/yhtNL21s4gI',
+    thumbnail_url: 'https://i.ytimg.com/vi/yhtNL21s4gI/hqdefault.jpg',
+    room_category: 'Interior Tour',
+    caption: 'Luxury Residence Interior Tour',
+    duration_sec: 45,
+  },
+  {
+    id: '8cumXFw9TlY',
+    url: 'https://www.youtube.com/shorts/8cumXFw9TlY',
+    thumbnail_url: 'https://i.ytimg.com/vi/8cumXFw9TlY/hqdefault.jpg',
+    room_category: 'Architecture',
+    caption: 'Modern Architecture & Home Tour',
+    duration_sec: 45,
+  },
+  {
+    id: 'SD11w8w4OwE',
+    url: 'https://www.youtube.com/shorts/SD11w8w4OwE',
+    thumbnail_url: 'https://i.ytimg.com/vi/SD11w8w4OwE/hqdefault.jpg',
+    room_category: 'Skyline Views',
+    caption: 'Skyline Apartment Walkthrough',
+    duration_sec: 45,
+  },
+];
+
+/**
+ * Deterministically returns `count` verified YouTube Shorts media items for a DEMO property.
+ */
+export function getDemoVideoMediaForProperty(
+  propertyId: string,
+  count = 3
+): DemoPropertyMediaItem[] {
+  const total = DEMO_YOUTUBE_SHORTS.length;
+  const safeCount = Math.max(0, Math.min(count, total));
+  const start = hashPropertyId(String(propertyId || 'demo')) % total;
+  const items: DemoPropertyMediaItem[] = [];
+  for (let i = 0; i < safeCount; i += 1) {
+    const asset = DEMO_YOUTUBE_SHORTS[(start + i) % total];
+    items.push({
+      id: `${propertyId}-short-${i}`,
+      url: asset.url,
+      thumbnail_url: asset.thumbnail_url,
+      type: 'VIDEO',
+      media_kind: 'VIDEO',
+      room_category: asset.room_category,
+      caption: asset.caption,
+      duration_sec: asset.duration_sec,
+      is_featured: false,
+    });
+  }
+  return items;
+}
+
+/**
+ * Appends deterministic 360° panorama items and a demo YouTube Short after existing regular photos
+ * so index 0 always remains a normal cover photo.
+ */
+export function attachDemo360Panoramas<
+  T extends { id: string; property_media?: DemoPropertyMediaItem[] }
+>(properties: T[], count = 3): T[] {
+  return properties.map((prop) => {
+    const existing = Array.isArray(prop.property_media) ? prop.property_media : [];
+    const hasPano = existing.some(
+      (m) => String(m?.media_kind || '').toUpperCase() === 'PANORAMA_360'
+    );
+    const hasVideo = existing.some(
+      (m) =>
+        String(m?.media_kind || '').toUpperCase() === 'VIDEO' ||
+        String(m?.type || '').toUpperCase() === 'VIDEO'
+    );
+    if (hasPano && hasVideo) return prop;
+    const additions: DemoPropertyMediaItem[] = [
+      ...(hasPano ? [] : getDemo360MediaForProperty(prop.id, count)),
+      ...(hasVideo ? [] : getDemoVideoMediaForProperty(prop.id, 3)),
+    ];
+    return {
+      ...prop,
+      property_media: [...existing, ...additions],
+    };
+  });
 }
 
 /**
@@ -58,7 +303,7 @@ export function getPropertiesForMode<T extends Record<string, any>>(properties: 
 // 1. BANGALORE TECH CORRIDOR & LUXURY HOMES (26 Properties)
 // Center: [77.5946, 12.9716]
 // -------------------------------------------------------------
-export const BANGALORE_PROPERTIES: DemoProperty[] = [
+export const BANGALORE_PROPERTIES: DemoProperty[] = attachDemo360Panoramas([
   {
     id: 'blr-1',
     title: 'Indiranagar 100ft Road Luxury Penthouse',
@@ -593,13 +838,13 @@ export const BANGALORE_PROPERTIES: DemoProperty[] = [
       { url: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800&q=80' },
     ],
   },
-];
+]);
 
 // -------------------------------------------------------------
 // 2. NEW DELHI & NCR RESIDENCES (25 Properties)
 // Center: [77.2090, 28.6139]
 // -------------------------------------------------------------
-export const DELHI_PROPERTIES: DemoProperty[] = [
+export const DELHI_PROPERTIES: DemoProperty[] = attachDemo360Panoramas([
   {
     id: 'del-1',
     title: 'The Camellias Super Luxury Suite',
@@ -1104,13 +1349,13 @@ export const DELHI_PROPERTIES: DemoProperty[] = [
       { url: 'https://images.unsplash.com/photo-1512918728675-ed5a9ecdebfd?w=800&q=80' },
     ],
   },
-];
+]);
 
 // -------------------------------------------------------------
 // 3. MUMBAI LUXURY HOMES (25 Properties)
 // Center: [72.8777, 19.0760]
 // -------------------------------------------------------------
-export const MUMBAI_PROPERTIES: DemoProperty[] = [
+export const MUMBAI_PROPERTIES: DemoProperty[] = attachDemo360Panoramas([
   {
     id: 'mum-1',
     title: 'Sea-Facing Luxury Penthouse in Bandra West',
@@ -1613,14 +1858,14 @@ export const MUMBAI_PROPERTIES: DemoProperty[] = [
       { url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80' },
     ],
   },
-];
+]);
 
 // -------------------------------------------------------------
 // 4. RANCHI, JHARKHAND RESIDENCES (42 Properties)
 // Center: [85.3096, 23.3441]
 // Bounds: Lat 23.2800 - 23.4150, Lng 85.2400 - 85.3850
 // -------------------------------------------------------------
-export const RANCHI_PROPERTIES: DemoProperty[] = [
+export const RANCHI_PROPERTIES: DemoProperty[] = attachDemo360Panoramas([
   {
     id: 'rnc-1',
     title: 'Kanke Dam Waterfront Luxury Villa',
@@ -2470,13 +2715,13 @@ export const RANCHI_PROPERTIES: DemoProperty[] = [
       { url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&q=80' },
     ],
   },
-];
+]);
 
 // -------------------------------------------------------------
 // 5. GOA COASTAL VILLAS & HOMES (Sample Properties)
 // Center: [73.8278, 15.4909]
 // -------------------------------------------------------------
-export const GOA_PROPERTIES: DemoProperty[] = [
+export const GOA_PROPERTIES: DemoProperty[] = attachDemo360Panoramas([
   {
     id: 'goa-1',
     title: 'Portuguese Heritage Villa with Private Pool',
@@ -2517,14 +2762,15 @@ export const GOA_PROPERTIES: DemoProperty[] = [
       { url: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=800&q=80' },
     ],
   },
-];
+]);
 
-// All 118 properties combined (Bangalore, Delhi, Mumbai, Ranchi)
+// All 120 properties combined (Bangalore, Delhi, Mumbai, Ranchi, Goa)
 export const ALL_DEMO_PROPERTIES: DemoProperty[] = [
   ...BANGALORE_PROPERTIES,
   ...DELHI_PROPERTIES,
   ...MUMBAI_PROPERTIES,
   ...RANCHI_PROPERTIES,
+  ...GOA_PROPERTIES,
 ];
 
 // Backwards compatibility aliases

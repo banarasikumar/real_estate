@@ -681,6 +681,16 @@ export function setAppHapticsEnabled(hapticsEnabled: boolean): void {
   writeJsonStore(APP_PREFS_FILE, { ...store, hapticsEnabled });
 }
 
+export function getHasSeenPanorama360Hint(): boolean {
+  const store = readJsonStore(APP_PREFS_FILE);
+  return store.hasSeenPanorama360Hint === true;
+}
+
+export function setHasSeenPanorama360Hint(seen: boolean): void {
+  const store = readJsonStore(APP_PREFS_FILE);
+  writeJsonStore(APP_PREFS_FILE, { ...store, hasSeenPanorama360Hint: seen });
+}
+
 export function getNotificationPrefs(): AppNotificationPrefs {
   const store = readJsonStore(APP_PREFS_FILE);
   return {

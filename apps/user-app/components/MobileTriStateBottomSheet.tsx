@@ -385,6 +385,11 @@ const LuxuryPropertyCard = React.memo<LuxuryPropertyCardProps>(({
     const list: string[] = [];
     if (Array.isArray(property.property_media) && property.property_media.length > 0) {
       property.property_media.forEach((m: any) => {
+        const kind = String(m?.media_kind || '').toUpperCase();
+        const mediaType = String(m?.type || '').toUpperCase();
+        if (kind === 'PANORAMA_360' || kind === 'VIDEO' || kind === 'FLOOR_PLAN' || mediaType === 'VIDEO') {
+          return;
+        }
         if (m?.url) list.push(m.url);
       });
     }

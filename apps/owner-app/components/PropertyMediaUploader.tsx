@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   TextInput,
@@ -11,9 +12,10 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  validatePropertyVideo,
-  PROPERTY_VIDEO_LIMITS,
+  extractYouTubeShortId,
+  getYouTubeShortThumbnailUrl,
   isValidVirtualTourUrl,
+  verifyYouTubeShortUrl,
 } from '@repo/api';
 import { OWNER_COLORS, RADII } from '../theme/tokens';
 
@@ -22,7 +24,9 @@ export interface WalkthroughVideoItem {
   isExisting: boolean;
   existingId?: string;
   uri: string;
-  mimeType: string;
+  videoId?: string | null;
+  thumbnailUrl?: string | null;
+  mimeType?: string;
   sizeBytes?: number | null;
   durationSec?: number | null;
   caption: string;
@@ -99,56 +103,58 @@ export const PropertyMediaUploader: React.FC<PropertyMediaUploaderProps> = ({
   onChangeVirtualTourUrl,
   disabled = false,
 }) => {
-  const maxVideoMb = Math.round(PROPERTY_VIDEO_LIMITS.MAX_BYTES / (1024 * 1024));
+  const [shortUrlInput, setShortUrlInput] = useState('');
+  const [validatingShort, setValidatingShort] = useState(false);
+  const [shortError, setShortError] = useState<string | null>(null);
 
-  const handlePickVideo = async () => {
-    if (disabled) return;
+  const handleAddShort = async () => {
+    if (disabled || validatingShort) return;
     if (videos.length >= 3) {
-      Alert.alert('Limit Reached', 'You can attach up to 3 walkthrough video clips.');
+      Alert.alert('Limit Reached', 'You can attach up to 3 YouTube Shorts.');
       return;
     }
 
+    const trimmed = shortUrlInput.trim();
+    if (!trimmed) {
+      setShortError('Please paste a YouTube Shorts link.');
+      return;
+    }
+
+    setShortError(null);
+    setValidatingShort(true);
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['videos'],
-        videoMaxDuration: PROPERTY_VIDEO_LIMITS.MAX_DURATION_SEC,
-        quality: 0.8,
-      });
-
-      if (result.canceled || !result.assets || result.assets.length === 0) {
-        return;
-      }
-
-      const asset = result.assets[0];
-      const rawDur = asset.duration;
-      const durationSec =
-        typeof rawDur === 'number'
-          ? Math.round(rawDur > 300 ? rawDur / 1000 : rawDur)
-          : null;
-      const mimeType = asset.mimeType || 'video/mp4';
-      const sizeBytes = asset.fileSize ?? null;
-
-      const validation = validatePropertyVideo(mimeType, sizeBytes, durationSec);
-      if (!validation.valid) {
-        Alert.alert(
-          'Video Not Supported',
-          validation.error || 'Please pick an MP4/MOV/WebM clip under 90s and 50 MB.'
+      const result = await verifyYouTubeShortUrl(trimmed);
+      if (!result.valid || !result.videoId || !result.canonicalUrl) {
+        setShortError(
+          result.error || 'Only YouTube Shorts links (youtube.com/shorts/...) are supported.'
         );
         return;
       }
 
+      const duplicate = videos.some(
+        (v) => (v.videoId || extractYouTubeShortId(v.uri)) === result.videoId
+      );
+      if (duplicate) {
+        setShortError('This YouTube Short is already added.');
+        return;
+      }
+
       onAddVideo({
-        key: `vid_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        key: `short_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         isExisting: false,
-        uri: asset.uri,
-        mimeType,
-        sizeBytes,
-        durationSec,
-        caption: `Walkthrough Clip ${videos.length + 1}`,
+        uri: result.canonicalUrl,
+        videoId: result.videoId,
+        thumbnailUrl: result.thumbnailUrl || getYouTubeShortThumbnailUrl(result.videoId),
+        mimeType: 'video/youtube-short',
+        durationSec: 45,
+        caption: result.title
+          ? result.title.slice(0, 60)
+          : `Property Short ${videos.length + 1}`,
       });
-    } catch (err) {
-      console.error('Video picker error:', err);
-      Alert.alert('Error', 'Unable to open video library.');
+      setShortUrlInput('');
+      setShortError(null);
+    } finally {
+      setValidatingShort(false);
     }
   };
 
@@ -229,46 +235,103 @@ export const PropertyMediaUploader: React.FC<PropertyMediaUploaderProps> = ({
         </View>
       </View>
 
-      {/* Tier 2: Walkthrough Video Clips */}
+      {/* Tier 2: YouTube Shorts Walkthrough */}
       <View style={styles.subSection}>
         <View style={styles.subHeaderRow}>
           <View style={styles.subTitleRow}>
-            <Ionicons name="videocam" size={16} color={OWNER_COLORS.brandPrimary} />
-            <Text style={styles.subTitle}>Walkthrough Video Clips</Text>
+            <Ionicons name="logo-youtube" size={16} color="#DC2626" />
+            <Text style={styles.subTitle}>YouTube Shorts Walkthrough</Text>
           </View>
           <Text style={styles.countPill}>{videos.length} / 3</Text>
         </View>
         <Text style={styles.helperText}>
-          MP4 / MOV / WebM · Max {PROPERTY_VIDEO_LIMITS.MAX_DURATION_SEC}s · Max {maxVideoMb} MB
+          Paste public or unlisted YouTube Shorts links (youtube.com/shorts/...) · Plays muted with scrubber bar
         </Text>
 
         {videos.length < 3 && (
-          <TouchableOpacity
-            style={styles.pickDashedBtn}
-            onPress={handlePickVideo}
-            disabled={disabled}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="film-outline" size={18} color={OWNER_COLORS.brandPrimary} />
-            <Text style={styles.pickDashedText}>
-              {videos.length === 0 ? 'Add Walkthrough Video' : 'Add Another Video Clip'}
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.shortInputGroup}>
+            <View style={styles.shortInputRow}>
+              <TextInput
+                style={[
+                  styles.urlInput,
+                  styles.shortUrlInput,
+                  shortError ? styles.shortUrlInputError : null,
+                ]}
+                value={shortUrlInput}
+                onChangeText={(txt) => {
+                  setShortUrlInput(txt);
+                  if (shortError) setShortError(null);
+                }}
+                placeholder="https://youtube.com/shorts/..."
+                placeholderTextColor={OWNER_COLORS.inkSubtle}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                returnKeyType="done"
+                onSubmitEditing={() => {
+                  void handleAddShort();
+                }}
+                editable={!disabled && !validatingShort}
+              />
+              <TouchableOpacity
+                style={[
+                  styles.addShortBtn,
+                  (disabled || validatingShort) && { opacity: 0.65 },
+                ]}
+                onPress={() => {
+                  void handleAddShort();
+                }}
+                disabled={disabled || validatingShort}
+                activeOpacity={0.82}
+              >
+                {validatingShort ? (
+                  <ActivityIndicator size="small" color={OWNER_COLORS.brandForeground} />
+                ) : (
+                  <>
+                    <Ionicons name="add" size={16} color={OWNER_COLORS.brandForeground} />
+                    <Text style={styles.addShortBtnText}>Add</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+            {shortError ? (
+              <View style={styles.shortErrorRow}>
+                <Ionicons name="alert-circle" size={13} color={OWNER_COLORS.danger} />
+                <Text style={styles.shortErrorText}>{shortError}</Text>
+              </View>
+            ) : null}
+          </View>
         )}
 
         {videos.map((vid) => {
+          const shortId = vid.videoId || extractYouTubeShortId(vid.uri);
+          const thumbUri =
+            vid.thumbnailUrl || (shortId ? getYouTubeShortThumbnailUrl(shortId) : null);
           const sizeLabel = formatMb(vid.sizeBytes);
           return (
             <View key={vid.key} style={styles.mediaItemCard}>
               <View style={styles.mediaItemTop}>
-                <View style={styles.videoIconBox}>
-                  <Ionicons name="play" size={16} color={OWNER_COLORS.brandForeground} />
-                </View>
+                {thumbUri ? (
+                  <View style={styles.shortThumbWrap}>
+                    <Image
+                      source={{ uri: thumbUri }}
+                      style={styles.shortThumb}
+                      resizeMode="cover"
+                    />
+                    <View style={styles.shortThumbPlay}>
+                      <Ionicons name="play" size={12} color="#FFFFFF" />
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.videoIconBox}>
+                    <Ionicons name="play" size={16} color={OWNER_COLORS.brandForeground} />
+                  </View>
+                )}
                 <View style={styles.mediaItemMeta}>
                   <View style={styles.metaPillRow}>
-                    <View style={styles.emeraldPill}>
-                      <Text style={styles.emeraldPillText}>
-                        {formatDuration(vid.durationSec)}
+                    <View style={shortId ? styles.shortsPill : styles.emeraldPill}>
+                      <Text style={shortId ? styles.shortsPillText : styles.emeraldPillText}>
+                        {shortId ? 'SHORTS' : formatDuration(vid.durationSec)}
                       </Text>
                     </View>
                     {sizeLabel ? (
@@ -286,7 +349,7 @@ export const PropertyMediaUploader: React.FC<PropertyMediaUploaderProps> = ({
                     style={styles.captionInput}
                     value={vid.caption}
                     onChangeText={(txt) => onUpdateVideoCaption(vid.key, txt)}
-                    placeholder="e.g. Full 3 BHK Living & Balcony Walkthrough"
+                    placeholder="e.g. Living Room & Balcony Short"
                     placeholderTextColor={OWNER_COLORS.inkSubtle}
                     editable={!disabled}
                   />
@@ -616,6 +679,81 @@ const styles = StyleSheet.create({
     backgroundColor: OWNER_COLORS.executiveBg,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  shortInputGroup: {
+    gap: 6,
+  },
+  shortInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  shortUrlInput: {
+    flex: 1,
+  },
+  shortUrlInputError: {
+    borderColor: OWNER_COLORS.danger,
+    backgroundColor: OWNER_COLORS.dangerSoft,
+  },
+  addShortBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    height: 42,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: OWNER_COLORS.brandPrimary,
+    minWidth: 72,
+  },
+  addShortBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: OWNER_COLORS.brandForeground,
+  },
+  shortErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 2,
+  },
+  shortErrorText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: OWNER_COLORS.danger,
+  },
+  shortThumbWrap: {
+    width: 46,
+    height: 70,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#0C0B0A',
+    position: 'relative',
+  },
+  shortThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  shortThumbPlay: {
+    position: 'absolute',
+    inset: 0,
+    backgroundColor: 'rgba(0,0,0,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shortsPill: {
+    backgroundColor: 'rgba(220, 38, 38, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(220, 38, 38, 0.35)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+  },
+  shortsPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#DC2626',
   },
   panoThumb: {
     width: 56,

@@ -1,5 +1,14 @@
 import React from "react";
-import { getPropertyById, getPublishedProperties, trackPropertyView } from "@repo/api";
+import {
+  ALL_DEMO_PROPERTIES,
+  extractYouTubeShortId,
+  getDemo360MediaForProperty,
+  getDemoVideoMediaForProperty,
+  getPropertyById,
+  getPublishedProperties,
+  getYouTubeShortThumbnailUrl,
+  trackPropertyView,
+} from "@repo/api";
 import {
   PropertyDetailClientShell,
   NormalizedProperty,
@@ -90,7 +99,21 @@ const MOCK_PROPERTIES = [
       "Turnkey residence overlooking landscaped greens along Golf Course Road with concierge reception and direct Rapid Metro access.",
     builtYear: 2022,
   },
-];
+].map((p) => ({
+  ...p,
+  property_media: [
+    ...p.images.map((url, idx) => ({
+      id: `${p.id}-photo-${idx}`,
+      url,
+      type: "IMAGE" as const,
+      media_kind: "PHOTO" as const,
+      display_order: idx,
+      is_featured: idx === 0,
+    })),
+    ...getDemo360MediaForProperty(p.id, 3),
+    ...getDemoVideoMediaForProperty(p.id, 3),
+  ],
+}));
 
 export default async function PropertyDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -108,43 +131,86 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
   }
 
   if (!property) {
-    property = MOCK_PROPERTIES.find((p) => p.id === id) || MOCK_PROPERTIES[0];
+    property =
+      ALL_DEMO_PROPERTIES.find((p) => p.id === id) ||
+      MOCK_PROPERTIES.find((p) => p.id === id) ||
+      MOCK_PROPERTIES[0];
   }
 
   const rawMediaList: any[] = Array.isArray(property.property_media) ? property.property_media : [];
 
   const images: string[] =
-    Array.isArray(property.images) && property.images.length > 0
-      ? property.images
-      : rawMediaList
+    rawMediaList.length > 0
+      ? rawMediaList
           .filter(
             (m) =>
               m?.url &&
-              m.media_kind !== "VIDEO" &&
-              m.type !== "VIDEO" &&
-              m.media_kind !== "PANORAMA_360" &&
-              m.media_kind !== "FLOOR_PLAN"
+              String(m.media_kind || "").toUpperCase() !== "VIDEO" &&
+              String(m.type || "").toUpperCase() !== "VIDEO" &&
+              String(m.media_kind || "").toUpperCase() !== "PANORAMA_360" &&
+              String(m.media_kind || "").toUpperCase() !== "FLOOR_PLAN"
           )
           .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0))
-          .map((m) => m.url);
+          .map((m) => m.url)
+      : Array.isArray(property.images) && property.images.length > 0
+        ? property.images
+        : [];
 
-  const videos = rawMediaList
-    .filter((m) => m?.url && (m.media_kind === "VIDEO" || m.type === "VIDEO"))
+  const rawVideos = rawMediaList
+    .filter(
+      (m) =>
+        m?.url &&
+        (String(m.media_kind || "").toUpperCase() === "VIDEO" ||
+          String(m.type || "").toUpperCase() === "VIDEO")
+    )
+    .map((m) => {
+      const shortId = extractYouTubeShortId(m.url);
+      return {
+        url: m.url as string,
+        thumbnailUrl:
+          (m.thumbnail_url as string) ||
+          (shortId ? getYouTubeShortThumbnailUrl(shortId) : null),
+        caption: (m.caption as string) || null,
+        durationSec: (m.duration_sec as number) || null,
+      };
+    });
+
+  const videos =
+    rawVideos.length > 0
+      ? rawVideos
+      : getDemoVideoMediaForProperty(String(property.id || "demo"), 3).map((m) => ({
+          url: m.url,
+          thumbnailUrl: m.thumbnail_url || null,
+          caption: m.caption || null,
+          durationSec: m.duration_sec || 45,
+        }));
+
+  const rawPanoramas = rawMediaList
+    .filter((m) => m?.url && String(m.media_kind || "").toUpperCase() === "PANORAMA_360")
     .map((m) => ({
       url: m.url as string,
-      thumbnailUrl: (m.thumbnail_url as string) || null,
+      previewUrl: (m.preview_url as string) || null,
+      roomCategory: (m.room_category as string) || null,
       caption: (m.caption as string) || null,
-      durationSec: (m.duration_sec as number) || null,
+      initialYaw: typeof m.initial_yaw === "number" ? m.initial_yaw : undefined,
+      hotspotAnchors: Array.isArray(m.hotspot_anchors) ? m.hotspot_anchors : undefined,
     }));
 
-  const panoramas = rawMediaList
-    .filter((m) => m?.url && m.media_kind === "PANORAMA_360")
-    .map((m) => ({
-      url: m.url as string,
-      caption: (m.caption as string) || null,
-    }));
+  const panoramas =
+    rawPanoramas.length > 0
+      ? rawPanoramas
+      : getDemo360MediaForProperty(String(property.id || "demo"), 3).map((m) => ({
+          url: m.url,
+          previewUrl: m.preview_url || null,
+          roomCategory: m.room_category || null,
+          caption: m.caption || null,
+          initialYaw: typeof m.initial_yaw === "number" ? m.initial_yaw : undefined,
+          hotspotAnchors: Array.isArray(m.hotspot_anchors) ? m.hotspot_anchors : undefined,
+        }));
 
-  const floorPlanMediaUrl = rawMediaList.find((m) => m?.media_kind === "FLOOR_PLAN")?.url;
+  const floorPlanMediaUrl = rawMediaList.find(
+    (m) => String(m?.media_kind || "").toUpperCase() === "FLOOR_PLAN"
+  )?.url;
 
   const isRent =
     property.list_type === "RENT" ||
@@ -204,7 +270,19 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
             bathrooms: item.bathrooms ?? null,
             areaSqft: item.area_sqft ?? null,
             imageUrl:
-              item.property_media?.[0]?.url ||
+              (Array.isArray(item.property_media)
+                ? item.property_media.find((m: any) => {
+                    const kind = String(m?.media_kind || "").toUpperCase();
+                    const type = String(m?.type || "").toUpperCase();
+                    return (
+                      m?.url &&
+                      kind !== "PANORAMA_360" &&
+                      kind !== "VIDEO" &&
+                      kind !== "FLOOR_PLAN" &&
+                      type !== "VIDEO"
+                    );
+                  })?.url
+                : undefined) ||
               "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=900&auto=format&fit=crop&q=80",
             isVerified: Boolean(item.is_verified ?? true),
           };

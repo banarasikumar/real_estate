@@ -17,9 +17,10 @@ import {
   createProperty,
   updateProperty,
   uploadPropertyImage,
-  uploadPropertyVideo,
   addPropertyMedia,
-  validatePropertyVideo,
+  extractYouTubeShortId,
+  normalizeYouTubeShortUrl,
+  getYouTubeShortThumbnailUrl,
   isValidVirtualTourUrl,
   useAuth,
   geocodeAddress,
@@ -348,31 +349,26 @@ export default function CreatePropertyScreen() {
         }
       }
 
-      // Upload walkthrough videos (Tier 2)
+      // Save YouTube Shorts (Tier 2 — zero storage upload, instant publish)
       if (walkthroughVideos.length > 0) {
         for (let i = 0; i < walkthroughVideos.length; i++) {
           const vid = walkthroughVideos[i];
-          setUploadStatus(`Uploading walkthrough video ${i + 1} of ${walkthroughVideos.length}...`);
-          const check = validatePropertyVideo(vid.mimeType, vid.sizeBytes, vid.durationSec);
-          if (!check.valid) continue;
-
-          const { success: vidOk, url: vidUrl, error: vidErr } = await uploadPropertyVideo({
-            propertyId: property.id,
-            body: vid.uri,
-            mimeType: vid.mimeType,
-            sizeBytes: vid.sizeBytes,
-            durationSec: vid.durationSec,
-          });
-          if (vidOk && vidUrl) {
-            await addPropertyMedia(property.id, vidUrl, false, nextDisplayOrder++, {
+          const shortId = extractYouTubeShortId(vid.uri);
+          if (!shortId) continue;
+          setUploadStatus(`Linking YouTube Short ${i + 1} of ${walkthroughVideos.length}...`);
+          await addPropertyMedia(
+            property.id,
+            normalizeYouTubeShortUrl(shortId),
+            false,
+            nextDisplayOrder++,
+            {
               type: 'VIDEO',
               media_kind: 'VIDEO',
-              duration_sec: vid.durationSec ?? null,
-              caption: vid.caption.trim() || 'Property Walkthrough',
-            });
-          } else {
-            console.warn(`Failed to upload video ${i + 1}:`, vidErr);
-          }
+              thumbnail_url: vid.thumbnailUrl || getYouTubeShortThumbnailUrl(shortId),
+              duration_sec: vid.durationSec ?? 45,
+              caption: vid.caption.trim() || 'Property Walkthrough Short',
+            }
+          );
         }
       }
 

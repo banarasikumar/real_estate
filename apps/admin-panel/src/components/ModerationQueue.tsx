@@ -3,7 +3,11 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import {
   Property,
+  extractYouTubeShortId,
+  getDemo360MediaForProperty,
+  getDemoVideoMediaForProperty,
   getModerationProperties,
+  getYouTubeShortThumbnailUrl,
   approveProperty,
   rejectProperty,
   verifyProperty,
@@ -65,7 +69,8 @@ export type ModerationProperty = Property & {
 // ============================================================================
 // Fallback Sample Properties for offline / empty database demonstration
 // ============================================================================
-const SAMPLE_MODERATION_PROPERTIES: ModerationProperty[] = [
+const SAMPLE_MODERATION_PROPERTIES: ModerationProperty[] = (
+  [
   {
     id: 'prop-mod-101',
     owner_id: 'usr-owner-alpha-99',
@@ -210,7 +215,40 @@ const SAMPLE_MODERATION_PROPERTIES: ModerationProperty[] = [
       { id: 'm14', property_id: 'prop-mod-105', url: 'https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=1600&q=80', is_featured: false, display_order: 1, type: 'IMAGE', created_at: '' },
     ] as any,
   },
-];
+] as ModerationProperty[]
+).map((prop): ModerationProperty => {
+  const existing = prop.property_media || [];
+  const panoEntries = getDemo360MediaForProperty(prop.id, 3).map((m, idx) => ({
+    id: `${prop.id}-pano-${idx}`,
+    property_id: prop.id,
+    url: m.url,
+    is_featured: false,
+    display_order: existing.length + idx,
+    type: 'IMAGE',
+    media_kind: 'PANORAMA_360',
+    room_category: m.room_category ?? null,
+    caption: m.caption ?? null,
+    created_at: '',
+  }));
+  const videoEntries = getDemoVideoMediaForProperty(prop.id, 3).map((m, idx) => ({
+    id: `${prop.id}-short-${idx}`,
+    property_id: prop.id,
+    url: m.url,
+    thumbnail_url: m.thumbnail_url ?? null,
+    is_featured: false,
+    display_order: existing.length + panoEntries.length + idx,
+    type: 'VIDEO',
+    media_kind: 'VIDEO',
+    room_category: m.room_category ?? null,
+    duration_sec: m.duration_sec ?? 45,
+    caption: m.caption ?? null,
+    created_at: '',
+  }));
+  return {
+    ...prop,
+    property_media: [...existing, ...panoEntries, ...videoEntries] as any,
+  };
+});
 
 type FilterTab = 'ALL' | 'PENDING' | 'VERIFIED' | 'REJECTED';
 
@@ -981,10 +1019,16 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
             const isVerified = Boolean(property.is_verified);
             const hasDeed = Boolean(property.deed_url);
             const hasVideoTour = mediaList.some(
-              (m) => m.media_kind === 'video' || m.type === 'VIDEO'
+              (m) =>
+                String(m.media_kind || '').toUpperCase() === 'VIDEO' ||
+                String(m.type || '').toUpperCase() === 'VIDEO'
             );
-            const hasPanorama = mediaList.some((m) => m.media_kind === 'panorama_360');
-            const hasFloorPlan = mediaList.some((m) => m.media_kind === 'floor_plan');
+            const hasPanorama = mediaList.some(
+              (m) => String(m.media_kind || '').toUpperCase() === 'PANORAMA_360'
+            );
+            const hasFloorPlan = mediaList.some(
+              (m) => String(m.media_kind || '').toUpperCase() === 'FLOOR_PLAN'
+            );
             const hasEmbed3D = Boolean(property.virtual_tour_url);
             const hasRera = Boolean(property.rera_number);
 
@@ -1076,10 +1120,31 @@ export default function ModerationQueue({ initialFilter = 'ALL' }: ModerationQue
                           }`}
                         >
                           <img
-                            src={m.url}
+                            src={(() => {
+                              const isVid =
+                                String(m.media_kind || '').toUpperCase() === 'VIDEO' ||
+                                String(m.type || '').toUpperCase() === 'VIDEO';
+                              if (isVid) {
+                                if (m.thumbnail_url) return m.thumbnail_url;
+                                const shortId = extractYouTubeShortId(m.url);
+                                if (shortId) return getYouTubeShortThumbnailUrl(shortId);
+                              }
+                              return m.url;
+                            })()}
                             alt={`Thumb ${idx + 1}`}
                             className="w-full h-full object-cover"
                           />
+                          {(String(m.media_kind || '').toUpperCase() === 'VIDEO' ||
+                            String(m.type || '').toUpperCase() === 'VIDEO') && (
+                            <span className="absolute bottom-0.5 right-0.5 px-1 py-px rounded text-[8px] font-extrabold bg-[#DC2626]/90 text-white leading-tight">
+                              Short
+                            </span>
+                          )}
+                          {String(m.media_kind || '').toUpperCase() === 'PANORAMA_360' && (
+                            <span className="absolute bottom-0.5 right-0.5 px-1 py-px rounded text-[8px] font-extrabold bg-[#0D6E7A]/90 text-white leading-tight">
+                              360°
+                            </span>
+                          )}
                         </button>
                       ))}
                     </div>

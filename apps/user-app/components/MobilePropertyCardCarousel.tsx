@@ -101,11 +101,20 @@ function collectMarkerPhotos(marker: ClusteredMarker): string[] {
     }
   };
 
+  const pushMediaPhoto = (m: any) => {
+    const kind = String(m?.media_kind || '').toUpperCase();
+    const mediaType = String(m?.type || '').toUpperCase();
+    if (kind === 'PANORAMA_360' || kind === 'VIDEO' || kind === 'FLOOR_PLAN' || mediaType === 'VIDEO') {
+      return;
+    }
+    pushUrl(m?.url);
+  };
+
   if (marker.type === 'multi') {
     pushUrl(marker.featuredPhoto);
     for (const unit of marker.units || []) {
       if (Array.isArray(unit?.property_media)) {
-        unit.property_media.forEach((m: any) => pushUrl(m?.url));
+        unit.property_media.forEach(pushMediaPhoto);
       }
       if (Array.isArray(unit?.images)) {
         unit.images.forEach((u: any) => pushUrl(u));
@@ -120,10 +129,10 @@ function collectMarkerPhotos(marker: ClusteredMarker): string[] {
   } else {
     const raw = marker.rawProperty || marker;
     if (Array.isArray(marker.property_media)) {
-      marker.property_media.forEach((m: any) => pushUrl(m?.url));
+      marker.property_media.forEach(pushMediaPhoto);
     }
     if (Array.isArray(raw?.property_media)) {
-      raw.property_media.forEach((m: any) => pushUrl(m?.url));
+      raw.property_media.forEach(pushMediaPhoto);
     }
     if (Array.isArray(raw?.images)) {
       raw.images.forEach((u: any) => pushUrl(u));

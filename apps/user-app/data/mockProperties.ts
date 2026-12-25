@@ -1,3 +1,5 @@
+import { attachDemo360Panoramas, type DemoPropertyMediaItem } from '@repo/api';
+
 export interface DemoProperty {
   id: string;
   title: string;
@@ -20,7 +22,7 @@ export interface DemoProperty {
   isNew?: boolean;
   badge?: string;
   specialOffer?: string;
-  property_media: Array<{ url: string }>;
+  property_media: DemoPropertyMediaItem[];
   photos?: string[];
   images?: string[];
   thumbnailUrl?: string;
@@ -58,7 +60,7 @@ export function getPropertiesForMode<T extends Record<string, any>>(properties: 
 // 1. BANGALORE TECH CORRIDOR & LUXURY HOMES (26 Properties)
 // Center: [77.5946, 12.9716]
 // -------------------------------------------------------------
-export const BANGALORE_PROPERTIES: DemoProperty[] = [
+export const BANGALORE_PROPERTIES: DemoProperty[] = attachDemo360Panoramas([
   {
     id: 'blr-1',
     title: 'Indiranagar 100ft Road Luxury Penthouse',
@@ -705,13 +707,13 @@ export const BANGALORE_PROPERTIES: DemoProperty[] = [
       { url: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=800&q=80' },
     ],
   },
-];
+]);
 
 // -------------------------------------------------------------
 // 2. NEW DELHI & NCR RESIDENCES (25 Properties)
 // Center: [77.2090, 28.6139]
 // -------------------------------------------------------------
-export const DELHI_PROPERTIES: DemoProperty[] = [
+export const DELHI_PROPERTIES: DemoProperty[] = attachDemo360Panoramas([
   {
     id: 'del-1',
     title: 'The Camellias Super Luxury Suite',
@@ -1283,13 +1285,13 @@ export const DELHI_PROPERTIES: DemoProperty[] = [
       { url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80' },
     ],
   },
-];
+]);
 
 // -------------------------------------------------------------
 // 3. MUMBAI LUXURY HOMES (25 Properties)
 // Center: [72.8777, 19.0760]
 // -------------------------------------------------------------
-export const MUMBAI_PROPERTIES: DemoProperty[] = [
+export const MUMBAI_PROPERTIES: DemoProperty[] = attachDemo360Panoramas([
   {
     id: 'mum-1',
     title: 'Sea-Facing Luxury Penthouse in Bandra West',
@@ -2016,14 +2018,14 @@ export const MUMBAI_PROPERTIES: DemoProperty[] = [
       { url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80' },
     ],
   },
-];
+]);
 
 // -------------------------------------------------------------
 // 4. RANCHI, JHARKHAND RESIDENCES (42 Properties)
 // Center: [85.3096, 23.3441]
 // Bounds: Lat 23.2800 - 23.4150, Lng 85.2400 - 85.3850
 // -------------------------------------------------------------
-export const RANCHI_PROPERTIES: DemoProperty[] = [
+export const RANCHI_PROPERTIES: DemoProperty[] = attachDemo360Panoramas([
   {
     id: 'rnc-1',
     title: 'Kanke Dam Waterfront Luxury Villa',
@@ -2940,13 +2942,13 @@ export const RANCHI_PROPERTIES: DemoProperty[] = [
       { url: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800&q=80' },
     ],
   },
-];
+]);
 
 // -------------------------------------------------------------
 // 5. GOA COASTAL VILLAS & HOMES (Sample Properties)
 // Center: [73.8278, 15.4909]
 // -------------------------------------------------------------
-export const GOA_PROPERTIES: DemoProperty[] = [
+export const GOA_PROPERTIES: DemoProperty[] = attachDemo360Panoramas([
   {
     id: 'goa-1',
     title: 'Portuguese Heritage Villa with Private Pool',
@@ -2987,10 +2989,10 @@ export const GOA_PROPERTIES: DemoProperty[] = [
       { url: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=800&q=80' },
     ],
   },
-];
+]);
 
 // For You spotlight & additional Goa showcase listings
-export const FOR_YOU_HERO_PROPERTIES: DemoProperty[] = [
+export const FOR_YOU_HERO_PROPERTIES: DemoProperty[] = attachDemo360Panoramas([
   {
     id: 'hero-all-lodha',
     title: 'Lodha Altamount Sea-Facing Sky Villa',
@@ -3131,7 +3133,7 @@ export const FOR_YOU_HERO_PROPERTIES: DemoProperty[] = [
       { url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=80' },
     ],
   },
-];
+]);
 
 // All 120 properties combined (Bangalore, Delhi, Mumbai, Ranchi, Goa)
 export const ALL_DEMO_PROPERTIES: DemoProperty[] = [
