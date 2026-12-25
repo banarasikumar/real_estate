@@ -23,12 +23,12 @@ export const SPLASH_PALETTE = {
 } as const;
 
 /* ============================================================================
- * UNIFIED 120Hz SkSL LIQUID GLASS SHADER (ZERO-FBO, ZERO WHITE CIRCLES)
- * Premultiplied RGBA output with continuous superellipse (squircle) optics:
+ * UNIFIED 120Hz SkSL LIQUID GLASS SHADER (ZERO-FBO, ZERO WHITE RINGS)
+ * Premultiplied RGBA output with soft borderless circular Liquid Glass optics:
  * - Volumetric Abyssal Adriatic Teal depth gradient + drifting glass caustics
- * - Beat 1: Soft borderless squircle backlight bloom (uBloom) — zero outline
+ * - Beat 1: Soft borderless circular backlight bloom (uBloom) — zero outline
  * - Beat 2: Slingshot champagne-gold & cyan pool behind crouching icon (uCharge)
- * - Beat 3: Wide-feathered squircle glass melt (uPortal) — zero white ring
+ * - Beat 3: Wide-feathered circular glass melt (uPortal) — zero white ring
  * ========================================================================== */
 
 const LIQUID_GLASS_SPLASH_SKSL = `
@@ -39,13 +39,6 @@ uniform float uBloom;
 uniform float uCharge;
 uniform float uPortal;
 
-float squircleDist(float2 p) {
-  float2 ap = max(abs(p), float2(0.00001));
-  float2 p2 = ap * ap;
-  float2 p4 = p2 * p2;
-  return pow(p4.x + p4.y, 0.25);
-}
-
 half4 main(float2 fragCoord) {
   float2 res = max(uResolution, float2(1.0));
   float minDim = max(min(res.x, res.y), 1.0);
@@ -53,14 +46,13 @@ half4 main(float2 fragCoord) {
   float2 p = (fragCoord - uCenter) / minDim;
   float dist = length(p);
   float dist2 = dist * dist;
-  float sqDist = squircleDist(p);
 
-  // Normalized squircle distance to farthest corner so melt clears every edge
-  float maxSqCorner = max(
-    max(squircleDist((float2(0.0, 0.0) - uCenter) / minDim),
-        squircleDist((float2(res.x, 0.0) - uCenter) / minDim)),
-    max(squircleDist((float2(0.0, res.y) - uCenter) / minDim),
-        squircleDist((float2(res.x, res.y) - uCenter) / minDim))
+  // Normalized radial distance to farthest corner so melt clears every edge
+  float maxCorner = max(
+    max(length((float2(0.0, 0.0) - uCenter) / minDim),
+        length((float2(res.x, 0.0) - uCenter) / minDim)),
+    max(length((float2(0.0, res.y) - uCenter) / minDim),
+        length((float2(res.x, res.y) - uCenter) / minDim))
   );
 
   // Volumetric Adriatic Teal glass foundation matching native #06242B
@@ -89,35 +81,35 @@ half4 main(float2 fragCoord) {
   float2 ul = p - float2(-0.34, -0.46);
   col += glassTeal * half(exp(-dot(ul, ul) * 2.2) * 0.30);
 
-  // Beat 1: Soft borderless squircle backlight bloom (zero sharp circle outline)
+  // Beat 1: Soft borderless circular backlight bloom (zero sharp white outline)
   if (uBloom > 0.001 && uBloom < 0.999) {
     float bloomEnv = sin(clamp(uBloom, 0.0, 1.0) * 3.1415926);
-    float bloomSpread = 0.24 + uBloom * 0.22;
-    float bn = sqDist / bloomSpread;
-    float sqBloom = exp(-bn * bn * 1.65) * bloomEnv;
-    col += glassTeal * half(sqBloom * 0.42)
-         + prismCyan * half(sqBloom * 0.16)
-         + warmGold * half(sqBloom * 0.11);
+    float bloomSpread = 0.25 + uBloom * 0.24;
+    float bn = dist / bloomSpread;
+    float circBloom = exp(-bn * bn * 1.65) * bloomEnv;
+    col += glassTeal * half(circBloom * 0.44)
+         + prismCyan * half(circBloom * 0.17)
+         + warmGold * half(circBloom * 0.12);
   }
 
-  // Beat 2: Concentrated golden-teal squircle pool behind the crouching icon
-  float cn = sqDist / 0.26;
-  float sqCharge = exp(-cn * cn * 2.1) * uCharge;
-  col += warmGold * half(sqCharge * 0.48) + prismCyan * half(sqCharge * 0.22);
+  // Beat 2: Concentrated golden-teal circular pool behind the crouching icon
+  float cn = dist / 0.27;
+  float circCharge = exp(-cn * cn * 2.1) * uCharge;
+  col += warmGold * half(circCharge * 0.48) + prismCyan * half(circCharge * 0.22);
 
-  // Beat 3: Wide-feathered squircle glass melt (zero white ring!)
+  // Beat 3: Wide-feathered circular glass melt (zero white ring!)
   float bgAlpha = 1.0;
   half3 mistCol = half3(0.0);
   float mistAlpha = 0.0;
 
   if (uPortal > 0.001) {
     float pEased = uPortal * uPortal * (3.0 - 2.0 * uPortal);
-    float portalSq = 0.06 + pEased * (maxSqCorner + 0.34);
-    float feather = 0.14 + uPortal * 0.22;
-    bgAlpha = smoothstep(portalSq - feather, portalSq + feather * 0.75, sqDist);
+    float portalR = 0.06 + pEased * (maxCorner + 0.34);
+    float feather = 0.15 + uPortal * 0.22;
+    bgAlpha = smoothstep(portalR - feather, portalR + feather * 0.75, dist);
 
-    // Whisper-soft teal-gold mist band blending seamlessly into the opening window
-    float mn = (sqDist - portalSq) / max(feather * 0.85, 0.05);
+    // Whisper-soft teal-gold mist band blending seamlessly into the opening full-bleed app
+    float mn = (dist - portalR) / max(feather * 0.85, 0.05);
     float mistBand = exp(-mn * mn);
     float mistFade = (1.0 - smoothstep(0.65, 1.0, uPortal)) * smoothstep(0.0, 0.12, uPortal);
     mistCol = mix(prismCyan, warmGold, half(0.38)) * half(0.45);

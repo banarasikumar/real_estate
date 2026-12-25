@@ -10,6 +10,7 @@ const AUTH_SESSION_FILE = 'supabase-auth-session.json';
 const CHAT_PREFS_FILE = 'concierge-chat-prefs.json';
 const APP_PREFS_FILE = 'app-ui-prefs.json';
 const USER_PROFILE_CACHE_FILE = 'user-profile-cache.json';
+const DEV_BYPASS_PHONE_PROFILES_FILE = 'dev_bypass_phone_profiles.json';
 const SAVED_COLLECTIONS_FILE = 'saved-collections.json';
 const SAVED_PROPERTIES_FILE = 'saved-properties.json';
 const SAVED_SEARCHES_FILE = 'saved-searches.json';
@@ -756,6 +757,44 @@ export function saveCachedUserProfile(profile: Profile | null): void {
   writeJsonStore(USER_PROFILE_CACHE_FILE, {
     ...store,
     [safeKey(profile.id)]: profile,
+  });
+}
+
+export function getRememberedBypassProfileByPhone(
+  e164?: string | null
+): { full_name: string; phone_number: string } | null {
+  const normalized = typeof e164 === 'string' ? e164.trim() : '';
+  if (!normalized) return null;
+  const store = readJsonStore(DEV_BYPASS_PHONE_PROFILES_FILE);
+  const entry = store[normalized] as
+    | { full_name?: unknown; phone_number?: unknown }
+    | undefined;
+  const fullName =
+    typeof entry?.full_name === 'string' ? entry.full_name.trim() : '';
+  if (!fullName) return null;
+  return {
+    full_name: fullName,
+    phone_number:
+      typeof entry?.phone_number === 'string' && entry.phone_number.trim()
+        ? entry.phone_number.trim()
+        : normalized,
+  };
+}
+
+export function rememberBypassProfileByPhone(
+  e164?: string | null,
+  fullName?: string | null
+): void {
+  const normalized = typeof e164 === 'string' ? e164.trim() : '';
+  const trimmedName = typeof fullName === 'string' ? fullName.trim() : '';
+  if (!normalized || !trimmedName) return;
+  const store = readJsonStore(DEV_BYPASS_PHONE_PROFILES_FILE);
+  writeJsonStore(DEV_BYPASS_PHONE_PROFILES_FILE, {
+    ...store,
+    [normalized]: {
+      full_name: trimmedName,
+      phone_number: normalized,
+    },
   });
 }
 

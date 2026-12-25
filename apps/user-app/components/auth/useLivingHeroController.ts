@@ -13,6 +13,7 @@ import {
   withSequence,
   withSpring,
   withTiming,
+  type DerivedValue,
   type SharedValue,
 } from 'react-native-reanimated';
 import { triggerHeroZoneHaptic, type HeroHapticZone } from '../../utils/haptics';
@@ -32,15 +33,17 @@ export interface UseLivingHeroControllerOptions {
   /** Number of OTP digits currently entered (0..6) for live bay-by-bay pavilion illumination. */
   otpDigitCount: number;
   /** Manual lift for unified UI-thread dock glide above the keyboard. */
-  manualKeyboardLift: SharedValue<number>;
+  manualKeyboardLift: SharedValue<number> | DerivedValue<number>;
   /** Preserved target lift height (px) while keyboard opens/closes so camera framing tracks smoothly. */
-  cameraTargetLift?: SharedValue<number>;
+  cameraTargetLift?: SharedValue<number> | DerivedValue<number>;
   /** Smooth 0..1 keyboard visibility progress driving graceful pavilion tuck & tap-to-dismiss. */
-  keyboardScrimProgress: SharedValue<number>;
+  keyboardScrimProgress: SharedValue<number> | DerivedValue<number>;
   /** Smooth 0..1 step slide progress (1 = settled) so the GPU Liquid Glass lens cross-dissolves cleanly on slide. */
   stepTransitionProgress?: SharedValue<number>;
   /** Horizontal validation error shake (px) so the GPU Liquid Glass lens tracks error shakes 1:1. */
   dockShakeX?: SharedValue<number>;
+  /** Optional 0..1 visibility multiplier so modal overlays can fade out the GPU dock refraction lens. */
+  dockVisibility?: SharedValue<number> | DerivedValue<number>;
   /** True only while `AppState.currentState === 'active'`. */
   isAppActive: boolean;
 }
@@ -63,6 +66,7 @@ export function useLivingHeroController({
   keyboardScrimProgress,
   stepTransitionProgress,
   dockShakeX,
+  dockVisibility,
   isAppActive,
 }: UseLivingHeroControllerOptions): LivingHeroController {
   const reducedMotion = useReducedMotion();
@@ -199,13 +203,15 @@ export function useLivingHeroController({
   }, [dockShakeX]);
 
   const dockGlassOpacitySV = useDerivedValue(() => {
-    if (!stepTransitionProgress) return 1;
+    const vis = dockVisibility ? dockVisibility.value : 1;
+    if (vis <= 0.001) return 0;
+    if (!stepTransitionProgress) return vis;
     const p = stepTransitionProgress.value;
-    if (p >= 0.995) return 1;
+    if (p >= 0.995) return vis;
     if (p <= 0.68) return 0;
     const t = (p - 0.68) / 0.32;
-    return t * t * (3 - 2 * t);
-  }, [stepTransitionProgress]);
+    return t * t * (3 - 2 * t) * vis;
+  }, [stepTransitionProgress, dockVisibility]);
 
   useEffect(() => {
     return () => {

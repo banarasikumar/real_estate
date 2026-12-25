@@ -3,7 +3,6 @@ import '../utils/bootstrapAuthStorage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import Animated, {
-  Extrapolation,
   cancelAnimation,
   interpolate,
   runOnJS,
@@ -123,8 +122,8 @@ function RootStackNavigator() {
     appRevealProgress.value = withSpring(
       1,
       {
-        stiffness: 210,
-        damping: 16,
+        stiffness: 195,
+        damping: 14,
         mass: 0.95,
       },
       (finished) => {
@@ -133,7 +132,7 @@ function RootStackNavigator() {
         }
       }
     );
-    settleTimerRef.current = setTimeout(finishAppRevealSettle, 780);
+    settleTimerRef.current = setTimeout(finishAppRevealSettle, 860);
   }, [isReduceMotion, appRevealProgress, finishAppRevealSettle]);
 
   const handleSplashFinish = useCallback(() => {
@@ -142,13 +141,10 @@ function RootStackNavigator() {
 
   const appRevealStyle = useAnimatedStyle(() => {
     const p = appRevealProgress.value;
-    const radius = interpolate(p, [0, 0.88, 1], [42, 4, 0], Extrapolation.CLAMP);
     return {
-      borderRadius: radius,
-      overflow: radius > 0.5 ? 'hidden' : 'visible',
       transform: [
-        { translateY: interpolate(p, [0, 1], [24, 0]) },
-        { scale: interpolate(p, [0, 1], [0.84, 1.0]) },
+        { translateY: interpolate(p, [0, 1], [22, 0]) },
+        { scale: interpolate(p, [0, 1], [0.86, 1.0]) },
       ],
     };
   });
@@ -189,12 +185,18 @@ function RootStackNavigator() {
       <View
         style={{
           flex: 1,
-          backgroundColor: isAppBloomActive ? '#04181E' : colors.canvas,
+          backgroundColor:
+            splashPhase !== 'done' || isAppRevealSettling ? '#06242B' : colors.canvas,
         }}
       >
         <Animated.View
+          pointerEvents={splashPhase === 'visible' ? 'none' : 'auto'}
           style={[
-            { flex: 1, backgroundColor: colors.canvas },
+            {
+              flex: 1,
+              backgroundColor: colors.canvas,
+              opacity: splashPhase === 'visible' ? 0 : 1,
+            },
             isAppBloomActive ? appRevealStyle : null,
           ]}
         >

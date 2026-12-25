@@ -141,11 +141,14 @@ export interface AuthCopy {
     subtitle: string;
     openWhatsappCta: string;
     reopenWhatsappCta: string;
+    openingInLabel: string;
+    openingPortalCue: string;
     waitingStatus: string;
     waitingHint: string;
     codeLabel: string;
     scanQrHint: string;
     useSmsFallback: string;
+    tryAnotherWay: string;
     mismatchError: string;
     expiredError: string;
     verifiedStatus: string;
@@ -256,14 +259,14 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       wrongNumber: 'Wrong number?',
       didntReceiveCode: "Didn't receive code?",
       sheetTitle: 'Choose how to verify',
-      sheetSubtitle: 'Select your preferred way to receive the 6-digit verification code.',
+      sheetSubtitle: 'Choose how you would like to verify your mobile number.',
       recommendedBadge: 'Recommended',
       tryAgainIn: 'Try again in',
       continueButton: 'Continue',
       resendSmsTitle: 'Receive SMS',
       resendSmsDesc: 'Send a new 6-digit text message to your mobile number.',
-      whatsappTitle: 'Send code on WhatsApp',
-      whatsappDesc: 'Receive your verification code directly in your WhatsApp chat.',
+      whatsappTitle: 'Verify with WhatsApp',
+      whatsappDesc: 'Opens WhatsApp with a pre-filled message — just tap Send.',
       voiceCallTitle: 'Voice call',
       voiceCallDesc: 'Receive an automated phone call reading your verification code.',
       callChannelBadge: 'Voice Call Code',
@@ -296,9 +299,9 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
     otpStep: {
       headline: 'Verify your\nmobile number',
       subheadlineSms: 'Enter the 6-digit SMS code sent to',
-      subheadlineWhatsapp: 'Enter the 6-digit WhatsApp code sent to',
+      subheadlineWhatsapp: 'Tap Send in WhatsApp to verify',
       smsChannelBadge: 'SMS Code',
-      whatsappChannelBadge: 'WhatsApp Code',
+      whatsappChannelBadge: 'WhatsApp Verify',
       changeNumber: 'Change number',
       codeInputLabel: '6-digit verification code',
       verifyAndContinue: 'Verify & Continue',
@@ -315,14 +318,17 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       subtitle: 'Tap below to send the pre-filled verification message to AbodeMe on WhatsApp.',
       openWhatsappCta: 'Open WhatsApp & Send',
       reopenWhatsappCta: 'Open WhatsApp again',
+      openingInLabel: 'Opening WhatsApp in',
+      openingPortalCue: 'Opening WhatsApp… Just tap Send',
       waitingStatus: 'Waiting for your WhatsApp message...',
       waitingHint: 'Send the pre-filled message in WhatsApp and return here — we verify automatically.',
       codeLabel: 'Verification token',
       scanQrHint: 'Or scan this QR code with your phone camera',
       useSmsFallback: 'Use SMS code instead',
+      tryAnotherWay: 'Try another way',
       mismatchError:
         'That message came from a different WhatsApp number. Please send the code from your selected mobile number.',
-      expiredError: 'That WhatsApp verification link expired. Generate a new one below.',
+      expiredError: 'Verification request expired. Tap below to start a new one.',
       verifiedStatus: 'WhatsApp verified!',
     },
     nameStep: {
@@ -464,14 +470,14 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       wrongNumber: 'गलत नंबर?',
       didntReceiveCode: 'कोड नहीं मिला?',
       sheetTitle: 'सत्यापन का तरीका चुनें',
-      sheetSubtitle: '6 अंकों का सत्यापन कोड पाने के लिए अपना पसंदीदा माध्यम चुनें।',
+      sheetSubtitle: 'अपना मोबाइल नंबर सत्यापित करने का तरीका चुनें।',
       recommendedBadge: 'सुझाया गया',
       tryAgainIn: 'फिर प्रयास करें:',
       continueButton: 'जारी रखें',
       resendSmsTitle: 'एसएमएस प्राप्त करें',
       resendSmsDesc: 'अपने मोबाइल नंबर पर नया 6 अंकों का एसएमएस कोड प्राप्त करें।',
-      whatsappTitle: 'व्हाट्सऐप पर कोड भेजें',
-      whatsappDesc: 'अपना सत्यापन कोड सीधे अपने व्हाट्सऐप चैट में प्राप्त करें।',
+      whatsappTitle: 'व्हाट्सऐप से सत्यापित करें',
+      whatsappDesc: 'पहले से भरे संदेश के साथ व्हाट्सऐप खुलेगा — बस Send दबाएँ।',
       voiceCallTitle: 'वॉइस कॉल',
       voiceCallDesc: 'ऑटोमेटेड फ़ोन कॉल पर अपना 6 अंकों का सत्यापन कोड सुनें।',
       callChannelBadge: 'वॉइस कॉल कोड',
@@ -504,9 +510,9 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
     otpStep: {
       headline: 'अपना मोबाइल नंबर\nसत्यापित करें',
       subheadlineSms: 'इस नंबर पर एसएमएस से भेजा गया 6 अंकों का कोड दर्ज करें:',
-      subheadlineWhatsapp: 'इस नंबर पर व्हाट्सऐप पर भेजा गया 6 अंकों का कोड दर्ज करें:',
+      subheadlineWhatsapp: 'सत्यापन के लिए व्हाट्सऐप में Send दबाएँ:',
       smsChannelBadge: 'एसएमएस कोड',
-      whatsappChannelBadge: 'व्हाट्सऐप कोड',
+      whatsappChannelBadge: 'व्हाट्सऐप सत्यापन',
       changeNumber: 'नंबर बदलें',
       codeInputLabel: '6 अंकों का सत्यापन कोड',
       verifyAndContinue: 'सत्यापित करें और आगे बढ़ें',
@@ -523,14 +529,17 @@ export const AUTH_COPY: Record<AuthLanguage, AuthCopy> = {
       subtitle: 'व्हाट्सऐप पर AbodeMe को पहले से भरा हुआ सत्यापन संदेश भेजने के लिए नीचे टैप करें।',
       openWhatsappCta: 'व्हाट्सऐप खोलें और भेजें',
       reopenWhatsappCta: 'व्हाट्सऐप फिर से खोलें',
+      openingInLabel: 'व्हाट्सऐप खुल रहा है',
+      openingPortalCue: 'व्हाट्सऐप खुल रहा है… बस Send दबाएँ',
       waitingStatus: 'आपके व्हाट्सऐप संदेश का इंतज़ार है...',
       waitingHint: 'व्हाट्सऐप में संदेश भेजकर यहाँ वापस आएँ — सत्यापन अपने आप पूरा हो जाएगा।',
       codeLabel: 'सत्यापन टोकन',
       scanQrHint: 'या अपने फ़ोन कैमरे से यह QR कोड स्कैन करें',
       useSmsFallback: 'इसके बजाय एसएमएस कोड का उपयोग करें',
+      tryAnotherWay: 'दूसरा तरीका चुनें',
       mismatchError:
         'यह संदेश किसी दूसरे व्हाट्सऐप नंबर से आया है। कृपया चुने हुए मोबाइल नंबर से कोड भेजें।',
-      expiredError: 'व्हाट्सऐप सत्यापन लिंक की समय-सीमा समाप्त हो गई। कृपया नया लिंक बनाएँ।',
+      expiredError: 'सत्यापन अनुरोध की समय-सीमा समाप्त हो गई। नया अनुरोध शुरू करने के लिए नीचे टैप करें।',
       verifiedStatus: 'व्हाट्सऐप सत्यापित हो गया!',
     },
     nameStep: {

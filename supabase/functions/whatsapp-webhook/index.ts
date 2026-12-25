@@ -243,7 +243,7 @@ async function processReverseAuthChallenge(params: {
     await sendFreeformWhatsappReply(
       params.phoneNumberId,
       params.fromDigits,
-      'Your AbodeMe verification code expired. Please request a fresh WhatsApp link in the app.',
+      '_Your AbodeMe verification request expired. Please tap Open WhatsApp again in the app._',
     );
     return false;
   }
@@ -265,7 +265,7 @@ async function processReverseAuthChallenge(params: {
     await sendFreeformWhatsappReply(
       params.phoneNumberId,
       params.fromDigits,
-      'This message came from a different WhatsApp number than the one entered in AbodeMe. Please send the code from your selected number.',
+      '_This message came from a different WhatsApp number than the one entered in AbodeMe. Please send the code from your selected number._',
     );
     return false;
   }
@@ -289,7 +289,7 @@ async function processReverseAuthChallenge(params: {
   await sendFreeformWhatsappReply(
     params.phoneNumberId,
     params.fromDigits,
-    'Verified! Please return to the AbodeMe app to continue.',
+    '_Verified! Please return to the AbodeMe app to continue._',
   );
   return true;
 }

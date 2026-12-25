@@ -145,10 +145,16 @@ export function AbodeMeSplashScreen({
   // Zero-pop handoff: reveal Frame 0 once laid out & glossy emblem texture is decoded
   useEffect(() => {
     if (hasLayout && emblemImage !== null) {
-      const raf = requestAnimationFrame(() => {
-        hideNativeSplashAndStart();
+      let raf2 = 0;
+      const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          hideNativeSplashAndStart();
+        });
       });
-      return () => cancelAnimationFrame(raf);
+      return () => {
+        cancelAnimationFrame(raf1);
+        if (raf2) cancelAnimationFrame(raf2);
+      };
     }
     return undefined;
   }, [hasLayout, emblemImage, hideNativeSplashAndStart]);
@@ -477,7 +483,7 @@ export function AbodeMeSplashScreen({
       style={[
         StyleSheet.absoluteFill,
         styles.overlay,
-        !liquidEffect && !isExiting ? styles.fallbackOpaqueBg : null,
+        !isExiting ? styles.fallbackOpaqueBg : null,
         containerAnimatedStyle,
       ]}
     >
